@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "coinPrice": 2000000,
+  "songs": [
+    { "id": "kuzu.kuzu", "title": "Kuzu Kuzu", "artist": "Tarkan", "video": "NAHRpEqgcL4", "seconds": 242 },
+    { "id": "gulpembe", "title": "Gülpembe", "artist": "Barış Manço", "video": "KWVlL5DsK04", "seconds": 289 },
+    { "id": "ele.gune.karsi", "title": "Ele Güne Karşı", "artist": "MFÖ", "video": "4DZbURvoDEc", "seconds": 195 },
+    { "id": "hadi.bakalim", "title": "Hadi Bakalım", "artist": "Sezen Aksu", "video": "KSlOGG5Ohgg", "seconds": 287 },
+    { "id": "fesuphanallah", "title": "Fesuphanallah", "artist": "Erkin Koray", "video": "aEcKi-VOoQc", "seconds": 215 },
+    { "id": "bambaska.biri", "title": "Bambaşka Biri", "artist": "Ajda Pekkan", "video": "FrjWcu1c0-4", "seconds": 289 },
+    { "id": "cakkidi", "title": "Çakkıdı", "artist": "Kenan Doğulu", "video": "1gc1MqsNrcY", "seconds": 199 },
+    { "id": "take.on.me", "title": "Take On Me", "artist": "a-ha", "video": "djV11Xbc914", "seconds": 244 },
+    { "id": "africa", "title": "Africa", "artist": "Toto", "video": "FTQbiNvZqaY", "seconds": 271 },
+    { "id": "dont.stop.me.now", "title": "Don't Stop Me Now", "artist": "Queen", "video": "HgzGwKwLmgM", "seconds": 215 },
+    { "id": "september", "title": "September", "artist": "Earth, Wind & Fire", "video": "Gs069dndIYk", "seconds": 216 },
+    { "id": "dancing.queen", "title": "Dancing Queen", "artist": "ABBA", "video": "xFrGuyw1V8s", "seconds": 233 },
+    { "id": "sweet.dreams", "title": "Sweet Dreams", "artist": "Eurythmics", "video": "qeMFqkcPYcg", "seconds": 215 },
+    { "id": "never.gonna.give.you.up", "title": "Never Gonna Give You Up", "artist": "Rick Astley", "video": "dQw4w9WgXcQ", "seconds": 214 },
+    { "id": "happy", "title": "Happy", "artist": "Pharrell Williams", "video": "ZbZSe6N_BXs", "seconds": 241 },
+    { "id": "local.forecast", "title": "Local Forecast", "artist": "Kevin MacLeod", "video": "VZ_-pd9d03c", "seconds": 190 }
+  ]
+}

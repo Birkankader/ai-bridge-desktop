@@ -1,5 +1,5 @@
 //! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` (the room, the
-//! shop, looks, the office's things, gifts, interactions and snowmen) and the admin page, and the background work (saving `office.json`, making the day's
+//! shop, looks, the office's things, gifts, the music box, interactions and snowmen) and the admin page, and the background work (saving `office.json`, making the day's
 //! snapshot).
 //!
 //! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
@@ -28,7 +28,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Semaphore};
 use tracing::{debug, info, warn};
 
-use crate::admin::{self, Notice, PasswordForm};
+use crate::admin::{self, MusicPage, Notice, PasswordForm};
 use crate::auth::{self, PasswordHash, Sessions, Throttle};
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
@@ -37,6 +37,7 @@ use crate::moderation::{self, Act, Rules};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
 use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
 use crate::snow;
+use crate::songs::SongForm;
 use crate::state::{ArrangeAnswer, GiftAnswer, RoomAnswer};
 use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
@@ -206,7 +207,9 @@ impl Office {
             if state.changes() == *saved {
                 return Ok(());
             }
-            state.forget_old_gifts(Now::system().ms);
+            let now = Now::system().ms;
+            state.forget_old_gifts(now);
+            state.forget_old_plays(now);
             (state.to_file(), state.changes())
         };
         let path = self.file.clone();
@@ -332,6 +335,8 @@ enum Route {
     RoomBuy,
     RoomPlace,
     Gift,
+    MusicCoin,
+    MusicPlay,
     Interact,
     Snowman,
     Health,
@@ -345,6 +350,10 @@ enum Route {
     AdminRules,
     AdminScene,
     AdminSnowClear,
+    AdminMusic,
+    AdminSongSave,
+    AdminSongRemove,
+    AdminSongsReset,
     AdminPassword,
 }
 
@@ -400,6 +409,8 @@ impl Route {
             "/v1/room/buy" => Some(Route::RoomBuy),
             "/v1/room/place" => Some(Route::RoomPlace),
             "/v1/gift" => Some(Route::Gift),
+            "/v1/music/coin" => Some(Route::MusicCoin),
+            "/v1/music/play" => Some(Route::MusicPlay),
             "/v1/interact" => Some(Route::Interact),
             "/v1/snowman" => Some(Route::Snowman),
             "/v1/health" => Some(Route::Health),
@@ -413,6 +424,10 @@ impl Route {
             "/admin/rules" => Some(Route::AdminRules),
             "/admin/scene" => Some(Route::AdminScene),
             "/admin/snow/clear" => Some(Route::AdminSnowClear),
+            "/admin/music" => Some(Route::AdminMusic),
+            "/admin/music/song" => Some(Route::AdminSongSave),
+            "/admin/music/remove" => Some(Route::AdminSongRemove),
+            "/admin/music/reset" => Some(Route::AdminSongsReset),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -424,13 +439,15 @@ impl Route {
             Route::Chat | Route::ChatWait => Takes::Post,
             Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
             Route::Gift | Route::Snowman => Takes::Post,
+            Route::MusicCoin | Route::MusicPlay => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
-            Route::AdminPerson | Route::AdminSettings => Takes::Get,
+            Route::AdminPerson | Route::AdminSettings | Route::AdminMusic => Takes::Get,
             Route::AdminLogin => Takes::Both,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
             }
             Route::AdminScene | Route::AdminSnowClear => Takes::Post,
+            Route::AdminSongSave | Route::AdminSongRemove | Route::AdminSongsReset => Takes::Post,
         }
     }
 }
@@ -518,6 +535,13 @@ where
             };
             gift(office, &body)
         }
+        Route::MusicCoin | Route::MusicPlay => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            music(office, route, &body)
+        }
         Route::Interact => {
             let body = match read_body(request).await {
                 Ok(body) => body,
@@ -546,6 +570,10 @@ where
         | Route::AdminRules
         | Route::AdminScene
         | Route::AdminSnowClear
+        | Route::AdminMusic
+        | Route::AdminSongSave
+        | Route::AdminSongRemove
+        | Route::AdminSongsReset
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -735,6 +763,10 @@ where
         Route::AdminRules => rules(office, peer, &fields, now),
         Route::AdminScene => set_scene(office, peer, &fields, now),
         Route::AdminSnowClear => melt_snow(office, peer, now),
+        Route::AdminMusic => music_songs(office, &query, &csrf, session, &notice, now),
+        Route::AdminSongSave | Route::AdminSongRemove | Route::AdminSongsReset => {
+            change_songs(office, peer, route, &fields, now)
+        }
         Route::AdminPassword => password(office, &visitor, &fields, now).await,
         Route::AdminLogout => {
             if let Some(token) = &visitor.cookie {
@@ -895,8 +927,8 @@ fn rules(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: No
 }
 
 /// `POST /admin/scene`: the office's theme, its visitor (a name, the days as several `day` fields,
-/// the hours `from` and `until`) and whether gifts are on (a box that was not ticked means off). An
-/// empty name means no visitor.
+/// the hours `from` and `until`) and whether gifts and the music box are on (a box that was not
+/// ticked means off). An empty name means no visitor.
 fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
     let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
     let theme = auth::field(fields, "theme").unwrap_or("auto").trim();
@@ -932,6 +964,7 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
         return back("err", "Geliş saati gidiş saatinden önce olmalı.");
     }
     let gifts = auth::field(fields, "gifts") == Some("1");
+    let music = auth::field(fields, "music") == Some("1");
     let scene = Scene {
         theme,
         visitor: VisitorRule {
@@ -941,11 +974,15 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
             until,
         },
         gifts,
+        music,
     }
     .checked();
-    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, gifts, %peer, "admin set the office's theme, visitor and gifts");
+    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, gifts, music, %peer, "admin set the office's theme, visitor, gifts and music box");
     office.state().set_scene(scene, now.ms);
-    back("ok", "Tema, ziyaretçi ve hediyeler kaydedildi.")
+    back(
+        "ok",
+        "Tema, ziyaretçi, hediyeler ve müzik kutusu kaydedildi.",
+    )
 }
 
 /// `POST /admin/snow/clear`: melts every snowman in the office at once and goes back to the settings
@@ -959,6 +996,89 @@ fn melt_snow(office: &Office, peer: SocketAddr, now: Now) -> Answer {
         format!("{melted} kardan adam eritildi.")
     };
     redirect(&noticed("/admin/settings", "ok", &text))
+}
+
+/// `GET /admin/music`: the songs of the music box. The query's `link`, `title`, `artist` and `length`
+/// fill the form, for a song to change or one that was refused.
+fn music_songs(
+    office: &Office,
+    query: &[(String, String)],
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+    now: Now,
+) -> Answer {
+    let state = office.state();
+    let on: Vec<(String, bool)> = state
+        .plays
+        .iter()
+        .filter(|play| play.unfinished(now.ms))
+        .map(|play| (play.song.clone(), play.start <= now.ms))
+        .collect();
+    let view = MusicPage {
+        songs: state.songs(),
+        changed: state.songs_changed(),
+        on: &on,
+        open: state.scene().music,
+        coin_price: state.catalog().music().coin_price,
+        form: SONG_FIELDS.map(|name| auth::field(query, name).unwrap_or_default()),
+    };
+    html_answer(
+        StatusCode::OK,
+        admin::music_page(&view, csrf, session, notice),
+    )
+}
+
+/// The fields of the form that adds a song, as [`SongForm::read`] takes them.
+const SONG_FIELDS: [&str; 4] = ["link", "title", "artist", "length"];
+
+/// `POST /admin/music/song`, `/admin/music/remove` and `/admin/music/reset`: puts a song in the box or
+/// changes the one of the same video, takes one out, or puts the compiled-in list back. A song that was
+/// refused goes back into the form, so nothing has to be typed again.
+fn change_songs(
+    office: &Office,
+    peer: SocketAddr,
+    route: Route,
+    fields: &[(String, String)],
+    now: Now,
+) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/music", kind, text));
+    if route == Route::AdminSongsReset {
+        info!(%peer, "admin put the standard list of songs back");
+        office.state().reset_songs(now.ms);
+        return back("ok", "Standart liste geri geldi.");
+    }
+    if route == Route::AdminSongRemove {
+        let id = auth::field(fields, "song").unwrap_or_default();
+        return match office.state().remove_song(id, now.ms) {
+            Some(song) => {
+                info!(song = %song.id, %peer, "admin took a song out of the music box");
+                back("ok", &format!("{} silindi.", song.title))
+            }
+            None => back("err", "Bu şarkı kutuda yok."),
+        };
+    }
+    let [link, title, artist, length] =
+        SONG_FIELDS.map(|name| auth::field(fields, name).unwrap_or_default());
+    let saved = SongForm::read(link, title, artist, length).and_then(|form| {
+        let name = form.title.clone();
+        let video = form.video.clone();
+        let added = office.state().save_song(form, now.ms)?;
+        info!(%video, added, %peer, "admin saved a song of the music box");
+        Ok((name, added))
+    });
+    match saved {
+        Ok((name, true)) => back("ok", &format!("{name} eklendi.")),
+        Ok((name, false)) => back("ok", &format!("{name} güncellendi.")),
+        Err(problem) => {
+            let mut page = "/admin/music".to_owned();
+            for (name, value) in SONG_FIELDS.iter().zip([link, title, artist, length]) {
+                let kept: String = value.chars().take(300).collect();
+                page = noticed(&page, name, &kept);
+            }
+            redirect(&noticed(&page, "err", problem))
+        }
+    }
 }
 
 /// `POST /admin/password`: a new password for the one who knows the old. Its salted hash replaces
@@ -1165,8 +1285,8 @@ fn refused(refusal: Refusal) -> Answer {
 }
 
 /// A refusal with its `code` and `reason`: 403 for an install not in the room, for a thing only an
-/// admin may have, for someone the admin shut out or silenced and for gifts the admin turned off, 404
-/// for an unknown item, slot, thing, person or snowman, 429 for gifts or snowman requests too fast or
+/// admin may have, for someone the admin shut out or silenced and for gifts or a music box the admin
+/// turned off, 404 for an unknown item, slot, thing, person, snowman or song, 429 for gifts or snowman requests too fast or
 /// too many in a day, 409 for the rest.
 fn refused_because(refusal: Refusal, reason: &str) -> Answer {
     if refusal == Refusal::PlaceOffDesk {
@@ -1178,12 +1298,14 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::AdminOnly
         | Refusal::Muted
         | Refusal::Banned
-        | Refusal::GiftsOff => StatusCode::FORBIDDEN,
+        | Refusal::GiftsOff
+        | Refusal::MusicOff => StatusCode::FORBIDDEN,
         Refusal::UnknownItem
         | Refusal::UnknownSlot
         | Refusal::UnknownThing
         | Refusal::UnknownPerson
-        | Refusal::UnknownSnowman => StatusCode::NOT_FOUND,
+        | Refusal::UnknownSnowman
+        | Refusal::UnknownSong => StatusCode::NOT_FOUND,
         Refusal::TooFast | Refusal::GiftLimit => StatusCode::TOO_MANY_REQUESTS,
         Refusal::PlaceOffDesk => StatusCode::BAD_REQUEST,
         Refusal::WrongSlot
@@ -1202,7 +1324,11 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::DeskFull
         | Refusal::SnowFull
         | Refusal::TooTall
-        | Refusal::NoSnow => StatusCode::CONFLICT,
+        | Refusal::NoSnow
+        | Refusal::NoCoin
+        | Refusal::SongWaiting
+        | Refusal::MusicFull
+        | Refusal::TooManySongs => StatusCode::CONFLICT,
     };
     json_answer(
         status,
@@ -1285,6 +1411,43 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
         Ok(answer) => json_answer(StatusCode::OK, &answer),
         Err(refusal) => {
             debug!(user = %request.user, install = %request.install, code = refusal.code(), "gift refused");
+            refused(refusal)
+        }
+    }
+}
+
+/// Sells the caller a coin of the music box, or puts a song on for one. A refusal answers as the
+/// shop's do (see [`refused`]): 403 `musicOff` while the admin turned the box off, 404 `unknownSong`,
+/// 409 `notEnough` for a coin, and `noCoin`, `songWaiting`, `musicFull` or `tooManySongs` for a song.
+fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
+    let now = Now::system().ms;
+    let (user, result) = if route == Route::MusicCoin {
+        let buy = match protocol::parse_music_coin(body) {
+            Ok(buy) => buy,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.buy_coin(&buy).map(|()| {
+            info!(user = %buy.user, "bought a coin of the music box");
+            state.music_answer(&buy.user, now)
+        });
+        (buy.user, result)
+    } else {
+        let play = match protocol::parse_music_play(body) {
+            Ok(play) => play,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.play_song(&play, now).map(|put_on| {
+            info!(user = %play.user, song = %put_on.song, id = put_on.id, "put a song on");
+            state.music_answer(&play.user, now)
+        });
+        (play.user, result)
+    };
+    match result {
+        Ok(answer) => json_answer(StatusCode::OK, &answer),
+        Err(refusal) => {
+            debug!(%user, code = refusal.code(), "music refused");
             refused(refusal)
         }
     }

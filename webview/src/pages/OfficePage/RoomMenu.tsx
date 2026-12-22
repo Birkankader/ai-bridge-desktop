@@ -1,4 +1,4 @@
-import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, EyeIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, CircleStackIcon, EyeIcon, MusicalNoteIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
 import { formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
@@ -24,6 +24,21 @@ export interface GiftMenu {
   onSend: (person: OfficePerson, item: string) => void;
 }
 
+/** What a click on the office's music box offers. */
+export interface MusicMenu {
+  /** The song that plays now, if one does. */
+  playing: string | null;
+  /** The user's own coins, and the tokens for one more. */
+  coins: number;
+  coinPrice: number;
+  /** The user's tokens to spend. */
+  balance: number;
+  locale: string;
+  /** Opens the box's list of songs. */
+  onChoose: () => void;
+  onBuyCoin: () => void;
+}
+
 interface Props {
   pick: RoomPick;
   /** The user's own person id, if they are in the room. */
@@ -37,6 +52,8 @@ interface Props {
   onPutAway: (thing: RoomThing) => void;
   /** The gifts one can send a person; null from a server without gifts. */
   gifts?: GiftMenu | null;
+  /** The office's music box; null for an office without one. */
+  music?: MusicMenu | null;
   /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
   onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
@@ -118,6 +135,38 @@ function snowmanEntries(
   return entries;
 }
 
+/** The entries for a click on the music box: what plays or how many coins one has, its songs, and a coin to buy. */
+function musicEntries(
+  music: MusicMenu | null | undefined,
+  blocked: string | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): RailMenuEntry[] {
+  if (!music) return [];
+  const price = formatTokens(music.coinPrice, music.locale);
+  const poor = music.balance < music.coinPrice;
+  return [
+    { id: 'music', caption: music.playing ? t('music.playingNow', { title: music.playing }) : t('music.box') },
+    {
+      id: 'music.play',
+      label: t('music.play'),
+      icon: <MusicalNoteIcon className="h-4 w-4" />,
+      meta: t('music.coins', { count: music.coins }),
+      disabled: blocked !== null,
+      title: blocked ?? undefined,
+      onSelect: music.onChoose,
+    },
+    {
+      id: 'music.coin',
+      label: t('music.buyCoin'),
+      icon: <CircleStackIcon className="h-4 w-4" />,
+      meta: price,
+      disabled: blocked !== null || poor,
+      title: blocked ?? (poor ? t('music.notEnough', { price }) : undefined),
+      onSelect: music.onBuyCoin,
+    },
+  ];
+}
+
 /** The entries of the menu of a click in the room, as plain data: what was clicked and what can be done. */
 export function roomMenuEntries(
   pick: RoomPick,
@@ -127,7 +176,9 @@ export function roomMenuEntries(
   t: (key: string, options?: Record<string, unknown>) => string,
   actions: Pick<Props, 'onAct' | 'onMove' | 'onPutAway' | 'onDecorate'>,
   gifts?: GiftMenu | null,
+  music?: MusicMenu | null,
 ): RailMenuEntry[] {
+  if (pick.target === 'jukebox') return musicEntries(music, blocked, t);
   if (pick.person) return giftEntries(pick.person, me, blocked, gifts, t);
   if (pick.snowman) return snowmanEntries(pick.snowman, me, ownerName, blocked, t, actions.onDecorate);
   const entries: RailMenuEntry[] = [];
@@ -170,12 +221,12 @@ export function roomMenuEntries(
 
 /**
  * The small menu at a click in the room: watch outside, drink water, water a plant, move one's own
- * thing, send someone a gift, or dress up a snowman.
+ * thing, send someone a gift, choose a song at the music box, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, onDecorate, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music);
   if (items.length === 0) return null;
-  const label = pick.person ? t('gifts.menuLabel', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : t('menu.label');
+  const label = pick.person ? t('gifts.menuLabel', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;
 }

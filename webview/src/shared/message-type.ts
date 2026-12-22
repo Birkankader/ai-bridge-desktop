@@ -1489,6 +1489,24 @@ export enum MessageType {
    */
   SEND_OFFICE_GIFT = 'SEND_OFFICE_GIFT',
   /**
+   * inbound webview→backend. Buy one coin of the office's music box with this user's tokens; no
+   * payload. One coin plays one song. ACK is the view of GET_OFFICE with the view's `shop` and `music`
+   * (`{ coinPrice, coins, songs: [{ id, title, artist, video, seconds }], plays: [{ id, song, by, start,
+   * seconds }] }`, null from a server without a music box or while its admin turned it off) as the
+   * server answered, or with `refused` and `reason` when the server said no (`notEnough`, `musicOff`,
+   * `muted`, `noMusic` for a server older than the music box, …); ERROR when the office is not
+   * connected or the server cannot be reached.
+   */
+  BUY_OFFICE_COIN = 'BUY_OFFICE_COIN',
+  /**
+   * inbound webview→backend. Put `{ song }`, the id of a song of the music box, on for everyone in the
+   * office, for one of this user's coins. It starts at `start` on the server's clock, after the songs
+   * already waiting; each app plays the song's YouTube video (`video`) itself, so the server needs no
+   * internet. ACK and ERROR as BUY_OFFICE_COIN; `refused` is also `noCoin`, `songWaiting`, `musicFull`,
+   * `tooManySongs` or `unknownSong`. ERROR too when `song` is malformed.
+   */
+  PLAY_OFFICE_SONG = 'PLAY_OFFICE_SONG',
+  /**
    * inbound webview→backend. Build a snowman with everyone while the office is dressed for the New
    * Year (the view's `snowmen` is a list then, null otherwise): `{ action: 'roll', x, z, r }` rolls a
    * new one-ball snowman of radius `r` (0.06 to 0.32) at `x`, `z` on the desks' floor (the frame of a

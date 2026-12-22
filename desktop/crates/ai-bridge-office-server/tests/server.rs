@@ -752,6 +752,94 @@ async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_rea
 }
 
 #[tokio::test]
+async fn a_song_put_on_for_a_coin_plays_for_everyone_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(Arc::new(office), listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000006";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = |user: &str, tokens: u64| {
+        json!({
+            "protocol": 1, "user": user, "name": user, "install": install, "state": "idle",
+            "usage": { today.clone(): { "input": tokens, "output": 0 } }
+        })
+    };
+    let ask = |user: &str, song: &str| json!({ "protocol": 1, "user": user, "install": install, "song": song });
+    let first = post(address, "/v1/presence", &presence("ayse", 25_000))
+        .await
+        .json();
+    post(address, "/v1/presence", &presence("mehmet", 0)).await;
+    let box_ = &first["music"];
+    assert_eq!(box_["coinPrice"], 20_000, "one percent of two million");
+    assert_eq!((&box_["coins"], &box_["plays"]), (&json!(0), &json!([])));
+    let song = box_["songs"][0].clone();
+    let id = song["id"].as_str().unwrap().to_owned();
+    // What an app needs to play it by itself: this server never reaches the internet.
+    assert_eq!(song["video"].as_str().unwrap().len(), 11);
+
+    let without = post(address, "/v1/music/play", &ask("ayse", &id)).await;
+    assert_eq!(without.status, 409);
+    assert_eq!(without.json()["code"], "noCoin");
+    let bought = post(address, "/v1/music/coin", &ask("ayse", &id)).await;
+    assert_eq!(
+        bought.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&bought.body)
+    );
+    assert_eq!(bought.json()["music"]["coins"], 1);
+    assert_eq!(bought.json()["shop"]["wallet"]["balance"], 5_000);
+    let poor = post(address, "/v1/music/coin", &ask("ayse", &id)).await;
+    assert_eq!(
+        (poor.status, &poor.json()["code"]),
+        (409, &json!("notEnough"))
+    );
+    let unknown = post(address, "/v1/music/play", &ask("ayse", "no.song")).await;
+    assert_eq!(
+        (unknown.status, &unknown.json()["code"]),
+        (404, &json!("unknownSong"))
+    );
+
+    let played = post(address, "/v1/music/play", &ask("ayse", &id)).await;
+    assert_eq!(
+        played.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&played.body)
+    );
+    let played = played.json();
+    assert_eq!(played["music"]["coins"], 0);
+    let plays = &played["music"]["plays"];
+    let start = plays[0]["start"].as_u64().unwrap();
+    assert_eq!(
+        *plays,
+        json!([{ "id": 1, "song": id, "by": "ayse", "start": start, "seconds": song["seconds"] }])
+    );
+    let heard = post(address, "/v1/presence", &presence("mehmet", 0))
+        .await
+        .json();
+    assert_eq!(
+        heard["music"]["plays"], *plays,
+        "the same moment for everyone"
+    );
+    assert!(start > heard["now"].as_u64().unwrap() - 60_000);
+
+    let _ = stop.send(());
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_http() {
     use ai_bridge_office_server::catalog::Catalog;
     use ai_bridge_office_server::protocol::day_key;

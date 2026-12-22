@@ -48,6 +48,10 @@ export interface UseOffice {
   placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
   /** Send `item`, a gift of the shop, to the person `to`, paid with the user's tokens. */
   sendGift: (to: string, item: string) => Promise<ShopOutcome>;
+  /** Buy one coin of the office's music box with the user's tokens. */
+  buyCoin: () => Promise<ShopOutcome>;
+  /** Put a song of the music box on for the whole office, for one of the user's coins. */
+  playSong: (song: string) => Promise<ShopOutcome>;
   /** Roll a snowball, move a snowman, put one on another or dress one up. */
   buildSnowman: (action: SnowAction) => Promise<ShopOutcome>;
 }
@@ -148,10 +152,13 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
+  const buyCoin = useCallback(() => shop(MessageType.BUY_OFFICE_COIN, {}), [shop]);
+  const playSong = useCallback((song: string) => shop(MessageType.PLAY_OFFICE_SONG, { song }), [shop]);
+
   const buildSnowman = useCallback(
     (action: SnowAction) => shop(MessageType.BUILD_OFFICE_SNOWMAN, { ...action }),
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buildSnowman };
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, buildSnowman };
 }

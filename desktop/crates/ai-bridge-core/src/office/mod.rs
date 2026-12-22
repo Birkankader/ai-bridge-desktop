@@ -14,7 +14,9 @@
 //! the things on their desk (`arrange`), and for the things the user buys for the office's lounge and
 //! where they stand there (`room`): everyone sees them, and only their buyer moves them. A gift the
 //! user sends someone at their desk (`gift`) is paid from the wallet too, and the gifts under way are
-//! kept as the server sent them. While the room is dressed for the New Year the user builds snowmen
+//! kept as the server sent them; so is a coin of the office's music box (`buy_coin`), which plays one
+//! song for everyone (`play_song`). The server only says which song plays from when; the page plays it.
+//! While the room is dressed for the New Year the user builds snowmen
 //! with everyone (`snowman`); the server keeps them in memory, and the app keeps its list as it came.
 //!
 //! While the user lets it (`shareStatus`, absent means on), a presence also says whether they are away
@@ -70,6 +72,10 @@ const NOT_CONNECTED: &str = "The office is not connected, so nothing can be boug
 /// The code of a refusal from a server older than gifts (it answers 404 with no code).
 pub const NO_GIFTS: &str = "noGifts";
 const NO_GIFTS_REASON: &str = "This office server is older than gifts, so none can be sent.";
+/// The code of a refusal from a server older than the music box (it answers 404 with no code).
+pub const NO_MUSIC: &str = "noMusic";
+const NO_MUSIC_REASON: &str =
+    "This office server is older than the music box, so it plays nothing.";
 /// The code of a refusal from a server older than snowmen (it answers 404 with no code).
 pub const NO_SNOWMEN: &str = "noSnowmen";
 const NO_SNOWMEN_REASON: &str = "This office server is older than snowmen, so none can be built.";
@@ -236,6 +242,9 @@ struct Inner {
     /// The gifts under way (`[{ id, item, from, to, start, lasts }]`) as the server sent them; null
     /// when it sends none: a server from before gifts, or one whose admin turned them off.
     gifts: Value,
+    /// The music box (`{ coinPrice, coins, songs, plays }`) as the server sent it; null from a server
+    /// from before it, or one whose admin turned it off.
+    music: Value,
     /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
     /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
     snowmen: Value,
@@ -304,6 +313,7 @@ struct PresenceAnswer {
     theme: Value,
     visitor: Value,
     gifts: Value,
+    music: Value,
     snowmen: Value,
     now: Option<u64>,
     every: u64,
@@ -388,6 +398,7 @@ impl Office {
                 theme: Value::Null,
                 visitor: Value::Null,
                 gifts: Value::Null,
+                music: Value::Null,
                 snowmen: Value::Null,
                 server_now: None,
                 clock_offset: None,
@@ -547,6 +558,7 @@ impl Office {
         view.insert("theme".into(), inner.theme.clone());
         view.insert("visitor".into(), inner.visitor.clone());
         view.insert("gifts".into(), inner.gifts.clone());
+        view.insert("music".into(), inner.music.clone());
         view.insert("snowmen".into(), inner.snowmen.clone());
         view.insert(
             "serverNow".into(),
@@ -616,6 +628,7 @@ impl Office {
             inner.theme = Value::Null;
             inner.visitor = Value::Null;
             inner.gifts = Value::Null;
+            inner.music = Value::Null;
             inner.snowmen = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
@@ -752,6 +765,7 @@ impl Office {
                 inner.theme = answer.theme;
                 inner.visitor = answer.visitor;
                 inner.gifts = answer.gifts;
+                inner.music = answer.music;
                 inner.snowmen = answer.snowmen;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
@@ -923,6 +937,45 @@ impl Office {
         Ok(Ok(gift.clone()))
     }
 
+    /// Buys one coin of the office's music box for the user's tokens. Answers as [`Office::play_song`].
+    pub async fn buy_coin(&self) -> Result<Result<(), Refused>, String> {
+        self.music("/v1/music/coin", json!({})).await
+    }
+
+    /// Puts `song`, checked by the caller, on for everyone in the office, for one of the user's coins.
+    /// `Ok(Ok(()))` when the server did it (its new shop and music box are kept), `Ok(Err(_))` when it
+    /// said no (`noMusic` when it is older than the music box), an error when it could not be asked.
+    pub async fn play_song(&self, song: &str) -> Result<Result<(), Refused>, String> {
+        self.music("/v1/music/play", json!({ "song": song })).await
+    }
+
+    async fn music(&self, path: &str, fields: Value) -> Result<Result<(), Refused>, String> {
+        let (url, body) = self.request(fields)?;
+        let (status, answer) = send(&url, path, &body).await?;
+        if status == 404 && answer["code"].as_str().is_none() {
+            return Ok(Err(Refused {
+                code: NO_MUSIC.to_owned(),
+                reason: NO_MUSIC_REASON.to_owned(),
+            }));
+        }
+        if !(200..300).contains(&status) {
+            return refused(status, &answer).map(Err);
+        }
+        let kept = |field: &str| {
+            answer
+                .get(field)
+                .filter(|value| value.is_object())
+                .ok_or_else(|| WRONG_ANSWER.to_owned())
+        };
+        let (shop, music) = (kept("shop")?, kept("music")?);
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.shop = shop.clone();
+            inner.music = music.clone();
+        }
+        Ok(Ok(()))
+    }
+
     /// Builds a snowman with everyone on the server this install is connected to: `fields` (an
     /// `action` and what it names, checked by the caller) go to `POST /v1/snowman` as they came.
     /// `Ok(Ok(()))` when the server did it (its list of snowmen is kept), `Ok(Err(_))` when it said no
@@ -1052,6 +1105,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.theme = Value::Null;
     inner.visitor = Value::Null;
     inner.gifts = Value::Null;
+    inner.music = Value::Null;
     inner.snowmen = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
@@ -1224,6 +1278,12 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(gifts @ Value::Array(_)) => gifts.clone(),
         _ => Value::Null,
     };
+    // A server from before the music box sends no `music`, and one sends none while its admin turned it
+    // off.
+    let music = match answer.get("music") {
+        Some(music @ Value::Object(_)) => music.clone(),
+        _ => Value::Null,
+    };
     // A server from before snowmen sends no `snowmen`, and one sends none while the room is not
     // dressed for the New Year.
     let snowmen = match answer.get("snowmen") {
@@ -1244,6 +1304,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         theme,
         visitor,
         gifts,
+        music,
         snowmen,
         now: answer["now"].as_u64(),
         every,

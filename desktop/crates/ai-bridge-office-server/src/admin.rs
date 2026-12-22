@@ -1,5 +1,6 @@
 //! The admin pages: the office with names (`GET /`), one person and everything the admin can do to
-//! them (`GET /admin/person`), the rules and the password (`GET /admin/settings`) and the login.
+//! them (`GET /admin/person`), the songs of the music box (`GET /admin/music`), the rules and the
+//! password (`GET /admin/settings`) and the login.
 //!
 //! This is the one place names leave the server next to token counts, and the one place anything in
 //! the office can be changed by hand, so it is closed by default: without a password only the server
@@ -18,7 +19,9 @@ use jiff::Timestamp;
 use crate::auth::encode_component;
 use crate::catalog::Area;
 use crate::moderation::{AdminDetail, Flag, LogEntry, Rules};
+use crate::music::Song;
 use crate::scene::{day_name, Scene, ThemeChoice};
+use crate::songs::{length_text, MAX_SONGS, MAX_SONG_TEXT};
 use crate::state::{AdminPerson, AdminView, Ranked, RoomState};
 
 /// Escapes text for HTML element content and quoted attributes. Every string a client sent (names,
@@ -122,6 +125,7 @@ a { color:var(--accent); }
 .meta { color:var(--soft); font-size:13px; }
 nav { display:flex; gap:14px; align-items:center; font-size:14px; }
 nav form { display:inline; }
+.side label { display:inline-block; margin-right:12px; }
 h2 { margin:0 0 12px; font-size:17px; }
 h2 small { color:var(--soft); font-weight:normal; font-size:13px; margin-left:6px; }
 h3 { margin:18px 0 8px; font-size:14px; color:var(--soft); text-transform:uppercase; letter-spacing:0.04em; }
@@ -209,7 +213,7 @@ fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
 /// whether there is one to log out of.
 fn nav(csrf: &str, session: bool) -> String {
     let mut out = String::from(
-        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
     );
     if session {
         let _ = write!(
@@ -864,7 +868,7 @@ pub enum PasswordForm {
     Fixed,
 }
 
-/// The card of the office's theme, visitor and gifts: one form to `POST /admin/scene`.
+/// The card of the office's theme, visitor, gifts and music box: one form to `POST /admin/scene`.
 fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
     page.push_str("<section class=\"card\">\n<h2>Ofis teması, ziyaretçi ve hediyeler</h2>\n");
     let _ = write!(
@@ -917,10 +921,14 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
          <h3>Hediyeler</h3>\
          <p><label><input type=\"checkbox\" name=\"gifts\" value=\"1\"{}> Hediyeler</label></p>\
          <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez. Hediyenin fiyatının yarısı, aşağı yuvarlanarak, alanın cüzdanına geçer.</p>\
+         <h3>Müzik kutusu</h3>\
+         <p><label><input type=\"checkbox\" name=\"music\" value=\"1\"{}> Müzik kutusu</label></p>\
+         <p class=\"hint\">Açıkken herkes tokenla aldığı jetonla listeden şarkı çaldırabilir ve şarkı ofis sayfası açık olan herkeste çalar. Kapatınca müzik hemen durur; sırada bekleyen şarkıların jetonları geri verilir. Şarkıları <a href=\"/admin/music\">Müzik kutusu</a> sayfasından seçebilirsiniz.</p>\
          <button>Kaydet</button></form>",
         visitor.from,
         visitor.until,
         if scene.gifts { " checked" } else { "" },
+        if scene.music { " checked" } else { "" },
     );
     // A form of its own: melting is done at once, never with a save of the settings above.
     let _ = writeln!(
@@ -1006,6 +1014,115 @@ pub fn settings_page(
         }
     }
     page.push_str("<p class=\"hint\">Şifre hiçbir yerde kendisi olarak durmaz: dosyada yalnızca tuzlanmış özeti (PBKDF2-HMAC-SHA256) tutulur. Şifre değişince açık bütün oturumlar kapanır.</p>\n</section>\n");
+    foot(&mut page);
+    page
+}
+
+/// What the page of the music box's songs shows.
+pub struct MusicPage<'a> {
+    pub songs: &'a [Song],
+    /// Whether the list is the admin's own, so the standard one can be put back.
+    pub changed: bool,
+    /// Per song that plays or waits, whether it plays now.
+    pub on: &'a [(String, bool)],
+    /// Whether the box is on at all (`Scene::music`).
+    pub open: bool,
+    pub coin_price: u64,
+    /// What the form holds: a song to change, or what was refused; `link`, `title`, `artist`, `length`.
+    pub form: [&'a str; 4],
+}
+
+/// The songs of the music box (`GET /admin/music`): a form that adds one (`POST /admin/music/song`) and
+/// every song with a way to change it, to take it out (`POST /admin/music/remove`) and to put the
+/// standard list back (`POST /admin/music/reset`).
+pub fn music_page(view: &MusicPage, csrf: &str, session: bool, notice: &Notice) -> String {
+    let mut page = String::with_capacity(16 * 1024);
+    head(
+        &mut page,
+        "Müzik kutusu · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+
+    page.push_str("<section class=\"card\">\n<h2>Şarkı ekle ya da düzenle</h2>\n");
+    let [link, title, artist, length] = view.form.map(escape);
+    let _ = writeln!(
+        page,
+        "<form method=\"post\" action=\"/admin/music/song\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <p><label>YouTube bağlantısı<br><input type=\"text\" name=\"link\" value=\"{link}\" placeholder=\"https://www.youtube.com/watch?v=…\" size=\"52\" maxlength=\"300\" required style=\"max-width:100%\"></label></p>\
+         <p class=\"side\"><label>Şarkı<br><input type=\"text\" name=\"title\" value=\"{title}\" maxlength=\"{MAX_SONG_TEXT}\" size=\"28\" required></label> \
+         <label>Sanatçı<br><input type=\"text\" name=\"artist\" value=\"{artist}\" maxlength=\"{MAX_SONG_TEXT}\" size=\"24\" required></label> \
+         <label>Süre<br><input type=\"text\" name=\"length\" value=\"{length}\" placeholder=\"3:45\" size=\"6\" maxlength=\"5\" required></label></p>\
+         <button>Kaydet</button></form>",
+        escape(csrf),
+    );
+    page.push_str("<p class=\"hint\">Sunucunun interneti olmadığı için şarkının adını ve süresini YouTube'dan kendisi alamaz: süreyi videoda gördüğünüz gibi yazın. Kısa yazarsanız şarkı yarıda kesilir, uzun yazarsanız sonunda sessizlik olur.</p>\n");
+    page.push_str("<p class=\"hint\">Listede olan bir bağlantıyı yeniden kaydederseniz o şarkının bilgileri değişir. Bazı videoların sahibi YouTube dışında çalınmasına izin vermez; ekledikten sonra ofiste bir kez deneyin.</p>\n</section>\n");
+
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Kutudaki şarkılar <small>{} şarkı, en çok {MAX_SONGS} · bir jeton {} token</small></h2>",
+        view.songs.len(),
+        thousands(view.coin_price),
+    );
+    if !view.open {
+        page.push_str("<p>Müzik kutusu şu an kapalı, ofiste görünmüyor. <a href=\"/admin/settings\">Kurallar ve şifre</a> sayfasından açabilirsiniz.</p>\n");
+    }
+    if view.songs.is_empty() {
+        page.push_str("<p class=\"empty\">Kutuda şarkı yok.</p>\n");
+    } else {
+        page.push_str("<div style=\"overflow-x:auto\"><table>\n<tr><th>Şarkı</th><th>Sanatçı</th><th class=\"num\">Süre</th><th></th></tr>\n");
+        for song in view.songs {
+            let mark = match view.on.iter().find(|(id, _)| *id == song.id) {
+                Some((_, true)) => "<span class=\"tag gold\">çalıyor</span>",
+                Some((_, false)) => "<span class=\"tag grey\">sırada</span>",
+                None => "",
+            };
+            let length = length_text(song.seconds);
+            let watch = format!("https://www.youtube.com/watch?v={}", song.video);
+            let part = crate::auth::encode_component;
+            let change = format!(
+                "/admin/music?link={}&title={}&artist={}&length={}",
+                part(&watch),
+                part(&song.title),
+                part(&song.artist),
+                part(&length)
+            );
+            let _ = writeln!(
+                page,
+                "<tr><td>{}{mark}</td><td>{}</td><td class=\"num\">{length}</td>\
+                 <td class=\"num\"><a href=\"{}\" target=\"_blank\" rel=\"noreferrer\">YouTube</a> · \
+                 <a href=\"{}\">Düzenle</a> \
+                 <form method=\"post\" action=\"/admin/music/remove\" class=\"inline\">\
+                 <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+                 <input type=\"hidden\" name=\"song\" value=\"{}\">\
+                 <button class=\"quiet small\">Sil</button></form></td></tr>",
+                escape(&song.title),
+                escape(&song.artist),
+                escape(&watch),
+                escape(&change),
+                escape(csrf),
+                escape(&song.id),
+            );
+        }
+        page.push_str("</table></div>\n");
+    }
+    page.push_str("<p class=\"hint\">Çalan bir şarkıyı silerseniz herkeste durur. Sırada bekleyeni silerseniz jetonu geri verilir ve arkasındakiler öne gelir.</p>\n");
+    if view.changed {
+        let _ = writeln!(
+            page,
+            "<form method=\"post\" action=\"/admin/music/reset\">\
+             <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+             <p><button class=\"quiet\">Standart listeye dön</button></p></form>\
+             <p class=\"hint\">Eklediğiniz ve değiştirdiğiniz şarkılar gider, sunucuyla gelen liste geri gelir.</p>",
+            escape(csrf)
+        );
+    } else {
+        page.push_str("<p class=\"hint\">Bu, sunucuyla gelen standart liste. İlk değişiklikten sonra liste sizin olur; sunucu güncellemeleri ona dokunmaz.</p>\n");
+    }
+    page.push_str("</section>\n");
     foot(&mut page);
     page
 }
@@ -1210,6 +1327,7 @@ mod tests {
                 until: 16,
             },
             gifts: false,
+            music: false,
         };
         let page = settings_page(
             &Rules::default(),
@@ -1234,6 +1352,7 @@ mod tests {
             .next()
             .unwrap();
         assert!(form.contains("name=\"gifts\""), "inside the scene's form");
+        assert!(form.contains("name=\"music\" value=\"1\"> Müzik kutusu"));
         // The snowmen in the same card, below the scene's form, with a form of their own.
         assert!(
             !form.contains("/admin/snow/clear"),
@@ -1261,6 +1380,7 @@ mod tests {
             &Notice::default(),
         );
         assert!(on.contains("name=\"gifts\" value=\"1\" checked> Hediyeler"));
+        assert!(on.contains("name=\"music\" value=\"1\" checked> Müzik kutusu"));
         assert!(page.contains("action=\"/admin/scene\""));
         assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
         assert!(page.contains("name=\"theme\" value=\"auto\">"));
@@ -1281,6 +1401,68 @@ mod tests {
         assert_eq!(
             page.matches("name=\"csrf\" value=\"tok\"").count(),
             page.matches("<form").count()
+        );
+    }
+
+    #[test]
+    fn the_music_page_lists_the_songs_and_escapes_them() {
+        let songs = [
+            Song {
+                id: "one".into(),
+                title: "<b>Bir</b> & \"iki\"".into(),
+                artist: "Ada".into(),
+                video: "dQw4w9WgXcQ".into(),
+                seconds: 185,
+            },
+            Song {
+                id: "two".into(),
+                title: "İkinci".into(),
+                artist: "Can".into(),
+                video: "aaaaaaaaaaa".into(),
+                seconds: 60,
+            },
+        ];
+        let view = MusicPage {
+            songs: &songs,
+            changed: true,
+            on: &[("one".into(), true), ("two".into(), false)],
+            open: true,
+            coin_price: 2_000_000,
+            form: ["\"><script>", "", "", "3:4"],
+        };
+        let page = music_page(&view, "tok", true, &Notice::default());
+        assert!(
+            !page.contains("<script") && !page.contains("<b>Bir"),
+            "{page}"
+        );
+        assert!(page.contains("name=\"length\" value=\"3:4\""));
+        assert!(page.contains("çalıyor</span>") && page.contains("sırada</span>"));
+        assert!(page.contains("<td class=\"num\">3:05</td>"));
+        assert!(page.contains("href=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\""));
+        // Change opens the same page with the song in the form.
+        assert!(page.contains("&amp;artist=Ada&amp;length=3%3A05\">Düzenle"));
+        assert!(page.contains("name=\"song\" value=\"two\""));
+        assert!(page.contains("/admin/music/reset"));
+        assert_eq!(
+            page.matches("name=\"csrf\" value=\"tok\"").count(),
+            page.matches("<form").count()
+        );
+        assert!(!page.contains("şu an kapalı"));
+
+        let empty = MusicPage {
+            songs: &[],
+            changed: false,
+            on: &[],
+            open: false,
+            coin_price: 1,
+            form: [""; 4],
+        };
+        let page = music_page(&empty, "tok", true, &Notice::default());
+        assert!(page.contains("Kutuda şarkı yok.") && page.contains("şu an kapalı"));
+        assert!(!page.contains("/admin/music/reset"), "nothing to put back");
+        assert!(
+            page.contains("href=\"/admin/music\">Müzik kutusu"),
+            "in the header"
         );
     }
 

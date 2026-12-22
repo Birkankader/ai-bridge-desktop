@@ -178,11 +178,18 @@ const TOWARD_VIEWER = Math.atan2(1, 1.25);
 
 // --- the floor ----------------------------------------------------------------------------------
 
+/** Where the office's music box stands: its back to the left wall, between the bookshelf and the cooler. */
+export function jukeboxSpot(floor: Bounds): Point {
+  const shelfWidth = Math.min(2.2, (floor.maxZ - floor.minZ) * 0.35);
+  return { x: floor.minX + 0.25, z: floor.minZ + 0.35 + shelfWidth + 1.0 };
+}
+
 /**
  * The plan of the floor for this layout, `floor` being the room inside its walls. The bookshelf,
- * the cooler and the plants stand where OfficeScene's `buildRoom` puts them.
+ * the cooler, the plants and, in an office with one, the music box stand where OfficeScene's
+ * `buildRoom` puts them.
  */
-export function floorPlan(layout: Layout, floor: Bounds): FloorPlan {
+export function floorPlan(layout: Layout, floor: Bounds, jukebox = false): FloorPlan {
   const desks = layout.desks.map(desk => ({
     minX: desk.minX, maxX: desk.maxX, minZ: desk.z - SIDE_DEPTH, maxZ: desk.z + SIDE_DEPTH,
   }));
@@ -208,6 +215,7 @@ export function floorPlan(layout: Layout, floor: Bounds): FloorPlan {
     rounds.push({ x: floor.minX + 0.4, z: coolerZ, r: 0.27 });
     if (onRail(coolerZ)) sights.push({ x: left, z: coolerZ, rung: null, face: -Math.PI / 2 });
   }
+  if (jukebox) rounds.push({ ...jukeboxSpot(floor), r: 0.4 });
   const shelfZ = (shelf.minZ + shelf.maxZ) / 2;
   if (onRail(shelfZ)) sights.push({ x: left, z: shelfZ, rung: null, face: -Math.PI / 2 });
   return { floor, desks, shelf, rounds, left, right, rungs, sights };

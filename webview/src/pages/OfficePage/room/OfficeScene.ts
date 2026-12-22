@@ -30,10 +30,12 @@ import {
 import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { dressed, hashId, lookKey, lookOf, type Look } from './look';
+import { buildJukebox, type Jukebox } from './jukebox';
 import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
 import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleOffice, type OfficeFloor } from './officeFloor';
 import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint } from './places';
+import { playingAt, type Play } from './music';
 import { buildDock, buildRobot, type Robot } from './robot';
 import { buildRoomItem, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
 import {
@@ -62,6 +64,7 @@ import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpo
 import {
   createFollower,
   floorPlan,
+  jukeboxSpot,
   follow,
   homeOf,
   JOIN_GRACE,
@@ -91,7 +94,8 @@ import { SANTA_HAT, wearKey, type Wear } from './wear';
  * ({@link OfficeScene.setSeason}) and send a visitor who walks the aisles ({@link OfficeScene.setVisitor}).
  * A click on a person is told to the page as well, for the gifts one can send them; the office's robot
  * brings each gift to its desk, the person drinks or eats it, and the robot takes the empties away
- * ({@link OfficeScene.setGifts}).
+ * ({@link OfficeScene.setGifts}). In an office with a music box one stands by the left wall and shows
+ * whether a song plays ({@link OfficeScene.setMusic}); the page plays the song.
  */
 
 export interface SceneOptions {
@@ -119,9 +123,9 @@ export interface VisitorTalk {
 
 /** Something in the room that was clicked: a place to do something at, or a thing in the lounge. */
 export interface RoomPick {
-  /** `window.<n>`, `cooler`, `plant.back`, `plant.front`, `item.<id>`, `person.<id>` or `snowman.<id>`. */
+  /** `window.<n>`, `cooler`, `jukebox`, `plant.back`, `plant.front`, `item.<id>`, `person.<id>` or `snowman.<id>`. */
   target: string;
-  /** What can be done there; null for a thing in the lounge that is not a plant. */
+  /** What a figure can do there; null for a thing in the lounge that is not a plant, and for the music box. */
   act: ActKind | null;
   /** The thing in the lounge that was clicked, if one was. */
   thing: RoomThing | null;
@@ -465,6 +469,9 @@ export class OfficeScene {
   /** The robots out with a gift, the robot's dock and the robot waiting on it. */
   private readonly robots = new THREE.Group();
   private dock: { pad: THREE.Group; robot: Robot } | null = null;
+  /** The songs on the office's music box, null from a server without one, and the box while it stands. */
+  private music: readonly Play[] | null = null;
+  private jukebox: Jukebox | null = null;
   /** Per person, the gift on their desk this frame, for their figure. */
   private readonly treats = new Map<string, Treat>();
   /**
@@ -1146,6 +1153,23 @@ export class OfficeScene {
     this.schedule(true);
   }
 
+  /**
+   * The songs on the office's music box, as the office server sent them; null from a server without one,
+   * or with it turned off: then no box stands in the room. Its lights go by the server's clock.
+   */
+  setMusic(plays: readonly Play[] | null): void {
+    if (this.disposed) return;
+    const had = this.music !== null;
+    this.music = plays;
+    if (had !== (plays !== null)) {
+      this.plan = floorPlan(this.layout, this.floorBounds(this.layout), plays !== null);
+      this.buildRoom();
+      this.refreshSnow();
+    }
+    this.dirty = true;
+    this.schedule(true);
+  }
+
   private buildGift(gift: OfficeGift, item: GiftItem): DrawnGift {
     const robot = buildRobot(this.materials, this.geometries);
     robot.root.visible = false;
@@ -1514,7 +1538,7 @@ export class OfficeScene {
       this.loungeShown = need.lounge;
       if (need.front !== this.frontRoom) {
         this.frontRoom = need.front;
-        this.plan = floorPlan(this.layout, this.floorBounds(this.layout));
+        this.plan = floorPlan(this.layout, this.floorBounds(this.layout), this.music !== null);
       }
       this.buildRoom();
       this.reframe();
@@ -1625,7 +1649,7 @@ export class OfficeScene {
   private freeOfficePlace(footprint: Footprint, turn: number): RoomPlace | null {
     const covers = this.officeCovers();
     const floors = [this.officeFloor()];
-    if (!this.frontRoom) floors.push(officeFloorOf(floorPlan(this.layout, this.floorBounds(this.layout, true))));
+    if (!this.frontRoom) floors.push(officeFloorOf(floorPlan(this.layout, this.floorBounds(this.layout, true), this.music !== null)));
     for (const office of floors) {
       const place = settleOffice(office, { x: office.width / 2, z: 0.4, turn, floor: 'office' }, footprint, covers);
       if (place) return place;
@@ -2145,6 +2169,7 @@ export class OfficeScene {
     this.snow?.dispose();
     this.snow = null;
     this.tree = null;
+    this.jukebox = null;
     this.disposeOwnGeometries(room);
     room.clear();
     const b = this.floorBounds(this.layout);
@@ -2261,6 +2286,18 @@ export class OfficeScene {
       this.roomPickables.push({ object: cooler, target: 'cooler' });
     }
     room.add(this.place(buildBlob(this.blob, 0.9, 0.35, m), b.minX + 0.4, cooler.position.z));
+
+    // The music box between the bookshelf and the cooler, under the picture.
+    if (this.music !== null) {
+      const jukebox = buildJukebox(m, g);
+      const spot = jukeboxSpot(b);
+      jukebox.object.position.set(spot.x, 0, spot.z);
+      jukebox.object.rotation.y = Math.PI / 2;
+      room.add(jukebox.object);
+      this.roomPickables.push({ object: jukebox.object, target: 'jukebox' });
+      room.add(this.place(buildBlob(this.blob, 1.1, 0.35, m), spot.x + 0.05, spot.z));
+      this.jukebox = jukebox;
+    }
 
     // Big plants in two corners.
     const corner = buildPlant(11, 3.2, m, g);
@@ -2381,7 +2418,7 @@ export class OfficeScene {
       this.buildRoom();
       this.fitted = false;
     }
-    const plan = floorPlan(layout, this.floorBounds(layout));
+    const plan = floorPlan(layout, this.floorBounds(layout), this.music !== null);
     this.plan = plan;
     // The office's things among the desks stand anew in a room of another size, and the lounge beside it.
     if (roomChanged) this.drawThings();
@@ -2715,6 +2752,7 @@ export class OfficeScene {
       this.snowField?.update(now, elapsed);
       this.moveVisitor(now, animate, elapsed, delta);
       this.clock?.update();
+      this.jukebox?.update(elapsed, playingAt(this.music ?? [], now * 1000) !== null);
       if (this.marker) {
         const ring = this.marker.children[0] as THREE.Mesh;
         const pulse = animate ? (Math.sin(elapsed * 2.4) + 1) / 2 : 0.5;

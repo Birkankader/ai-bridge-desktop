@@ -245,6 +245,23 @@ pub struct SendGift {
     pub item: String,
 }
 
+/// A checked `POST /v1/music/coin`: one coin of the music box, paid with the caller's tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicCoin {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+}
+
+/// A checked `POST /v1/music/play`: a song of the music box, paid with one of the caller's coins.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicPlay {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub song: String,
+}
+
 /// The most characters of an interaction's kind.
 const MAX_KIND_CHARS: usize = 24;
 
@@ -420,6 +437,25 @@ pub fn parse_interact(body: &[u8]) -> Result<Interact, String> {
         install,
         kind: kind.to_string(),
         target: shop_id("target", map.get("target"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/music/coin`.
+pub fn parse_music_coin(body: &[u8]) -> Result<MusicCoin, String> {
+    let map = object(body)?;
+    Ok(MusicCoin {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/music/play`.
+pub fn parse_music_play(body: &[u8]) -> Result<MusicPlay, String> {
+    let map = object(body)?;
+    Ok(MusicPlay {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+        song: shop_id("song", map.get("song"))?,
     })
 }
 

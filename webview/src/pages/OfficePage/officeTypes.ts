@@ -8,6 +8,7 @@ import { readInteraction, type Interaction } from './room/acts';
 import { giftEnd, isGiftItem, readGifts, type OfficeGift } from './room/gifts';
 import { readChoice, type LookChoice } from './room/look';
 import { readRoomPlace, type RoomPlace } from './room/lounge';
+import { readMusic, type MusicBox } from './room/music';
 import type { DeskSpot } from './room/deskSpots';
 import { readArrangement, type DeskArrangement } from './room/places';
 import { readSnowmen, type Snowman } from './room/snowman';
@@ -199,6 +200,11 @@ export interface OfficeView {
    */
   gifts?: unknown;
   /**
+   * The office's music box (`{ coinPrice, coins, songs, plays }`), as the office server sent it; null
+   * or absent from a server without one, or one whose admin turned it off.
+   */
+  music?: unknown;
+  /**
    * The snowmen people built (`{ id, x, z, balls, parts, by, at }`), as the office server keeps them
    * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
    */
@@ -330,6 +336,11 @@ export function readVisitor(view: OfficeView | null): OfficeVisitor | null {
 /** The gifts under way as the view has them; null from a server without gifts, or with them turned off. */
 export function readViewGifts(view: OfficeView | null): OfficeGift[] | null {
   return readGifts(view?.gifts);
+}
+
+/** The office's music box as the view has it; null from a server without one, or with it turned off. */
+export function readViewMusic(view: OfficeView | null): MusicBox | null {
+  return readMusic(view?.music);
 }
 
 /** The view's snowmen as this version draws them; null while the office server keeps none. */

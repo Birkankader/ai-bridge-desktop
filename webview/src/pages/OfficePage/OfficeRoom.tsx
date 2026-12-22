@@ -5,6 +5,7 @@ import { ICON_BUTTON_CLASS } from '@/components/Button';
 import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './officeTypes';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
+import type { Play } from './room/music';
 import type { SnowAction, Snowman } from './room/snowman';
 import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type VisitorTalk } from './room/OfficeScene';
 import './office.css';
@@ -58,6 +59,8 @@ interface Props {
   gifts?: readonly OfficeGift[] | null;
   /** The snowmen the office server keeps at New Year, null from a server that keeps none. */
   snowmen?: readonly Snowman[] | null;
+  /** The songs on the office's music box; null for an office without one. */
+  music?: readonly Play[] | null;
   /** Told what the user does with the snow; without it nobody rolls a ball here. */
   onSnowman?: (action: SnowAction) => void;
 }
@@ -71,7 +74,7 @@ const NO_THINGS: readonly RoomThing[] = [];
  */
 export function OfficeRoom({
   people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null, onVisitorTalk, snowmen = null, onSnowman,
+  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, onSnowman,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
@@ -143,6 +146,10 @@ export function OfficeRoom({
   }, [gifts]);
 
   useEffect(() => {
+    scene.current?.setMusic(music);
+  }, [music]);
+
+  useEffect(() => {
     scene.current?.setSnowmen(snowmen);
   }, [snowmen]);
 
@@ -186,7 +193,7 @@ export function OfficeRoom({
         <div className="pointer-events-none absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
           {/* Two lines at most, so it stays under the chat bar (OfficeChat keeps above two lines of it). */}
           <span className="line-clamp-2 min-w-0 rounded-[14px] bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
-            {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : theme === 'newyear' && snowmen !== null && canBuild ? t('snow.hint') : t('room.hint')}
+            {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : theme === 'newyear' && snowmen !== null && canBuild ? t('snow.hint') : t(music === null ? 'room.hint' : 'room.hintMusic')}
           </span>
           <div className="pointer-events-auto flex items-center gap-1">
             {onToggleNight && (

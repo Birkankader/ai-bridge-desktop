@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
+use crate::music::{MusicView, Play, Song};
 use crate::protocol::{
     day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage,
     MAX_ARRANGEMENT_ENTRIES, PROTOCOL,
@@ -23,6 +24,7 @@ use crate::protocol::{
 use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace, SendGift};
 use crate::scene::{Scene, VisitorRow};
 use crate::snow::{Snow, Snowman};
+use crate::songs;
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -254,6 +256,14 @@ pub struct Wallet {
     /// there are none, so a wallet without them is written as before them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub received: u64,
+    /// Coins of the music box the person bought and has not played. Absent from the file while none.
+    #[serde(default, skip_serializing_if = "is_none_left")]
+    pub coins: u32,
+}
+
+/// Whether a count of coins is 0, to leave it out of the data file while it is.
+fn is_none_left(coins: &u32) -> bool {
+    *coins == 0
 }
 
 /// Whether a number is 0, to leave a field out of the data file while it is.
@@ -420,6 +430,18 @@ pub enum Refusal {
     UnknownSnowman,
     /// The room is not dressed for the New Year, so there is no snow.
     NoSnow,
+    /// The admin turned the music box off.
+    MusicOff,
+    /// The music box has no song of this id.
+    UnknownSong,
+    /// The caller has no coin for the music box.
+    NoCoin,
+    /// The song plays or waits already.
+    SongWaiting,
+    /// [`crate::music::MUSIC_QUEUE`] songs play or wait already.
+    MusicFull,
+    /// The caller has [`crate::music::MUSIC_QUEUE_EACH`] songs playing or waiting already.
+    TooManySongs,
 }
 
 impl Refusal {
@@ -456,6 +478,12 @@ impl Refusal {
             Refusal::TooTall => "tooTall",
             Refusal::UnknownSnowman => "unknownSnowman",
             Refusal::NoSnow => "noSnow",
+            Refusal::MusicOff => "musicOff",
+            Refusal::UnknownSong => "unknownSong",
+            Refusal::NoCoin => "noCoin",
+            Refusal::SongWaiting => "songWaiting",
+            Refusal::MusicFull => "musicFull",
+            Refusal::TooManySongs => "tooManySongs",
         }
     }
 
@@ -491,6 +519,12 @@ impl Refusal {
             Refusal::TooTall => "a snowman has at most 3 balls",
             Refusal::UnknownSnowman => "no such snowman in the office",
             Refusal::NoSnow => "there is snow only while the office is dressed for the New Year",
+            Refusal::MusicOff => "the office's admin has turned the music box off",
+            Refusal::UnknownSong => "the music box has no such song",
+            Refusal::NoCoin => "a song takes a coin; buy one first",
+            Refusal::SongWaiting => "the song plays or waits already",
+            Refusal::MusicFull => "as many songs wait as the music box takes",
+            Refusal::TooManySongs => "you have as many songs waiting as one person may",
         }
     }
 }
@@ -708,6 +742,10 @@ pub struct PresenceAnswer {
     /// off. Its presence says this server has gifts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gifts: Option<Vec<Gift>>,
+    /// The music box with the caller's coins and the songs people put on; absent while the admin
+    /// turned it off. Its presence says this server has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicView>,
     /// Every snowman in the office, in the order of their ids, while the room is dressed for the
     /// New Year (an empty list while none stands); absent otherwise. Added by the server's route, as
     /// `theme` is.
@@ -876,6 +914,14 @@ struct FileIn {
     next_gift: u64,
     #[serde(default)]
     gift_sends: BTreeMap<String, Vec<u64>>,
+    /// Added with the music box; a file without them has nothing playing.
+    #[serde(default)]
+    plays: Vec<Play>,
+    #[serde(default)]
+    next_play: u64,
+    /// The admin's own list of songs; absent while the box has the compiled-in one.
+    #[serde(default)]
+    songs: Option<Vec<Song>>,
 }
 
 #[derive(Serialize)]
@@ -898,6 +944,10 @@ struct FileOut<'a> {
     gifts: &'a Vec<Gift>,
     next_gift: u64,
     gift_sends: &'a BTreeMap<String, Vec<u64>>,
+    plays: &'a Vec<Play>,
+    next_play: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    songs: Option<&'a Vec<Song>>,
 }
 
 /// The whole state of the office.
@@ -935,6 +985,13 @@ pub struct State {
     next_gift: u64,
     /// Per sender, when they sent each gift of the last [`GIFT_DAY_MS`]: what the limits count.
     pub(crate) gift_sends: BTreeMap<String, Vec<u64>>,
+    /// The songs put on in the music box and not over yet, in the order they play. Saved, so a song
+    /// paid for is still heard after a restart.
+    pub(crate) plays: Vec<Play>,
+    /// The id the next song put on gets.
+    pub(crate) next_play: u64,
+    /// The admin's own list of songs for the music box; `None` while it has the compiled-in one.
+    pub(crate) songs: Option<Vec<Song>>,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
     /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
@@ -984,6 +1041,13 @@ impl State {
             .last()
             .map_or(1, |gift| gift.id.saturating_add(1))
             .max(file.next_gift);
+        let mut plays = file.plays;
+        plays.sort_by_key(|play| play.id);
+        plays.dedup_by_key(|play| play.id);
+        let next_play = plays
+            .last()
+            .map_or(1, |play| play.id.saturating_add(1))
+            .max(file.next_play);
         Ok(State {
             people: file.people,
             snapshot: file.snapshot,
@@ -1001,6 +1065,9 @@ impl State {
             gifts,
             next_gift,
             gift_sends: file.gift_sends,
+            plays,
+            next_play,
+            songs: file.songs.map(songs::checked),
             day: String::new(),
             snow: Snow::default(),
             catalog: Catalog::default(),
@@ -1041,6 +1108,9 @@ impl State {
             gifts: &self.gifts,
             next_gift: self.next_gift,
             gift_sends: &self.gift_sends,
+            plays: &self.plays,
+            next_play: self.next_play,
+            songs: self.songs.as_ref(),
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -2014,6 +2084,7 @@ impl State {
             theme: None,
             visitor: None,
             gifts: self.scene.gifts.then(|| self.gifts_at(now)),
+            music: self.music_for(caller, now),
             // Only while the theme is the New Year's, which follows the clock too.
             snowmen: None,
         }
@@ -4025,6 +4096,7 @@ mod tests {
                     until: 12,
                 },
                 gifts: false,
+                music: true,
             },
             T0,
         );
@@ -4032,7 +4104,7 @@ mod tests {
         let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(
             text["scene"],
-            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12 }, "gifts": false })
+            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12 }, "gifts": false, "music": true })
         );
         let mut read = State::from_file(&bytes).unwrap();
         assert_eq!(read.scene(), state.scene());

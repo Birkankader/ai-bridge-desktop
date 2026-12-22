@@ -56,6 +56,14 @@ person drinks it until it is finished, not all at once but a sip, then down, the
 when it is finished the same robot comes back for the empties. Gifts cost tokens, come in some variety,
 and are protected against abuse.
 
+User decision, 2026-12-22 (Turkish, paraphrased): the office gets a music box. People put on songs from its
+list; to do so they buy a coin first. A click on the box, then **Play music**, then a song from the box: it
+plays in the whole office, and everyone can turn it down on their own computer. The clients have internet and
+the server has none, so the server sends only which song plays and each client plays it from YouTube. Later
+that day: the admin edits the list on the admin pages, and the video is not shown, only heard. The app is
+used in the user's own office and is not a commercial product, so YouTube's wish for a visible player was set
+aside by the user knowingly.
+
 ## The pieces
 
 | Piece | Where | What it does |
@@ -121,6 +129,13 @@ at most, never on disk.
 When the user sends someone a gift, the gift's id and the id of the person it is for are sent the same way.
 Everyone in the office sees the robot carry it and who it is from. The server keeps the gift until the robot
 has taken the empties away, and for a day when the user sent each one, to count the limits.
+
+When the user buys a coin of the music box, only that is sent the same way; when they put a song on, the
+song's id. Everyone in the office sees who put it on, and the server keeps it until the song is over. The song
+itself comes from YouTube: while one plays, the Office page is open and the music is not turned off on that
+computer, the page loads YouTube's player, unseen (`https://www.youtube-nocookie.com`), so YouTube sees that computer's
+address and which song it plays, as for any embedded video. Nothing of the office or the user is told to it.
+With the music turned off on a computer the player is not loaded and nothing is asked of YouTube.
 
 While the room is dressed for the New Year, when the user rolls a snowball, moves a snowman, stacks one
 on another or puts eyes, a nose, a scarf or a hat on one, what they did is sent the same way: the action,
@@ -265,6 +280,13 @@ Answer `200`:
   brought nothing (a free gift, and a gift from a server before gifts brought tokens). An empty list while
   there is none; absent while the admin has turned gifts off and from a server before gifts, and the room
   then offers none.
+- `music`: the music box for the caller,
+  `{ "coinPrice": 2000000, "coins": 1, "songs": [ { "id": "take.on.me", "title": "Take On Me", "artist": "a-ha", "video": "djV11Xbc914", "seconds": 244 } ], "plays": [ { "id": 7, "song": "take.on.me", "by": "bkader", "start": <ms>, "seconds": 244 } ] }`.
+  `coinPrice` is one coin's price in tokens (with `--price-percent` counted in), `coins` the caller's own.
+  `video` is a YouTube video's id, never an address: a client checks its shape and makes the address itself.
+  `plays` is public: the song that plays and the ones waiting, in order, each with who put it on and its
+  `start` on the server's clock. A song is over `seconds` after its `start` and then gone from the list.
+  Absent while the admin has turned the box off and from a server before it, and the room then has no box.
 - `snowmen`: while the room is dressed for the New Year (`theme` `newyear`), every snowman in the office,
   in the order of their ids, an empty list while none stands; absent otherwise, and from a server before
   snowmen, and the room then offers none. Each is
@@ -553,6 +575,35 @@ that one ends, so the robot never brings two at once. The checks, in their order
 
 A refused gift takes nothing and brings nothing. A server older than gifts answers `404` with no `code`.
 
+### `POST /v1/music/coin` and `POST /v1/music/play`
+
+`{ "protocol": 1, "user": "bkader", "install": "…" }` to `/v1/music/coin` sells the caller one coin of the
+music box for their tokens; `{ "protocol": 1, "user": "bkader", "install": "…", "song": "take.on.me" }` to
+`/v1/music/play` puts a song of the box on for one coin. Both answer
+`200 { "protocol": 1, "shop": { … }, "music": { … } }`, the caller's shop and the music box after it, as in a
+presence answer.
+
+The songs come with the server (`songs.json`: the coin's price and per song `id`, `title`, `artist`, `video`
+and `seconds`) until the admin keeps a list of their own (see [The songs of the box](#the-songs-of-the-box)).
+A song starts three seconds after it is put on, or three seconds after the last one
+waiting ends, so every client has its player open in time. A coin waits in the wallet until it is used, and
+what it cost is spent like any other purchase. The songs put on are kept in `office.json` (`plays`), so a
+restart changes nothing.
+
+| Status | Code | When |
+|------|------|------|
+| `403` | `unknownInstall`, `banned`, `muted` | As for the chat: a muted person can neither buy a coin nor put a song on |
+| `403` | `musicOff` | The admin has turned the music box off |
+| `404` | `unknownSong` | The box has no such song |
+| `409` | `notEnough` | A coin: the caller's balance is below its price |
+| `409` | `tooMany` | A coin: the caller cannot hold more |
+| `409` | `noCoin` | A song: the caller has no coin |
+| `409` | `songWaiting` | A song: it plays or waits already |
+| `409` | `musicFull` | A song: six songs play or wait already |
+| `409` | `tooManySongs` | A song: two of the caller's play or wait already |
+
+A refusal takes nothing. A server older than the music box answers `404` with no `code`.
+
 ### `POST /v1/snowman`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "action": "roll", "x": 3.12, "z": 0.84, "r": 0.3 }`
@@ -611,11 +662,15 @@ runs the office: the room with names, everything of every person, and a way to s
 | `GET /` | The office at a glance: everyone with their state, app version, today's tokens (what counted, and what they reported), balance, things, how the admin set them apart and what looks off about them; the three periods of the leaderboard unmasked; the last acts of the admin |
 | `GET /admin.json` | The same as JSON |
 | `GET /admin/person?id=<id>` | One person: their installs, the last days hour by hour (the hours of the server's clock in which their tokens grew), per day what they reported and what counted, their things, their desk, their look, what they put in the office, and every form below |
-| `GET /admin/settings` | The season, the visitor and the gifts, how many snowmen stand now, the rules of fair play and the admin password |
+| `GET /admin/settings` | The season, the visitor, the gifts and the music box, how many snowmen stand now, the rules of fair play and the admin password |
 | `GET` `POST /admin/login`, `POST /admin/logout` | The login form and the way out |
 | `POST /admin/act` | One act on one person (below) |
 | `POST /admin/rules` | The daily ceiling, the oldest app that counts, and whether what is spent at a computer nobody is at counts (`dailyCap`, `minApp`, `countsUnattended` `1` for a ticked box) |
-| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`), and whether people may send each other gifts (`gifts` `1` for a ticked box) |
+| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`), and whether people may send each other gifts (`gifts` `1` for a ticked box) and whether there is a music box (`music`, the same) |
+| `GET /admin/music` | The songs of the music box, a form that adds one, and what plays and waits. `link`, `title`, `artist` and `length` in the query fill the form (**Düzenle**, or a song that was refused) |
+| `POST /admin/music/song` | Adds a song, or changes the one of the same video: `link` (a YouTube address or a video's id), `title`, `artist` (1 to 80 characters each) and `length` (`3:45`, from `0:10` to `30:00`) |
+| `POST /admin/music/remove` | Takes a song out of the box (`song`: its id) |
+| `POST /admin/music/reset` | Puts the list that came with the server back |
 | `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
 | `POST /admin/password` | A new admin password, with the current one |
 
@@ -668,10 +723,25 @@ Being an admin is a fact of the server (`admins` in `office.json`), set here and
 admin is made by whoever can open the admin pages, on their own person's page. An admin in the room has
 no power there: every act goes through these pages and their password.
 
-**The season, the visitor and the gifts** are kept in `office.json` as `scene`:
-`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 }, "gifts": true }`,
-the defaults while nothing was saved (a `scene` without `gifts` means on). With gifts off nobody can send
-one and the presence answer has no `gifts`, so the robot and its dock are gone from the room. `auto` dresses the room for New Year from 15 December to 6 January of
+#### The songs of the box
+
+The box has the songs that came with the server until the admin changes one; from then on the list is the
+admin's own, kept whole in `office.json` as `songs`, and an update of the server leaves it alone. **Standart
+listeye dön** drops it. It holds at most 100 songs, since every presence answer carries the list, and a file
+edited by hand is read without what is not a song an app can play. The server cannot look anything up on
+YouTube, so the admin types the name and the length; a song a label allows only on YouTube itself shows only
+when an app plays it. The id of an added song is `yt.` and the video's id in hex, so the same video always has
+the same id.
+
+A song taken out while it plays stops at every app's next presence and its coin is spent; one that waits gives
+its coin back, and the ones behind it come forward. A changed length holds for the next time it is put on.
+
+**The season, the visitor, the gifts and the music box** are kept in `office.json` as `scene`:
+`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 }, "gifts": true, "music": true }`,
+the defaults while nothing was saved (a `scene` without `gifts` or `music` means on). With gifts off nobody can send
+one and the presence answer has no `gifts`, so the robot and its dock are gone from the room. With the music box off the
+presence answer has no `music`, the box is gone from the room, the song that plays stops everywhere at the
+next presence, and who put on a song that had not started has their coin back. `auto` dresses the room for New Year from 15 December to 6 January of
 the server's calendar, `off` never, `newyear` always. The visitor comes on the listed days between the
 hours, on the server's clock; an empty name means no visitor. The name is shown over the visitor's figure
 to everyone: write the name the office knows them by. A file edited by hand is read leniently (an unknown
@@ -954,6 +1024,10 @@ that has no `office-server-v<ver>` yet.
   code). The view's `gifts` is the server's list as it sent it, null while the server sends none; a gift's
   `tokens` and the wallet's `received` are absent from a server older than gifts that bring tokens, and the
   page reads them as 0.
+- The music box: `BUY_OFFICE_COIN` (no fields) and `PLAY_OFFICE_SONG { song }` answer the view with the
+  server's `shop` and `music` kept at once, or with `refused` and `reason` (the codes of `/v1/music/…`, and
+  `noMusic` when the server answered 404 with no code). The view's `music` is the server's as it sent it,
+  null while the server sends none.
 - Snowmen: `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }` checks only the shape of
   each field (`action` one of `roll`, `move`, `stack`, `decorate`; `x`, `z`, `r` finite numbers; `id`,
   `onto` positive whole numbers; `part` text; `on` true or false), passes the fields given on as they came
@@ -1166,6 +1240,31 @@ server's `at`, the chair and the room, so every computer shows the same figure a
 hears of it only after it began shows it only when it next draws the room afresh, never with a jump. A
 second thing the person asked for waits until the first is over, and a wander of the room's own under way
 then is let finish first. It works whatever the person's state: a working figure gets up too.
+
+### The music box
+
+While the server has a music box, one stands against the left wall between the bookshelf and the water cooler
+(`room/jukebox.ts`, `jukeboxSpot` in `room/wander.ts`; people, things and snow keep off it). While a song plays
+its lights run, the record turns and notes rise from it, by the server's clock.
+
+- A click on it opens the menu: **Play music** opens the box (`MusicDialog`), **Buy a coin** buys one for its
+  price. The box lists the songs with their length, the user's coins and tokens, what plays and what waits. A
+  song that plays or waits is dimmed, and every song while the user has no coin. The same list opens from the
+  side panel, for someone who cannot click in the room.
+- `MusicPlayer`, in the side panel under the tabs, stays there whichever tab is open. It shows the song, its
+  artist and who put it on. The sound is YouTube's own player (`SongFrame`), started where the office is in
+  the song and moved there again when it is more than three seconds off (a slow start, an advertisement). The
+  player is not shown: it stands see-through in the window's corner, 200 by 200 pixels, since a browser slows
+  down a frame it does not draw. When it waits or is paused for four seconds (a phone's browser starts no
+  sound before a touch, a media key paused it), the card offers **Start**. Under it is this computer's volume, 40 of 100 at first, and a button that turns the music off here: the player is then
+  not loaded. Both are kept in `localStorage` (`aibridge:officeMusic`) and sent nowhere.
+- Music plays only while the Office page is open. With the office open in two windows one of them plays (a Web
+  Lock); the other says so.
+- The page loads no script of YouTube's. It shows a frame of `https://www.youtube-nocookie.com/embed/<video>`,
+  the only outside address `frame-src` of the app's policy allows, and talks to it with `postMessage`, taking
+  messages only from that frame and that origin. When YouTube refuses the video there (some labels allow it only
+  on some addresses, so a paired device that opens the app by a number address can meet it) or cannot be
+  reached, the card says so and offers **Open on YouTube**.
 
 ### Gifts
 

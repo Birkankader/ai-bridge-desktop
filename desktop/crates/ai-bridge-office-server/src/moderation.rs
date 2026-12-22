@@ -741,6 +741,7 @@ impl State {
                     wallet.granted = 0;
                     wallet.taken = 0;
                     wallet.received = 0;
+                    wallet.coins = 0;
                     wallet.owned.clear();
                     wallet.copies.clear();
                     wallet.equipped.clear();

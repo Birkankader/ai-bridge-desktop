@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::music::SongBook;
+
 /// The catalog as compiled in. The webview's tests read the same file, so an item without a model or
 /// a name fails there.
 const CATALOG: &str = include_str!("catalog.json");
@@ -106,6 +108,8 @@ struct File {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalog {
     items: Vec<Item>,
+    /// The music box: its songs and what a coin costs.
+    music: SongBook,
 }
 
 impl Default for Catalog {
@@ -132,17 +136,28 @@ impl Catalog {
                 item
             })
             .collect();
-        Catalog { items }
+        let mut music = SongBook::built_in();
+        let scaled = u128::from(music.coin_price) * percent / 100;
+        music.coin_price = u64::try_from(scaled).unwrap_or(u64::MAX).max(1);
+        Catalog { items, music }
     }
 
     /// A catalog of exactly `items`, prices as given (for tests of a rule no compiled-in item meets).
     #[cfg(test)]
     pub(crate) fn of(items: Vec<Item>) -> Catalog {
-        Catalog { items }
+        Catalog {
+            items,
+            music: SongBook::built_in(),
+        }
     }
 
     pub fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    /// The music box: its songs and what a coin costs.
+    pub fn music(&self) -> &SongBook {
+        &self.music
     }
 
     pub fn item(&self, id: &str) -> Option<&Item> {
@@ -355,6 +370,9 @@ mod tests {
         );
         // A gift's price scales as every price does; how long it lasts does not.
         assert_eq!(half.item("gift.tea").unwrap().price, 500_000);
+        // And so does a coin of the music box; how long a song lasts does not.
+        assert_eq!(half.music().coin_price, full.music().coin_price / 2);
+        assert_eq!(half.music().songs, full.music().songs);
         assert_eq!(half.item("gift.tea").unwrap().lasts, Some(180));
         assert_eq!(dear.item("gift.tea").unwrap().lasts, Some(180));
         assert_eq!(full.area_of("gift.simit"), Area::Gift);

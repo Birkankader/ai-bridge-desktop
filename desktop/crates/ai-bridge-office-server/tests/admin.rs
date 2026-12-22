@@ -677,6 +677,9 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     // Gifts are on out of the box, and the presence answer says so with its list.
     assert!(page.contains("name=\"gifts\" value=\"1\" checked>"));
     assert_eq!(first["gifts"], json!([]));
+    // And so is the music box.
+    assert!(page.contains("name=\"music\" value=\"1\" checked>"));
+    assert_eq!(first["music"]["plays"], json!([]));
     let csrf = settings.csrf();
 
     // Without the form's token nothing changes.
@@ -703,6 +706,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         ("from", "0"),
         ("until", "24"),
         ("gifts", "1"),
+        ("music", "1"),
     ];
     let saved = form(address, "/admin/scene", Some(&session), &every_day).await;
     assert_eq!(saved.status, 303, "{}", saved.text());
@@ -747,7 +751,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     let admin = get(address, "/admin.json", Some(&session)).await.json();
     assert_eq!(
         admin["scene"],
-        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24 }, "gifts": true })
+        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24 }, "gifts": true, "music": true })
     );
     let page = get(address, "/admin/settings", Some(&session)).await.text();
     assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
@@ -776,6 +780,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     assert!(answer.get("theme").is_none(), "{answer}");
     assert!(answer.get("visitor").is_none(), "{answer}");
     assert!(answer.get("gifts").is_none(), "{answer}");
+    assert!(answer.get("music").is_none(), "{answer}");
     let page = get(address, "/admin/settings", Some(&session)).await.text();
     assert!(page.contains("name=\"gifts\" value=\"1\">"));
     let admin = get(address, "/admin.json", Some(&session)).await.json();
@@ -786,8 +791,76 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(
         saved["scene"],
-        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18 }, "gifts": false })
+        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18 }, "gifts": false, "music": false })
     );
+}
+
+#[tokio::test]
+async fn the_admin_keeps_the_music_boxs_songs() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+    let locked = get(address, "/admin/music", None).await;
+    assert_eq!(locked.status, 303, "behind the login");
+    let session = log_in(address, "correct horse").await;
+    let page = get(address, "/admin/music", Some(&session)).await;
+    let csrf = page.csrf();
+    assert!(!page.text().contains("/admin/music/reset"));
+
+    let song = [
+        ("link", "https://youtu.be/newSong_-01?si=x"),
+        ("title", "Yeni <şarkı>"),
+        ("artist", "Ada"),
+        ("length", "3:33"),
+    ];
+    let forged = form(address, "/admin/music/song", Some(&session), &song).await;
+    assert_eq!(forged.status, 403);
+    let save = |length: &'static str| {
+        let mut fields: Vec<(&str, &str)> = vec![("csrf", &csrf)];
+        fields.extend(song);
+        fields[4].1 = length;
+        fields
+    };
+
+    // Refused, what was typed is back in the form.
+    let refused = form(address, "/admin/music/song", Some(&session), &save("333")).await;
+    let back = refused.header("location").unwrap();
+    assert!(back.contains("&err="), "{back}");
+    let page = get(address, &back, Some(&session)).await.text();
+    assert!(page.contains("name=\"title\" value=\"Yeni &lt;şarkı&gt;\""));
+    assert!(page.contains("name=\"length\" value=\"333\""));
+
+    let songs = |answer: &Value| answer["music"]["songs"].as_array().unwrap().clone();
+    let before = songs(&beat(address, "ada", "0.84.0", 0).await.json());
+    let saved = form(address, "/admin/music/song", Some(&session), &save("3:33")).await;
+    let back = saved.header("location").unwrap();
+    assert!(back.starts_with("/admin/music?ok="), "{back}");
+    let after = songs(&beat(address, "ada", "0.84.0", 0).await.json());
+    assert_eq!(after.len(), before.len() + 1, "in every app's list");
+    let added = after.last().unwrap();
+    assert_eq!(added["video"], "newSong_-01");
+    assert_eq!(added["seconds"], 213);
+
+    let id = added["id"].as_str().unwrap().to_owned();
+    let remove = [("csrf", csrf.as_str()), ("song", id.as_str())];
+    let removed = form(address, "/admin/music/remove", Some(&session), &remove).await;
+    assert!(removed.header("location").unwrap().contains("?ok="));
+    let again = form(address, "/admin/music/remove", Some(&session), &remove).await;
+    assert!(again.header("location").unwrap().contains("?err="));
+    let first = before[0]["id"].as_str().unwrap();
+    let remove = [("csrf", csrf.as_str()), ("song", first)];
+    form(address, "/admin/music/remove", Some(&session), &remove).await;
+    let left = songs(&beat(address, "ada", "0.84.0", 0).await.json());
+    assert_eq!(left, before[1..]);
+
+    let page = get(address, "/admin/music", Some(&session)).await.text();
+    assert!(page.contains("/admin/music/reset"));
+    let token = [("csrf", csrf.as_str())];
+    form(address, "/admin/music/reset", Some(&session), &token).await;
+    let answer = beat(address, "ada", "0.84.0", 0).await.json();
+    assert_eq!(songs(&answer), before);
+    running.stop().await;
 }
 
 #[tokio::test]

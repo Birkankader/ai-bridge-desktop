@@ -20,6 +20,8 @@ import { LookPanel } from './LookPanel';
 import { useRoomLight } from './light';
 import { useRoomMotion } from './motion';
 import { MotionNote } from './MotionNote';
+import { MusicDialog } from './MusicDialog';
+import { MusicPlayer } from './MusicPlayer';
 import {
   clockOffsetOf,
   formatTokens,
@@ -30,6 +32,7 @@ import {
   readShop,
   readTheme,
   readViewGifts,
+  readViewMusic,
   readViewSnowmen,
   readVisitor,
   roomPeople,
@@ -48,7 +51,7 @@ import {
 import { PlacePanel } from './PlacePanel';
 import type { ActKind, Interaction } from './room/acts';
 import type { RoomPlace } from './room/lounge';
-import { RoomMenu, type GiftMenu } from './RoomMenu';
+import { RoomMenu, type GiftMenu, type MusicMenu } from './RoomMenu';
 import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
@@ -57,12 +60,13 @@ import { deskOutline } from './room/deskOutlines';
 import { deskSpot, type DeskSpot } from './room/deskSpots';
 import { compactArrangement, sameArrangement, type DeskArrangement, type DeskPlace } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
+import { playingAt, songOf, waitingAt, type Song } from './room/music';
 import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick, VisitorTalk } from './room/OfficeScene';
 import type { SnowAction } from './room/snowman';
 import { VISITOR_ID, VISITOR_WORDS, visitWord } from './room/visitor';
 import { wearKey } from './room/wear';
 import { deskOffer, ShopPanel } from './ShopPanel';
-import { useOffice } from './useOffice';
+import { useOffice, type ShopOutcome } from './useOffice';
 import { HISTORY_MAX, useOfficeChat, useOfficeChatHistory, type OfficeChatHistory as ChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
@@ -172,7 +176,7 @@ function VisitorLine({ visitor, locale }: { visitor: OfficeVisitor; locale: stri
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buildSnowman } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, buildSnowman } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
@@ -227,6 +231,10 @@ export function OfficePage() {
   // The snowmen at New Year, a new list only when one was rolled, moved, stacked, dressed or melted.
   const snowmenKey = JSON.stringify(readViewSnowmen(view));
   const snowmen = useMemo(() => readViewSnowmen(view), [snowmenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The music box, a new object only when a song or a coin came or went.
+  const musicKey = JSON.stringify(readViewMusic(view));
+  const music = useMemo(() => readViewMusic(view), [musicKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [choosingSong, setChoosingSong] = useState(false);
   const counts = stateCounts(people);
   const mine = people.find(person => person.you);
   // Where the chosen desk item would go on the user's own desk as it stands: its slot, or a copy of it
@@ -505,6 +513,41 @@ export function OfficePage() {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }, [deskUpClose, sendGift, t]);
+  // The music box: a coin for tokens, a song for a coin. Each says why not, or null once it is done.
+  const askMusic = useCallback(async (question: () => Promise<ShopOutcome>): Promise<string | null> => {
+    try {
+      const { refused } = await question();
+      return refused
+        ? t(`music.refused.${refused}`, { defaultValue: t(`shop.refused.${refused}`, { defaultValue: t('shop.refused.other') }) })
+        : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }, [t]);
+  const chooseSong = useCallback(() => setChoosingSong(true), []);
+  const putSongOn = useCallback(async (song: Song): Promise<string | null> => {
+    let next = false;
+    const why = await askMusic(async () => {
+      const outcome = await playSong(song.id);
+      const box = readViewMusic(outcome.view);
+      const now = Date.now() + clockOffsetOf(outcome.view);
+      // Something else plays first; the few seconds before a song that is next are no queue.
+      next = box !== null && (playingAt(box.plays, now) !== null || waitingAt(box.plays, now).length > 1);
+      return outcome;
+    });
+    if (why === null) toast.success(t(next ? 'music.queued' : 'music.started', { title: song.title }));
+    return why;
+  }, [askMusic, playSong, t]);
+  const coinFromMenu = useCallback(async () => {
+    const why = await askMusic(buyCoin);
+    if (why === null) toast.success(t('music.coinBought'));
+    else toast.error(why);
+  }, [askMusic, buyCoin, t]);
+  // An office whose box was turned off has nothing to choose from.
+  useEffect(() => {
+    if (music === null) setChoosingSong(false);
+  }, [music]);
+
   // A gift for the user is told once, when it first shows up; those there when the page opened are not.
   const seenGifts = useRef<Set<number> | null>(null);
   useEffect(() => {
@@ -535,6 +578,17 @@ export function OfficePage() {
     locale,
     onSend: (person, item) => void giveGift(person, item),
   };
+  // What a click on the music box offers, read when the menu opens.
+  const musicPlay = music && menu?.target === 'jukebox' ? playingAt(music.plays, Date.now() + offset) : null;
+  const musicMenu: MusicMenu | null = music && menu?.target === 'jukebox' ? {
+    playing: musicPlay ? songOf(music, musicPlay)?.title ?? null : null,
+    coins: music.coins,
+    coinPrice: music.coinPrice,
+    balance: shop?.wallet.balance ?? 0,
+    locale,
+    onChoose: chooseSong,
+    onBuyCoin: () => void coinFromMenu(),
+  } : null;
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
     const shown = shownState(person);
@@ -592,6 +646,7 @@ export function OfficePage() {
             theme={theme}
             visitor={visitor}
             gifts={gifts}
+            music={music?.plays ?? null}
             onVisitorTalk={onVisitorTalk}
             snowmen={snowmen}
             onSnowman={blocked === null ? onSnowman : undefined}
@@ -606,8 +661,23 @@ export function OfficePage() {
               onMove={thing => startPlacing({ item: thing.item, id: thing.id, place: thing.place })}
               onPutAway={thing => void putAway(thing)}
               gifts={giftMenu}
+              music={musicMenu}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
+            />
+          )}
+          {choosingSong && music && (
+            <MusicDialog
+              box={music}
+              offset={offset}
+              balance={shop?.wallet.balance ?? 0}
+              me={me}
+              nameOf={nameOf}
+              locale={locale}
+              blocked={blocked}
+              onBuyCoin={() => askMusic(buyCoin)}
+              onPlay={putSongOn}
+              onClose={() => setChoosingSong(false)}
             />
           )}
           <MotionNote motion={motion} onPlayAnyway={motion.setPlayAnyway} />
@@ -646,6 +716,16 @@ export function OfficePage() {
             size="sm"
             fill
           />
+          {music && (
+            <MusicPlayer
+              box={music}
+              offset={offset}
+              me={me}
+              nameOf={nameOf}
+              idle={tab === 'office'}
+              onChoose={chooseSong}
+            />
+          )}
           {tab === 'look' ? (
             <LookPanel
               id={me ?? view?.me.id ?? ''}

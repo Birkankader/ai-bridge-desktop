@@ -10,10 +10,12 @@ pub mod catalog;
 pub mod chat;
 pub mod config;
 pub mod moderation;
+pub mod music;
 pub mod protocol;
 pub mod scene;
 pub mod server;
 pub mod snow;
+pub mod songs;
 pub mod state;
 pub mod store;
 

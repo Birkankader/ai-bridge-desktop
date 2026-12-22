@@ -26,6 +26,9 @@ pub struct Scene {
     /// Whether people may send each other gifts (`POST /v1/gift`). On unless the admin turned it
     /// off, so a file from before gifts reads as on.
     pub gifts: bool,
+    /// Whether the music box plays (`POST /v1/music/play`). On unless the admin turned it off, so a
+    /// file from before it reads as on.
+    pub music: bool,
 }
 
 impl Default for Scene {
@@ -34,6 +37,7 @@ impl Default for Scene {
             theme: ThemeChoice::default(),
             visitor: VisitorRule::default(),
             gifts: true,
+            music: true,
         }
     }
 }
@@ -122,6 +126,7 @@ impl Scene {
             theme: self.theme,
             visitor: self.visitor.checked(),
             gifts: self.gifts,
+            music: self.music,
         }
     }
 }
@@ -261,23 +266,28 @@ fn describe_visitor(rule: &VisitorRule) -> String {
 }
 
 impl State {
-    /// The theme, the visitor and the gifts switch as the admin set them.
+    /// The theme, the visitor, the gifts and the music box switch as the admin set them.
     pub fn scene(&self) -> &Scene {
         &self.scene
     }
 
-    /// Puts a new theme, visitor and gifts switch in force, with one line in the admin's log.
+    /// Puts a new theme, visitor, gifts and music box switch in force, with one line in the admin's
+    /// log. Turned off, the music box goes quiet at once.
     pub fn set_scene(&mut self, scene: Scene, now: u64) {
         let scene = scene.checked();
         if scene == self.scene {
             return;
         }
         let what = format!(
-            "Ofis ayarları değişti: tema {}, ziyaretçi {}, hediyeler {}.",
+            "Ofis ayarları değişti: tema {}, ziyaretçi {}, hediyeler {}, müzik kutusu {}.",
             scene.theme.label(),
             describe_visitor(&scene.visitor),
-            if scene.gifts { "açık" } else { "kapalı" }
+            if scene.gifts { "açık" } else { "kapalı" },
+            if scene.music { "açık" } else { "kapalı" }
         );
+        if !scene.music {
+            self.stop_music(now);
+        }
         self.scene = scene;
         self.note_act("", what, now);
     }
@@ -431,10 +441,12 @@ mod tests {
         assert_eq!(read.visitor.name, "Ada");
         assert_eq!(read.visitor.days, [2, 4], "the rest from the defaults");
         assert!(read.gifts, "a file from before gifts has them on");
+        assert!(read.music, "and one from before the music box has it on");
         let text = serde_json::to_value(Scene {
             theme: ThemeChoice::NewYear,
             visitor: VisitorRule::default(),
             gifts: false,
+            music: false,
         })
         .unwrap();
         assert_eq!(
@@ -442,7 +454,8 @@ mod tests {
             serde_json::json!({
                 "theme": "newyear",
                 "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 },
-                "gifts": false
+                "gifts": false,
+                "music": false
             })
         );
         let off: Scene = serde_json::from_value(text).unwrap();
@@ -470,6 +483,7 @@ mod tests {
                     until: 24,
                 },
                 gifts: true,
+                music: true,
             },
             7,
         );
@@ -479,19 +493,20 @@ mod tests {
         assert_eq!(state.log.len(), 1);
         assert_eq!(
             state.log[0].what,
-            "Ofis ayarları değişti: tema yılbaşı, ziyaretçi Ada (Pazartesi, Cuma 08:00–24:00), hediyeler açık."
+            "Ofis ayarları değişti: tema yılbaşı, ziyaretçi Ada (Pazartesi, Cuma 08:00–24:00), hediyeler açık, müzik kutusu açık."
         );
         state.set_scene(
             Scene {
                 theme: ThemeChoice::Auto,
                 visitor: VisitorRule::default(),
                 gifts: true,
+                music: true,
             },
             9,
         );
         assert_eq!(
             state.log[1].what,
-            "Ofis ayarları değişti: tema otomatik, ziyaretçi Hoca (Salı, Perşembe 09:00–18:00), hediyeler açık."
+            "Ofis ayarları değişti: tema otomatik, ziyaretçi Hoca (Salı, Perşembe 09:00–18:00), hediyeler açık, müzik kutusu açık."
         );
         state.set_scene(
             Scene {
@@ -501,12 +516,13 @@ mod tests {
                     ..VisitorRule::default()
                 },
                 gifts: true,
+                music: true,
             },
             11,
         );
         assert_eq!(
             state.log[2].what,
-            "Ofis ayarları değişti: tema kapalı, ziyaretçi yok, hediyeler açık."
+            "Ofis ayarları değişti: tema kapalı, ziyaretçi yok, hediyeler açık, müzik kutusu açık."
         );
         // Turning gifts off alone is a change of its own.
         state.set_scene(
@@ -519,7 +535,7 @@ mod tests {
         assert!(!state.scene().gifts);
         assert_eq!(
             state.log[3].what,
-            "Ofis ayarları değişti: tema kapalı, ziyaretçi yok, hediyeler kapalı."
+            "Ofis ayarları değişti: tema kapalı, ziyaretçi yok, hediyeler kapalı, müzik kutusu açık."
         );
     }
 }

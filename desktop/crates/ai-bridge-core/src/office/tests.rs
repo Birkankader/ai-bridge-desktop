@@ -123,6 +123,18 @@ impl FakeServer {
                                 json!({"protocol": 1, "shop": duck_shop(true), "gift": gift, "gifts": [gift]}),
                             )
                         }
+                        // A server from before the music box has no such route.
+                        "/v1/music/coin" | "/v1/music/play" if answer["music"].is_null() => {
+                            (404, json!({"error": "no such path"}))
+                        }
+                        "/v1/music/play" if asked["song"] == "africa" => (
+                            409,
+                            json!({"protocol": 1, "error": "the song plays or waits already", "code": "songWaiting"}),
+                        ),
+                        "/v1/music/coin" | "/v1/music/play" => (
+                            200,
+                            json!({"protocol": 1, "shop": duck_shop(true), "music": music_box(1, asked["song"].as_str())}),
+                        ),
                         // A server from before snowmen has no such route.
                         "/v1/snowman" if answer["snowmen"].is_null() => {
                             (404, json!({"error": "no such path"}))
@@ -789,6 +801,64 @@ async fn gifts_are_sent_and_kept_as_the_server_answers() {
         })
         .unwrap();
     assert_eq!(office.view()["gifts"], Value::Null);
+}
+
+/// The music box as a server sends it, with `song` playing if one is.
+fn music_box(coins: u32, song: Option<&str>) -> Value {
+    let plays: Vec<Value> = song
+        .map(|song| json!({ "id": 4, "song": song, "by": "ayse", "start": 1_765_190_003_000u64, "seconds": 215 }))
+        .into_iter()
+        .collect();
+    json!({
+        "coinPrice": 2_000_000, "coins": coins, "later": true, "plays": plays,
+        "songs": [{ "id": "happy", "title": "Happy", "artist": "Pharrell Williams", "video": "ZbZSe6N_BXs", "seconds": 241 }],
+    })
+}
+
+#[tokio::test]
+async fn a_coin_and_a_song_go_to_the_server_and_its_music_box_is_kept_as_it_came() {
+    let mut answer = room();
+    answer["music"] = music_box(0, None);
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let at = |url: &str| OfficeUpdate {
+        url: Some(url.to_owned()),
+        ..OfficeUpdate::default()
+    };
+    office.update(at(&server.url)).unwrap();
+    assert_eq!(office.view()["music"], Value::Null);
+    assert!(office.buy_coin().await.is_err(), "not connected yet");
+
+    office.beat(false).await;
+    assert_eq!(office.view()["music"], answer["music"]);
+    office.buy_coin().await.unwrap().unwrap();
+    assert_eq!(office.view()["music"], music_box(1, None));
+    assert_eq!(office.view()["shop"], duck_shop(true));
+    office.play_song("happy").await.unwrap().unwrap();
+    assert_eq!(office.view()["music"], music_box(1, Some("happy")));
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/music/coin");
+    assert_eq!(seen[2].0, "/v1/music/play");
+    let mut keys: Vec<&String> = seen[2].1.as_object().unwrap().keys().collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["install", "protocol", "song", "user"]);
+    assert_eq!(seen[2].1["song"], "happy");
+
+    // A refusal keeps the box the page has.
+    let waiting = office.play_song("africa").await.unwrap().unwrap_err();
+    assert_eq!(waiting.code, "songWaiting");
+    assert_eq!(office.view()["music"], music_box(1, Some("happy")));
+
+    // A server from before the box: gone from the view, and a coin is refused in words.
+    let old = FakeServer::start(room()).await;
+    office.update(at(&old.url)).unwrap();
+    assert_eq!(office.view()["music"], Value::Null, "gone with the server");
+    office.beat(false).await;
+    assert_eq!(office.view()["music"], Value::Null);
+    let none = office.buy_coin().await.unwrap().unwrap_err();
+    assert_eq!(none.code, NO_MUSIC);
+    assert_eq!(none.code, "noMusic");
 }
 
 #[tokio::test]

@@ -1,7 +1,8 @@
 //! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
 //! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, where they put
 //! the things on their desk: `ARRANGE_OFFICE_DESK`, the things they buy for the office:
-//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, the gifts they send: `SEND_OFFICE_GIFT`, and
+//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, the gifts they send: `SEND_OFFICE_GIFT`, the
+//! music box: `BUY_OFFICE_COIN` and `PLAY_OFFICE_SONG`, and
 //! the snowmen they build: `BUILD_OFFICE_SNOWMAN`. The rules are in [`crate::office`].
 
 use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
@@ -220,6 +221,39 @@ pub(super) async fn send_office_gift(ctx: Ctx, request: Envelope) -> HandlerResu
     let (to, item) = (to.to_owned(), item.to_owned());
     match ctx.services.office.gift(&to, &item).await {
         Ok(Ok(gift)) => reply(&ctx, &request, None, Some(("gift", gift))),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// `BUY_OFFICE_COIN`: buy one coin of the office's music box, paid from the user's wallet. Answers as
+/// `PLAY_OFFICE_SONG`.
+pub(super) async fn buy_office_coin(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = ctx.services.office.buy_coin().await;
+    music_answer(ctx, request, result)
+}
+
+/// `PLAY_OFFICE_SONG { song }`: put a song of the music box on for everyone in the office, for one of
+/// the user's coins. The office server checks it; this answers the view with the box as the server has
+/// it now, or with `refused` and `reason`.
+pub(super) async fn play_office_song(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(song) = request.payload_str("song").filter(|song| !song.is_empty()) else {
+        ctx.error(&request, "song must be the id of a song");
+        return Ok(());
+    };
+    let song = song.to_owned();
+    let result = ctx.services.office.play_song(&song).await;
+    music_answer(ctx, request, result)
+}
+
+fn music_answer(
+    ctx: Ctx,
+    request: Envelope,
+    result: Result<Result<(), Refused>, String>,
+) -> HandlerResult {
+    match result {
+        Ok(Ok(())) => reply(&ctx, &request, None, None),
         Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
         Err(reason) => ctx.error(&request, reason),
     }
@@ -674,6 +708,41 @@ mod tests {
         assert!(error("g7").contains("not connected"));
         // Nothing of it opens on the computer, so a paired device is not refused.
         assert_eq!(crate::remote::refusal("SEND_OFFICE_GIFT"), None);
+    }
+
+    #[tokio::test]
+    async fn the_music_box_needs_a_song_and_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        for (id, kind, payload) in [
+            ("m1", "PLAY_OFFICE_SONG", json!({})),
+            ("m2", "PLAY_OFFICE_SONG", json!({ "song": "" })),
+            ("m3", "PLAY_OFFICE_SONG", json!({ "song": 5 })),
+            ("m4", "PLAY_OFFICE_SONG", json!({ "song": "africa" })),
+            ("m5", "BUY_OFFICE_COIN", json!({})),
+        ] {
+            router
+                .handle("main", envelope(kind, Some(id), payload))
+                .await;
+            // A paired device is in the office as much as this computer is.
+            assert_eq!(crate::remote::refusal(kind), None);
+        }
+        let sent = rig.sink.sent_to("main");
+        for (id, part) in [
+            ("m1", "song"),
+            ("m2", "song"),
+            ("m3", "song"),
+            ("m4", "not connected"),
+            ("m5", "not connected"),
+        ] {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            let error = reply.payload.as_ref().unwrap()["error"].as_str().unwrap();
+            assert!(error.contains(part), "{id}: {error}");
+        }
     }
 
     #[tokio::test]

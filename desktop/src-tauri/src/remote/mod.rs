@@ -77,7 +77,7 @@ const CLIENT_ID_LENGTH: std::ops::RangeInclusive<usize> = 8..=64;
 /// The tag that tells the page it was served here. Same origin as the page, so no other site can set it.
 const PAGE_MARKER: &str = r#"<meta name="ai-bridge-remote" content="1">"#;
 /// For a page Tauri gave no policy for (a development build). It is `tauri.conf.json`'s, without IPC.
-const PAGE_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:";
+const PAGE_POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com";
 
 /// How long things take. Tests shorten them.
 #[derive(Clone, Copy, Debug)]

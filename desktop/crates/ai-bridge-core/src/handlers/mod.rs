@@ -904,6 +904,8 @@ pub fn register_all(router: &mut Router) {
             office::place_office_room_item,
         )
         .register(MessageType::SEND_OFFICE_GIFT, office::send_office_gift)
+        .register(MessageType::BUY_OFFICE_COIN, office::buy_office_coin)
+        .register(MessageType::PLAY_OFFICE_SONG, office::play_office_song)
         .register(
             MessageType::BUILD_OFFICE_SNOWMAN,
             office::build_office_snowman,
