@@ -880,6 +880,8 @@ mod tests {
             (view.coin_price, view.coin_was),
             (coin / 10 * 9, Some(coin))
         );
+        let table = state.foosball_for("a", T0).unwrap();
+        assert_eq!(table.coin_price, view.coin_price, "one coin, one price");
         let coin_buy = MusicCoin {
             user: "a".into(),
             install: "i1".into(),

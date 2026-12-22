@@ -235,6 +235,11 @@ export interface OfficeView {
    */
   music?: unknown;
   /**
+   * The office's foosball table (`{ coinPrice, coins, keeper?, share?, matches, wins }`), as the office
+   * server sent it; null or absent from a server without it, or one whose admin closed the table.
+   */
+  foosball?: unknown;
+  /**
    * The snowmen people built (`{ id, x, z, balls, parts, by, at }`), as the office server keeps them
    * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
    */

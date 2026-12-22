@@ -2,13 +2,15 @@
 //! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, where they put
 //! the things on their desk: `ARRANGE_OFFICE_DESK`, the things they buy for the office:
 //! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, the gifts they send: `SEND_OFFICE_GIFT`, the
-//! music box: `BUY_OFFICE_COIN` and `PLAY_OFFICE_SONG`, and
+//! music box: `BUY_OFFICE_COIN` and `PLAY_OFFICE_SONG`, the foosball table: `START_OFFICE_FOOSBALL`,
+//! `ACCEPT_OFFICE_FOOSBALL`, `LEAVE_OFFICE_FOOSBALL` and `EXCHANGE_OFFICE_FOOSBALL_FRAME`, and
 //! the snowmen they build: `BUILD_OFFICE_SNOWMAN`. The rules are in [`crate::office`].
 
+use crate::office::foosball::{checked_frame, FoosballRequest};
 use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 pub(super) async fn get_office(ctx: Ctx, request: Envelope) -> HandlerResult {
     ctx.ack(&request, ctx.services.office.view());
@@ -227,7 +229,7 @@ pub(super) async fn send_office_gift(ctx: Ctx, request: Envelope) -> HandlerResu
     Ok(())
 }
 
-/// `BUY_OFFICE_COIN`: buy one coin of the office's music box, paid from the user's wallet. Answers as
+/// `BUY_OFFICE_COIN`: buy one coin of the office's music box and foosball table, paid from the user's wallet. Answers as
 /// `PLAY_OFFICE_SONG`.
 pub(super) async fn buy_office_coin(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = ctx.services.office.buy_coin().await;
@@ -255,6 +257,80 @@ fn music_answer(
     match result {
         Ok(Ok(())) => reply(&ctx, &request, None, None),
         Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// `START_OFFICE_FOOSBALL { table, to? }`: play on the foosball table with the id `table` for one of
+/// the user's coins, against the computer or, with `to`, against someone who says yes to it first.
+pub(super) async fn start_office_foosball(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(table) = positive(&request, "table") else {
+        ctx.error(&request, "table must be the id of a thing in the office");
+        return Ok(());
+    };
+    let to = match request.payload_value("to") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(to)) if !to.is_empty() => Some(to.clone()),
+        Some(_) => {
+            ctx.error(&request, "to must be the id of someone, or absent");
+            return Ok(());
+        }
+    };
+    foosball(ctx, request, FoosballRequest::Start { table, to }).await
+}
+
+/// `ACCEPT_OFFICE_FOOSBALL { match }`: yes to someone's invitation; their coin is played.
+pub(super) async fn accept_office_foosball(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(game) = positive(&request, "match") else {
+        ctx.error(&request, "match must be the id of a match");
+        return Ok(());
+    };
+    foosball(ctx, request, FoosballRequest::Accept { game }).await
+}
+
+/// `LEAVE_OFFICE_FOOSBALL { match }`: leave a match, say no to an invitation or take one back.
+pub(super) async fn leave_office_foosball(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(game) = positive(&request, "match") else {
+        ctx.error(&request, "match must be the id of a match");
+        return Ok(());
+    };
+    foosball(ctx, request, FoosballRequest::Leave { game }).await
+}
+
+fn positive(request: &Envelope, key: &str) -> Option<u64> {
+    let value = request.payload_value(key).and_then(Value::as_u64);
+    value.filter(|id| *id > 0)
+}
+
+async fn foosball(ctx: Ctx, request: Envelope, ask: FoosballRequest) -> HandlerResult {
+    match ctx.services.office.foosball(ask).await {
+        Ok(Ok(game)) => reply(&ctx, &request, None, Some(("match", game))),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// `EXCHANGE_OFFICE_FOOSBALL_FRAME { match, after?, frame?, score?, over? }`: the page's newest numbers
+/// of a match against the other side's. Asked many times a second, so the answer is only what the
+/// server said (`{ match, seq, frame? }`), never the view, and nothing is pushed.
+pub(super) async fn exchange_office_foosball_frame(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = request.payload.as_ref().unwrap_or(&Value::Null);
+    let fields = match checked_frame(payload) {
+        Ok(fields) => fields,
+        Err(reason) => {
+            ctx.error(&request, reason);
+            return Ok(());
+        }
+    };
+    match ctx.services.office.exchange_foosball_frame(fields).await {
+        Ok(Ok(Value::Object(answer))) => ctx.ack(&request, answer),
+        Ok(Ok(_)) => ctx.error(&request, "The office server's answer was not an object."),
+        Ok(Err(refused)) => {
+            let refusal = json!({ "refused": refused.code, "reason": refused.reason });
+            ctx.ack(&request, refusal.as_object().cloned().unwrap_or_default());
+        }
         Err(reason) => ctx.error(&request, reason),
     }
     Ok(())
@@ -742,6 +818,60 @@ mod tests {
             assert_eq!(reply.kind, "ERROR", "{id}");
             let error = reply.payload.as_ref().unwrap()["error"].as_str().unwrap();
             assert!(error.contains(part), "{id}: {error}");
+        }
+    }
+
+    #[tokio::test]
+    async fn foosball_says_what_is_wrong_and_needs_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        let frame = "EXCHANGE_OFFICE_FOOSBALL_FRAME";
+        let asked = [
+            ("START_OFFICE_FOOSBALL", json!({}), "table"),
+            (
+                "START_OFFICE_FOOSBALL",
+                json!({ "table": 1, "to": 5 }),
+                "to ",
+            ),
+            (
+                "START_OFFICE_FOOSBALL",
+                json!({ "table": 1 }),
+                "not connected",
+            ),
+            ("ACCEPT_OFFICE_FOOSBALL", json!({ "match": 0 }), "match"),
+            ("LEAVE_OFFICE_FOOSBALL", json!({}), "match"),
+            (
+                "LEAVE_OFFICE_FOOSBALL",
+                json!({ "match": 3 }),
+                "not connected",
+            ),
+            (frame, json!({ "frame": [] }), "match"),
+            (frame, json!({ "match": 3, "frame": ["x"] }), "frame"),
+            (frame, json!({ "match": 3, "score": [1] }), "score"),
+            (frame, json!({ "match": 3, "over": 1 }), "over"),
+            (
+                frame,
+                json!({ "match": 3, "after": 0, "frame": [1.5], "score": [0, 1], "over": false }),
+                "not connected",
+            ),
+        ];
+        for (i, (kind, payload, _)) in asked.iter().enumerate() {
+            let id = format!("f{i}");
+            router
+                .handle("main", envelope(kind, Some(&id), payload.clone()))
+                .await;
+            assert_eq!(crate::remote::refusal(kind), None);
+        }
+        let sent = rig.sink.sent_to("main");
+        for (i, (kind, _, part)) in asked.iter().enumerate() {
+            let id = format!("f{i}");
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(&id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            let error = reply.payload.as_ref().unwrap()["error"].as_str().unwrap();
+            assert!(error.contains(part), "{id} {kind}: {error}");
         }
     }
 

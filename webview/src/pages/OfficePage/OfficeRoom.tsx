@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
+import type { FoosballMatch } from './foosball/foosball';
 import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './officeTypes';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
@@ -61,11 +62,14 @@ interface Props {
   snowmen?: readonly Snowman[] | null;
   /** The songs on the office's music box; null for an office without one. */
   music?: readonly Play[] | null;
+  /** The matches at the office's foosball tables: whoever plays stands there. */
+  foosball?: readonly FoosballMatch[];
   /** Told what the user does with the snow; without it nobody rolls a ball here. */
   onSnowman?: (action: SnowAction) => void;
 }
 
 const NO_THINGS: readonly RoomThing[] = [];
+const NO_MATCHES: readonly FoosballMatch[] = [];
 
 /**
  * The room, drawn by {@link OfficeScene} into this box. The scene is made once and told about
@@ -74,7 +78,7 @@ const NO_THINGS: readonly RoomThing[] = [];
  */
 export function OfficeRoom({
   people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, onSnowman,
+  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, foosball = NO_MATCHES, onSnowman,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
@@ -149,6 +153,9 @@ export function OfficeRoom({
     scene.current?.setMusic(music);
   }, [music]);
 
+  useEffect(() => {
+    scene.current?.setFoosball(foosball);
+  }, [foosball, roomThings]);
   useEffect(() => {
     scene.current?.setSnowmen(snowmen);
   }, [snowmen]);

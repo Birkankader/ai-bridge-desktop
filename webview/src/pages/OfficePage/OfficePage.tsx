@@ -16,6 +16,9 @@ import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
 import { readHistoryOpen, writeHistoryOpen } from './OfficeChatHistory';
 import { OfficeRoom, type ArrangeRequest, type PlaceThingRequest } from './OfficeRoom';
+import { FOOSBALL_ITEM, inviteBlock, matchAt, sideOf, type FoosballMatch } from './foosball/foosball';
+import { FoosballScores } from './foosball/FoosballScores';
+import { useOfficeFoosball } from './foosball/OfficeFoosball';
 import { LookPanel } from './LookPanel';
 import { useRoomLight } from './light';
 import { useRoomMotion } from './motion';
@@ -52,7 +55,7 @@ import {
 import { PlacePanel } from './PlacePanel';
 import type { ActKind, Interaction } from './room/acts';
 import type { RoomPlace } from './room/lounge';
-import { RoomMenu, type GiftMenu, type MusicMenu } from './RoomMenu';
+import { RoomMenu, type FoosballMenu, type GiftMenu, type MusicMenu } from './RoomMenu';
 import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
@@ -236,6 +239,10 @@ export function OfficePage() {
   const musicKey = JSON.stringify(readViewMusic(view));
   const music = useMemo(() => readViewMusic(view), [musicKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [choosingSong, setChoosingSong] = useState(false);
+  // The foosball table: its matches, their players and the frames of what they play.
+  const { foosball, open: openFoosball, playing: playingHere, resume: resumeMatch } = useOfficeFoosball();
+  const matches = foosball?.matches;
+  const onFoosballFrame = useCallback((match: FoosballMatch, frame: number[]) => scene.current?.showFoosball(match.table, frame), []);
   const counts = stateCounts(people);
   const mine = people.find(person => person.you);
   // Where the chosen desk item would go on the user's own desk as it stands: its slot, or a copy of it
@@ -590,6 +597,24 @@ export function OfficePage() {
     onChoose: chooseSong,
     onBuyCoin: () => void coinFromMenu(),
   } : null;
+  // What a click on a foosball table or on a colleague offers.
+  const tables = things?.filter(thing => thing.item === FOOSBALL_ITEM && thing.place !== null) ?? [];
+  const clickedTable = menu?.thing?.item === FOOSBALL_ITEM ? menu.thing.id : null;
+  const foosballMenu: FoosballMenu | null = foosball === null || !(clickedTable !== null || menu?.person) ? null : (() => {
+    const match = clickedTable === null ? null : matchAt(foosball, clickedTable);
+    // Someone is called to a table nobody plays on, if there is one.
+    const table = clickedTable ?? (tables.find(one => matchAt(foosball, one.id) === null) ?? tables[0])?.id ?? null;
+    return {
+      match,
+      names: match ? [nameOf(match.by), match.to ? nameOf(match.to) : t('foosball.computerShort')] : ['', ''],
+      mine: match !== null && sideOf(match, me) !== null && match.id !== playingHere,
+      coins: foosball.coins,
+      hasTable: table !== null,
+      personBlock: menu?.person ? inviteBlock(foosball, menu.person) : null,
+      onPlay: () => { if (table !== null) openFoosball(table, menu?.person?.id); },
+      onResume: () => { if (match) resumeMatch(match); },
+    };
+  })();
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
     const shown = shownState(person);
@@ -635,7 +660,8 @@ export function OfficePage() {
             people={shown}
             night={light.night}
             onToggleNight={light.toggle}
-            still={still}
+            // Behind a foosball match over the window nobody sees the room: it need not be drawn.
+            still={still || playingHere !== null}
             label={label}
             focus={deskUpClose ? me : null}
             onScene={onScene}
@@ -648,6 +674,7 @@ export function OfficePage() {
             visitor={visitor}
             gifts={gifts}
             music={music?.plays ?? null}
+            foosball={matches}
             onVisitorTalk={onVisitorTalk}
             snowmen={snowmen}
             onSnowman={blocked === null ? onSnowman : undefined}
@@ -663,6 +690,7 @@ export function OfficePage() {
               onPutAway={thing => void putAway(thing)}
               gifts={giftMenu}
               music={musicMenu}
+              foosball={foosballMenu}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
             />
@@ -681,6 +709,7 @@ export function OfficePage() {
               onClose={() => setChoosingSong(false)}
             />
           )}
+          {matches && <FoosballScores matches={matches} moving={!still && playingHere === null} nameOf={nameOf} onFrame={onFoosballFrame} />}
           <MotionNote motion={motion} onPlayAnyway={motion.setPlayAnyway} />
           {view && <RoomCard view={view} onTurnOn={turnOn} busy={busy} />}
           <OfficeChat

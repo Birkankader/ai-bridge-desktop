@@ -12,7 +12,8 @@ While a campaign runs, a card under your wallet on the **Shop** tab shows:
   in the shop while the campaign runs. A bar shows how far you are.
 
 A thing that is cheaper now has the percent on its picture and its old price struck through. Gifts you send to
-colleagues and the coin of the music box can be cheaper too; the menu and the music box say so.
+colleagues and the coin of the music box, which the [foosball table](../224-office_foosball/en.md) takes too, can be
+cheaper as well; the menu and the music box say so.
 
 A freebie is yours for good, and you get each one once. Something for your desk or to wear goes on by itself
 when that place is free. Something for the office waits among your things on the **Office** side of the shop

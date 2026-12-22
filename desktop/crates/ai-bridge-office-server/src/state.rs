@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::campaigns::{self, Campaign, CampaignView};
 use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
+use crate::foosball::{Foosball, FoosballView};
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
 use crate::music::{MusicView, Play, Song};
 use crate::protocol::{
@@ -140,7 +141,7 @@ impl Person {
 
     /// `working` if any install in the room is working, else `idle` if any install is in the room,
     /// else `offline`.
-    fn current_state(&self, now: u64) -> RoomState {
+    pub(crate) fn current_state(&self, now: u64) -> RoomState {
         let mut state = RoomState::Offline;
         for install in self.installs.values() {
             if now.saturating_sub(install.last_seen) <= ONLINE_MS {
@@ -252,12 +253,13 @@ pub struct Wallet {
     /// Tokens the admin took.
     #[serde(default)]
     pub taken: u64,
-    /// Tokens that came with gifts others sent the person: half of each gift's price. Spent like
-    /// any other, never part of the leaderboard or of what counted. Absent from the file while
+    /// Tokens that came with gifts others sent the person (half of each gift's price) and as the
+    /// share of the coins played at the foosball table. Spent like any other, never part of the
+    /// leaderboard or of what counted. Absent from the file while
     /// there are none, so a wallet without them is written as before them.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub received: u64,
-    /// Coins of the music box the person bought and has not played. Absent from the file while none.
+    /// Coins of the music box and the foosball table the person bought and has not played. Absent from the file while none.
     #[serde(default, skip_serializing_if = "is_none_left")]
     pub coins: u32,
 }
@@ -443,6 +445,20 @@ pub enum Refusal {
     MusicFull,
     /// The caller has [`crate::music::MUSIC_QUEUE_EACH`] songs playing or waiting already.
     TooManySongs,
+    /// The admin closed the foosball table.
+    FoosballOff,
+    /// No foosball table with this id stands in the office.
+    NoTable,
+    /// Someone plays at that table, or waits for an answer to play.
+    TableBusy,
+    /// The caller has a match, or an invitation to one, already.
+    Playing,
+    /// The one invited has a match, or an invitation to one, already.
+    TheyPlay,
+    /// A match against oneself.
+    SelfMatch,
+    /// No match, or no invitation of the caller's, has this id.
+    UnknownMatch,
 }
 
 impl Refusal {
@@ -485,6 +501,13 @@ impl Refusal {
             Refusal::SongWaiting => "songWaiting",
             Refusal::MusicFull => "musicFull",
             Refusal::TooManySongs => "tooManySongs",
+            Refusal::FoosballOff => "foosballOff",
+            Refusal::NoTable => "noTable",
+            Refusal::TableBusy => "tableBusy",
+            Refusal::Playing => "playing",
+            Refusal::TheyPlay => "theyPlay",
+            Refusal::SelfMatch => "selfMatch",
+            Refusal::UnknownMatch => "unknownMatch",
         }
     }
 
@@ -526,6 +549,13 @@ impl Refusal {
             Refusal::SongWaiting => "the song plays or waits already",
             Refusal::MusicFull => "as many songs wait as the music box takes",
             Refusal::TooManySongs => "you have as many songs waiting as one person may",
+            Refusal::FoosballOff => "the office's admin has closed the foosball table",
+            Refusal::NoTable => "no such foosball table stands in the office",
+            Refusal::TableBusy => "someone is playing at this table",
+            Refusal::Playing => "you have a match already",
+            Refusal::TheyPlay => "they have a match already",
+            Refusal::SelfMatch => "a match is against someone else",
+            Refusal::UnknownMatch => "no such match",
         }
     }
 }
@@ -750,6 +780,10 @@ pub struct PresenceAnswer {
     /// turned it off. Its presence says this server has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub music: Option<MusicView>,
+    /// The foosball matches being played, with the caller's coins; absent while the admin closed the
+    /// table. Its presence says this server plays foosball.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foosball: Option<FoosballView>,
     /// Every snowman in the office, in the order of their ids, while the room is dressed for the
     /// New Year (an empty list while none stands); absent otherwise. Added by the server's route, as
     /// `theme` is.
@@ -839,7 +873,7 @@ pub struct AdminPerson {
     /// What the admin gave and took.
     pub granted: u64,
     pub taken: u64,
-    /// Tokens that came with gifts others sent them.
+    /// Tokens that came with gifts others sent them and as their share of the foosball table's coins.
     pub received: u64,
     /// How the admin set the person apart.
     pub standing: Standing,
@@ -933,6 +967,9 @@ struct FileIn {
     campaigns: Vec<Campaign>,
     #[serde(default)]
     next_campaign: u64,
+    /// Added with foosball; a file without it has the default rules and no wins.
+    #[serde(default)]
+    foosball: Foosball,
 }
 
 #[derive(Serialize)]
@@ -961,6 +998,7 @@ struct FileOut<'a> {
     songs: Option<&'a Vec<Song>>,
     campaigns: &'a Vec<Campaign>,
     next_campaign: u64,
+    foosball: &'a Foosball,
 }
 
 /// The whole state of the office.
@@ -1009,6 +1047,8 @@ pub struct State {
     pub(crate) campaigns: Vec<Campaign>,
     /// The id the next campaign gets.
     pub(crate) next_campaign: u64,
+    /// The foosball table: what the admin set, the week's wins, and in memory only its matches.
+    pub(crate) foosball: Foosball,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
     /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
@@ -1092,6 +1132,7 @@ impl State {
             songs: file.songs.map(songs::checked),
             campaigns,
             next_campaign,
+            foosball: file.foosball.checked(),
             day: String::new(),
             snow: Snow::default(),
             catalog: Catalog::default(),
@@ -1137,6 +1178,7 @@ impl State {
             songs: self.songs.as_ref(),
             campaigns: &self.campaigns,
             next_campaign: self.next_campaign,
+            foosball: &self.foosball,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -2127,6 +2169,7 @@ impl State {
             visitor: None,
             gifts: self.scene.gifts.then(|| self.gifts_at(now)),
             music: self.music_for(caller, now),
+            foosball: self.foosball_for(caller, now),
             // Only while the theme is the New Year's, which follows the clock too.
             snowmen: None,
         }

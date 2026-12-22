@@ -19,6 +19,7 @@ import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import { WhatsNewHost } from '../WhatsNew/WhatsNewHost';
 import { BugReportHost } from '../BugReport/BugReportHost';
+import { OfficeFoosballProvider } from '@/pages/OfficePage/foosball/OfficeFoosball';
 import { OfficeMusicProvider } from '@/pages/OfficePage/OfficeMusic';
 import { OfficeNoticeHost } from '@/pages/OfficePage/OfficeNotice';
 import {
@@ -175,6 +176,8 @@ export function AppShell() {
           )}
           {/* The office's music plays over every page, so a song goes on from one to the next. */}
           <OfficeMusicProvider>
+            {/* A colleague's call to foosball, and the match, reach the user on any page too. */}
+            <OfficeFoosballProvider>
             <SessionRail onWidthChange={setRailWidth} />
             <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
               {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
@@ -195,6 +198,7 @@ export function AppShell() {
                 <Outlet />
               </div>
             </div>
+            </OfficeFoosballProvider>
           </OfficeMusicProvider>
           <ReviewSheetHost />
           <WorkspaceDialogHost />

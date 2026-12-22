@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::foosball::FoosballView;
 use crate::protocol::{MusicCoin, MusicPlay, PROTOCOL};
 use crate::state::{Refusal, ShopView, State};
 
@@ -34,7 +35,7 @@ pub struct Song {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongBook {
-    /// Tokens for one coin; one coin plays one song.
+    /// Tokens for one coin; one coin plays one song, or one game of foosball (`foosball.rs`).
     pub coin_price: u64,
     pub songs: Vec<Song>,
 }
@@ -93,13 +94,21 @@ pub struct MusicView {
 pub struct MusicAnswer {
     pub protocol: u64,
     pub shop: ShopView,
-    pub music: MusicView,
+    /// Absent while the admin turned the box off: a coin is sold for the foosball table alone then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub music: Option<MusicView>,
+    /// The foosball table, which takes the same coins; absent while the admin closed it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foosball: Option<FoosballView>,
 }
 
 impl State {
-    /// Sells the caller one coin of the box for their tokens.
+    /// Sells the caller one coin for their tokens, while the box or the foosball table takes one.
     pub fn buy_coin(&mut self, buy: &MusicCoin) -> Result<(), Refusal> {
-        self.may_use_music(&buy.user, &buy.install)?;
+        match self.may_use_music(&buy.user, &buy.install) {
+            Err(Refusal::MusicOff) if self.foosball.rules.on => {}
+            answer => answer?,
+        }
         let (price, _) = self.coin_price();
         let wallet = self
             .wallets
@@ -172,13 +181,14 @@ impl State {
         })
     }
 
-    /// The answer to a coin or a song of `caller`, who was just let use the box.
-    pub fn music_answer(&self, caller: &str, now: u64) -> Option<MusicAnswer> {
-        Some(MusicAnswer {
+    /// The answer to a coin or a song of `caller`.
+    pub fn music_answer(&mut self, caller: &str, now: u64) -> MusicAnswer {
+        MusicAnswer {
             protocol: PROTOCOL,
             shop: self.shop_for(caller),
-            music: self.music_for(caller, now)?,
-        })
+            music: self.music_for(caller, now),
+            foosball: self.foosball_for(caller, now),
+        }
     }
 
     /// Drops the songs that ended by `now`: nothing shows or counts them any more, so the change
@@ -245,6 +255,7 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::foosball::Rules;
     use crate::protocol;
     use crate::scene::Scene;
     use crate::state::Wallet;
@@ -416,6 +427,13 @@ mod tests {
         assert_eq!(state.music_for("a", first.start), None);
         assert_eq!(state.wallet("a").unwrap().coins, 0, "it was playing");
         assert_eq!(state.wallet("b").unwrap().coins, 1);
+        // A coin is sold for the foosball table alone, and not at all once that is closed too.
+        state.buy_coin(&coin("a")).unwrap();
+        let closed = Rules {
+            on: false,
+            ..Rules::default()
+        };
+        state.set_foosball(closed, first.start + 1_000);
         assert_eq!(state.buy_coin(&coin("a")), Err(Refusal::MusicOff));
         let on = Scene {
             music: true,

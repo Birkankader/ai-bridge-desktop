@@ -210,6 +210,11 @@ impl Chat {
         !std::mem::replace(&mut self.lock().running, true)
     }
 
+    /// Whether a window with the Office page has the focus.
+    pub(super) fn focused(&self) -> bool {
+        self.lock().any_lease(|lease| lease.focused)
+    }
+
     /// Ends `connection`'s lease at once.
     pub fn end(&self, connection: &str) {
         self.lock().leases.remove(connection);
@@ -521,7 +526,7 @@ impl Office {
     }
 
     /// The name the room shows for the person `id`, or the id when the room does not list them.
-    fn name_of(&self, id: &str) -> String {
+    pub(super) fn name_of(&self, id: &str) -> String {
         let inner = self.lock();
         inner
             .people
@@ -770,7 +775,7 @@ fn fold(text: &str) -> String {
 
 /// Whether the user chose English for the app; a notification is in Turkish otherwise, as the
 /// review notifications are.
-async fn english(services: &Services) -> bool {
+pub(super) async fn english(services: &Services) -> bool {
     services
         .settings
         .read_file()

@@ -30,6 +30,8 @@ interface PendingRequest {
   resolve: (payload: unknown) => void;
   reject: (error: Error) => void;
   timeoutId: ReturnType<typeof setTimeout>;
+  /** Its answer is not logged either. */
+  quiet: boolean;
 }
 
 export class Bridge {
@@ -110,7 +112,9 @@ export class Bridge {
       timestamp: Date.now(),
     };
 
-    console.log('[Bridge] Sending request:', type, requestId);
+    // Asked many times a second while a match runs: a line each would fill the log files.
+    const quiet = type === MessageType.EXCHANGE_OFFICE_FOOSBALL_FRAME;
+    if (!quiet) console.log('[Bridge] Sending request:', type, requestId);
 
     // Wait if not yet connected (uses the interface method, no instanceof check)
     if (!this.connector.isConnected) {
@@ -136,7 +140,7 @@ export class Bridge {
       }, timeoutMs);
 
       // The ACK payload is the response the caller named as T.
-      this.pending.set(requestId, { resolve: (value) => resolve(value as T), reject, timeoutId });
+      this.pending.set(requestId, { resolve: (value) => resolve(value as T), reject, timeoutId, quiet });
 
       try {
         this.connector.send(message);
@@ -230,7 +234,8 @@ export class Bridge {
   private handleMessage(message: IPCMessage): void {
     // Stream payloads already travel to subscribers unchanged. Logging them here
     // serializes every token/tool result again into LogForwarder and the log files.
-    if (message.type !== MessageType.CLI_EVENT && message.type !== MessageType.ENGINE_EVENT) {
+    const answered = this.pending.get(String(message.requestId || message.payload?.requestId || ''));
+    if (message.type !== MessageType.CLI_EVENT && message.type !== MessageType.ENGINE_EVENT && !answered?.quiet) {
       console.debug('[Bridge] Received message:', message.type, message.requestId ?? '');
     }
 

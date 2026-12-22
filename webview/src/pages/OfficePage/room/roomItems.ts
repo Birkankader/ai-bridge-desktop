@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RODS, type Game } from '../foosball/sim';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
 import { buildBookshelf, buildRug, mesh, seeded } from './props';
@@ -25,6 +26,8 @@ export interface RoomPart {
   object: THREE.Object3D;
   /** Moves what moves (fish, lights), `time` in seconds. */
   update?(time: number): void;
+  /** The foosball table: the game played on it as it is now, or null for none. */
+  show?(game: Game | null): void;
 }
 
 type Builder = (ctx: RoomItemContext) => RoomPart;
@@ -482,6 +485,10 @@ function jukebox(ctx: RoomItemContext): RoomPart {
   return { object, update };
 }
 
+/**
+ * The foosball table: eight rods with their men where the game has them (../foosball/sim), so whoever
+ * plays on it is seen to play. At rest every rod hangs in its middle and no ball lies on it.
+ */
 function foosball({ materials: m, geometries: g, palette }: RoomItemContext): RoomPart {
   const object = new THREE.Group();
   const wood = m.matte(palette.wood);
@@ -489,19 +496,53 @@ function foosball({ materials: m, geometries: g, palette }: RoomItemContext): Ro
   object.add(at(mesh(g.box(1.18, 0.01, 0.63), m.matte('#3fb468'), false), 0, 0.895, 0));
   const leg = g.box(0.08, 0.68, 0.08);
   for (const x of [-0.58, 0.58]) for (const z of [-0.31, 0.31]) object.add(at(mesh(leg, wood), x, 0.34, z));
-  const rod = cylinder(g, 0.012, 0.012, 1.05, 6);
-  const player = g.box(0.05, 0.12, 0.04);
+  // The walls round the pitch, low enough to see it over them from the side.
+  for (const z of [-0.345, 0.345]) object.add(at(mesh(g.box(1.3, 0.08, 0.06), wood, false), 0, 0.92, z));
+  for (const x of [-0.62, 0.62]) object.add(at(mesh(g.box(0.06, 0.08, 0.75), wood, false), x, 0.92, 0));
+  const bar = cylinder(g, 0.009, 0.009, 1.05, 6);
+  const player = g.box(0.034, 0.1, 0.034);
+  const grip = cylinder(g, 0.022, 0.022, 0.1, 8);
   const teams = ['#e0625c', '#4c7be8'];
-  for (let i = 0; i < 4; i += 1) {
-    const x = -0.45 + i * 0.3;
-    const r = mesh(rod, m.shiny('#c9ccd2'));
-    r.rotation.x = Math.PI / 2;
-    r.position.set(x, 0.95, 0);
-    object.add(r);
-    for (const z of [-0.18, 0, 0.18]) object.add(at(mesh(player, m.matte(teams[i % 2])), x, 0.93, z));
-    object.add(at(mesh(cylinder(g, 0.025, 0.025, 0.1, 8), m.matte('#2b2f36')), x, 0.95, i % 2 === 0 ? 0.57 : -0.57).rotateX(Math.PI / 2));
-  }
-  return { object };
+  const rods = RODS.map(spec => {
+    const rod = new THREE.Group();
+    rod.position.set(spec.x, 0.965, 0);
+    const steel = mesh(bar, m.shiny('#c9ccd2'), false);
+    steel.rotation.x = Math.PI / 2;
+    rod.add(steel);
+    for (const z of spec.men) rod.add(at(mesh(player, m.matte(teams[spec.side]), false), 0, -0.02, z));
+    rod.add(at(mesh(grip, m.matte('#2b2f36'), false), 0, 0, spec.side === 0 ? 0.57 : -0.57).rotateX(Math.PI / 2));
+    object.add(rod);
+    return rod;
+  });
+  const ball = mesh(sphere(g, 0.022, 12, 8), m.matte('#fbf8ef'), false);
+  ball.position.y = 0.922;
+  ball.visible = false;
+  object.add(ball);
+  let game: Game | null = null;
+  let last = 0;
+  return {
+    object,
+    show(next) {
+      if (next && !game) ball.position.set(next.ball.x, 0.922, next.ball.z);
+      game = next;
+      ball.visible = next !== null;
+    },
+    update(time) {
+      // Ten pictures a second come in; between them everything glides on.
+      const share = 1 - Math.exp(-Math.min(0.1, Math.max(0, time - last)) * 16);
+      last = time;
+      rods.forEach((rod, i) => {
+        const to = game?.rods[i];
+        const spec = RODS[i];
+        rod.position.z += ((to?.z ?? 0) - rod.position.z) * share;
+        rod.rotation.z += ((to?.angle ?? 0) * (spec.side === 0 ? 1 : -1) - rod.rotation.z) * share;
+      });
+      if (game) {
+        ball.position.x += (game.ball.x - ball.position.x) * share;
+        ball.position.z += (game.ball.z - ball.position.z) * share;
+      }
+    },
+  };
 }
 
 function arcade(ctx: RoomItemContext): RoomPart {

@@ -28,12 +28,13 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Semaphore};
 use tracing::{debug, info, warn};
 
-use crate::admin::{self, MusicPage, Notice, PasswordForm};
+use crate::admin::{self, FoosballPage, MusicPage, Notice, PasswordForm};
 use crate::auth::{self, PasswordHash, Sessions, Throttle};
 use crate::campaigns::Offer;
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
 use crate::config::AdminSecret;
+use crate::foosball;
 use crate::moderation::{self, Act, Rules};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
 use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
@@ -338,6 +339,10 @@ enum Route {
     Gift,
     MusicCoin,
     MusicPlay,
+    FoosballStart,
+    FoosballAccept,
+    FoosballLeave,
+    FoosballFrame,
     Interact,
     Snowman,
     Health,
@@ -358,6 +363,7 @@ enum Route {
     AdminCampaigns,
     AdminCampaignSwitch,
     AdminCampaignRemove,
+    AdminFoosball,
     AdminPassword,
 }
 
@@ -415,6 +421,10 @@ impl Route {
             "/v1/gift" => Some(Route::Gift),
             "/v1/music/coin" => Some(Route::MusicCoin),
             "/v1/music/play" => Some(Route::MusicPlay),
+            "/v1/foosball/start" => Some(Route::FoosballStart),
+            "/v1/foosball/accept" => Some(Route::FoosballAccept),
+            "/v1/foosball/leave" => Some(Route::FoosballLeave),
+            "/v1/foosball/frame" => Some(Route::FoosballFrame),
             "/v1/interact" => Some(Route::Interact),
             "/v1/snowman" => Some(Route::Snowman),
             "/v1/health" => Some(Route::Health),
@@ -435,6 +445,7 @@ impl Route {
             "/admin/campaigns" => Some(Route::AdminCampaigns),
             "/admin/campaigns/switch" => Some(Route::AdminCampaignSwitch),
             "/admin/campaigns/remove" => Some(Route::AdminCampaignRemove),
+            "/admin/foosball" => Some(Route::AdminFoosball),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -447,9 +458,11 @@ impl Route {
             Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
             Route::Gift | Route::Snowman => Takes::Post,
             Route::MusicCoin | Route::MusicPlay => Takes::Post,
+            Route::FoosballStart | Route::FoosballAccept => Takes::Post,
+            Route::FoosballLeave | Route::FoosballFrame => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
             Route::AdminPerson | Route::AdminSettings | Route::AdminMusic => Takes::Get,
-            Route::AdminLogin | Route::AdminCampaigns => Takes::Both,
+            Route::AdminLogin | Route::AdminCampaigns | Route::AdminFoosball => Takes::Both,
             Route::AdminCampaignSwitch | Route::AdminCampaignRemove => Takes::Post,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
@@ -550,6 +563,20 @@ where
             };
             music(office, route, &body)
         }
+        Route::FoosballStart
+        | Route::FoosballAccept
+        | Route::FoosballLeave
+        | Route::FoosballFrame => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            if route == Route::FoosballFrame {
+                foosball_frame(office, &body)
+            } else {
+                foosball_match(office, route, &body)
+            }
+        }
         Route::Interact => {
             let body = match read_body(request).await {
                 Ok(body) => body,
@@ -585,6 +612,7 @@ where
         | Route::AdminCampaigns
         | Route::AdminCampaignSwitch
         | Route::AdminCampaignRemove
+        | Route::AdminFoosball
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -805,6 +833,31 @@ where
         Route::AdminCampaignSwitch | Route::AdminCampaignRemove => {
             change_campaign(office, peer, route, &fields, now)
         }
+        Route::AdminFoosball if posted => set_foosball(office, peer, &fields, now),
+        Route::AdminFoosball => {
+            let state = office.state();
+            let mut people: Vec<(String, String)> = state
+                .people
+                .iter()
+                .map(|(id, person)| (id.clone(), person.name.clone()))
+                .collect();
+            people.sort_by_key(|(id, name)| (name.to_lowercase(), id.clone()));
+            let view = FoosballPage {
+                rules: &state.foosball.rules,
+                people: &people,
+                shared: state.foosball.shared,
+                coin_price: state.coin_price().0,
+                tables: state
+                    .room_items
+                    .iter()
+                    .filter(|thing| thing.item == foosball::TABLE && thing.place.is_some())
+                    .count(),
+            };
+            html_answer(
+                StatusCode::OK,
+                admin::foosball_page(&view, &csrf, session, &notice),
+            )
+        }
         Route::AdminPassword => password(office, &visitor, &fields, now).await,
         Route::AdminLogout => {
             if let Some(token) = &visitor.cookie {
@@ -1023,6 +1076,43 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
         "ok",
         "Tema, ziyaretçi, hediyeler ve müzik kutusu kaydedildi.",
     )
+}
+
+/// `POST /admin/foosball`: whether the table is open (a box that was not ticked means closed), who
+/// gets a share of each coin played there (nobody when empty) and how many percent it is.
+fn set_foosball(
+    office: &Office,
+    peer: SocketAddr,
+    fields: &[(String, String)],
+    now: Now,
+) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/foosball", kind, text));
+    let share = auth::field(fields, "share").unwrap_or_default().trim();
+    let share = share.trim_start_matches('%').parse::<u8>();
+    let Some(share) = share.ok().filter(|share| *share <= 100) else {
+        return back("err", "Pay 0 ile 100 arasında bir tam sayı olmalı.");
+    };
+    let keeper = auth::field(fields, "keeper").unwrap_or_default().trim();
+    let on = auth::field(fields, "on") == Some("1");
+    let rules = foosball::Rules {
+        on,
+        share,
+        keeper: keeper.to_owned(),
+    };
+    {
+        let mut state = office.state();
+        // Someone who left the office keeps the share they had until another is chosen.
+        let known = state.people.contains_key(keeper) || state.foosball.rules.keeper == keeper;
+        if !keeper.is_empty() && !known {
+            drop(state);
+            return back("err", "Ofis böyle birini tanımıyor.");
+        }
+        state.set_foosball(rules, now.ms);
+    }
+    info!(on, share, %keeper, %peer, "admin set the foosball table");
+    // A table that was closed is gone from every room at once.
+    office.chat().room_changed();
+    back("ok", "Langırt ayarları kaydedildi.")
 }
 
 /// `POST /admin/snow/clear`: melts every snowman in the office at once and goes back to the settings
@@ -1433,13 +1523,16 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::Muted
         | Refusal::Banned
         | Refusal::GiftsOff
-        | Refusal::MusicOff => StatusCode::FORBIDDEN,
+        | Refusal::MusicOff
+        | Refusal::FoosballOff => StatusCode::FORBIDDEN,
         Refusal::UnknownItem
         | Refusal::UnknownSlot
         | Refusal::UnknownThing
         | Refusal::UnknownPerson
         | Refusal::UnknownSnowman
-        | Refusal::UnknownSong => StatusCode::NOT_FOUND,
+        | Refusal::UnknownSong
+        | Refusal::NoTable
+        | Refusal::UnknownMatch => StatusCode::NOT_FOUND,
         Refusal::TooFast | Refusal::GiftLimit => StatusCode::TOO_MANY_REQUESTS,
         Refusal::PlaceOffDesk => StatusCode::BAD_REQUEST,
         Refusal::WrongSlot
@@ -1462,7 +1555,11 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::NoCoin
         | Refusal::SongWaiting
         | Refusal::MusicFull
-        | Refusal::TooManySongs => StatusCode::CONFLICT,
+        | Refusal::TooManySongs
+        | Refusal::TableBusy
+        | Refusal::Playing
+        | Refusal::TheyPlay
+        | Refusal::SelfMatch => StatusCode::CONFLICT,
     };
     json_answer(
         status,
@@ -1552,7 +1649,7 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
     }
 }
 
-/// Sells the caller a coin of the music box, or puts a song on for one. A refusal answers as the
+/// Sells the caller a coin (the music box and the foosball table take the same), or puts a song on for one. A refusal answers as the
 /// shop's do (see [`refused`]): 403 `musicOff` while the admin turned the box off, 404 `unknownSong`,
 /// 409 `notEnough` for a coin, and `noCoin`, `songWaiting`, `musicFull` or `tooManySongs` for a song.
 fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
@@ -1565,7 +1662,7 @@ fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
         let mut state = office.state();
         state.begin(today);
         let result = state.buy_coin(&buy).map(|()| {
-            info!(user = %buy.user, "bought a coin of the music box");
+            info!(user = %buy.user, "bought a coin");
             state.music_answer(&buy.user, now)
         });
         (buy.user, result)
@@ -1593,6 +1690,73 @@ fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
             debug!(%user, code = refusal.code(), "music refused");
             refused(refusal)
         }
+    }
+}
+
+/// Starts a match, says yes to one, or leaves one. A refusal answers as the shop's do (see
+/// [`refused_because`]): 403 `foosballOff` while the admin closed the table, 404 `noTable`,
+/// `unknownPerson` or `unknownMatch`, 409 `tableBusy`, `playing`, `theyPlay`, `selfMatch`, `notHere` or
+/// `noCoin`, 429 `tooFast`.
+fn foosball_match(office: &Office, route: Route, body: &[u8]) -> Answer {
+    let now = Now::system().ms;
+    let (user, result) = if route == Route::FoosballStart {
+        let start = match foosball::parse_start(body) {
+            Ok(start) => start,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.start_foosball(&start, now).map(|game| {
+            info!(user = %start.user, to = ?start.to, id = game.id, "foosball: started");
+            state.foosball_answer(&start.user, game, now)
+        });
+        (start.user, result)
+    } else {
+        let named = match foosball::parse_named(body) {
+            Ok(named) => named,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = if route == Route::FoosballAccept {
+            state.accept_foosball(&named, now)
+        } else {
+            state.leave_foosball(&named, now)
+        };
+        let result = result.map(|game| {
+            info!(user = %named.user, id = game.id, stage = ?game.stage, end = ?game.end, "foosball");
+            state.foosball_answer(&named.user, game, now)
+        });
+        (named.user, result)
+    };
+    match result {
+        Ok(answer) => {
+            // The one invited, the one who invited and everyone who sees the table learn of it now.
+            office.chat().room_changed();
+            json_answer(StatusCode::OK, &answer)
+        }
+        Err(refusal) => {
+            debug!(%user, code = refusal.code(), "foosball refused");
+            refused_because(refusal, foosball::reason(refusal))
+        }
+    }
+}
+
+/// Takes the caller's newest frame of a match and answers with the other side's. Asked many times a
+/// second while a match runs, so nothing is logged but a match that ends.
+fn foosball_frame(office: &Office, body: &[u8]) -> Answer {
+    let said = match foosball::parse_exchange(body) {
+        Ok(said) => said,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let result = office.state().exchange_foosball(&said, Now::system().ms);
+    match result {
+        Ok(answer) => {
+            if said.over && answer.game.by == said.user && answer.game.end.is_some() {
+                info!(id = answer.game.id, score = ?answer.game.score, winner = ?answer.game.winner, "foosball: over");
+                office.chat().room_changed();
+            }
+            json_answer(StatusCode::OK, &answer)
+        }
+        Err(refusal) => refused_because(refusal, foosball::reason(refusal)),
     }
 }
 

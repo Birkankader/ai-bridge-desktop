@@ -796,6 +796,69 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
 }
 
 #[tokio::test]
+async fn the_admin_chooses_who_gets_a_share_of_the_foosball_coins() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+    let locked = get(address, "/admin/foosball", None).await;
+    assert_eq!(locked.status, 303, "behind the login");
+    let first = beat(address, "ada", "0.93.0", 0).await.json();
+    assert!(
+        first["foosball"].get("keeper").is_none(),
+        "nobody at the start"
+    );
+    let session = log_in(address, "correct horse").await;
+    let page = get(address, "/admin/foosball", Some(&session)).await;
+    let csrf = page.csrf();
+    let text = page.text();
+    assert!(text.contains("name=\"share\" min=\"0\" max=\"100\" value=\"25\""));
+    assert!(text.contains("<option value=\"ada\">"));
+
+    let save = |keeper: &'static str, share: &'static str| {
+        [
+            ("csrf", csrf.clone()),
+            ("on", "1".to_owned()),
+            ("keeper", keeper.to_owned()),
+            ("share", share.to_owned()),
+        ]
+    };
+    let forged = form(
+        address,
+        "/admin/foosball",
+        Some(&session),
+        &[("on", "1"), ("keeper", "ada"), ("share", "25")],
+    )
+    .await;
+    assert_eq!(forged.status, 403);
+    for (keeper, share) in [("nobody", "25"), ("ada", "101"), ("ada", "çok")] {
+        let fields = save(keeper, share);
+        let fields: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let refused = form(address, "/admin/foosball", Some(&session), &fields).await;
+        let back = refused.header("location").unwrap();
+        assert!(back.contains("err="), "{keeper} {share}: {back}");
+    }
+    let fields = save("ada", "25");
+    let fields: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let saved = form(address, "/admin/foosball", Some(&session), &fields).await;
+    let back = saved.header("location").unwrap();
+    assert!(back.contains("ok="), "{back}");
+    let told = beat(address, "ada", "0.93.0", 0).await.json();
+    assert_eq!(
+        (&told["foosball"]["keeper"], &told["foosball"]["share"]),
+        (&json!("ada"), &json!(25))
+    );
+    let page = get(address, "/admin/foosball", Some(&session)).await.text();
+    assert!(page.contains("<option value=\"ada\" selected>"));
+
+    // A box that was not ticked closes the table, and the app is told of none.
+    let closed: Vec<(&str, &str)> = fields.into_iter().filter(|(k, _)| *k != "on").collect();
+    form(address, "/admin/foosball", Some(&session), &closed).await;
+    let told = beat(address, "ada", "0.93.0", 0).await.json();
+    assert!(told.get("foosball").is_none(), "{told}");
+}
+
+#[tokio::test]
 async fn the_admin_keeps_the_music_boxs_songs() {
     let data = tempfile::tempdir().unwrap();
     let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
