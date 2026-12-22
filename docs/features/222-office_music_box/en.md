@@ -1,7 +1,7 @@
 # The Office: a music box
 
 A music box now stands in the Office, between the bookshelf and the water cooler. Buy a coin, pick a song,
-and it plays for everyone who has the Office open. While a song plays the box lights up, its record turns
+and it plays for everyone who has AI Bridge open. While a song plays the box lights up, its record turns
 and notes rise from it.
 
 ## Playing a song
@@ -19,8 +19,14 @@ While a song plays, its name and who put it on show in the side panel, on every 
 under it changes the volume on your computer only. The speaker button turns the music off on your computer:
 the player is then not loaded at all. Both are remembered.
 
-Music plays only while the Office page is open. If you open the page in the middle of a song, you hear it
-from where everyone else is. With the Office open in two windows, one of them plays.
+Music plays on every page of AI Bridge and goes on while the app is open, also when you minimize it. Outside the
+Office page the song is at the foot of the sidebar, with the same slider and speaker button; click its name to
+open the Office. Once you turn the music off, the card stays away from the next song on, and you turn the music
+on again on the Office page. If you open AI Bridge in the middle of a song, you hear it from where everyone else
+is. With two windows open, one of them plays. On a phone or another paired device, music plays only while the
+Office page is open there.
+
+Version 0.90.0 played music only on the Office page.
 
 ## Limits
 

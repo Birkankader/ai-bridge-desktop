@@ -63,6 +63,8 @@ the server has none, so the server sends only which song plays and each client p
 that day: the admin edits the list on the admin pages, and the video is not shown, only heard. The app is
 used in the user's own office and is not a commercial product, so YouTube's wish for a visible player was set
 aside by the user knowingly.
+Later that day (paraphrased): the music plays in all of AI Bridge and goes on while the app is open, not only
+on the Office page.
 
 ## The pieces
 
@@ -132,7 +134,7 @@ has taken the empties away, and for a day when the user sent each one, to count 
 
 When the user buys a coin of the music box, only that is sent the same way; when they put a song on, the
 song's id. Everyone in the office sees who put it on, and the server keeps it until the song is over. The song
-itself comes from YouTube: while one plays, the Office page is open and the music is not turned off on that
+itself comes from YouTube: while one plays, AI Bridge is open on any page and the music is not turned off on that
 computer, the page loads YouTube's player, unseen (`https://www.youtube-nocookie.com`), so YouTube sees that computer's
 address and which song it plays, as for any embedded video. Nothing of the office or the user is told to it.
 With the music turned off on a computer the player is not loaded and nothing is asked of YouTube.
@@ -1262,14 +1264,19 @@ its lights run, the record turns and notes rise from it, by the server's clock.
   song that plays or waits is dimmed, and every song while the user has no coin. The same list opens from the
   side panel, for someone who cannot click in the room.
 - `MusicPlayer`, in the side panel under the tabs, stays there whichever tab is open. It shows the song, its
-  artist and who put it on. The sound is YouTube's own player (`SongFrame`), started where the office is in
+  artist and who put it on. On every other page `RailMusic` shows the same at the foot of the session rail,
+  above the user menu, while a song plays; a click on it opens the Office page. With the music turned off it
+  is gone from the next song on.
+- The sound is `OfficeMusicProvider`'s, which stands in the app shell over every page. It is YouTube's own player (`SongFrame`), started where the office is in
   the song and moved there again when it is more than three seconds off (a slow start, an advertisement). The
   player is not shown: it stands see-through in the window's corner, 200 by 200 pixels, since a browser slows
   down a frame it does not draw. When it waits or is paused for four seconds (a phone's browser starts no
-  sound before a touch, a media key paused it), the card offers **Start**. Under it is this computer's volume, 40 of 100 at first, and a button that turns the music off here: the player is then
+  sound before a touch, a media key paused it), the cards offer **Start**. Under it is this computer's volume, 40 of 100 at first, and a button that turns the music off here: the player is then
   not loaded. Both are kept in `localStorage` (`aibridge:officeMusic`) and sent nowhere.
-- Music plays only while the Office page is open. With the office open in two windows one of them plays (a Web
-  Lock); the other says so.
+- Music plays on every page of the app shell while AI Bridge is open, a minimized window included, and a
+  song goes on from page to page in the same player. With two windows open one of them plays (a Web Lock);
+  the other says so. On a paired device it plays only while its Office page is open, since the computer
+  plays already.
 - The page loads no script of YouTube's. It shows a frame of `https://www.youtube-nocookie.com/embed/<video>`,
   the only outside address `frame-src` of the app's policy allows, and talks to it with `postMessage`, taking
   messages only from that frame and that origin. When YouTube refuses the video there (some labels allow it only

@@ -3,10 +3,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openUrl = vi.fn(async () => undefined);
 vi.mock('@/adapters', () => ({ getAdapter: () => ({ openUrl }) }));
+let view: unknown = null;
+vi.mock('../useOffice', () => ({ useOffice: () => ({ view }) }));
+const remote = vi.hoisted(() => ({ page: false }));
+vi.mock('@/config/environment', async original => ({
+  ...await original<typeof import('@/config/environment')>(), isRemotePage: () => remote.page,
+}));
+
+import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { RailMusic } from '@/components/AppShell/RailMusic';
 
 import { MUSIC_KEY } from '../music';
 import { MusicDialog } from '../MusicDialog';
 import { MusicPlayer } from '../MusicPlayer';
+import { OfficeMusicProvider } from '../OfficeMusic';
 import { roomMenuEntries, type MusicMenu } from '../RoomMenu';
 import type { MusicBox, Song } from '../room/music';
 import { YOUTUBE } from '../SongFrame';
@@ -23,14 +33,25 @@ const player = () => document.querySelector('iframe');
 
 beforeEach(() => {
   localStorage.clear();
+  remote.page = false;
   openUrl.mockClear();
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
 });
 afterEach(() => { vi.useRealTimers(); });
 
+const officeView = (change: Partial<MusicBox> = {}) => ({
+  enabled: true, me: { id: 'me', name: 'Deniz', state: 'idle' }, status: { phase: 'connected' },
+  people: [{ id: 'ayse', name: 'Ayşe', state: 'idle' }], clockOffset: 0, music: box(change),
+});
+
 function showPlayer(change: Partial<MusicBox> = {}, idle = true) {
   const onChoose = vi.fn();
-  const shown = render(<MusicPlayer box={box(change)} offset={0} me="me" nameOf={nameOf} idle={idle} onChoose={onChoose} />);
+  view = officeView(change);
+  const shown = render(
+    <MemoryRouter initialEntries={['/office']}>
+      <OfficeMusicProvider><MusicPlayer idle={idle} onChoose={onChoose} /></OfficeMusicProvider>
+    </MemoryRouter>,
+  );
   return { ...shown, onChoose };
 }
 
@@ -138,6 +159,63 @@ describe('MusicPlayer', () => {
   it('takes no room on the other tabs while nothing plays', () => {
     const { container } = showPlayer({ plays: [] }, false);
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('the music on every page', () => {
+  function Pages() {
+    const navigate = useNavigate();
+    return (
+      <>
+        <button type="button" onClick={() => navigate('/board')}>Board</button>
+        <RailMusic onOpenOffice={() => navigate('/office')} />
+      </>
+    );
+  }
+  const show = (from: string, change: Partial<MusicBox> = {}) => {
+    view = officeView(change);
+    return render(<MemoryRouter initialEntries={[from]}><OfficeMusicProvider><Pages /></OfficeMusicProvider></MemoryRouter>);
+  };
+
+  it('goes on from page to page without loading the song again', () => {
+    show('/office');
+    const frame = player();
+    expect(frame).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(player()).toBe(frame);
+  });
+
+  it('shows the song at the foot of the rail, with its own volume, and nothing while the box is quiet', () => {
+    const { unmount } = show('/sessions/new');
+    expect(screen.getByText('First')).toBeInTheDocument();
+    expect(screen.getByText(/Ayşe/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '10' } });
+    expect(JSON.parse(localStorage.getItem(MUSIC_KEY) ?? '{}').volume).toBe(10);
+    unmount();
+    show('/sessions/new', { plays: [] });
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(player()).toBeNull();
+  });
+
+  it('keeps the way back in the song it was turned off in, and is gone from the next', () => {
+    const { unmount } = show('/board');
+    fireEvent.click(screen.getByRole('button', { name: 'Turn the music off on this computer' }));
+    expect(player()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn the music on' }));
+    expect(player()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn the music off on this computer' }));
+    unmount();
+    show('/board');
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('plays on a paired device only while its Office page is open', () => {
+    remote.page = true;
+    show('/office');
+    expect(player()).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(player()).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
   });
 });
 

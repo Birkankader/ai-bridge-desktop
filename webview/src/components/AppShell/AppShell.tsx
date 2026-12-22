@@ -19,6 +19,7 @@ import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import { WhatsNewHost } from '../WhatsNew/WhatsNewHost';
 import { BugReportHost } from '../BugReport/BugReportHost';
+import { OfficeMusicProvider } from '@/pages/OfficePage/OfficeMusic';
 import { OfficeNoticeHost } from '@/pages/OfficePage/OfficeNotice';
 import {
   NARROW_QUERY,
@@ -172,26 +173,29 @@ export function AppShell() {
               className="fixed inset-0 z-[34] bg-overlay-scrim"
             />
           )}
-          <SessionRail onWidthChange={setRailWidth} />
-          <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
-            {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
-            {/* The title bar of every screen without a header of its own (the project
-                first screen and the no-project page). The toggle is there while the
-                rail is away; the window buttons are always. */}
-            {!onChatRoute && !settingsRoute && (
-              <div data-window-drag className="flex h-[44px] shrink-0 items-center ps-2 pe-0">
-                {(!railVisible || narrow) && <RailToggleButton />}
-                <WindowControls className="ms-auto" />
+          {/* The office's music plays over every page, so a song goes on from one to the next. */}
+          <OfficeMusicProvider>
+            <SessionRail onWidthChange={setRailWidth} />
+            <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
+              {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
+              {/* The title bar of every screen without a header of its own (the project
+                  first screen and the no-project page). The toggle is there while the
+                  rail is away; the window buttons are always. */}
+              {!onChatRoute && !settingsRoute && (
+                <div data-window-drag className="flex h-[44px] shrink-0 items-center ps-2 pe-0">
+                  {(!railVisible || narrow) && <RailToggleButton />}
+                  <WindowControls className="ms-auto" />
+                </div>
+              )}
+              {/* A newer AI Bridge, on every screen of the shell but the conversation, which offers
+                  it in its own BannerArea (under its header). Settings draws it under its own
+                  header, in SettingsLayout. */}
+              {!onChatRoute && !settingsRoute && <UpdateBanner />}
+              <div className="relative min-h-0 flex-1">
+                <Outlet />
               </div>
-            )}
-            {/* A newer AI Bridge, on every screen of the shell but the conversation, which offers
-                it in its own BannerArea (under its header). Settings draws it under its own
-                header, in SettingsLayout. */}
-            {!onChatRoute && !settingsRoute && <UpdateBanner />}
-            <div className="relative min-h-0 flex-1">
-              <Outlet />
             </div>
-          </div>
+          </OfficeMusicProvider>
           <ReviewSheetHost />
           <WorkspaceDialogHost />
           <ShellPalette />

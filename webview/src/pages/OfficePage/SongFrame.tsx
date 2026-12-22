@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/Button';
-import { useTranslation } from '@/i18n';
 import { positionAt, type Play, type Song } from './room/music';
 
 /** YouTube's player without cookies until it plays: the one address the app's policy lets a frame show. */
@@ -57,31 +55,34 @@ interface Props {
   /** 0 to 100. */
   volume: number;
   title: string;
+  /** Goes up by one each time the user asks to start a song that waits. */
+  starts: number;
+  /** The song waits to be started, or no longer does. */
+  onStalled: (stalled: boolean) => void;
   onTrouble: (trouble: SongTrouble) => void;
 }
 
 /**
  * One song in YouTube's own player, started where the office is in it and kept there. Only its sound is
  * wanted: the player stands in the window, unseen and out of the way of the pointer and the Tab key. A
- * browser that starts no sound by itself, or a media key that paused it, leaves a button to start it. The
+ * browser that starts no sound by itself, or a media key that paused it, is told with `onStalled`. The
  * page loads no script of YouTube's: it talks to the frame with `postMessage` and listens only to that
  * frame. Mount it with the play's id as its key; the address is made once, so turning the volume never
  * loads it again.
  */
-export function SongFrame({ play, song, offset, volume, title, onTrouble }: Props) {
-  const { t } = useTranslation('office');
+export function SongFrame({ play, song, offset, volume, title, starts, onStalled, onTrouble }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [src] = useState(() => playerAddress(song.video, positionAt(play, Date.now() + offset), window.location.origin));
-  const latest = useRef({ play, offset, volume, onTrouble });
+  const latest = useRef({ play, offset, volume, onStalled, onTrouble });
   const answered = useRef(false);
-  const [stalled, setStalled] = useState(false);
+  const asked = useRef(starts);
 
   const command = (func: string, ...args: unknown[]) => {
     frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), YOUTUBE);
   };
 
   useEffect(() => {
-    latest.current = { play, offset, volume, onTrouble };
+    latest.current = { play, offset, volume, onStalled, onTrouble };
   });
   useEffect(() => {
     if (answered.current) command('setVolume', volume);
@@ -120,9 +121,9 @@ export function SongFrame({ play, song, offset, volume, title, onTrouble }: Prop
         if (!waits) {
           window.clearTimeout(stall);
           stall = undefined;
-          setStalled(false);
+          latest.current.onStalled(false);
         } else {
-          stall ??= window.setTimeout(() => setStalled(true), STALLED);
+          stall ??= window.setTimeout(() => latest.current.onStalled(true), STALLED);
         }
       }
       // Behind or ahead of the office (a slow start, an advertisement): back to where it is.
@@ -143,30 +144,24 @@ export function SongFrame({ play, song, offset, volume, title, onTrouble }: Prop
     };
   }, []);
 
-  const start = () => {
-    command('seekTo', positionAt(play, Date.now() + offset), true);
+  useEffect(() => {
+    if (asked.current === starts) return;
+    asked.current = starts;
+    command('seekTo', positionAt(latest.current.play, Date.now() + latest.current.offset), true);
     command('playVideo');
-  };
+  }, [starts]);
 
   return (
-    <>
-      <iframe
-        ref={frame}
-        src={src}
-        title={title}
-        allow="autoplay; encrypted-media"
-        referrerPolicy="strict-origin-when-cross-origin"
-        aria-hidden="true"
-        tabIndex={-1}
-        // Inside the window and with a size, only see-through: a browser slows down a frame it does not draw.
-        className="pointer-events-none fixed bottom-0 right-0 -z-10 h-[200px] w-[200px] border-0 opacity-0"
-      />
-      {stalled && (
-        <div role="status" className="flex items-center gap-2 text-xs text-text-secondary">
-          <span className="min-w-0 flex-1">{t('music.stalled')}</span>
-          <Button variant="line" size="sm" onClick={start}>{t('music.start')}</Button>
-        </div>
-      )}
-    </>
+    <iframe
+      ref={frame}
+      src={src}
+      title={title}
+      allow="autoplay; encrypted-media"
+      referrerPolicy="strict-origin-when-cross-origin"
+      aria-hidden="true"
+      tabIndex={-1}
+      // Inside the window and with a size, only see-through: a browser slows down a frame it does not draw.
+      className="pointer-events-none fixed bottom-0 right-0 -z-10 h-[200px] w-[200px] border-0 opacity-0"
+    />
   );
 }

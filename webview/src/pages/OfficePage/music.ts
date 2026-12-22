@@ -90,7 +90,7 @@ export function useMusicClock(plays: readonly Play[], offset: number): number {
 }
 
 /**
- * Whether this window is the one that plays the music: with the office open in two windows only one
+ * Whether this window is the one that plays the music: with the app open in two windows only one
  * does, and the other takes over when it closes. Where the web view has no locks, every window plays.
  */
 export function useMusicTurn(wanted: boolean): boolean {

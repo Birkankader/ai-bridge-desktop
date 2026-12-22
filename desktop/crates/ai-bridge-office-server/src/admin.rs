@@ -923,7 +923,7 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
          <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez. Hediyenin fiyatının yarısı, aşağı yuvarlanarak, alanın cüzdanına geçer.</p>\
          <h3>Müzik kutusu</h3>\
          <p><label><input type=\"checkbox\" name=\"music\" value=\"1\"{}> Müzik kutusu</label></p>\
-         <p class=\"hint\">Açıkken herkes tokenla aldığı jetonla listeden şarkı çaldırabilir ve şarkı ofis sayfası açık olan herkeste çalar. Kapatınca müzik hemen durur; sırada bekleyen şarkıların jetonları geri verilir. Şarkıları <a href=\"/admin/music\">Müzik kutusu</a> sayfasından seçebilirsiniz.</p>\
+         <p class=\"hint\">Açıkken herkes tokenla aldığı jetonla listeden şarkı çaldırabilir ve şarkı AI Bridge'i açık olan herkeste çalar. Kapatınca müzik hemen durur; sırada bekleyen şarkıların jetonları geri verilir. Şarkıları <a href=\"/admin/music\">Müzik kutusu</a> sayfasından seçebilirsiniz.</p>\
          <button>Kaydet</button></form>",
         visitor.from,
         visitor.until,

@@ -721,10 +721,6 @@ export function OfficePage() {
           />
           {music && (
             <MusicPlayer
-              box={music}
-              offset={offset}
-              me={me}
-              nameOf={nameOf}
               idle={tab === 'office'}
               onChoose={chooseSong}
             />

@@ -30,6 +30,7 @@ import type { ChildSessionRow } from '@/shared';
 import { RailEnvironment } from './RailEnvironment';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
 import type { RailSessionStatus } from './RailSessionRow';
+import { RailMusic } from './RailMusic';
 import { RailToggleButton } from './RailToggleButton';
 import { RailUserMenu } from './RailUserMenu';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
@@ -922,6 +923,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         <div id={SETTINGS_NAV_HOST_ID} className="flex min-h-0 flex-1 flex-col gap-3.5" />
       )}
 
+      {/* The Office page has the song in its own side panel. */}
+      {here !== Route.OFFICE && (
+        <RailMusic onOpenOffice={() => { navigate(withWorkingDir(routeToPath(Route.OFFICE))); closeIfDrawer(); }} />
+      )}
       <RailUserMenu userName={userName} homeDir={homeDir} onNavigate={closeIfDrawer} />
       {!narrow && (
         <div
