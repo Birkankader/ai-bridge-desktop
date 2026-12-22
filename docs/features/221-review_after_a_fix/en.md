@@ -80,10 +80,10 @@ In the window:
 
 - The score shown after you discard drafts is the one the app worked out, not the window's own guess.
 - Drafts you discarded one by one are sent before a new review starts, so the new review is told not to raise them again. They used to be sent only when the tab closed.
-- **Discard all** keeps the review and its posted drafts. It used to remove the review from the window.
+- **Discard all drafts** keeps the review and its posted drafts. It used to remove the review from the window.
 - A pull request you open is asked for again from Bitbucket, and the list of reviews is asked for again when the page opens or you press Refresh.
 - A reply to a comment was listed twice, once under its comment and once on its own.
-- The headline said **Can merge** while Bitbucket's own merge check had not answered. It now says what it waits for.
+- The headline said **Can merge, with things to look at** while Bitbucket's own merge check had not answered. It now says what it waits for.
 - The merge check saved with a review of an older commit is not shown as the pull request's own.
 - A finding whose kind the reviewer made up is counted as a small thing in the window too, as the score counts it.
 
