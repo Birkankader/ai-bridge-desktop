@@ -768,7 +768,7 @@ fn keeps_cut_reply(strict: bool, text: &str, calls: usize) -> bool {
     !strict && calls == 0 && text.len() >= KEEP_CUT_REPLY
 }
 /// What a `finish_reason` means. Besides the three of the protocol, these are the names gateways and
-/// models use for the same ends, and the three GLM documents of its own, in any case (`STOP`).
+/// models use for the same ends, and three some providers document of their own, in any case (`STOP`).
 fn finish_meaning(reason: &str) -> Option<&'static str> {
     match reason.to_ascii_lowercase().as_str() {
         "stop" | "end" | "end_turn" | "eos" | "stop_sequence" | "complete" | "completed" => {
@@ -2133,7 +2133,7 @@ mod tests {
         assert!(!null.tool_calls_set);
         // A tool call with no index is placed by its ID or its order when the reply is put together.
         assert_eq!(openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":[{"id":"c","function":{"name":"n","arguments":"{}"}}]}}]})).tool_use[0].index, None);
-        // The names gateways and GLM use for the same ends, and the ones this app cannot read.
+        // The names gateways and models use for the same ends, and the ones this app cannot read.
         for (reason, meaning) in [
             ("end_turn", "stop"),
             ("completed", "stop"),

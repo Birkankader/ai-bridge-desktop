@@ -296,11 +296,11 @@
     "model": "AI Bridge modeli",
     "modelDescription": "Tüm projeler için ağ geçidinizin kabul ettiği model kimliği.",
     "contextWindow": "Bağlam penceresi (token)",
-    "contextWindowDescription": "Boş bırakılırsa ağ geçidinin değeri, o da yoksa GLM-5.3-Flash varsayılanı kullanılır.",
+    "contextWindowDescription": "Boş bırakılırsa ağ geçidinin değeri kullanılır.",
     "contextWindowSource": {
       "user": "{{tokens}} token, sizin belirlediğiniz.",
       "gateway": "{{tokens}} token, ağ geçidinden.",
-      "default": "{{tokens}} token, GLM-5.3-Flash varsayılanı."
+      "default": "{{tokens}} token, uygulamanın bu model için varsayılanı."
     },
     "reasoningEffort": "Düşünme düzeyi",
     "reasoningEffortDescription": "reasoning_effort olarak gönderilir; ağ geçidi reddederse Varsayılan'ı seçin.",
@@ -600,12 +600,12 @@
     "textOnlyModels": {
       "label": "Görsel göremeyen Claude Code modelleri",
       "description": "Claude Code bu modellere görselleri metin olarak gönderir: OCR'ın okuduğu yazı, yerleşim ve renkler. * her şeyle eşleşir.",
-      "placeholder": "örn. glm-5.3-flash, glm-*"
+      "placeholder": "örn. modelim, modelim-*"
     },
     "chatCompletionsImageModels": {
       "label": "Claude Code görselleri /v1/chat/completions ile",
       "description": "Bu Claude Code modellerine görselli istekler ağ geçidinin /v1/chat/completions adresine gider. * her şeyle eşleşir.",
-      "placeholder": "örn. GLM-5.3-Flash"
+      "placeholder": "örn. modelim"
     }
   },
   "diffView": {

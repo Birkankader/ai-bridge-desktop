@@ -126,8 +126,8 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("promptSuggestionEnabled", "true", "true lets the built-in agent suggest the message you may send next, with one short request to its provider after a turn ends: the composer shows it greyed out, Tab or the right arrow puts it in the box, and Enter sends it. Claude Code's own key. Not asked for a delegated task, in plan mode or while a goal works. Read from this file only, never from a project."),
     ("idleCompaction", "true", "true lets the built-in agent summarize a long chat you left alone for about an hour, before its provider's cache runs out, so the next message does not send the whole history again. Only a chat whose last request reached half of its working budget; the chat says it was summarized while you were away. Claude Code's own key. Not for a delegated task or while a goal works. Read from this file only, never from a project."),
     ("webTools", "false", "Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default."),
-    ("textOnlyModels", "[]", r#"Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image."#),
-    ("chatCompletionsImageModels", r#"["GLM-5.3-Flash","GLM-5.3-Flash-Low"]"#, r#"Models whose gateway (ANTHROPIC_BASE_URL) reads images only on its OpenAI-compatible /v1/chat/completions, e.g. ["GLM-5.3-Flash"]. * matches anything. A request to these models that carries an image goes there, translated both ways by a local proxy; every other request goes to /v1/messages unchanged."#),
+    ("textOnlyModels", "[]", r#"Models that do not read images, e.g. ["my-model"]. * matches anything ("my-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image."#),
+    ("chatCompletionsImageModels", "[]", r#"Models whose gateway (ANTHROPIC_BASE_URL) reads images only on its OpenAI-compatible /v1/chat/completions, e.g. ["my-model"]. * matches anything. A request to these models that carries an image goes there, translated both ways by a local proxy; every other request goes to /v1/messages unchanged."#),
     ("taskTemplates", "[]", "Saved project task templates: prompt, model, effort and explicit file references (maximum 50)."),
     ("contextWarningTokens", "32000", "Approximate context warning threshold in tokens (1000\u{2013}1000000)."),
     ("attachEditorContext", "true", "Whether the editor context chip starts active in a new session. false = the chip shows but starts inactive (clicks during a session are not saved)"),
@@ -145,13 +145,18 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("showDiffInIde", "null", "[Legacy] Replaced by diffSurface. Kept only so migration can move the value and clear it"),
 ];
 
-/// `DEFAULT_SETTINGS`, in file order.
+/// `DEFAULT_SETTINGS`, in file order. The models of the organization the build is made for
+/// ([`crate::organization`]) take the place of the empty list in the table.
 pub fn default_settings() -> Map<String, Value> {
     KNOWN_SETTINGS
         .iter()
         .map(|(key, default, _)| {
-            let value = serde_json::from_str(default)
-                .unwrap_or_else(|e| panic!("default of {key} is not JSON: {e}"));
+            let value = if *key == "chatCompletionsImageModels" {
+                Value::from(crate::organization::chat_completions_image_models())
+            } else {
+                serde_json::from_str(default)
+                    .unwrap_or_else(|e| panic!("default of {key} is not JSON: {e}"))
+            };
             ((*key).to_owned(), value)
         })
         .collect()
@@ -211,7 +216,7 @@ mod tests {
         );
         assert_eq!(
             defaults["chatCompletionsImageModels"],
-            json!(["GLM-5.3-Flash", "GLM-5.3-Flash-Low"])
+            json!(["Acme-Large", "Acme-Small"])
         );
     }
 

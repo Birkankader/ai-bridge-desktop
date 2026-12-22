@@ -28,7 +28,7 @@ impl Wire for OpenAi {
         if let Some(effort) = profile.public["reasoningEffort"].as_str() {
             body["reasoning_effort"] = json!(effort);
         }
-        // What this gateway documents beyond the protocol, such as GLM's `tool_stream`. The
+        // What this gateway documents beyond the protocol, such as `tool_stream`. The
         // conversation itself is the app's to send.
         if let Some(extra) = profile.public["extraBody"].as_object() {
             for (key, value) in extra {

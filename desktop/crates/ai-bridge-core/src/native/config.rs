@@ -69,12 +69,14 @@ const DISCOVERY_FIELDS: [&str; 7] = [
     "headers",
     "oauth",
 ];
-/// The model a new profile starts with and the list offers when the gateway cannot say. The user's
-/// own decision (see `docs/desktop/NATIVE_RUNTIME.md`): visible in the field and always editable.
-pub const DEFAULT_MODEL: &str = "GLM-5.3-Flash";
+/// The model a new profile starts with and the list offers when the gateway cannot say: the one of
+/// the organization the build is made for ([`crate::organization::MODEL`]), empty in a build for no
+/// organization, where the user picks one. Visible in the field and always editable.
+pub const DEFAULT_MODEL: &str = crate::organization::MODEL;
 /// The side model a new profile starts with: the cheaper sibling of [`DEFAULT_MODEL`] on the same
-/// gateway, for titles, commit messages and other small requests. Editable and clearable like the rest.
-pub const DEFAULT_SIDE_MODEL: &str = "GLM-5.3-Flash-Low";
+/// gateway, for titles, commit messages and other small requests; none when it is empty. Editable and
+/// clearable like the rest.
+pub const DEFAULT_SIDE_MODEL: &str = crate::organization::SIDE_MODEL;
 /// The `reasoning_effort` a new profile starts with.
 const DEFAULT_REASONING_EFFORT: &str = "high";
 /// The gateway a new profile starts on: the one of the organization the build is made for
@@ -87,8 +89,6 @@ pub const DEFAULT_ENDPOINT: &str = crate::organization::GATEWAY;
 const DEFAULT_EMBEDDING_MODEL: &str = "EmbeddingGemma-2";
 const DEFAULT_TRANSCRIPTION_MODEL: &str = "Whisper-Large-v3";
 const DEFAULT_TRANSCRIPTION_LANGUAGE: &str = "tr";
-/// The context window of [`DEFAULT_MODEL`], used only when neither the user nor the gateway names one.
-const DEFAULT_MODEL_WINDOW: i64 = 1_000_000;
 /// Where the automatic summary starts at the latest when a profile names no `compactAt`. A model
 /// reads a long history worse long before its window is full, and every request carries all of it,
 /// so a 1M window must not mean 750k tokens a request.
@@ -245,15 +245,24 @@ impl Profile {
     }
 }
 
+/// A model the build names, or none.
+fn named(model: &str) -> Option<&str> {
+    (!model.is_empty()).then_some(model)
+}
+
 /// A new profile has no `requestBudget`: a turn has had no request limit since 2026-11-02, and a
 /// number in the user's provider file read as one. A value an older release stored stays where it
 /// is, is still checked when it is changed, and limits nothing.
 ///
 /// Nor does it name a `contextWindow`: that field is the user's own number (`contextWindowSource`
 /// `user`) and would outrank the gateway's for every model the profile is moved to. The window of
-/// [`DEFAULT_MODEL`] is already [`DEFAULT_MODEL_WINDOW`] when nothing names one.
+/// [`DEFAULT_MODEL`] is the build's ([`crate::organization::window_of`]) when nothing names one.
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]})
+    let mut profile = json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]});
+    if let Some(side) = named(DEFAULT_SIDE_MODEL) {
+        profile["sideModel"] = json!(side);
+    }
+    profile
 }
 
 /// A positive token count from a number or a numeric string, in the range a limit can be.
@@ -302,14 +311,6 @@ fn capabilities_of(entry: &Value) -> ModelCapabilities {
     }
 }
 
-/// The window [`DEFAULT_MODEL`] is known to have, whichever way the user capitalizes it.
-fn default_model_window(model: &str) -> Option<i64> {
-    model
-        .trim()
-        .eq_ignore_ascii_case(DEFAULT_MODEL)
-        .then_some(DEFAULT_MODEL_WINDOW)
-}
-
 /// The window a profile uses and where it comes from: the user, else the gateway, else the default
 /// for [`DEFAULT_MODEL`]. Nothing at all is an unknown window.
 fn effective_window(profile: &Value, known: &ModelCapabilities) -> Option<(i64, &'static str)> {
@@ -318,7 +319,7 @@ fn effective_window(profile: &Value, known: &ModelCapabilities) -> Option<(i64, 
         .map(|window| (window, "user"))
         .or_else(|| known.context_window.map(|window| (window, "gateway")))
         .or_else(|| {
-            default_model_window(profile["model"].as_str().unwrap_or(""))
+            crate::organization::window_of(profile["model"].as_str().unwrap_or(""))
                 .map(|window| (window, "default"))
         })
 }
@@ -1291,9 +1292,9 @@ impl ProviderConfig {
     pub fn model_limits(&self, profile: &Profile) -> ModelLimits {
         let known = self.known_capabilities(&profile.id, &profile.public);
         ModelLimits {
-            context_window: known
-                .context_window
-                .or_else(|| default_model_window(profile.public["model"].as_str().unwrap_or(""))),
+            context_window: known.context_window.or_else(|| {
+                crate::organization::window_of(profile.public["model"].as_str().unwrap_or(""))
+            }),
             max_output: known.max_output,
         }
     }
@@ -1527,13 +1528,17 @@ impl ProviderConfig {
         self.sign_in.begin(&id, &profile, flow).await
     }
     /// `GET_NATIVE_MODELS`: the list as the pickers show it. When the gateway cannot give one, the
-    /// list holds [`DEFAULT_MODEL`] and `error` says why, in the gateway's words where it gave any.
+    /// list holds [`DEFAULT_MODEL`], or nothing in a build that has none, and `error` says why, in the
+    /// gateway's words where it gave any.
     /// The model field stays free text either way. Only an unknown profile is an error.
     pub async fn model_list(&self, id: Option<&str>, refresh: bool) -> Result<Value, String> {
         self.stored(id)?;
         Ok(match self.models(id, refresh).await {
             Ok(models) => json!({"models":models,"source":"gateway"}),
-            Err(error) => json!({"models":[DEFAULT_MODEL],"source":"default","error":error}),
+            Err(error) => {
+                let models = named(DEFAULT_MODEL).into_iter().collect::<Vec<_>>();
+                json!({"models":models,"source":"default","error":error})
+            }
         })
     }
     /// The chat's saved model choice, else the active profile. A choice whose profile was deleted
@@ -2327,7 +2332,11 @@ mod tests {
             effective_window(&json!({"model":DEFAULT_MODEL,"contextWindow":null}), &known),
             Some((500, "gateway"))
         );
-        for model in ["GLM-5.3-Flash", "glm-5.3-flash", " GLM-5.3-FLASH "] {
+        for model in [
+            DEFAULT_MODEL.to_owned(),
+            DEFAULT_MODEL.to_lowercase(),
+            format!(" {} ", DEFAULT_MODEL.to_uppercase()),
+        ] {
             assert_eq!(
                 effective_window(&json!({"model":model}), &none),
                 Some((1_000_000, "default")),
@@ -2335,6 +2344,12 @@ mod tests {
             );
         }
         assert_eq!(effective_window(&json!({"model":"other"}), &none), None);
+    }
+
+    #[test]
+    fn a_build_without_a_model_names_none() {
+        assert_eq!(named(""), None);
+        assert_eq!(named(DEFAULT_MODEL), Some(DEFAULT_MODEL));
     }
 
     #[test]

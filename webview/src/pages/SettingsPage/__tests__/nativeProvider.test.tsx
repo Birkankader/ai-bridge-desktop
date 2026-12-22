@@ -399,7 +399,7 @@ describe('native provider settings IPC', () => {
     });
     const client = createTestQueryClient();
     render(<NativeContextWindowRow />, { wrapper: makeQueryWrapper(client) });
-    expect(await screen.findByText(/default for GLM-5\.3-Flash/)).toBeInTheDocument();
+    expect(await screen.findByText(/this app's default for the model/)).toBeInTheDocument();
     const input = screen.getByLabelText('Context window (tokens)');
     fireEvent.change(input, { target: { value: '200000' } });
     fireEvent.blur(input);

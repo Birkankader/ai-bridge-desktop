@@ -12,10 +12,10 @@ on both, but a message with an image fails on `/v1/messages` (an
 image sent to `/v1/chat/completions` gets a proper answer.
 
 For such a model you can now send images anyway. List it in
-**Settings → Agents & connections → Claude Code models and image support**, for example
-`GLM-5.3-Flash`, and a message with a picture gets an answer about the picture
-instead of silence. The list starts with `GLM-5.3-Flash` and
-`GLM-5.3-Flash-Low`; empty it to turn the feature off.
+**Settings → Agents & connections → Claude Code models and image support**, by its id,
+and a message with a picture gets an answer about the picture
+instead of silence. The list starts with the models the build names
+(`AI_BRIDGE_ORG_CHAT_COMPLETIONS_IMAGE_MODELS`), else empty; empty it to turn the feature off.
 
 ## How to tell whether you need it
 
@@ -31,7 +31,7 @@ of the image.
 ## How it works
 
 - The entry is a model id, without regard to case; `*` matches anything
-  (`glm-*`, or `*` for every model). The setting can be global or per project.
+  (`my-*`, or `*` for every model). The setting can be global or per project.
 - With a model listed (the default list counts) and a gateway in
   `ANTHROPIC_BASE_URL`, AI Bridge starts a
   small local server on `127.0.0.1` and points the Claude CLI at it. Every

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
-/** "glm-5.3-flash, glm-*" → ['glm-5.3-flash', 'glm-*'] */
+/** "my-model, my-*" → ['my-model', 'my-*'] */
 export function parseModelList(text: string): string[] {
   return [...new Set(text.split(',').map(entry => entry.trim()).filter(Boolean))];
 }

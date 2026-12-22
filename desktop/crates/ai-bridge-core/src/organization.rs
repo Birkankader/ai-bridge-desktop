@@ -1,13 +1,14 @@
 //! What a build made for one organization carries beside the app (AGENTS.md "Organization builds"):
-//! the model gateway a new profile starts on, its Jira and Bitbucket servers, the address bug reports
-//! go to, and its own agents with the projects they are offered in.
+//! the model gateway a new profile starts on and the models of that gateway it starts with, its Jira
+//! and Bitbucket servers, the address bug reports go to, and its own agents with the projects they are
+//! offered in.
 //!
 //! `scripts/build.sh` loads them from `desktop/organization/`, a folder git ignores, into the
 //! environment of every command it runs (`organization.env` like a `.env` file; `agents/` through
 //! `AI_BRIDGE_ORG_AGENTS`), and they are compiled in. A build without that folder carries none of
-//! them, so the public source names no organization: a new profile has no endpoint, Jira and
-//! Bitbucket have no address until the user types one, and a bug report says that the build has no
-//! address to send it to.
+//! them, so the public source names no organization: a new profile has no endpoint and
+//! no model, Jira and Bitbucket have no address until the user types one, and a bug report says that
+//! the build has no address to send it to.
 //!
 //! Unit tests build as an organization with example values, whatever the environment holds, so the
 //! paths an organization build takes stay tested and no test depends on a local folder.
@@ -27,6 +28,34 @@ const fn given(value: Option<&'static str>) -> &'static str {
 pub const GATEWAY: &str = given(option_env!("AI_BRIDGE_ORG_GATEWAY"));
 #[cfg(test)]
 pub const GATEWAY: &str = "https://gateway.example.com/api/v1/chat/completions";
+
+/// The model a new native profile starts with on that gateway (`AI_BRIDGE_ORG_MODEL`); empty for none.
+#[cfg(not(test))]
+pub const MODEL: &str = given(option_env!("AI_BRIDGE_ORG_MODEL"));
+#[cfg(test)]
+pub const MODEL: &str = "Acme-Large";
+
+/// Its cheaper sibling for small requests (`AI_BRIDGE_ORG_SIDE_MODEL`); empty for none.
+#[cfg(not(test))]
+pub const SIDE_MODEL: &str = given(option_env!("AI_BRIDGE_ORG_SIDE_MODEL"));
+#[cfg(test)]
+pub const SIDE_MODEL: &str = "Acme-Small";
+
+/// The context window of [`MODEL`] in tokens, for a gateway that does not name it
+/// (`AI_BRIDGE_ORG_MODEL_WINDOW`); empty for unknown.
+#[cfg(not(test))]
+const MODEL_WINDOW: &str = given(option_env!("AI_BRIDGE_ORG_MODEL_WINDOW"));
+#[cfg(test)]
+const MODEL_WINDOW: &str = "1000000";
+
+/// The models whose images the gateway reads only on `/v1/chat/completions`, separated by commas
+/// (`AI_BRIDGE_ORG_CHAT_COMPLETIONS_IMAGE_MODELS`): what the setting `chatCompletionsImageModels`
+/// starts with.
+#[cfg(not(test))]
+const CHAT_COMPLETIONS_IMAGE_MODELS: &str =
+    given(option_env!("AI_BRIDGE_ORG_CHAT_COMPLETIONS_IMAGE_MODELS"));
+#[cfg(test)]
+const CHAT_COMPLETIONS_IMAGE_MODELS: &str = "Acme-Large, Acme-Small";
 
 /// The Jira server used while the user has neither saved nor cleared an address
 /// (`AI_BRIDGE_ORG_JIRA_URL`); empty for none.
@@ -70,6 +99,25 @@ pub const AGENTS: &[(&str, &str)] = &[(
     "acme-desk-build",
     "---\ndescription: Checks the build of the Acme desk modules.\n---\n# Acme desk build\n\nRead the root POM first.\n",
 )];
+
+/// The window of `model` when it is [`MODEL`], whichever way the user capitalizes it, and the build
+/// knows one.
+pub fn window_of(model: &str) -> Option<i64> {
+    window_in(model, MODEL, MODEL_WINDOW)
+}
+
+fn window_in(model: &str, own: &str, window: &str) -> Option<i64> {
+    let model = model.trim();
+    if model.is_empty() || !model.eq_ignore_ascii_case(own.trim()) {
+        return None;
+    }
+    window.trim().parse().ok().filter(|window| *window > 0)
+}
+
+/// What the setting `chatCompletionsImageModels` starts with.
+pub fn chat_completions_image_models() -> Vec<&'static str> {
+    list(CHAT_COMPLETIONS_IMAGE_MODELS).collect()
+}
 
 /// Whether a chat in `project` offers the organization's agents.
 pub fn offers_its_agents_in(project: &Path) -> bool {
@@ -123,6 +171,16 @@ mod tests {
         std::fs::create_dir(home.path().join("desk-app")).unwrap();
         std::fs::write(home.path().join("desk-app/pom.xml"), "").unwrap();
         assert!(offers_its_agents_in(&home.path().join("desk-app")));
+    }
+
+    #[test]
+    fn only_the_builds_own_model_has_the_builds_window() {
+        assert_eq!(window_of(" acme-LARGE "), Some(1_000_000));
+        assert_eq!(window_of("other"), None);
+        assert_eq!(window_in("m", "m", ""), None);
+        assert_eq!(window_in("m", "m", "0"), None);
+        // A build for no organization names no model, and a profile without one has no window.
+        assert_eq!(window_in("", "", "1000"), None);
     }
 
     #[test]

@@ -1381,8 +1381,7 @@ mod tests {
         // A clean install has the terminal and file panels in the dock; a layout
         // saved before they existed keeps them in the ⋮ menu (see settings/defaults.rs).
         assert!(text.contains(r#"  dockLayout: {"order":[],"visible":["terminal","files"]},"#));
-        assert!(text
-            .contains(r#"  chatCompletionsImageModels: ["GLM-5.3-Flash","GLM-5.3-Flash-Low"],"#));
+        assert!(text.contains(r#"  chatCompletionsImageModels: ["Acme-Large","Acme-Small"],"#));
         assert!(!text.contains("Not used by this version"));
         // And the file we wrote reads back as the same defaults.
         assert_eq!(parse_settings_source(&text).unwrap(), default_settings());

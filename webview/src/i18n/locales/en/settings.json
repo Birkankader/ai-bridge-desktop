@@ -296,11 +296,11 @@
     "model": "AI Bridge model",
     "modelDescription": "Model identifier accepted by your gateway, for all projects.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Leave empty to use the gateway's value, or the default for GLM-5.3-Flash.",
+    "contextWindowDescription": "Leave empty to use the gateway's value.",
     "contextWindowSource": {
       "user": "{{tokens}} tokens, set by you.",
       "gateway": "{{tokens}} tokens, from the gateway.",
-      "default": "{{tokens}} tokens, default for GLM-5.3-Flash."
+      "default": "{{tokens}} tokens, this app's default for the model."
     },
     "reasoningEffort": "Reasoning effort",
     "reasoningEffortDescription": "Sent as reasoning_effort; if the gateway refuses it, choose Default.",
@@ -600,12 +600,12 @@
     "textOnlyModels": {
       "label": "Claude Code models that can't see images",
       "description": "Claude Code sends images to these models as text: the text OCR reads, the layout and the colors. * matches anything.",
-      "placeholder": "e.g. glm-5.3-flash, glm-*"
+      "placeholder": "e.g. my-model, my-*"
     },
     "chatCompletionsImageModels": {
       "label": "Claude Code images through /v1/chat/completions",
       "description": "For these Claude Code models, a request with an image goes to the gateway's /v1/chat/completions. * matches anything.",
-      "placeholder": "e.g. GLM-5.3-Flash"
+      "placeholder": "e.g. my-model"
     }
   },
   "diffView": {

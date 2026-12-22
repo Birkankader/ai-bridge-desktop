@@ -11,13 +11,13 @@ always on, and the switch that hid the bypass mode is gone too.
 | Default agent for new chats | AI Bridge, also under a settings file that names no agent | Claude Code under such a file |
 | Default input mode | Bypass permissions | Ask before edits |
 | Command sandbox (Windows) | Off | On |
-| Side model | `GLM-5.3-Flash-Low` | Empty |
+| Side model | The cheaper model the build names (`AI_BRIDGE_ORG_SIDE_MODEL`), else empty | Empty |
 | Reasoning effort | High | Default |
 | Computer use | On | Off |
 | Full control of the computer | On | Off |
 | Respect .gitignore in the @ file list | Shown on when unset, which is Claude Code's own default | Shown off when unset |
 
-Already on by default, and unchanged: the model `GLM-5.3-Flash`, **The model accepts images**,
+Already on by default, and unchanged: the build's model (`AI_BRIDGE_ORG_MODEL`), **The model accepts images**,
 **File checkpoints**, **Paginate chat history** and **Generate chat titles**.
 
 A default applies where nothing was chosen yet. The app writes its whole settings file at every
@@ -101,7 +101,7 @@ stay in the project.
 ## What is not here
 
 - No migration of saved settings: an install keeps what it saved before this release.
-- `GLM-5.3-Flash-Low` is a model of the gateway this app is set up for. On another gateway, clear
+- The side model is one of the gateway the build is made for. On another gateway, clear
   the **Side model** row or pick one from that gateway's list; until then a title the side model
   cannot write stays the first words of the first message.
 - High reasoning effort is sent on the OpenAI-compatible protocol only. A model that refuses it

@@ -288,7 +288,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.IDLE_COMPACTION]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
-  [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],
+  [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: [],
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,

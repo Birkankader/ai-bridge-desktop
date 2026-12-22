@@ -4,24 +4,12 @@
 use super::{image_mime, MAX_IMAGE_BYTES};
 use serde_json::Value;
 
-/// Z.ai's chat completion reference, read 2026-11-02: "Image size limit is under 5M per image" (and
-/// "pixels not exceeding 6000*6000"), for the vision request of `glm-5.3-flash`. It does not say MB or
-/// MiB, so this is the smaller reading. Nothing here has been tried against the live service.
-const GLM_IMAGE_BYTES: usize = 5_000_000;
-
-fn limit_for(model: &str) -> usize {
-    let model = model.to_ascii_lowercase();
-    if model
-        .rsplit('/')
-        .next()
-        .is_some_and(|name| name.starts_with("glm-"))
-    {
-        GLM_IMAGE_BYTES
-    } else {
-        // What the store keeps and the provider view reads; the rest of the app holds it too.
-        MAX_IMAGE_BYTES
-    }
-}
+/// One limit for every model, whatever its name: a gateway may serve any model under any name. It is
+/// the strictest one known from a provider (Z.ai, "under 5M per image", read 2026-11-02; it does not
+/// say MB or MiB, so this is the smaller reading).
+const IMAGE_BYTES: usize = 5_000_000;
+// The store keeps what passes here, and the provider view reads it.
+const _: () = assert!(IMAGE_BYTES <= MAX_IMAGE_BYTES);
 
 /// The size `base64` decodes to, without decoding it.
 fn decoded_len(base64: &str) -> usize {
@@ -37,17 +25,16 @@ fn megabytes(bytes: usize) -> String {
     format!("{:.1} MB", bytes as f64 / 1_000_000.0)
 }
 
-/// Refuses an image that is too big for `model`, naming it, before a turn starts or a byte is sent.
-pub(crate) fn check_image_sizes(attachments: &[Value], model: &str) -> Result<(), String> {
-    let limit = limit_for(model);
+/// Refuses an image that is too big, naming it, before a turn starts or a byte is sent.
+pub(crate) fn check_image_sizes(attachments: &[Value]) -> Result<(), String> {
     for attachment in attachments.iter().filter(|a| image_mime(a).is_some()) {
         let size = attachment["base64"].as_str().map_or(0, decoded_len);
-        if size > limit {
+        if size > IMAGE_BYTES {
             let name = attachment["fileName"].as_str().unwrap_or("This image");
             return Err(format!(
-                "{name} is {}; {model} takes images up to {} each. Make it smaller and send it again.",
+                "{name} is {}; an image may have up to {}. Make it smaller and send it again.",
                 megabytes(size),
-                megabytes(limit),
+                megabytes(IMAGE_BYTES),
             ));
         }
     }
@@ -78,22 +65,18 @@ mod tests {
     }
 
     #[test]
-    fn glm_has_its_documented_limit_and_other_models_the_one_the_store_keeps() {
-        for model in ["GLM-5.3-Flash", "glm-5.3-flash", "company/GLM-5.3-Flash"] {
-            assert!(check_image_sizes(&[image(GLM_IMAGE_BYTES)], model).is_ok());
-            let error = check_image_sizes(&[image(GLM_IMAGE_BYTES + 1)], model).unwrap_err();
-            assert!(
-                error.contains("photo.png") && error.contains("5.0 MB"),
-                "{error}"
-            );
-        }
-        assert!(check_image_sizes(&[image(GLM_IMAGE_BYTES + 1)], "other").is_ok());
-        assert!(check_image_sizes(&[image(MAX_IMAGE_BYTES + 1)], "other").is_err());
+    fn an_image_over_the_limit_is_refused_by_name() {
+        assert!(check_image_sizes(&[image(IMAGE_BYTES)]).is_ok());
+        let error = check_image_sizes(&[image(IMAGE_BYTES + 1)]).unwrap_err();
+        assert!(
+            error.contains("photo.png") && error.contains("5.0 MB"),
+            "{error}"
+        );
     }
 
     #[test]
     fn a_text_file_is_not_measured_here() {
         let file = json!({"type":"file","absolutePath":"a.txt"});
-        assert!(check_image_sizes(&[file], "GLM-5.3-Flash").is_ok());
+        assert!(check_image_sizes(&[file]).is_ok());
     }
 }

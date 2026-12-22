@@ -2253,10 +2253,7 @@ impl NativeRuntime {
                         .into(),
                 );
             }
-            check_image_sizes(
-                &turn.attachments,
-                profile.public["model"].as_str().unwrap_or(""),
-            )?;
+            check_image_sizes(&turn.attachments)?;
             // All that can fail about an attachment happens before the journal hears of this turn,
             // while a failure is still a refused send: a turn that never started leaves no record.
             // The journal gets what was stored; the turn keeps what was sent, which is what an

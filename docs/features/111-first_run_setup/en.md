@@ -9,7 +9,7 @@ Last updated 2026-11-26.
 
 1. **Endpoint.** The full chat URL of your gateway, or a known provider's by one click. A URL ending in `/messages` uses the Anthropic protocol; any other uses the OpenAI-compatible one.
 2. **API key.** Saved together with the endpoint, the same way as in Settings: in Windows Credential Manager on Windows, never shown again.
-3. **Model.** The list comes from your gateway. If the gateway cannot give one, its own words are shown and `GLM-5.3-Flash` stays in the field, where you can change it. **Send a test request** saves the model and reports what the gateway answered. The test is optional, and **Done** finishes.
+3. **Model.** The list comes from your gateway. If the gateway cannot give one, its own words are shown and the build's own model, if it has one, stays in the field, where you can change it. **Send a test request** saves the model and reports what the gateway answered. The test is optional, and **Done** finishes.
 
 **Skip for now** is on every step and never waits for a request in progress.
 

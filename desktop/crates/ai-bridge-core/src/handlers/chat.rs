@@ -525,10 +525,7 @@ async fn admit_native(
         );
     }
     if let Some(attachments) = prompt.attachments.as_deref() {
-        crate::native::check_image_sizes(
-            attachments,
-            profile.public["model"].as_str().unwrap_or(""),
-        )?;
+        crate::native::check_image_sizes(attachments)?;
     }
     let admission_roots = super::native::workspace_roots(ctx, cwd, id).await?;
     services

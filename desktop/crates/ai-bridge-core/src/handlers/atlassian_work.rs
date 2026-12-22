@@ -21,7 +21,7 @@ use std::time::Duration;
 /// The most of a diff a description or a review request carries.
 const DESCRIPTION_DIFF_LIMIT: usize = 48 * 1024;
 pub(super) const REVIEW_DIFF_LIMIT: usize = 160 * 1024;
-/// A thinking model (GLM always thinks) spends its reasoning out of the same `max_tokens` as the
+/// A thinking model spends its reasoning out of the same `max_tokens` as the
 /// answer, so these leave room for the thinking first: a budget the size of the answer alone ran out
 /// mid-thought, and the request failed with nothing to show.
 const DESCRIPTION_MAX_TOKENS: u64 = 16_384;
