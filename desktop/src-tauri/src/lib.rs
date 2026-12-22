@@ -11,6 +11,7 @@
 
 mod aib_command;
 #[cfg(windows)]
+mod badge;
 mod browser_bridge;
 mod hang_watch;
 mod host;

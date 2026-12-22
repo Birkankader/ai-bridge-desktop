@@ -263,6 +263,8 @@ struct Inner {
     counts_unattended: bool,
     /// The last view sent to the windows, without its clock fields.
     pushed: Option<Value>,
+    /// The number the host shows on the app's icon now ([`Host::show_badge`](crate::host::Host::show_badge)).
+    badge: u64,
 }
 
 /// What the user asked of the office's shop.
@@ -407,6 +409,7 @@ impl Office {
                 leaving: None,
                 counts_unattended: false,
                 pushed: None,
+                badge: 0,
             }),
             wake: Notify::new(),
             named: OnceLock::new(),
@@ -571,6 +574,7 @@ impl Office {
         view.insert("every".into(), inner.every.into());
         view.insert("chat".into(), self.chat_view(&inner).into());
         view.insert("chatUnread".into(), self.chat_unread(&inner).into());
+        view.insert("chatMentions".into(), self.chat_mentions(&inner).into());
         view.insert(
             "today".into(),
             json!({ "date": today, "input": tokens.input, "output": tokens.output }),
@@ -647,7 +651,8 @@ impl Office {
         Ok(())
     }
 
-    /// Sends the view to every window when it changed since the last time, apart from its clocks.
+    /// Sends the view to every window when it changed since the last time, apart from its clocks, and
+    /// has the host show how many unread lines named the user on the app's icon.
     pub fn push_if_changed(&self, services: &Services) {
         let view = self.view();
         let mut fingerprint = Value::Object(view.clone());
@@ -655,12 +660,17 @@ impl Office {
         fingerprint["serverNow"] = Value::Null;
         // It moves by a few milliseconds at every presence; the next push carries the newest.
         fingerprint["clockOffset"] = Value::Null;
-        {
+        let mentions = view["chatMentions"].as_u64().unwrap_or_default();
+        let badge_changed = {
             let mut inner = self.lock();
             if inner.pushed.as_ref() == Some(&fingerprint) {
                 return;
             }
             inner.pushed = Some(fingerprint);
+            std::mem::replace(&mut inner.badge, mentions) != mentions
+        };
+        if badge_changed {
+            services.host.show_badge(mentions);
         }
         services.broadcast(MessageType::OFFICE_CHANGED, view);
     }

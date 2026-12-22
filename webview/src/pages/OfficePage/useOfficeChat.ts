@@ -99,11 +99,13 @@ export function readChatInteractions(payload: unknown): Interaction[] {
  * the core counts nothing as unread); every line said (`OFFICE_CHAT`) handed to `onMessage` once,
  * however often it comes, and every interaction (someone sent their figure somewhere in the room) to
  * `onInteraction` the same way; `say` for the user's own line and `interact` for the user's own
- * figure. The lines of a `recent` push were said before and are not handed on: they are history.
+ * figure. The lease also says whether the window has the focus and its recent lines are open
+ * (`historyOpen`), and is renewed at once when either changes. The lines of a `recent` push were said before and are not handed on: they are history.
  */
 export function useOfficeChat(
   onMessage: (message: OfficeChatMessage) => void,
   onInteraction?: (interaction: Interaction) => void,
+  historyOpen = false,
 ): {
   say: (text: string) => Promise<SayOutcome>;
   interact: (kind: string, target: string) => Promise<ActOutcome>;
@@ -115,6 +117,8 @@ export function useOfficeChat(
     onMessageRef.current = onMessage;
     onInteractionRef.current = onInteraction;
   });
+  const historyOpenRef = useRef(historyOpen);
+  const renewRef = useRef<(() => void) | null>(null);
   const seen = useRef({ ids: new Set<number>(), order: [] as number[] });
 
   // The user's own line comes with the answer and again as a push; it is shown once. Lines and
@@ -150,8 +154,17 @@ export function useOfficeChat(
     if (!isConnected) return undefined;
     let timer: ReturnType<typeof setInterval> | null = null;
     const renew = () => {
-      sendRaw(MessageType.WATCH_OFFICE_CHAT, { watching: true });
+      sendRaw(MessageType.WATCH_OFFICE_CHAT, {
+        watching: true,
+        focused: document.hasFocus(),
+        historyOpen: historyOpenRef.current,
+      });
     };
+    // The core tells of a tag while no page has the focus, and counts it until its line is on screen.
+    const again = () => {
+      if (timer !== null) renew();
+    };
+    renewRef.current = again;
     const start = () => {
       if (timer !== null) return;
       renew();
@@ -169,11 +182,22 @@ export function useOfficeChat(
     };
     change();
     document.addEventListener('visibilitychange', change);
+    window.addEventListener('focus', again);
+    window.addEventListener('blur', again);
     return () => {
       document.removeEventListener('visibilitychange', change);
+      window.removeEventListener('focus', again);
+      window.removeEventListener('blur', again);
+      renewRef.current = null;
       stop();
     };
   }, [isConnected, sendRaw]);
+
+  useEffect(() => {
+    if (historyOpenRef.current === historyOpen) return;
+    historyOpenRef.current = historyOpen;
+    renewRef.current?.();
+  }, [historyOpen]);
 
   const say = useCallback(async (text: string): Promise<SayOutcome> => {
     const answer = await send<unknown>(MessageType.SEND_OFFICE_CHAT, { text });

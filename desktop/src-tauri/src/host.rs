@@ -699,6 +699,10 @@ impl Host for DesktopHost {
         self.keep_awake.set(awake);
     }
 
+    fn show_badge(&self, count: u64) {
+        crate::badge::show(&self.app, count);
+    }
+
     /// Windows Credential Manager on Windows; elsewhere the provider file is the only place this
     /// app can keep a key, and the store says so instead of pretending otherwise.
     fn credential_store(&self) -> Arc<dyn ai_bridge_core::credential_store::CredentialStore> {

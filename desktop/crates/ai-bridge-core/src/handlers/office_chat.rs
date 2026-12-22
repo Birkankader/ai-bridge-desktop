@@ -23,6 +23,9 @@ pub(super) async fn send_office_chat(ctx: Ctx, request: Envelope) -> HandlerResu
     };
     let office = &ctx.services.office;
     let said = office.say(&text).await;
+    if matches!(said, Ok(Ok(_))) {
+        office.answered_mentions(&ctx.services);
+    }
     // What the server said about chat is part of the view (`chat`).
     office.push_if_changed(&ctx.services);
     match said {
@@ -94,7 +97,13 @@ pub(super) async fn get_office_chat(ctx: Ctx, request: Envelope) -> HandlerResul
 pub(super) async fn watch_office_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
     let office = &ctx.services.office;
     match request.payload_bool("watching") {
-        Some(true) => office.watch_chat(&ctx.services, &ctx.connection),
+        // A page that does not say is in front of the user with its lines read.
+        Some(true) => office.watch_chat(
+            &ctx.services,
+            &ctx.connection,
+            request.payload_bool("focused").unwrap_or(true),
+            request.payload_bool("historyOpen").unwrap_or(true),
+        ),
         Some(false) => office.unwatch_chat(&ctx.connection),
         None => tracing::debug!("WATCH_OFFICE_CHAT without `watching`"),
     }

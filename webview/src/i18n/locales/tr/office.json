@@ -3,6 +3,8 @@
   "rail": "Ofis",
   "railUnread_one": "Ofiste {{count}} okunmamış mesaj",
   "railUnread_other": "Ofiste {{count}} okunmamış mesaj",
+  "railMentions_one": "Ofiste {{count}} mesajda etiketlendiniz",
+  "railMentions_other": "Ofiste {{count}} mesajda etiketlendiniz",
   "palette": "Ofisi aç",
   "states": {
     "working": "Çalışıyor",
@@ -207,7 +209,7 @@
   },
   "chat": {
     "label": "Ofise bir şey yazın",
-    "placeholder": "Odaya bir şey yazın…",
+    "placeholder": "Odaya yazın, @ ile birini etiketleyin…",
     "hint": "Odadaki herkes bunu birkaç saniye boyunca karakterinizin üstünde bir balon olarak görür. Ofis onu yarım saat boyunca yalnızca bellekte tutar.",
     "send": "Gönder",
     "remaining_one": "{{count}} karakter kaldı",
@@ -227,6 +229,11 @@
       "other": "Ofis sunucusu mesajı kabul etmedi."
     },
     "failed": "Mesaj gönderilemedi. Metin kutuda duruyor.",
+    "mention": {
+      "list": "Etiketlenecek kişiler",
+      "count_one": "{{count}} mesajda etiketlendiniz",
+      "count_other": "{{count}} mesajda etiketlendiniz"
+    },
     "history": {
       "title": "Son mesajlar",
       "show": "Son mesajları göster",

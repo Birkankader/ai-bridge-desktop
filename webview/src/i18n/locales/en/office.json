@@ -3,6 +3,8 @@
   "rail": "Office",
   "railUnread_one": "{{count}} unread message in the office",
   "railUnread_other": "{{count}} unread messages in the office",
+  "railMentions_one": "{{count}} message in the office tags you",
+  "railMentions_other": "{{count}} messages in the office tag you",
   "palette": "Open the office",
   "states": {
     "working": "Working",
@@ -207,7 +209,7 @@
   },
   "chat": {
     "label": "Say something to the office",
-    "placeholder": "Say something to the room…",
+    "placeholder": "Say something to the room, @ tags someone…",
     "hint": "Everyone in the room sees it as a bubble over your figure for a few seconds. The office keeps it for half an hour, in memory only.",
     "send": "Send",
     "remaining_one": "{{count}} character left",
@@ -227,6 +229,11 @@
       "other": "The office server did not take the message."
     },
     "failed": "The message could not be sent. It is still in the box.",
+    "mention": {
+      "list": "People to tag",
+      "count_one": "{{count}} message tags you",
+      "count_other": "{{count}} messages tag you"
+    },
     "history": {
       "title": "Recent messages",
       "show": "Show recent messages",

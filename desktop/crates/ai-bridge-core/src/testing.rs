@@ -93,6 +93,7 @@ pub(crate) enum HostCall {
     DownloadUpdate,
     InstallUpdate,
     SetKeepAwake(Awake),
+    ShowBadge(u64),
     InstallAibCommand,
     UninstallAibCommand,
 }
@@ -449,6 +450,10 @@ impl Host for RecordingHost {
             .lock()
             .unwrap()
             .push(HostCall::SetKeepAwake(awake));
+    }
+
+    fn show_badge(&self, count: u64) {
+        self.calls.lock().unwrap().push(HostCall::ShowBadge(count));
     }
 
     fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {

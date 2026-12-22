@@ -73,6 +73,23 @@ describe('useOfficeChat', () => {
     expect(leases()).toEqual([true, true, false, true, false]);
   });
 
+  it('says at once when the window gets or loses the focus and when the recent lines open', () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const last = () => sendRaw.mock.calls[sendRaw.mock.calls.length - 1]?.[1];
+    const { rerender, unmount } = renderHook(({ open }) => useOfficeChat(() => undefined, undefined, open), {
+      initialProps: { open: false },
+    });
+    expect(last()).toEqual({ watching: true, focused: true, historyOpen: false });
+    focus.mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event('blur')); });
+    expect(last()).toEqual({ watching: true, focused: false, historyOpen: false });
+    rerender({ open: true });
+    expect(last()).toEqual({ watching: true, focused: false, historyOpen: true });
+    expect(sendRaw).toHaveBeenCalledTimes(3);
+    unmount();
+    focus.mockRestore();
+  });
+
   it('hands each line to the page once, the user\'s own included', async () => {
     const heard = vi.fn();
     const { result } = renderHook(() => useOfficeChat(heard));

@@ -347,8 +347,14 @@ async fn a_server_from_before_chat_is_said_as_such() {
 #[tokio::test(start_paused = true)]
 async fn a_lease_lapses_without_renewal_and_ends_at_once_when_asked() {
     let chat = Chat::default();
-    assert!(chat.renew("main"), "the first lease starts the loop");
-    assert!(!chat.renew("phone"), "a running loop is not started twice");
+    assert!(
+        chat.renew("main", true, true),
+        "the first lease starts the loop"
+    );
+    assert!(
+        !chat.renew("phone", true, true),
+        "a running loop is not started twice"
+    );
     assert!(!chat.start(), "nor by the office's own loop");
     assert!(chat.lock().alive());
     chat.end("phone");
@@ -356,16 +362,16 @@ async fn a_lease_lapses_without_renewal_and_ends_at_once_when_asked() {
 
     tokio::time::advance(LEASE - Duration::from_secs(1)).await;
     assert!(chat.lock().alive());
-    chat.renew("main");
+    chat.renew("main", true, true);
     tokio::time::advance(LEASE - Duration::from_secs(1)).await;
     assert!(chat.lock().alive(), "the renewal moved the lapse");
     tokio::time::advance(Duration::from_secs(2)).await;
     assert!(!chat.lock().alive(), "lapsed");
-    chat.renew("main");
+    chat.renew("main", true, true);
     chat.end("main");
     assert!(!chat.lock().alive(), "ended at once");
     // The loop runs on without a lease: it is never started again.
-    assert!(!chat.renew("main"));
+    assert!(!chat.renew("main", true, true));
 }
 
 #[tokio::test(start_paused = true)]
@@ -400,12 +406,13 @@ async fn lines_heard_while_no_page_is_in_view_are_unread_until_one_is() {
     );
 
     // A page in view: read, and what comes now is not unread.
-    chat.renew("main");
+    chat.renew("main", true, true);
     assert!(chat.mark_read());
     assert!(!chat.mark_read());
-    assert!(chat
-        .hear(&target, &[line(5, "can")], "me", true, NOW)
-        .is_empty());
+    assert_eq!(
+        chat.hear(&target, &[line(5, "can")], "me", true, NOW),
+        vec![line(5, "can")]
+    );
     assert_eq!(chat.unread(Some(&target), NOW), 0);
     // The lease lapses: unread again.
     tokio::time::advance(LEASE + Duration::from_secs(1)).await;
@@ -490,6 +497,7 @@ fn a_line_leaves_the_history_half_an_hour_after_it_was_said_and_its_unread_with_
 #[test]
 fn a_mention_is_an_at_sign_before_the_login_or_the_name() {
     let names = ["bkader", "Birkan Kader", "Birkan"];
+    let mentions = |text: &str, names: &[&str]| super::mentions(text, names, &[]);
     assert!(mentions("@bkader bakar mısın", &names));
     assert!(mentions("selam @Birkan, toplantı başladı", &names));
     assert!(mentions("@birkan kader geldin mi", &names));
@@ -500,6 +508,55 @@ fn a_mention_is_an_at_sign_before_the_login_or_the_name() {
     assert!(!mentions("@", &names));
     // An empty name names nobody.
     assert!(!mentions("@ selam", &["", " ", ""]));
+}
+
+#[test]
+fn a_longer_name_of_someone_else_is_theirs() {
+    let me = ["can1", "Can Demir", "Can"];
+    let others = ["can2".to_owned(), "Can Demirel".into(), "Can Ak".into()];
+    assert!(mentions("@Can Demir gelir misin", &me, &others));
+    assert!(mentions("@can gelir misin", &me, &others), "every Can");
+    assert!(!mentions("@Can Ak gelir misin", &me, &others));
+    assert!(!mentions("@Can Demirel", &me, &others));
+    assert!(!mentions("@can2", &me, &others));
+    assert!(mentions("@Can Ak ve @Can Demir", &me, &others));
+    // The Turkish i's are one letter.
+    assert!(mentions("@irem", &["İrem"], &[]));
+    assert!(mentions("@İREM IŞIK", &["İrem Işık"], &[]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mention_counts_until_it_is_read_and_is_told_while_no_office_page_has_the_focus() {
+    const NOW: u64 = 1_800_000_000_000;
+    let chat = Chat::default();
+    let target = Target {
+        url: "http://a".into(),
+        user: "me".into(),
+        install: "i".into(),
+    };
+    let count = |now: u64| chat.mentions(Some(&target), now);
+    let hear = |id: u64| {
+        let line = json!({ "id": id, "user": "can", "text": "@me", "at": NOW });
+        chat.hear(&target, &[line], "me", true, NOW);
+        chat.note_mentions(&target, [id])
+    };
+    assert!(hear(1), "no page at all");
+    chat.renew("main", false, true);
+    assert!(hear(2), "a page behind another window");
+    assert_eq!(count(NOW), 2);
+    chat.renew("main", true, false);
+    assert!(!hear(3), "the room is in front of the user");
+    assert_eq!(count(NOW), 3, "and counts until the lines are opened");
+    assert!(chat.mark_mentions_read());
+    assert!(!chat.mark_mentions_read());
+    chat.renew("main", true, true);
+    assert!(!hear(4));
+    assert_eq!(count(NOW), 0, "read as it came");
+    // It leaves with its line.
+    chat.end("main");
+    assert!(hear(5));
+    assert_eq!(count(NOW), 1);
+    assert_eq!(count(NOW + KEEP_MS + 1), 0);
 }
 
 #[test]
@@ -582,15 +639,31 @@ async fn what_is_said_goes_to_every_window_as_the_server_sent_it_page_or_not() {
     eventually("the mention", || !notifications().is_empty()).await;
     assert_eq!(
         notifications(),
-        vec![("can ofiste senden bahsetti".to_owned(), mention.clone())]
+        vec![("@ can sizi ofiste etiketledi".to_owned(), mention.clone())]
     );
     assert_eq!(office.view()["chatUnread"], 2);
+    assert_eq!(office.view()["chatMentions"], 1);
+    let badges = || {
+        rig.host
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                crate::testing::HostCall::ShowBadge(count) => Some(count),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(badges(), [1], "on the app's icon too");
 
-    // The page opens: everything is read, and what comes while it is in view is neither unread nor
-    // a notification.
-    office.watch_chat(&rig.services, "main");
+    // The page opens with its recent lines closed: everything is read but the line that tagged the
+    // user. With them open that one is read too, and what comes then is no notification.
+    office.watch_chat(&rig.services, "main", true, false);
     assert_eq!(office.view()["chatUnread"], 0);
+    assert_eq!(office.view()["chatMentions"], 1);
     assert!(changed(0));
+    office.watch_chat(&rig.services, "main", true, true);
+    assert_eq!(office.view()["chatMentions"], 0);
+    assert_eq!(badges(), [1, 0]);
     let again = server.someone_says(&format!("@{} hâlâ orada mısın", office.id));
     eventually("the line in view", || {
         office
@@ -600,6 +673,7 @@ async fn what_is_said_goes_to_every_window_as_the_server_sent_it_page_or_not() {
     })
     .await;
     assert_eq!(office.view()["chatUnread"], 0);
+    assert_eq!(office.view()["chatMentions"], 0);
     assert_eq!(notifications().len(), 1);
     // The user's own line and an interaction: the line is kept once, the interaction not at all.
     office.say("geliyorum").await.unwrap().unwrap();

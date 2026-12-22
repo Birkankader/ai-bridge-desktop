@@ -101,6 +101,18 @@ struct History {
     lines: VecDeque<Value>,
     /// The lines someone else said there while no lease was alive.
     unread: u64,
+    /// The ids of the lines that named the user and that nobody has looked at yet: a line leaves when
+    /// the recent lines are open in a window that has the focus, or once the user answers.
+    mentions: Vec<u64>,
+}
+
+/// One window's Office page while it is in view.
+struct Lease {
+    until: Instant,
+    /// The window has the focus: someone sees what comes, so no notification is needed.
+    focused: bool,
+    /// The window has the focus and its recent lines are open: what comes is read.
+    reading: bool,
 }
 
 impl History {
@@ -119,13 +131,16 @@ impl History {
             .filter(|line| line["user"].as_str() != Some(self.target.user.as_str()))
             .count() as u64;
         self.unread = self.unread.min(others);
+        let lines = &self.lines;
+        self.mentions
+            .retain(|id| lines.iter().any(|line| line["id"].as_u64() == Some(*id)));
     }
 }
 
 #[derive(Default)]
 struct State {
-    /// Per connection, when its lease lapses.
-    leases: HashMap<String, Instant>,
+    /// The leases, per connection.
+    leases: HashMap<String, Lease>,
     /// Whether the loop runs. Once started it runs until the app ends.
     running: bool,
     /// What the server said about chat, for the address and install it was asked as.
@@ -135,8 +150,15 @@ struct State {
 
 impl State {
     fn alive(&self) -> bool {
+        self.any_lease(|_| true)
+    }
+
+    /// Whether a lease that has not lapsed is `so`.
+    fn any_lease(&self, so: impl Fn(&Lease) -> bool) -> bool {
         let now = Instant::now();
-        self.leases.values().any(|until| *until > now)
+        self.leases
+            .values()
+            .any(|lease| lease.until > now && so(lease))
     }
 
     /// The history of `target`, a new one when the history was another server's.
@@ -148,6 +170,7 @@ impl State {
             target: target.clone(),
             lines: VecDeque::new(),
             unread: 0,
+            mentions: Vec::new(),
         })
     }
 
@@ -169,12 +192,16 @@ impl Chat {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Starts or renews `connection`'s lease. True when no loop runs and the caller must start one.
-    pub fn renew(&self, connection: &str) -> bool {
+    /// Starts or renews `connection`'s lease: `focused` while its window has the focus, `history_open`
+    /// while its recent lines are open. True when no loop runs and the caller must start one.
+    pub fn renew(&self, connection: &str, focused: bool, history_open: bool) -> bool {
         let mut state = self.lock();
-        state
-            .leases
-            .insert(connection.to_owned(), Instant::now() + LEASE);
+        let lease = Lease {
+            until: Instant::now() + LEASE,
+            focused,
+            reading: focused && history_open,
+        };
+        state.leases.insert(connection.to_owned(), lease);
         !std::mem::replace(&mut state.running, true)
     }
 
@@ -199,6 +226,27 @@ impl Chat {
         }
     }
 
+    /// Marks the lines that named the user read. True when some were not.
+    fn mark_mentions_read(&self) -> bool {
+        self.lock()
+            .history
+            .as_mut()
+            .is_some_and(|history| !std::mem::take(&mut history.mentions).is_empty())
+    }
+
+    /// Counts `ids`, lines heard at `target` that name the user, until they are read; not while a
+    /// window has them in front of the user. True when no window with the Office page has the focus,
+    /// so the user has to be told.
+    fn note_mentions(&self, target: &Target, ids: impl IntoIterator<Item = u64>) -> bool {
+        let mut state = self.lock();
+        let reading = state.any_lease(|lease| lease.reading);
+        let focused = state.any_lease(|lease| lease.focused);
+        if !reading {
+            state.history_of(target).mentions.extend(ids);
+        }
+        !focused
+    }
+
     /// Forgets what was heard unless it was heard at `target`. True when something was forgotten.
     fn keep_history_for(&self, target: Option<&Target>) -> bool {
         let mut state = self.lock();
@@ -214,8 +262,8 @@ impl Chat {
     /// Keeps the lines of `entries` (an entry without `text` is an interaction and is not kept) that
     /// were not heard before and were said less than [`KEEP_MS`] before `now` (the server's clock),
     /// newest [`HISTORY`] at most. `live` is false for the lines the server still kept from before and
-    /// for the user's own. Returns the lines someone other than `me` said that came `live` while no
-    /// lease was alive: they are unread now.
+    /// for the user's own. Returns the lines someone other than `me` said that came `live`; they are
+    /// unread now when no lease was alive.
     fn hear(
         &self,
         target: &Target,
@@ -228,7 +276,7 @@ impl Chat {
         let watched = state.alive();
         let history = state.history_of(target);
         history.prune(now);
-        let mut unseen = Vec::new();
+        let mut news = Vec::new();
         for entry in entries {
             let (Some(id), Some(_), Some(user)) = (
                 entry["id"].as_u64(),
@@ -254,12 +302,14 @@ impl Chat {
             if history.lines.len() > HISTORY {
                 history.lines.pop_front();
             }
-            if live && !watched && user != me {
-                unseen.push(entry.clone());
+            if live && user != me {
+                news.push(entry.clone());
             }
         }
-        history.unread = history.unread.saturating_add(unseen.len() as u64);
-        unseen
+        if !watched {
+            history.unread = history.unread.saturating_add(news.len() as u64);
+        }
+        news
     }
 
     /// The lines heard at `target` that are still kept at `now` (the server's clock), oldest first.
@@ -273,6 +323,12 @@ impl Chat {
     /// How many of the lines still kept at `now` (the server's clock) are unread.
     fn unread(&self, target: Option<&Target>, now: u64) -> u64 {
         self.with_kept(target, now, |history| history.unread)
+            .unwrap_or(0)
+    }
+
+    /// How many of the lines still kept at `now` named the user and were not read.
+    fn mentions(&self, target: Option<&Target>, now: u64) -> u64 {
+        self.with_kept(target, now, |history| history.mentions.len() as u64)
             .unwrap_or(0)
     }
 
@@ -368,10 +424,19 @@ impl Office {
     }
 
     /// A window shows the Office page: starts or renews its lease, marks every line read, and starts
-    /// the chat loop when none runs.
-    pub fn watch_chat(&self, services: &Arc<Services>, connection: &str) {
-        let start = self.chat.renew(connection);
-        if self.chat.mark_read() {
+    /// the chat loop when none runs. The lines that named the user are read only once the window has
+    /// the focus with its recent lines open.
+    pub fn watch_chat(
+        &self,
+        services: &Arc<Services>,
+        connection: &str,
+        focused: bool,
+        history_open: bool,
+    ) {
+        let start = self.chat.renew(connection, focused, history_open);
+        let read = self.chat.mark_read();
+        let mentions_read = focused && history_open && self.chat.mark_mentions_read();
+        if read || mentions_read {
             self.push_if_changed(services);
         }
         if start {
@@ -397,6 +462,20 @@ impl Office {
         self.chat.unread(target.as_ref(), server_clock(inner))
     }
 
+    /// `view.chatMentions`: how many lines at the server the office is on now named the user and were
+    /// not read.
+    pub(super) fn chat_mentions(&self, inner: &Inner) -> u64 {
+        let target = self.chat_target_of(inner);
+        self.chat.mentions(target.as_ref(), server_clock(inner))
+    }
+
+    /// The user said something in the office: they have seen who named them.
+    pub fn answered_mentions(&self, services: &Services) {
+        if self.chat.mark_mentions_read() {
+            self.push_if_changed(services);
+        }
+    }
+
     /// The lines heard at the server the office is on now and said in the last [`KEEP_MS`], oldest
     /// first, each as the server sent it (`GET_OFFICE_CHAT`). Empty while the office is off.
     pub fn chat_history(&self) -> Vec<Value> {
@@ -413,15 +492,32 @@ impl Office {
         server_clock(&self.lock())
     }
 
-    /// Whether `text` names the user with `@`: their login, display name, or its first word.
+    /// Whether `text` names the user with `@`: their login, display name, or its first word. A name of
+    /// someone else in the room that starts the same way and is longer is theirs, not the user's.
     fn mentioned_in(&self, text: &str) -> bool {
-        let name = self.lock().name.clone();
+        let (name, others) = {
+            let inner = self.lock();
+            let others: Vec<String> = inner
+                .people
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|person| person["id"].as_str() != Some(self.id.as_str()))
+                .flat_map(|person| [&person["id"], &person["name"]])
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect();
+            (inner.name.clone(), others)
+        };
         let first = name
             .split_whitespace()
             .next()
             .unwrap_or_default()
             .to_owned();
-        mentions(text, &[self.id.as_str(), name.as_str(), first.as_str()])
+        mentions(
+            text,
+            &[self.id.as_str(), name.as_str(), first.as_str()],
+            &others,
+        )
     }
 
     /// The name the room shows for the person `id`, or the id when the room does not list them.
@@ -437,20 +533,27 @@ impl Office {
             .to_owned()
     }
 
-    /// An OS notification of the newest of `lines` that names the user, if one does.
-    async fn tell_mention(&self, services: &Services, lines: &[Value]) {
-        let Some(line) = lines
+    /// The lines of `news` that name the user: counted until they are read, and the newest is an OS
+    /// notification unless a window with the Office page has the focus.
+    async fn hear_mentions(&self, services: &Services, target: &Target, news: &[Value]) {
+        let named: Vec<&Value> = news
             .iter()
-            .rev()
-            .find(|line| self.mentioned_in(line["text"].as_str().unwrap_or_default()))
-        else {
+            .filter(|line| self.mentioned_in(line["text"].as_str().unwrap_or_default()))
+            .collect();
+        let Some(line) = named.last() else {
             return;
         };
+        let ids = named.iter().filter_map(|line| line["id"].as_u64());
+        let tell = self.chat.note_mentions(target, ids);
+        self.push_if_changed(services);
+        if !tell {
+            return;
+        }
         let speaker = self.name_of(line["user"].as_str().unwrap_or_default());
         let title = if english(services).await {
-            format!("{speaker} mentioned you in the office")
+            format!("@ {speaker} tagged you in the office")
         } else {
-            format!("{speaker} ofiste senden bahsetti")
+            format!("@ {speaker} sizi ofiste etiketledi")
         };
         let body = line["text"].as_str().unwrap_or_default();
         // Never the text in a log.
@@ -628,21 +731,34 @@ async fn unwanted(office: &Office, target: &Target) {
     }
 }
 
-/// Whether `text` has `@` followed by one of `names` (case aside) and then no letter or digit.
-fn mentions(text: &str, names: &[&str]) -> bool {
-    let text = text.to_lowercase();
-    let names: Vec<String> = names
-        .iter()
-        .map(|name| name.trim().to_lowercase())
-        .filter(|name| !name.is_empty())
-        .collect();
+/// Whether `text` has `@` followed by one of `names` (case aside) and then no letter or digit, and no
+/// longer one of `others` there: `@Can Demir` names Can Demir, not every Can.
+fn mentions(text: &str, names: &[&str], others: &[String]) -> bool {
+    let text = fold(text);
+    let folded = |name: &str| Some(fold(name.trim())).filter(|name| !name.is_empty());
+    let names: Vec<String> = names.iter().filter_map(|name| folded(name)).collect();
+    let others: Vec<String> = others.iter().filter_map(|name| folded(name)).collect();
     text.match_indices('@').any(|(at, _)| {
         let rest = &text[at + 1..];
-        names.iter().any(|name| {
-            rest.strip_prefix(name.as_str())
-                .is_some_and(|after| !after.chars().next().is_some_and(char::is_alphanumeric))
-        })
+        let longest = |names: &[String]| {
+            names
+                .iter()
+                .filter(|name| {
+                    rest.strip_prefix(name.as_str())
+                        .is_some_and(|after| !after.starts_with(char::is_alphanumeric))
+                })
+                .map(String::len)
+                .max()
+        };
+        longest(&names).is_some_and(|mine| longest(&others).is_none_or(|theirs| theirs <= mine))
     })
+}
+
+/// `text` in lower case with the Turkish i's as one: `İ`, `I`, `ı` and `i` are the same letter here.
+fn fold(text: &str) -> String {
+    text.to_lowercase()
+        .replace('\u{307}', "")
+        .replace('\u{131}', "i")
 }
 
 /// Whether the user chose English for the app; a notification is in Turkish otherwise, as the
@@ -711,7 +827,7 @@ pub async fn run(services: Arc<Services>) {
                 }
                 if !heard.messages.is_empty() {
                     let now = office.server_clock();
-                    let unseen = office
+                    let news = office
                         .chat
                         .hear(&target, &heard.messages, &office.id, live, now);
                     let mut payload = Map::new();
@@ -720,9 +836,9 @@ pub async fn run(services: Arc<Services>) {
                         payload.insert("recent".into(), true.into());
                     }
                     services.broadcast(MessageType::OFFICE_CHAT, payload);
-                    if !unseen.is_empty() {
+                    if !news.is_empty() {
                         office.push_if_changed(&services);
-                        office.tell_mention(&services, &unseen).await;
+                        office.hear_mentions(&services, &target, &news).await;
                     }
                 }
             }

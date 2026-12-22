@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from '@/i18n';
+import { lineParts, type Taggable } from './mentions';
 import type { OfficeChatMessage } from './useOfficeChat';
 
 /** How close to the end of the list counts as being at its end, in pixels. */
@@ -34,6 +35,8 @@ function safeStorage(): Storage | undefined {
   }
 }
 
+const NOBODY: readonly Taggable[] = [];
+
 interface Props {
   id: string;
   lines: OfficeChatMessage[];
@@ -42,6 +45,8 @@ interface Props {
   /** The name the room shows for a person id. */
   nameOf: (id: string) => string;
   locale: string;
+  /** Everyone in the office, whose names after an `@` are marked. */
+  people?: readonly Taggable[];
   /** The id of the office's visitor's lines, shown apart from what people said. */
   guest?: string | null;
 }
@@ -57,9 +62,9 @@ export function chatTime(at: unknown, locale: string): { label: string; iso: str
 /**
  * The office chat's recent lines over the chat bar, oldest first: who said it, when, and what. It
  * follows the newest line while it is scrolled to its end, and stays where the user scrolled to
- * otherwise.
+ * otherwise. A name after an `@` is marked, and a line that tags the user stands out.
  */
-export function OfficeChatHistory({ id, lines, me, nameOf, locale, guest = null }: Props) {
+export function OfficeChatHistory({ id, lines, me, nameOf, locale, people = NOBODY, guest = null }: Props) {
   const { t } = useTranslation('office');
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
@@ -91,8 +96,16 @@ export function OfficeChatHistory({ id, lines, me, nameOf, locale, guest = null 
             const mine = me !== null && line.user === me;
             const visitor = guest !== null && line.user === guest;
             const time = chatTime(line.at, locale);
+            const parts = lineParts(line.text, people, me);
+            const tagsMe = !mine && parts.some(part => part.tag === 'me');
             return (
-              <li key={line.id} data-office-chat-line={line.id} data-office-chat-visitor={visitor || undefined} className="min-w-0 text-label leading-snug">
+              <li
+                key={line.id}
+                data-office-chat-line={line.id}
+                data-office-chat-visitor={visitor || undefined}
+                data-office-chat-tags-me={tagsMe || undefined}
+                className={`min-w-0 text-label leading-snug ${tagsMe ? '-mx-1.5 rounded-[8px] bg-accent-primary-subtle px-1.5 py-1' : ''}`}
+              >
                 <span className={`font-medium ${mine ? 'text-accent-primary-hover' : 'text-text-primary'}`}>
                   {mine ? t('you') : nameOf(line.user)}
                 </span>
@@ -102,7 +115,11 @@ export function OfficeChatHistory({ id, lines, me, nameOf, locale, guest = null 
                     {time.label}
                   </time>
                 )}
-                <p className={`m-0 whitespace-pre-wrap break-words text-text-secondary ${visitor ? 'italic' : ''}`}>{line.text}</p>
+                <p className={`m-0 whitespace-pre-wrap break-words text-text-secondary ${visitor ? 'italic' : ''}`}>
+                  {parts.map((part, index) => (part.tag
+                    ? <span key={index} className="font-medium text-accent-primary-hover">{part.text}</span>
+                    : part.text))}
+                </p>
               </li>
             );
           })}

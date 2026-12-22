@@ -586,6 +586,13 @@ pub trait Host: Send + Sync {
     /// that has one must implement it, and `desktop/src-tauri`'s own test pins that `DesktopHost` does.
     fn set_keep_awake(&self, _awake: Awake) {}
 
+    /// Shows `count` on the app's icon in the taskbar or dock, and nothing for 0: how many lines of the
+    /// office's chat tagged the user and were not read.
+    ///
+    /// The default is the answer of a host with no icon (the hosts of tests, the console); a host that
+    /// has one must implement it, and `desktop/src-tauri`'s own test pins that `DesktopHost` does.
+    fn show_badge(&self, _count: u64) {}
+
     /// Where a native provider credential can be kept. A host with no secret store answers with a
     /// file store, which is the truth for Linux, macOS and the hosts of tests; `DesktopHost` offers
     /// Windows Credential Manager on Windows.

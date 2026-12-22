@@ -1402,7 +1402,8 @@ export enum MessageType {
    * `unreachable` or `banned` (the office's admin closed the office to this user; nothing of the room
    * is sent then); `chat` is `unknown` until the server is asked, then `available` or `unsupported` (a
    * server older than chat); `chatUnread` is how many lines someone else said while no Office page
-   * was in view (0 once one is).
+   * was in view (0 once one is); `chatMentions` is how many of the lines kept tagged the user with `@`
+   * and were not read (see `WATCH_OFFICE_CHAT`).
    */
   GET_OFFICE = 'GET_OFFICE',
   /**
@@ -1531,12 +1532,14 @@ export enum MessageType {
    */
   SEND_OFFICE_CHAT = 'SEND_OFFICE_CHAT',
   /**
-   * fire-and-forget webview→backend. `{ watching: true }` while the Office page is open and in view,
+   * fire-and-forget webview→backend. `{ watching: true, focused, historyOpen }` while the Office page is open and in view,
    * sent when it opens and again every ~20 seconds; a window's lease lapses 45 seconds after its last
    * renewal, or at once with `{ watching: false }`. The core waits on the office server's chat while
    * the office is on, lease or not; while no lease is alive a line someone else says counts in the
-   * view's `chatUnread` (and one that names the user with `@` is an OS notification), and a lease that
-   * starts or is renewed marks every line read.
+   * view's `chatUnread`, and a lease that starts or is renewed marks every line read. A line that names
+   * the user with `@` counts in `chatMentions`, and on the app's icon, until a lease with both `focused`
+   * (the window has the focus) and `historyOpen` (its recent lines are open) or until the user says
+   * something; it is an OS notification while no lease is `focused`. Both are true when left out.
    */
   WATCH_OFFICE_CHAT = 'WATCH_OFFICE_CHAT',
   /**

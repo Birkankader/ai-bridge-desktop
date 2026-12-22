@@ -1,9 +1,11 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import { useTranslation } from '@/i18n';
+import { MentionList, mentionOptionId } from './MentionList';
+import { insertMention, mentionQuery, suggestPeople } from './mentions';
 import { OfficeChatHistory } from './OfficeChatHistory';
-import { unreadLabel, type OfficeView } from './officeTypes';
+import { mentionLabel, unreadLabel, type OfficePerson, type OfficeView } from './officeTypes';
 import { CHAT_MAX_CHARS, chatLength, type OfficeChatHistory as History, type SayOutcome } from './useOfficeChat';
 
 /** Why nothing can be said now: the office is off, not connected, or its server has no chat. */
@@ -38,6 +40,10 @@ interface Props {
   /** The name the room shows for a person id. */
   nameOf: (id: string) => string;
   locale: string;
+  /** Everyone in the office, in the order an `@` offers them. */
+  people: OfficePerson[];
+  /** How many lines tagged the user and were not read. */
+  mentions: number;
   /** The id of the office's visitor's lines while they visit, shown apart from what people said. */
   guest?: string | null;
 }
@@ -46,21 +52,35 @@ interface Props {
  * The line over the room where the user says something to everyone in it, with the recent lines
  * over it while they are open. Enter sends, Escape clears; what could not be sent stays in the box
  * with the reason under it. The button at its start opens and closes the recent lines, and counts
- * the ones that came while they were closed.
+ * the ones that came while they were closed; lines that tagged the user count apart, with an `@`,
+ * until they are read. An `@` in the box offers the people of the office: the arrows choose, Enter or
+ * Tab puts the name in, Escape closes the list.
  */
-export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale, guest = null }: Props) {
+export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale, people, mentions, guest = null }: Props) {
   const { t } = useTranslation('office');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const problemId = useId();
   const historyId = useId();
-  const unread = history.unread;
-  const toggleLabel = historyOpen
-    ? t('chat.history.hide')
-    : unread > 0
-      ? `${t('chat.history.show')}, ${t('chat.history.unread', { count: unread })}`
-      : t('chat.history.show');
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(0);
+  // Where the caret goes once a name is in the box.
+  const [caretAfter, setCaretAfter] = useState<{ at: number } | null>(null);
+  // The `@` whose list the user closed.
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const typed = focused && blocked === null ? mentionQuery(text, caret) : null;
+  const offered = typed && typed.at !== closedAt ? suggestPeople(people.filter(person => person.id !== me), typed.query) : [];
+  const chosen = Math.min(active, offered.length - 1);
+  const unread = historyOpen ? 0 : history.unread;
+  const toggleLabel = [
+    historyOpen ? t('chat.history.hide') : t('chat.history.show'),
+    mentions > 0 ? t('chat.mention.count', { count: mentions }) : null,
+    unread > 0 ? t('chat.history.unread', { count: unread }) : null,
+  ].filter(Boolean).join(', ');
   const count = chatLength(text);
   const left = CHAT_MAX_CHARS - count;
   const reason = blocked ? t(`chat.blocked.${blocked}`) : null;
@@ -82,11 +102,39 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
     }
   };
 
+  useLayoutEffect(() => {
+    if (caretAfter) input.current?.setSelectionRange(caretAfter.at, caretAfter.at);
+  }, [caretAfter]);
+
+  const write = (next: string, at: number) => {
+    setText(next);
+    setCaret(at);
+    setActive(0);
+    if (mentionQuery(next, at)?.at !== closedAt) setClosedAt(null);
+    if (problem) setProblem(null);
+  };
+  const pick = (person: OfficePerson) => {
+    if (!typed) return;
+    const next = insertMention(text, typed, person.name);
+    write(next.text, next.caret);
+    setCaretAfter({ at: next.caret });
+  };
+  /** The keys of the open list; false for a key that is not one of them. */
+  const listKey = (event: KeyboardEvent<HTMLInputElement>): boolean => {
+    if (offered.length === 0 || event.nativeEvent.isComposing) return false;
+    if (event.key === 'ArrowDown') setActive((chosen + 1) % offered.length);
+    else if (event.key === 'ArrowUp') setActive((chosen + offered.length - 1) % offered.length);
+    else if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) pick(offered[chosen]);
+    else if (event.key === 'Escape') setClosedAt(typed?.at ?? null);
+    else return false;
+    return true;
+  };
+
   // Above the room's hint, which may take two lines in a narrow window (OfficeRoom).
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-14 flex flex-col items-center gap-1">
       {historyOpen && (
-        <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} guest={guest} />
+        <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} people={people} guest={guest} />
       )}
       {problem && (
         <p
@@ -99,8 +147,11 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
       )}
       <form
         onSubmit={event => void submit(event)}
-        className="pointer-events-auto flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-1 shadow-token-sm backdrop-blur-sm"
+        className="pointer-events-auto relative flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-1 shadow-token-sm backdrop-blur-sm"
       >
+        {offered.length > 0 && (
+          <MentionList id={listId} people={offered} active={chosen} onActive={setActive} onPick={pick} />
+        )}
         <button
           type="button"
           onClick={onToggleHistory}
@@ -112,7 +163,15 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
           className={`relative ${ICON_BUTTON_CLASS} rounded-full ${historyOpen ? 'bg-surface-pressed text-text-primary' : ''}`}
         >
           <ChatBubbleLeftRightIcon className="h-4 w-4" aria-hidden="true" />
-          {!historyOpen && unread > 0 && (
+          {mentions > 0 ? (
+            <span
+              aria-hidden="true"
+              data-office-chat-mentions
+              className="absolute -end-1 -top-1.5 rounded-full bg-state-error-fg px-1 text-center text-caption font-semibold leading-4 tabular-nums text-text-inverse"
+            >
+              {mentionLabel(mentions)}
+            </span>
+          ) : unread > 0 && (
             <span
               aria-hidden="true"
               data-office-chat-unread
@@ -123,12 +182,22 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
           )}
         </button>
         <input
+          ref={input}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={offered.length > 0}
+          aria-controls={offered.length > 0 ? listId : undefined}
+          aria-activedescendant={offered.length > 0 ? mentionOptionId(listId, chosen) : undefined}
           value={text}
-          onChange={event => {
-            setText(event.target.value);
-            if (problem) setProblem(null);
-          }}
+          onChange={event => write(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+          onSelect={event => setCaret(event.currentTarget.selectionStart ?? text.length)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onKeyDown={event => {
+            if (listKey(event)) {
+              event.preventDefault();
+              return;
+            }
             if (event.key === 'Escape' && (text || problem)) {
               event.preventDefault();
               setText('');
@@ -146,7 +215,7 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
         />
         {count >= COUNTER_FROM && (
           <span
-            className={`shrink-0 text-caption tabular-nums ${left < 0 ? 'text-status-error' : 'text-text-tertiary'}`}
+            className={`shrink-0 text-caption tabular-nums ${left < 0 ? 'text-state-error-fg' : 'text-text-tertiary'}`}
             title={left < 0 ? t('chat.over', { count: -left }) : t('chat.remaining', { count: left })}
             aria-label={left < 0 ? t('chat.over', { count: -left }) : t('chat.remaining', { count: left })}
           >

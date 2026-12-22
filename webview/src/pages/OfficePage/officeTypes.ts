@@ -225,6 +225,11 @@ export interface OfficeView {
    * one is. Absent from a core before it.
    */
   chatUnread?: number;
+  /**
+   * How many lines of the office's chat tagged the user and were not read; 0 once a window that has
+   * the focus shows the recent lines, or the user says something. Absent from a core before it.
+   */
+  chatMentions?: number;
 }
 
 /** A count of unread lines as a badge shows it: at most two digits and a plus. */
@@ -234,7 +239,20 @@ export function unreadLabel(count: number): string {
 
 /** The unread lines of the office's chat that the view says, 0 when it says none. */
 export function chatUnreadOf(view: OfficeView | null): number {
-  const count = view?.chatUnread;
+  return countOf(view?.chatUnread);
+}
+
+/** The unread lines that tagged the user, 0 when the view says none. */
+export function chatMentionsOf(view: OfficeView | null): number {
+  return countOf(view?.chatMentions);
+}
+
+/** A count of lines that tagged the user as a badge shows it. */
+export function mentionLabel(count: number): string {
+  return `@${unreadLabel(count)}`;
+}
+
+function countOf(count: unknown): number {
   return typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
 }
 

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { chatBlock, OfficeChat } from '../OfficeChat';
 import { chatTime, HISTORY_OPEN_KEY, readHistoryOpen, writeHistoryOpen } from '../OfficeChatHistory';
-import { chatUnreadOf, unreadLabel, type OfficeView } from '../officeTypes';
+import { chatMentionsOf, chatUnreadOf, mentionLabel, unreadLabel, type OfficePerson, type OfficeView } from '../officeTypes';
 import type { OfficeChatHistory, SayOutcome } from '../useOfficeChat';
 
 function view(change: Partial<OfficeView> = {}): OfficeView {
@@ -27,6 +27,11 @@ function view(change: Partial<OfficeView> = {}): OfficeView {
 
 const NO_HISTORY: OfficeChatHistory = { lines: [], unread: 0 };
 const NAMES: Record<string, string> = { can: 'Can Demir' };
+const PEOPLE: OfficePerson[] = [
+  { id: 'ayse', name: 'Ayşe Kaya', state: 'idle', you: true },
+  { id: 'cdemir', name: 'Can Demir', state: 'working' },
+  { id: 'ireis', name: 'İrem Reis', state: 'offline' },
+];
 
 function renderChat(
   say: (text: string) => Promise<SayOutcome>,
@@ -34,6 +39,7 @@ function renderChat(
   history: OfficeChatHistory = NO_HISTORY,
   historyOpen = false,
   onToggleHistory: () => void = () => undefined,
+  mentions = 0,
 ) {
   const element = (open: boolean, lines: OfficeChatHistory) => (
     <OfficeChat
@@ -45,10 +51,12 @@ function renderChat(
       me="ayse"
       nameOf={id => NAMES[id] ?? id}
       locale="en"
+      people={PEOPLE}
+      mentions={mentions}
     />
   );
   const { rerender } = render(element(historyOpen, history));
-  const input = screen.getByRole('textbox', { name: 'Say something to the office' }) as HTMLInputElement;
+  const input = screen.getByRole('combobox', { name: 'Say something to the office' }) as HTMLInputElement;
   return Object.assign(input, { show: (open: boolean, lines: OfficeChatHistory) => rerender(element(open, lines)) });
 }
 
@@ -183,7 +191,56 @@ describe('the recent lines', () => {
     expect(chatUnreadOf(view())).toBe(0);
     expect(chatUnreadOf(view({ chatUnread: 4 }))).toBe(4);
     expect(chatUnreadOf(view({ chatUnread: -1 }))).toBe(0);
+    expect(chatMentionsOf(view())).toBe(0);
+    expect(chatMentionsOf(view({ chatMentions: 2 }))).toBe(2);
+    expect(mentionLabel(2)).toBe('@2');
     expect(unreadLabel(7)).toBe('7');
     expect(unreadLabel(100)).toBe('99+');
+  });
+});
+
+describe('tagging someone', () => {
+  const type = (input: HTMLInputElement, value: string) => {
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value } });
+  };
+  const offered = () => screen.queryAllByRole('option').map(option => option.getAttribute('data-office-mention'));
+
+  it('offers the names as soon as an @ is typed, and Enter puts one in without sending', () => {
+    const say = vi.fn();
+    const input = renderChat(say);
+    type(input, 'selam @');
+    expect(offered()).toEqual(['cdemir', 'ireis']);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input.getAttribute('aria-activedescendant')).toBe(screen.getAllByRole('option')[1].id);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('selam @İrem Reis ');
+    expect(offered()).toEqual([]);
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it('narrows as the name is typed, takes a click, and Escape closes the list and keeps the text', () => {
+    const input = renderChat(vi.fn());
+    type(input, '@dem');
+    expect(offered()).toEqual(['cdemir']);
+    fireEvent.click(screen.getByRole('option'));
+    expect(input.value).toBe('@Can Demir ');
+    type(input, '@i');
+    expect(offered()).toEqual(['ireis']);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(offered()).toEqual([]);
+    expect(input.value).toBe('@i');
+    type(input, '@nobody');
+    expect(offered()).toEqual([]);
+  });
+
+  it('counts the lines that tag the user before the others, and marks them in the list', () => {
+    const lines = [{ id: 1, user: 'can', text: '@Ayşe geldin mi', at: 1 }, { id: 2, user: 'can', text: '@Can selam', at: 2 }];
+    const input = renderChat(vi.fn(), null, { lines, unread: 5 }, false, undefined, 2);
+    expect(document.querySelector('[data-office-chat-mentions]')?.textContent).toBe('@2');
+    expect(document.querySelector('[data-office-chat-unread]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show recent messages, 2 messages tag you, 5 new messages' })).toBeTruthy();
+    input.show(true, { lines, unread: 0 });
+    expect([...document.querySelectorAll('[data-office-chat-tags-me]')].map(line => line.getAttribute('data-office-chat-line'))).toEqual(['1']);
   });
 });

@@ -17,7 +17,7 @@ import { SettingKey } from '@/types/settings';
 import { isInsideWorkingDir, isSameWorkingDir } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { otherAgentLabel } from '@/hooks/useChatHarness';
-import { chatUnreadOf, unreadLabel } from '@/pages/OfficePage/officeTypes';
+import { chatMentionsOf, chatUnreadOf, mentionLabel, unreadLabel } from '@/pages/OfficePage/officeTypes';
 import { useOffice } from '@/pages/OfficePage/useOffice';
 import type { SessionMetaDto } from '@/dto';
 import { useAppShell, useSessionActivity } from './AppShellContext';
@@ -94,7 +94,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
   // The office chat's lines said while no Office page was in view, on the Office row.
-  const officeUnread = chatUnreadOf(useOffice().view);
+  // Lines that tagged the user stand before them, with an `@`.
+  const { view: office } = useOffice();
+  const officeUnread = chatUnreadOf(office);
+  const officeMentions = chatMentionsOf(office);
   const shell = useAppShell();
   const { railVisible, narrow, hideRail, showRail, railId, projects: projectsList } = shell;
   const { projects, homeDir, userName, projectMeta, favoritePaths, isLoading: projectsLoading, loadFailed } = projectsList;
@@ -749,7 +752,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
               <Icon width={16} height={16} />
             </span>
             <span className="min-w-0 flex-1 truncate">{label}</span>
-            {unread > 0 && (
+            {id === 'office' && officeMentions > 0 ? (
+              <span data-rail-mentions className="shrink-0 rounded-full bg-state-error-fg px-[7px] text-caption font-semibold leading-[18px] tabular-nums text-text-inverse">
+                <span aria-hidden="true">{mentionLabel(officeMentions)}</span>
+                <span className="sr-only">{t('office:railMentions', { count: officeMentions })}</span>
+              </span>
+            ) : unread > 0 && (
               <span data-rail-unread className="shrink-0 rounded-full bg-accent-primary-subtle px-[7px] text-caption font-semibold leading-[18px] tabular-nums text-accent-primary-hover">
                 <span aria-hidden="true">{unreadLabel(unread)}</span>
                 <span className="sr-only">{t('office:railUnread', { count: unread })}</span>

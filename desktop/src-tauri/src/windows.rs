@@ -249,6 +249,7 @@ fn opened(window: &WebviewWindow) {
     crate::key_reentry::guard(window);
     crate::native_drop::take_page_drops(window);
     crate::microphone::allow_for_app_page(window);
+    crate::badge::apply(window);
     show_if_the_page_never_does(window);
 }
 

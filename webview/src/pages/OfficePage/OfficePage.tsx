@@ -23,6 +23,7 @@ import { MotionNote } from './MotionNote';
 import { MusicDialog } from './MusicDialog';
 import { MusicPlayer } from './MusicPlayer';
 import {
+  chatMentionsOf,
   clockOffsetOf,
   formatTokens,
   giftsForSale,
@@ -120,7 +121,7 @@ function whenLabel(ms: number, locale: string, now: number): string {
 function StatusLine({ view }: { view: OfficeView }) {
   const { t } = useTranslation('office');
   const phase = view.status.phase;
-  const tone = phase === 'connected' ? 'bg-[#3fb468]' : phase === 'unreachable' || phase === 'banned' ? 'bg-status-error' : 'bg-text-tertiary/50';
+  const tone = phase === 'connected' ? 'bg-[#3fb468]' : phase === 'unreachable' || phase === 'banned' ? 'bg-state-error-fg' : 'bg-text-tertiary/50';
   return (
     <p className="m-0 flex items-start gap-2 text-xs text-text-secondary" role="status">
       <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${tone}`} aria-hidden="true" />
@@ -357,7 +358,6 @@ export function OfficePage() {
   // What someone asked to do in the room walks their figure there: told by the chat as it happens,
   // and by the presence (the newest of each person) to a page that opened after.
   const onInteraction = useCallback((interaction: Interaction) => { scene.current?.interact(interaction.user, interaction); }, []);
-  const { say, interact } = useOfficeChat(onChat, onInteraction);
   // The chat's recent lines: open or closed as the user last left them on this computer, read again
   // when the office moves to another server.
   const [historyOpen, setHistoryOpen] = useState(readHistoryOpen);
@@ -366,6 +366,7 @@ export function OfficePage() {
     setHistoryOpen(next);
     writeHistoryOpen(next);
   };
+  const { say, interact } = useOfficeChat(onChat, onInteraction, historyOpen);
   const chatSource = view?.enabled ? view.url || null : null;
   const history = useOfficeChatHistory(chatSource, view?.me.id ?? null, historyOpen, clockOffsetOf(view));
   // What the visitor says to the people they stop behind: over their figure, and in the chat's recent
@@ -692,6 +693,8 @@ export function OfficePage() {
             me={view?.me.id ?? null}
             nameOf={nameOf}
             locale={locale}
+            people={sorted}
+            mentions={chatMentionsOf(view)}
           />
         </div>
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-default bg-surface-sunken p-4 md:max-h-none md:w-[320px] md:border-s md:border-t-0">

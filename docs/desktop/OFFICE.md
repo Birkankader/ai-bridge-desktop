@@ -864,13 +864,23 @@ memory, never on disk.
   sent it, in memory only, and answers them with `GET_OFFICE_CHAT`; the user's own line goes in as soon as
   the server accepts it. The page reads them when it opens and when the office's address changes.
 - **Unread and mentions.** While no window holds a lease, a line someone else says is unread: the view's
-  `chatUnread` counts it and the rail's Office row shows the count. A line among them that has `@` followed
-  by the user's login, display name or the first word of it (case aside, and no letter or digit right
-  after) is also an OS notification (`Host::show_notification`, "Can ofiste senden bahsetti" with the
-  line, in English when the app is in English). The lines the server kept from before are history: never
-  unread, never a notification. A lease that starts or is renewed marks every line read.
-- **Leases.** An open Office page sends `WATCH_OFFICE_CHAT { watching: true }` when it opens and every 20
-  seconds while it is in view, and `{ watching: false }` when it is hidden or closed. A lease lapses 45
+  `chatUnread` counts it and the rail's Office row shows the count. A lease that starts or is renewed marks
+  every line read. A line that tags the user, that is, has `@` followed by the user's login, display name
+  or the first word of it (case and the Turkish i's aside, no letter or digit right after, and no longer
+  name of someone else there: `@Can Ak` is not every Can), counts apart in `chatMentions`: as `@2` on the
+  rail's Office row and on the chat bar, and as a number on the app's icon in the taskbar
+  (`Host::show_badge`). It counts until a window that has the focus shows the recent lines, or until the
+  user says something. While no window with the Office page has the focus it is also an OS notification
+  (`Host::show_notification`, "@ Can sizi ofiste etiketledi" with the line, in English when the app is in
+  English); an ordinary line never is one. The lines the server kept from before are history: never
+  unread, never a mention, never a notification.
+- **Tagging.** An `@` in the chat bar offers the people of the office as they are typed, by the start of
+  the name, of a word of it or of the login; the arrows choose, Enter, Tab or a click puts the whole name
+  in, Escape closes the list. The recent lines mark each tag, and a line that tags the user stands out
+  (`mentions.ts`, which follows the core's rule).
+- **Leases.** An open Office page sends `WATCH_OFFICE_CHAT { watching: true, focused, historyOpen }` when it
+  opens, every 20 seconds while it is in view and when its window gets or loses the focus or its recent
+  lines open or close, and `{ watching: false }` when it is hidden or closed. A lease lapses 45
   seconds after its last renewal, so a window that died stops counting as one in view. Leases are per
   connection, so a paired device holds its own. A lease no longer starts or stops the loop.
 
