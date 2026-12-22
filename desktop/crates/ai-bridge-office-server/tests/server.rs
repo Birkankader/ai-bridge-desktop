@@ -858,6 +858,109 @@ async fn a_song_put_on_for_a_coin_plays_for_everyone_over_real_http() {
 }
 
 #[tokio::test]
+async fn two_people_play_foosball_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(Arc::new(office), listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000007";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = |user: &str, tokens: u64| {
+        json!({
+            "protocol": 1, "user": user, "name": user, "install": install, "state": "idle",
+            "usage": { today.clone(): { "input": tokens, "output": 0 } }
+        })
+    };
+    let ask = |user: &str, fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": user, "install": install });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        body
+    };
+    // A table costs 1,300,000 at one percent, a coin 20,000.
+    post(address, "/v1/presence", &presence("ayse", 2_000_000)).await;
+    post(address, "/v1/presence", &presence("mehmet", 0)).await;
+    let place = json!({ "x": 2.0, "z": 2.0, "turn": 0 });
+    let bought = post(
+        address,
+        "/v1/room/buy",
+        &ask("ayse", json!({ "item": "fun.foosball", "place": place })),
+    )
+    .await
+    .json();
+    let table = bought["bought"].as_u64().unwrap();
+    let start = ask("ayse", json!({ "table": table, "to": "mehmet" }));
+    let without = post(address, "/v1/foosball/start", &start).await;
+    assert_eq!(
+        (without.status, &without.json()["code"]),
+        (409, &json!("noCoin"))
+    );
+    let coin = post(address, "/v1/music/coin", &ask("ayse", json!({})))
+        .await
+        .json();
+    assert_eq!(
+        (&coin["music"]["coins"], &coin["foosball"]["coins"]),
+        (&json!(1), &json!(1)),
+        "one wallet of coins for both"
+    );
+    let invited = post(address, "/v1/foosball/start", &start).await.json();
+    let id = invited["match"]["id"].as_u64().unwrap();
+    let seen = post(address, "/v1/presence", &presence("mehmet", 0))
+        .await
+        .json();
+    assert_eq!(seen["foosball"]["matches"][0], invited["match"]);
+    assert_eq!(seen["foosball"]["matches"][0]["stage"], "invited");
+    let named = json!({ "match": id });
+    let yes = post(
+        address,
+        "/v1/foosball/accept",
+        &ask("mehmet", named.clone()),
+    )
+    .await
+    .json();
+    assert_eq!(yes["match"]["stage"], "playing");
+
+    let frame = ask(
+        "ayse",
+        json!({ "match": id, "frame": [0.25, -1], "score": [1, 0] }),
+    );
+    post(address, "/v1/foosball/frame", &frame).await;
+    let got = post(address, "/v1/foosball/frame", &ask("mehmet", named.clone()))
+        .await
+        .json();
+    assert_eq!(
+        (&got["frame"], &got["seq"]),
+        (&json!([0.25, -1.0]), &json!(1))
+    );
+    assert_eq!(got["match"]["score"], json!([1, 0]));
+    let left = post(address, "/v1/foosball/leave", &ask("mehmet", named))
+        .await
+        .json();
+    assert_eq!(
+        (&left["match"]["end"], &left["match"]["winner"]),
+        (&json!("left"), &json!("ayse"))
+    );
+    assert_eq!(
+        left["foosball"]["wins"],
+        json!([{ "id": "ayse", "wins": 1 }])
+    );
+
+    let _ = stop.send(());
+    server.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_http() {
     use ai_bridge_office_server::catalog::Catalog;
     use ai_bridge_office_server::protocol::day_key;

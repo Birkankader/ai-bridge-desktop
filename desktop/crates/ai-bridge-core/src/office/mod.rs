@@ -16,6 +16,7 @@
 //! user sends someone at their desk (`gift`) is paid from the wallet too, and the gifts under way are
 //! kept as the server sent them; so is a coin of the office's music box (`buy_coin`), which plays one
 //! song for everyone (`play_song`). The server only says which song plays from when; the page plays it.
+//! The same coin plays a game at the office's foosball table ([`foosball`]).
 //! While the room is dressed for the New Year the user builds snowmen
 //! with everyone (`snowman`); the server keeps them in memory, and the app keeps its list as it came.
 //!
@@ -32,6 +33,7 @@
 
 pub mod chat;
 pub mod desk;
+pub mod foosball;
 pub mod identity;
 pub mod usage;
 
@@ -40,7 +42,7 @@ use crate::protocol::{now_ms, MessageType};
 use crate::services::Services;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -245,6 +247,9 @@ struct Inner {
     /// The music box (`{ coinPrice, coins, songs, plays }`) as the server sent it; null from a server
     /// from before it, or one whose admin turned it off.
     music: Value,
+    /// The foosball table (`{ coinPrice, coins, keeper?, share?, matches, wins }`) as the server sent it;
+    /// null from a server from before it, or one whose admin closed it.
+    foosball: Value,
     /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
     /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
     snowmen: Value,
@@ -316,6 +321,7 @@ struct PresenceAnswer {
     visitor: Value,
     gifts: Value,
     music: Value,
+    foosball: Value,
     snowmen: Value,
     now: Option<u64>,
     every: u64,
@@ -350,6 +356,8 @@ pub struct Office {
     calendar: Mutex<Calendar>,
     /// A read of the calendar is out.
     reading: AtomicBool,
+    /// The last invitation to foosball the user was told of; in memory only.
+    foosball_told: AtomicU64,
 }
 
 /// The calendar as the last read found it.
@@ -401,6 +409,7 @@ impl Office {
                 visitor: Value::Null,
                 gifts: Value::Null,
                 music: Value::Null,
+                foosball: Value::Null,
                 snowmen: Value::Null,
                 server_now: None,
                 clock_offset: None,
@@ -417,6 +426,7 @@ impl Office {
             sensor,
             calendar: Mutex::new(Calendar::default()),
             reading: AtomicBool::new(false),
+            foosball_told: AtomicU64::new(0),
         }
     }
 
@@ -562,6 +572,7 @@ impl Office {
         view.insert("visitor".into(), inner.visitor.clone());
         view.insert("gifts".into(), inner.gifts.clone());
         view.insert("music".into(), inner.music.clone());
+        view.insert("foosball".into(), inner.foosball.clone());
         view.insert("snowmen".into(), inner.snowmen.clone());
         view.insert(
             "serverNow".into(),
@@ -633,6 +644,7 @@ impl Office {
             inner.visitor = Value::Null;
             inner.gifts = Value::Null;
             inner.music = Value::Null;
+            inner.foosball = Value::Null;
             inner.snowmen = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
@@ -776,6 +788,7 @@ impl Office {
                 inner.visitor = answer.visitor;
                 inner.gifts = answer.gifts;
                 inner.music = answer.music;
+                inner.foosball = answer.foosball;
                 inner.snowmen = answer.snowmen;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
@@ -947,7 +960,7 @@ impl Office {
         Ok(Ok(gift.clone()))
     }
 
-    /// Buys one coin of the office's music box for the user's tokens. Answers as [`Office::play_song`].
+    /// Buys one coin, for the office's music box or its foosball table, for the user's tokens. Answers as [`Office::play_song`].
     pub async fn buy_coin(&self) -> Result<Result<(), Refused>, String> {
         self.music("/v1/music/coin", json!({})).await
     }
@@ -971,17 +984,18 @@ impl Office {
         if !(200..300).contains(&status) {
             return refused(status, &answer).map(Err);
         }
-        let kept = |field: &str| {
-            answer
-                .get(field)
-                .filter(|value| value.is_object())
-                .ok_or_else(|| WRONG_ANSWER.to_owned())
-        };
-        let (shop, music) = (kept("shop")?, kept("music")?);
+        let kept = |field: &str| foosball::object(&answer, field);
+        // One of the two may be absent: what the office's admin turned off, or a server from before
+        // foosball.
+        let (shop, music, table) = (kept("shop"), kept("music"), kept("foosball"));
+        if shop.is_null() || (music.is_null() && table.is_null()) {
+            return Err(WRONG_ANSWER.to_owned());
+        }
         let mut inner = self.lock();
         if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
-            inner.shop = shop.clone();
-            inner.music = music.clone();
+            inner.shop = shop;
+            inner.music = music;
+            inner.foosball = table;
         }
         Ok(Ok(()))
     }
@@ -1116,6 +1130,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.visitor = Value::Null;
     inner.gifts = Value::Null;
     inner.music = Value::Null;
+    inner.foosball = Value::Null;
     inner.snowmen = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
@@ -1294,6 +1309,8 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(music @ Value::Object(_)) => music.clone(),
         _ => Value::Null,
     };
+    // The same for the foosball table.
+    let foosball = foosball::object(&answer, "foosball");
     // A server from before snowmen sends no `snowmen`, and one sends none while the room is not
     // dressed for the New Year.
     let snowmen = match answer.get("snowmen") {
@@ -1315,6 +1332,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         visitor,
         gifts,
         music,
+        foosball,
         snowmen,
         now: answer["now"].as_u64(),
         every,
@@ -1335,6 +1353,7 @@ pub async fn run(services: Arc<Services>) {
         office.read_calendar_if_due();
         let delay = office.beat(now_working).await;
         office.push_if_changed(&services);
+        office.tell_of_foosball(&services).await;
         if watching {
             tokio::select! {
                 _ = tokio::time::sleep(delay) => {}

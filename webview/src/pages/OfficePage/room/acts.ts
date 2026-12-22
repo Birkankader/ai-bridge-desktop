@@ -124,7 +124,7 @@ function loungeDoor(plan: FloorPlan, z: number): number {
 }
 
 /** Into the lounge: along the right walkway to a door at the stand's z, then across to the stand. */
-function loungeWay(plan: FloorPlan, home: Home, stand: Point): Point[] {
+export function loungeWay(plan: FloorPlan, home: Home, stand: Point): Point[] {
   const door = loungeDoor(plan, stand.z);
   const path = routeTo(plan, home, { x: plan.right, z: door, rung: null, face: null });
   path.push({ x: stand.x, z: door }, { x: stand.x, z: stand.z });
@@ -132,7 +132,7 @@ function loungeWay(plan: FloorPlan, home: Home, stand: Point): Point[] {
 }
 
 /** The point of the walkways nearest `point`: on a side walkway or a rung, whichever is nearer. */
-function nearestWalkway(plan: FloorPlan, point: Point): Spot {
+export function nearestWalkway(plan: FloorPlan, point: Point): Spot {
   const last = plan.rungs.length - 1;
   const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
   const candidates: Spot[] = [
@@ -144,7 +144,7 @@ function nearestWalkway(plan: FloorPlan, point: Point): Spot {
 }
 
 /** Whether a figure going straight from `a` to `b` (along x or along z) would walk into a block. */
-function crosses(blocks: readonly Bounds[], a: Point, b: Point): boolean {
+export function crossesBlocks(blocks: readonly Bounds[], a: Point, b: Point): boolean {
   const minX = Math.min(a.x, b.x) - BODY;
   const maxX = Math.max(a.x, b.x) + BODY;
   const minZ = Math.min(a.z, b.z) - BODY;
@@ -169,11 +169,11 @@ function freeStand(plan: FloorPlan, x: number, z: number, targets: ActTargets, f
     const step = forward ? i : (i % 2 === 1 ? (i + 1) / 2 : -i / 2);
     const stand = loungeStand(plan, x, z + step * SHIFT_STEP);
     if (Math.abs(stand.z - (z + step * SHIFT_STEP)) > 1e-6) continue;
-    if (crosses(blocks, stand, stand)) continue;
+    if (crossesBlocks(blocks, stand, stand)) continue;
     standing ??= stand;
     const door = { x: plan.right, z: loungeDoor(plan, stand.z) };
     const turn = { x: stand.x, z: door.z };
-    if (!crosses(blocks, door, turn) && !crosses(blocks, turn, stand)) return stand;
+    if (!crossesBlocks(blocks, door, turn) && !crossesBlocks(blocks, turn, stand)) return stand;
   }
   return standing ?? wanted;
 }

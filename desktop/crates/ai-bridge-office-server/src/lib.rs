@@ -9,6 +9,7 @@ pub mod auth;
 pub mod catalog;
 pub mod chat;
 pub mod config;
+pub mod foosball;
 pub mod moderation;
 pub mod music;
 pub mod protocol;

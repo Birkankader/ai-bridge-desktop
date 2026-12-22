@@ -47,7 +47,7 @@ export interface Motion {
    * Something the figure does at a target (acts.ts), for the whole walk there and back; absent or null
    * otherwise. The figure carries what it needs on the way.
    */
-  act?: ActKind | null;
+  act?: ActKind | 'play' | null;
   /** How far into doing it, 0 to 1 at the target; below 0 on the way there, above 1 on the way back. */
   actPhase?: number;
   /** A gift on the desk in front of the seated figure (gifts.ts); absent or null while there is none. */
@@ -550,6 +550,11 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         actLean = 0.06 * doing;
         headX -= 0.12 * doing;
         headY += Math.sin(t * 0.5) * 0.4 * doing;
+      } else if (act === 'play') {
+        // Eyes on the ball, up and down the pitch.
+        actLean = (0.12 + Math.sin(t * 2.3) * 0.03) * doing;
+        headX += 0.3 * doing;
+        headY += Math.sin(t * 1.7) * 0.22 * doing;
       } else if (act === 'water') {
         actLean = 0.14 * doing;
         headX += 0.22 * doing;
@@ -638,6 +643,17 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         can.rotation.x = -(right.shoulder.rotation.x + right.elbow.rotation.x + body.rotation.x) + tilt;
         stream.rotation.x = -tilt;
         stream.visible = tilt > 0.55;
+      }
+      if (act === 'play') {
+        // Hands on the rods: pushing and pulling, a quick turn of one wrist now and then.
+        const push = Math.sin(t * 5.1) * 0.13 + Math.sin(t * 3.3) * 0.08;
+        const flick = Math.max(0, Math.sin(t * 2.9) - 0.8) * 1.6;
+        left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, -0.72 + push, doing);
+        left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, 0.1, doing);
+        left.elbow.rotation.set(lerp(left.elbow.rotation.x, -0.62 - push * 1.2, doing), 0, lerp(left.elbow.rotation.z, 0, doing));
+        right.shoulder.rotation.x = lerp(right.shoulder.rotation.x, -0.72 - push, doing);
+        right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, -0.1, doing);
+        right.elbow.rotation.set(lerp(right.elbow.rotation.x, -0.62 + push * 1.2 - flick, doing), 0, lerp(right.elbow.rotation.z, 0, doing));
       }
       const open = Math.max(0.08, pose.eyes, up);
       const blink = (state !== 'offline' || up > 0.5) && (t % 4.3) < 0.12 ? 0.1 : 1;

@@ -66,6 +66,10 @@ aside by the user knowingly.
 Later that day (paraphrased): the music plays in all of AI Bridge and goes on while the app is open, not only
 on the Office page.
 
+User decision, 2026-12-22 (Turkish, paraphrased): the office's foosball table can be played on, against the
+computer and in a live match against a colleague. A game takes a coin, the music box's own. As the coins are
+played, a quarter of their price goes to another person, whom the admin chooses on the server's pages.
+
 ## The pieces
 
 | Piece | Where | What it does |
@@ -138,6 +142,13 @@ itself comes from YouTube: while one plays, AI Bridge is open on any page and th
 computer, the page loads YouTube's player, unseen (`https://www.youtube-nocookie.com`), so YouTube sees that computer's
 address and which song it plays, as for any embedded video. Nothing of the office or the user is told to it.
 With the music turned off on a computer the player is not loaded and nothing is asked of YouTube.
+
+When the user starts a foosball match, the table's id and, against a colleague, that person's id are sent the
+same way; when they answer an invitation or leave, the match's. While they play, the app sends the server
+some thirty times a second the numbers of the game: from the one who started it where the ball and the rods
+are and the score, from the other where their hand holds the rods. The server hands them to the other player
+and to whoever watches the room, keeps only the newest of each side, in memory, and writes to disk only who
+won against whom and when, for the week's winners.
 
 While the room is dressed for the New Year, when the user rolls a snowball, moves a snowman, stacks one
 on another or puts eyes, a nose, a scarf or a hat on one, what they did is sent the same way: the action,
@@ -289,6 +300,13 @@ Answer `200`:
   `plays` is public: the song that plays and the ones waiting, in order, each with who put it on and its
   `start` on the server's clock. A song is over `seconds` after its `start` and then gone from the list.
   Absent while the admin has turned the box off and from a server before it, and the room then has no box.
+- `foosball`: the foosball table for the caller,
+  `{ "coinPrice": 2000000, "coins": 1, "keeper": "adeniz", "share": 25, "matches": [ { "id": 4, "table": 3, "by": "bkader", "to": "adeniz", "stage": "playing", "since": <ms>, "score": [2, 1] } ], "wins": [ { "id": "bkader", "wins": 3 } ] }`.
+  The price and the coins are the music box's. `keeper` gets `share` percent of every coin played; both are
+  absent while nobody does. `matches` is public: the invitations that wait (`stage` `invited`) and the matches
+  under way (`playing`), `table` the id of the thing of the office, `to` absent against the computer, `score`
+  the goals of `by` and of the other. `wins` lists the five people with the most wins over someone else in the
+  last seven days. Absent while the admin has closed the table and from a server before foosball.
 - `snowmen`: while the room is dressed for the New Year (`theme` `newyear`), every snowman in the office,
   in the order of their ids, an empty list while none stands; absent otherwise, and from a server before
   snowmen, and the room then offers none. Each is
@@ -612,6 +630,46 @@ restart changes nothing.
 
 A refusal takes nothing. A server older than the music box answers `404` with no `code`.
 
+A coin is also what a game of foosball takes: it is sold while the box or the foosball table is on, and
+`musicOff` answers only once both are off.
+
+### Foosball: `/v1/foosball/…`
+
+The server knows no rules of the game: the app of the one who started a match (`by`) works out the ball, and
+the server carries the numbers from one player's app to the other's. Every request is a `POST` with `protocol`,
+`user` and `install`; all but `frame` answer `200 { "protocol": 1, "shop": { … }, "foosball": { … }, "match": { … } }`.
+
+| Path | Fields | What it does |
+|------|------|------|
+| `/v1/foosball/start` | `table`, `to`? | Without `to` a match against the computer, which takes the caller's coin and starts at once. With it an invitation that waits a minute; it takes nothing yet, but the caller must have a coin |
+| `/v1/foosball/accept` | `match` | The one invited says yes: the coin of the one who invited is played and the match starts |
+| `/v1/foosball/leave` | `match` | Declines an invitation, takes one's own back, or leaves a match, which the other then wins |
+| `/v1/foosball/frame` | `match`, `after`?, `frame`?, `score`?, `over`? | A player's newest numbers there, the other side's back |
+
+`frame` is a list of at most 48 finite numbers that the server does not read (`foosball/sim.ts` in the webview
+writes and reads them). The answer is `{ "protocol": 1, "match": { … }, "seq": 812, "frame": [ … ] }`: the newest
+frame of the other side, with its number `seq`; `frame` is left out when `seq` is the `after` the caller gave,
+so nothing is sent twice. Anyone in the office may ask, without a frame of their own, and gets the frames of
+the one who runs the match. `score` and `over` count only from that one. A match that is over (`stage` `over`,
+`end` `played`, `left`, `declined`, `cancelled` or `expired`, `winner` when someone won) is still answered for
+20 seconds, then it is `unknownMatch`.
+
+A player whose app says nothing for 15 seconds has left (30 seconds for the first word), and no match lasts
+longer than 20 minutes. A win counts for the week's list only over a person, and only when both apps had said
+something. Matches and invitations live in memory: a restart ends them, and a coin that was played is gone.
+
+| Status | Code | When |
+|------|------|------|
+| `403` | `unknownInstall`, `banned`, `muted` | As for the chat |
+| `403` | `foosballOff` | The admin has closed the table |
+| `404` | `noTable` | No foosball table with this id stands in the office |
+| `404` | `unknownPerson` | `to` is nobody the server knows |
+| `404` | `unknownMatch` | No such match, or not one the caller can answer or leave |
+| `409` | `noCoin` | The caller, or the one who invited, has no coin |
+| `409` | `tableBusy`, `playing`, `theyPlay` | The table, the caller or the other person has a match or an invitation already |
+| `409` | `notHere`, `selfMatch` | The other person's app is closed, or they are the caller |
+| `429` | `tooFast` | More than five invitations in two minutes |
+
 ### `POST /v1/snowman`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "action": "roll", "x": 3.12, "z": 0.84, "r": 0.3 }`
@@ -679,6 +737,8 @@ runs the office: the room with names, everything of every person, and a way to s
 | `POST /admin/music/song` | Adds a song, or changes the one of the same video: `link` (a YouTube address or a video's id), `title`, `artist` (1 to 80 characters each) and `length` (`3:45`, from `0:10` to `30:00`) |
 | `POST /admin/music/remove` | Takes a song out of the box (`song`: its id) |
 | `POST /admin/music/reset` | Puts the list that came with the server back |
+| `GET /admin/foosball` | The foosball table: whether people may play, who gets a share of the coins and how much, and what it has brought so far |
+| `POST /admin/foosball` | Saves these |
 | `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
 | `POST /admin/password` | A new admin password, with the current one |
 
@@ -754,6 +814,12 @@ the server's calendar, `off` never, `newyear` always. The visitor comes on the l
 hours, on the server's clock; an empty name means no visitor. The name is shown over the visitor's figure
 to everyone: write the name the office knows them by. A file edited by hand is read leniently (an unknown
 theme is `auto`, impossible hours mean no visitor).
+
+**The foosball table** is kept in `office.json` as `foosball`:
+`{ "rules": { "on": true, "share": 25, "keeper": "adeniz" }, "shared": 1500000, "results": [ … ] }`. For every coin
+played, `share` percent of its price goes to the wallet of `keeper` at once, as `received` like a gift's half:
+to spend, never usage. An empty `keeper`, the default, means nobody gets one, and the keeper's own coins bring
+them nothing. `shared` is what it has brought in all, `results` the wins of the last week.
 
 **What looks off.** The pages mark a person whose tokens of the last 7 days were not all counted
 (`held`), one of whose days grew in 16 or more different hours of the clock (`allDay`), and one whose app
@@ -1046,6 +1112,12 @@ that has no `office-server-v<ver>` yet.
   server's `shop` and `music` kept at once, or with `refused` and `reason` (the codes of `/v1/music/…`, and
   `noMusic` when the server answered 404 with no code). The view's `music` is the server's as it sent it,
   null while the server sends none.
+- Foosball: `START_OFFICE_FOOSBALL { table, to? }`, `ACCEPT_OFFICE_FOOSBALL { match }` and
+  `LEAVE_OFFICE_FOOSBALL { match }` answer the view with the server's `shop` and `foosball` kept at once and
+  `match`, or with `refused` and `reason` (the codes of `/v1/foosball/…`, and `noFoosball` when the server
+  answered 404 with no code). `EXCHANGE_OFFICE_FOOSBALL_FRAME { match, after?, frame?, score?, over? }` answers
+  only what the server answered. The core tells of a new invitation with an OS notification unless an Office
+  page has the focus.
 - Snowmen: `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }` checks only the shape of
   each field (`action` one of `roll`, `move`, `stack`, `decorate`; `x`, `z`, `r` finite numbers; `id`,
   `onto` positive whole numbers; `part` text; `on` true or false), passes the fields given on as they came
@@ -1295,6 +1367,32 @@ its lights run, the record turns and notes rise from it, by the server's clock.
   messages only from that frame and that origin. When YouTube refuses the video there (some labels allow it only
   on some addresses, so a paired device that opens the app by a number address can meet it) or cannot be
   reached, the card says so and offers **Open on YouTube**.
+
+### Foosball
+
+A click on a foosball table (`fun.foosball`) offers **Play**; a click on someone's figure **Invite to foosball**
+while a table stands in the office. The code is in `OfficePage/foosball/`.
+
+- `OfficeFoosballProvider` stands in the app shell over every page, as the music does: the table's window
+  (`FoosballDialog`: coins, who gets the share, the computer's three levels, people to invite, the week's winners),
+  the invitation's card, the card while one's own waits, and the match over the window. The window that started or
+  accepted a match plays it (`sessionStorage` `aibridge:officeFoosball`), a page loaded again goes on with it, and
+  the table's menu offers **Back to the match** in another.
+- `sim.ts` is the game: the ball, eight rods, a fixed step of 1/240 s, no Three.js. `opponent.ts` plays the
+  computer's side with the same input a person has; a level is how late it sees the ball, how far off it aims and
+  how fast it slides.
+- `MatchRunner` plays one match. The one who started it runs the game and says where everything is; the guest says
+  what their hand does and moves a copy of the game on between two frames, so their own rods answer at once. On each
+  frame the copy is put right, and what the ball was off glides away over a tenth of a second. A side unheard for 2.5
+  seconds makes the game stand until it is back.
+- `link.ts` asks the server one question after another, 30 times a second for a player and 10 for a watcher, never two
+  at once. The bridge writes no log line for these.
+- `TableScene` draws the table up close with a renderer of its own, from the user's own side, so everyone attacks to
+  the right. The room behind it stands still meanwhile. The sounds are made in the page (`sounds.ts`); off is kept in
+  `localStorage` (`aibridge:officeFoosballSound`), as is the level (`aibridge:officeFoosballLevel`).
+- In the room the players walk to the table's long sides and stand there until the match is over
+  (`room/foosballSpot.ts`), and the table shows the game from the same frames. `FoosballScores` has the score over the
+  room. A page that is hidden or a room that stands still asks for no frames.
 
 ### Gifts
 

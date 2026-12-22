@@ -1,3 +1,4 @@
+use super::foosball::FoosballRequest;
 use super::*;
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -134,6 +135,24 @@ impl FakeServer {
                         "/v1/music/coin" | "/v1/music/play" => (
                             200,
                             json!({"protocol": 1, "shop": duck_shop(true), "music": music_box(1, asked["song"].as_str())}),
+                        ),
+                        // A server from before foosball has no such route.
+                        path if path.starts_with("/v1/foosball/")
+                            && answer["foosball"].is_null() =>
+                        {
+                            (404, json!({"error": "no such path"}))
+                        }
+                        "/v1/foosball/frame" => (
+                            200,
+                            json!({"protocol": 1, "match": match_of(5, "playing"), "seq": 9, "frame": [0.5]}),
+                        ),
+                        "/v1/foosball/start" if asked["to"] == "nobody" => (
+                            409,
+                            json!({"protocol": 1, "error": "nobody is at their desk", "code": "notHere"}),
+                        ),
+                        "/v1/foosball/start" | "/v1/foosball/accept" | "/v1/foosball/leave" => (
+                            200,
+                            json!({"protocol": 1, "shop": duck_shop(true), "match": match_of(5, "playing"), "foosball": table(0, "playing")}),
                         ),
                         // A server from before snowmen has no such route.
                         "/v1/snowman" if answer["snowmen"].is_null() => {
@@ -813,6 +832,112 @@ fn music_box(coins: u32, song: Option<&str>) -> Value {
         "coinPrice": 2_000_000, "coins": coins, "later": true, "plays": plays,
         "songs": [{ "id": "happy", "title": "Happy", "artist": "Pharrell Williams", "video": "ZbZSe6N_BXs", "seconds": 241 }],
     })
+}
+
+/// A foosball match as a server sends it: mehmet and whoever the office is of.
+fn match_of(id: u64, stage: &str) -> Value {
+    json!({ "id": id, "table": 3, "by": "mehmet", "to": "ayse", "stage": stage, "since": 1_765_190_003_000u64, "score": [0, 0] })
+}
+
+/// The foosball table as a server sends it, with one match at `stage`.
+fn table(coins: u32, stage: &str) -> Value {
+    json!({
+        "coinPrice": 2_000_000, "coins": coins, "keeper": "ali", "share": 25, "later": true,
+        "matches": [match_of(5, stage)], "wins": [{ "id": "ali", "wins": 2 }],
+    })
+}
+
+#[tokio::test]
+async fn foosball_goes_to_the_server_and_its_table_is_kept_as_it_came() {
+    let mut answer = room();
+    answer["music"] = music_box(1, None);
+    answer["foosball"] = table(1, "invited");
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let at = |url: &str| OfficeUpdate {
+        url: Some(url.to_owned()),
+        ..OfficeUpdate::default()
+    };
+    office.update(at(&server.url)).unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["foosball"], answer["foosball"]);
+
+    let start = |to: &str| FoosballRequest::Start {
+        table: 3,
+        to: Some(to.to_owned()),
+    };
+    let refused = office.foosball(start("nobody")).await.unwrap().unwrap_err();
+    assert_eq!(refused.code, "notHere");
+    assert_eq!(office.view()["foosball"], answer["foosball"], "kept");
+    let game = office.foosball(start("mehmet")).await.unwrap().unwrap();
+    assert_eq!(game, match_of(5, "playing"));
+    let view = office.view();
+    assert_eq!(view["foosball"], table(0, "playing"));
+    assert_eq!(view["music"]["coins"], 0, "one wallet of coins for both");
+    assert_eq!(view["shop"], duck_shop(true));
+    for ask in [
+        FoosballRequest::Accept { game: 5 },
+        FoosballRequest::Leave { game: 5 },
+    ] {
+        office.foosball(ask).await.unwrap().unwrap();
+    }
+    let fields = foosball::checked_frame(&json!({ "match": 5, "after": 2, "frame": [1, 0.5] }));
+    let got = office
+        .exchange_foosball_frame(fields.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((&got["seq"], &got["frame"]), (&json!(9), &json!([0.5])));
+    let seen = server.seen();
+    let paths: Vec<&str> = seen[2..].iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "/v1/foosball/start",
+            "/v1/foosball/accept",
+            "/v1/foosball/leave",
+            "/v1/foosball/frame"
+        ]
+    );
+    assert_eq!(
+        (&seen[2].1["table"], &seen[2].1["to"]),
+        (&json!(3), &json!("mehmet"))
+    );
+    assert_eq!(seen[3].1["match"], 5);
+    assert_eq!(seen[5].1["frame"], json!([1, 0.5]));
+
+    // A server from before it: gone from the view, and a game is refused in words.
+    let old = FakeServer::start(room()).await;
+    office.update(at(&old.url)).unwrap();
+    assert_eq!(office.view()["foosball"], Value::Null);
+    office.beat(false).await;
+    assert_eq!(office.view()["foosball"], Value::Null);
+    let none = office.foosball(start("mehmet")).await.unwrap().unwrap_err();
+    assert_eq!(none.code, "noFoosball");
+}
+
+#[tokio::test]
+async fn an_invitation_to_foosball_is_told_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    assert_eq!(office.new_invitation(), None);
+    let invite = |id: u64, stage: &str| {
+        let mut table = table(1, stage);
+        table["matches"][0]["id"] = id.into();
+        table["matches"][0]["to"] = office.id.clone().into();
+        office.lock().foosball = table;
+    };
+    invite(5, "invited");
+    assert_eq!(office.new_invitation(), Some((5, "mehmet".to_owned())));
+    assert_eq!(office.new_invitation(), None);
+    invite(6, "playing");
+    assert_eq!(office.new_invitation(), None, "a match is no invitation");
+    invite(7, "invited");
+    assert_eq!(office.new_invitation(), Some((7, "mehmet".to_owned())));
+    office.lock().foosball["matches"][0]["id"] = 8.into();
+    office.lock().foosball["matches"][0]["to"] = "someone".into();
+    assert_eq!(office.new_invitation(), None, "someone else's");
 }
 
 #[tokio::test]

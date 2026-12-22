@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { awayFromDesk, poseOf, shownState, staysSeated, type OfficePerson, type OfficeVisitor, type RoomThing, type ShownState } from '../officeTypes';
+import { sideOf, type FoosballMatch } from '../foosball/foosball';
+import { readFrame } from '../foosball/sim';
 import { actOf, actPhase, actStart, actWalk, followAct, isActKind, type ActKind, type ActTargets, type Interaction } from './acts';
 import { Bubbles } from './bubbles';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
@@ -28,6 +30,7 @@ import {
   type OfficeGift,
 } from './gifts';
 import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
+import { playSpot } from './foosballSpot';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { dressed, hashId, lookKey, lookOf, type Look } from './look';
 import { buildJukebox, type Jukebox } from './jukebox';
@@ -62,6 +65,7 @@ import type { SnowAction, Snowman } from './snowman';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
 import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, type VisitSpot } from './visitor';
 import {
+  buildWalk,
   createFollower,
   floorPlan,
   jukeboxSpot,
@@ -69,6 +73,7 @@ import {
   homeOf,
   JOIN_GRACE,
   placeFigure,
+  recallWalk,
   settle,
   walkAt,
   type Bounds,
@@ -247,6 +252,18 @@ interface SceneAct {
   skipped: boolean;
 }
 
+/** Someone at the foosball table, as this computer shows it: the walk there, and back once the match is over. */
+interface Player {
+  match: FoosballMatch;
+  walk: Walk | null;
+  plan: FloorPlan | null;
+  home: Home | null;
+  targets: ActTargets | null;
+  /** When they got up, seconds on the server's clock; null until their figure is first placed. */
+  start: number | null;
+  over: boolean;
+}
+
 /** The thing being placed in the lounge. */
 interface Placing {
   request: PlaceRequest;
@@ -356,6 +373,9 @@ interface SnowPress {
 const WHEEL_NOTCH = 60;
 /** Seconds an act is kept after it was taken when its walk cannot be built. */
 const ACT_KEEP = 120;
+/** Seconds from the start of a foosball match to its players getting up, and the longest one stands there. */
+const PLAY_DELAY = 0.8;
+const PLAY_MOST = 3600;
 
 export class OfficeScene {
   private readonly container: HTMLElement;
@@ -474,6 +494,9 @@ export class OfficeScene {
   /** The songs on the office's music box, null from a server without one, and the box while it stands. */
   private music: readonly Play[] | null = null;
   private jukebox: Jukebox | null = null;
+  /** The matches on the office's foosball tables, and per person who plays, their figure at it. */
+  private foosball: readonly FoosballMatch[] = [];
+  private readonly players = new Map<string, Player>();
   /** Per person, the gift on their desk this frame, for their figure. */
   private readonly treats = new Map<string, Treat>();
   /**
@@ -581,6 +604,8 @@ export class OfficeScene {
       this.order = order;
       this.seatEveryone(sorted, seats, label);
       for (const id of this.acts.keys()) if (!this.seated.has(id)) this.acts.delete(id);
+      for (const id of this.players.keys()) if (!this.seated.has(id)) this.players.delete(id);
+      this.seatPlayers();
     } else {
       for (const person of sorted) {
         const seat = this.seated.get(person.id);
@@ -1170,6 +1195,71 @@ export class OfficeScene {
     }
     this.dirty = true;
     this.schedule(true);
+  }
+
+  /**
+   * The matches under way on the office's foosball tables: whoever plays one stands at it until it is
+   * over, then goes back to their chair. A table nobody plays on any more is put back at rest.
+   */
+  setFoosball(matches: readonly FoosballMatch[]): void {
+    if (this.disposed) return;
+    this.foosball = matches.filter(match => match.stage === 'playing');
+    const tables = new Set(this.foosball.map(match => match.table));
+    for (const [id, drawn] of this.drawnThings) if (!tables.has(id)) drawn.part.show?.(null);
+    this.seatPlayers();
+    this.schedule(true);
+  }
+
+  /** What is played on the table `id` now, as the players' frame says. */
+  showFoosball(id: number, frame: readonly number[]): void {
+    if (this.disposed || !this.foosball.some(match => match.table === id)) return;
+    const game = readFrame(frame);
+    if (game) this.drawnThings.get(id)?.part.show?.(game);
+  }
+
+  private seatPlayers(): void {
+    for (const match of this.foosball) {
+      for (const id of [match.by, match.to]) {
+        if (id === null || !this.seated.has(id)) continue;
+        const player = this.players.get(id);
+        if (player?.match.id === match.id) player.match = match;
+        else this.players.set(id, { match, walk: null, plan: null, home: null, targets: null, start: null, over: false });
+      }
+    }
+    for (const player of this.players.values()) player.over ||= !this.foosball.some(match => match.id === player.match.id);
+  }
+
+  /** The walk of someone at the foosball table at `now`; null for everyone else, and once they sit again. */
+  private playNow(seat: Seated, now: number): Walk | null {
+    const id = seat.person.id;
+    const player = this.players.get(id);
+    if (!player) return null;
+    if (player.over) {
+      if (player.walk && !player.walk.recalled) player.walk = recallWalk(player.walk, seat.home, now);
+      if (player.walk && now < player.walk.end && id !== this.focusId) return player.walk;
+      this.players.delete(id);
+      return null;
+    }
+    // Their desk looked at up close, the figure sits; it is at the table again once that is over.
+    if (id === this.focusId) return null;
+    const { table } = player.match;
+    const drawn = this.drawnThings.get(table);
+    const side = sideOf(player.match, id);
+    if (!drawn || side === null) return null;
+    const targets = this.actTargets();
+    if (player.plan !== this.plan || player.home !== seat.home || player.targets !== targets) {
+      const { x, z } = drawn.object.position;
+      const corner = this.lounge.position;
+      const spot = playSpot(this.plan, seat.home, side, table, { x: x + corner.x, z: z + corner.z, turn: drawn.place.turn }, targets);
+      // Seen from the start, everyone walks there at the same moment; heard of late, the figure sets out now.
+      const since = player.match.since / 1000 + PLAY_DELAY;
+      player.start ??= seat.follower.joined && now > since + JOIN_GRACE ? now : since;
+      player.walk = buildWalk(seat.home, spot.path, spot.face, player.start, PLAY_MOST, `play:${player.match.id}`);
+      player.plan = this.plan;
+      player.home = seat.home;
+      player.targets = targets;
+    }
+    return player.walk && now >= player.walk.start && now < player.walk.end ? player.walk : null;
   }
 
   private buildGift(gift: OfficeGift, item: GiftItem): DrawnGift {
@@ -2766,17 +2856,21 @@ export class OfficeScene {
         // Doing something they asked for; else around and nobody looking at their desk: free to get
         // up. Still, everyone sits.
         let act: { kind: ActKind; walk: Walk } | null = null;
+        let play: Walk | null = null;
         if (animate) {
           if (rejoin) seat.follower.joined = false;
-          act = this.actNow(seat, now);
-          if (act) followAct(seat.follower, seat.home, act.walk, now, delta);
+          play = this.playNow(seat, now);
+          act = play ? null : this.actNow(seat, now);
+          if (play) followAct(seat.follower, seat.home, play, now, delta);
+          else if (act) followAct(seat.follower, seat.home, act.walk, now, delta);
           else follow(seat.follower, seat.home, this.plan, seat.seed, now, this.idleSince(seat), delta);
         } else {
           settle(seat.follower, seat.home);
         }
         placeFigure(seat.follower.pose, seat.home, seat.character);
-        seat.character.motion.act = act ? act.kind : null;
-        seat.character.motion.actPhase = act ? actPhase(act.walk, now) : -1;
+        seat.character.motion.act = play ? 'play' : act ? act.kind : null;
+        // At the table from the first step up to it to the last: eased in and out over a second.
+        seat.character.motion.actPhase = play ? playPhase(play, now) : act ? actPhase(act.walk, now) : -1;
         seat.character.motion.treat = this.treats.get(seat.person.id) ?? null;
         seat.character.update(elapsed, delta);
         seat.desk.update(elapsed);
@@ -2807,6 +2901,12 @@ export class OfficeScene {
       this.frame = requestAnimationFrame(next => this.tick(next));
     }
   }
+}
+
+/** How far into playing a figure at the table is, for its arms: half once it stands there, -1 on its way. */
+function playPhase(walk: Walk, now: number): number {
+  const stay = walk.recalled ? undefined : walk.segments.find(segment => segment.kind === 'stay');
+  return stay && now >= stay.t0 ? Math.min(0.5, (now - stay.t0) * 0.5) : -1;
 }
 
 /** Whether the visitor stops to say a word to someone: they are at their desk, awake and in no meeting. */

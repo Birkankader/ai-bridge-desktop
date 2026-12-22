@@ -907,6 +907,22 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::BUY_OFFICE_COIN, office::buy_office_coin)
         .register(MessageType::PLAY_OFFICE_SONG, office::play_office_song)
         .register(
+            MessageType::START_OFFICE_FOOSBALL,
+            office::start_office_foosball,
+        )
+        .register(
+            MessageType::ACCEPT_OFFICE_FOOSBALL,
+            office::accept_office_foosball,
+        )
+        .register(
+            MessageType::LEAVE_OFFICE_FOOSBALL,
+            office::leave_office_foosball,
+        )
+        .register(
+            MessageType::EXCHANGE_OFFICE_FOOSBALL_FRAME,
+            office::exchange_office_foosball_frame,
+        )
+        .register(
             MessageType::BUILD_OFFICE_SNOWMAN,
             office::build_office_snowman,
         )

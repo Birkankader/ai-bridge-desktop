@@ -213,7 +213,7 @@ fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
 /// whether there is one to log out of.
 fn nav(csrf: &str, session: bool) -> String {
     let mut out = String::from(
-        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/foosball\">Langırt</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
     );
     if session {
         let _ = write!(
@@ -1123,6 +1123,73 @@ pub fn music_page(view: &MusicPage, csrf: &str, session: bool, notice: &Notice) 
         page.push_str("<p class=\"hint\">Bu, sunucuyla gelen standart liste. İlk değişiklikten sonra liste sizin olur; sunucu güncellemeleri ona dokunmaz.</p>\n");
     }
     page.push_str("</section>\n");
+    foot(&mut page);
+    page
+}
+
+/// What the foosball table's page shows.
+pub struct FoosballPage<'a> {
+    pub rules: &'a crate::foosball::Rules,
+    /// Everyone who can be chosen, id and name, in the order they are listed.
+    pub people: &'a [(String, String)],
+    /// What the share has brought so far, in all.
+    pub shared: u64,
+    pub coin_price: u64,
+    /// How many tables stand in the office.
+    pub tables: usize,
+}
+
+/// The foosball table (`GET /admin/foosball`): whether it is open, and who gets how much of each coin
+/// played there, in one form to the same address.
+pub fn foosball_page(view: &FoosballPage, csrf: &str, session: bool, notice: &Notice) -> String {
+    let mut page = String::with_capacity(8 * 1024);
+    head(
+        &mut page,
+        "Langırt · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+    let rules = view.rules;
+    let _ = write!(
+        page,
+        "<section class=\"card\">\n<h2>Langırt <small>bir jeton {} token · ofiste {} masa</small></h2>\n\
+         <form method=\"post\" action=\"/admin/foosball\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <p><label><input type=\"checkbox\" name=\"on\" value=\"1\"{}> Langırt oynanabilsin</label></p>\
+         <p class=\"hint\">Oyun bir jeton ister; jeton müzik kutusununkiyle aynıdır. Bilgisayara karşı oyunda jetonu oynayan, başkasına karşı maçta çağıran verir. Kapatınca süren maçlar biter.</p>\
+         <h3>Jetonların payı</h3>\
+         <p class=\"side\"><label>Kime<br><select name=\"keeper\"><option value=\"\">Kimse (pay yok)</option>",
+        thousands(view.coin_price),
+        view.tables,
+        escape(csrf),
+        if rules.on { " checked" } else { "" },
+    );
+    // Someone who left the office keeps the share until the admin chooses again.
+    let left = (!rules.keeper.is_empty() && !view.people.iter().any(|(id, _)| *id == rules.keeper))
+        .then(|| (rules.keeper.clone(), rules.keeper.clone()));
+    for (id, name) in view.people.iter().chain(left.iter()) {
+        let _ = write!(
+            page,
+            "<option value=\"{}\"{}>{} ({})</option>",
+            escape(id),
+            if *id == rules.keeper { " selected" } else { "" },
+            escape(name),
+            escape(id),
+        );
+    }
+    let each = view.coin_price / 100 * u64::from(rules.share);
+    let _ = writeln!(
+        page,
+        "</select></label> \
+         <label>Pay (%)<br><input type=\"number\" name=\"share\" min=\"0\" max=\"100\" value=\"{}\" required></label></p>\
+         <p class=\"hint\">Langırtta harcanan her jetonun fiyatının bu kadarı, jeton harcandığı anda seçtiğiniz kişinin cüzdanına geçer: şu anki payla jeton başına {} token. Kişi kendi harcadığı jetondan pay almaz. Uygulamada kimin pay aldığı herkese görünür.</p>\
+         <button>Kaydet</button></form>\
+         <p>Bugüne kadar dağıtılan pay: <b>{}</b> token.</p>\n</section>",
+        rules.share,
+        thousands(each),
+        thousands(view.shared),
+    );
     foot(&mut page);
     page
 }

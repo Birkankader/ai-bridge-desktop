@@ -24,6 +24,11 @@ export interface ShopOutcome {
   refused?: string;
 }
 
+export type FoosballRequest =
+  | MessageType.START_OFFICE_FOOSBALL
+  | MessageType.ACCEPT_OFFICE_FOOSBALL
+  | MessageType.LEAVE_OFFICE_FOOSBALL;
+
 export interface UseOffice {
   /** The core's view, or `null` until it answers. */
   view: OfficeView | null;
@@ -48,10 +53,12 @@ export interface UseOffice {
   placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
   /** Send `item`, a gift of the shop, to the person `to`, paid with the user's tokens. */
   sendGift: (to: string, item: string) => Promise<ShopOutcome>;
-  /** Buy one coin of the office's music box with the user's tokens. */
+  /** Buy one coin, for the office's music box or its foosball table, with the user's tokens. */
   buyCoin: () => Promise<ShopOutcome>;
   /** Put a song of the music box on for the whole office, for one of the user's coins. */
   playSong: (song: string) => Promise<ShopOutcome>;
+  /** Start a foosball match, say yes to one or leave one: `type` is one of the foosball requests, its answer names the match. */
+  askFoosball: (type: FoosballRequest, payload: { table: number; to?: string } | { match: number }) => Promise<ShopOutcome>;
   /** Roll a snowball, move a snowman, put one on another or dress one up. */
   buildSnowman: (action: SnowAction) => Promise<ShopOutcome>;
 }
@@ -155,10 +162,15 @@ export function useOffice(): UseOffice {
   const buyCoin = useCallback(() => shop(MessageType.BUY_OFFICE_COIN, {}), [shop]);
   const playSong = useCallback((song: string) => shop(MessageType.PLAY_OFFICE_SONG, { song }), [shop]);
 
+  const askFoosball = useCallback(
+    (type: FoosballRequest, payload: { table: number; to?: string } | { match: number }) => shop(type, { ...payload }),
+    [shop],
+  );
+
   const buildSnowman = useCallback(
     (action: SnowAction) => shop(MessageType.BUILD_OFFICE_SNOWMAN, { ...action }),
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, buildSnowman };
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, askFoosball, buildSnowman };
 }

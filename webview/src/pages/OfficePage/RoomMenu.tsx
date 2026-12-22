@@ -1,7 +1,8 @@
-import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, CircleStackIcon, EyeIcon, MusicalNoteIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, CircleStackIcon, EyeIcon, MusicalNoteIcon, SparklesIcon, TrophyIcon } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
 import { formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
+import { FOOSBALL_ITEM, type FoosballMatch, type InviteBlock } from './foosball/foosball';
 import type { ActKind } from './room/acts';
 import type { OfficeGift } from './room/gifts';
 import type { RoomPick } from './room/OfficeScene';
@@ -39,6 +40,23 @@ export interface MusicMenu {
   onBuyCoin: () => void;
 }
 
+/** What a click on a foosball table, or on someone who could play, offers. */
+export interface FoosballMenu {
+  /** The match on the table clicked, and the names of its two sides. */
+  match: FoosballMatch | null;
+  names: [string, string];
+  /** The match is the user's own, and can be taken up in this window. */
+  mine: boolean;
+  coins: number;
+  /** A table stands in the office to call someone to. */
+  hasTable: boolean;
+  /** Why the person clicked cannot play now, or null when they can. */
+  personBlock: InviteBlock | null;
+  /** Opens the table's dialog; from a person, with them first in it. */
+  onPlay: () => void;
+  onResume: () => void;
+}
+
 interface Props {
   pick: RoomPick;
   /** The user's own person id, if they are in the room. */
@@ -54,6 +72,8 @@ interface Props {
   gifts?: GiftMenu | null;
   /** The office's music box; null for an office without one. */
   music?: MusicMenu | null;
+  /** The office's foosball; null for an office without it. */
+  foosball?: FoosballMenu | null;
   /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
   onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
@@ -167,6 +187,55 @@ function musicEntries(
   ];
 }
 
+/** The entries for a foosball table: who plays on it now, or a game to start. */
+function tableEntries(
+  foosball: FoosballMenu | null | undefined,
+  blocked: string | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): RailMenuEntry[] {
+  if (!foosball) return [];
+  const { match, names, mine, coins } = foosball;
+  const icon = <TrophyIcon className="h-4 w-4" />;
+  if (!match) {
+    return [{
+      id: 'foosball.play',
+      label: t('foosball.play'),
+      icon,
+      meta: t('music.coins', { count: coins }),
+      disabled: blocked !== null,
+      title: blocked ?? undefined,
+      onSelect: foosball.onPlay,
+    }];
+  }
+  const [a, b] = names;
+  const entries: RailMenuEntry[] = [{
+    id: 'foosball.match',
+    caption: match.stage === 'playing' ? t('foosball.live', { a, b, x: match.score[0], y: match.score[1] }) : t('foosball.calling', { a, b }),
+  }];
+  if (mine && match.stage === 'playing') entries.push({ id: 'foosball.resume', label: t('foosball.resume'), icon, onSelect: foosball.onResume });
+  return entries;
+}
+
+/** The entry for a colleague clicked: a call to the foosball table, while one stands in the office. */
+function callEntries(
+  person: OfficePerson,
+  me: string | null,
+  blocked: string | null,
+  foosball: FoosballMenu | null | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): RailMenuEntry[] {
+  if (!foosball?.hasTable || person.id === me) return [];
+  const why = blocked ?? (foosball.personBlock ? t(`foosball.block.${foosball.personBlock}`, { name: person.name }) : null);
+  return [{
+    id: 'foosball.call',
+    label: t('foosball.call'),
+    icon: <TrophyIcon className="h-4 w-4" />,
+    disabled: why !== null,
+    title: why ?? undefined,
+    onSelect: foosball.onPlay,
+  }];
+}
+
 /** The entries of the menu of a click in the room, as plain data: what was clicked and what can be done. */
 export function roomMenuEntries(
   pick: RoomPick,
@@ -177,9 +246,14 @@ export function roomMenuEntries(
   actions: Pick<Props, 'onAct' | 'onMove' | 'onPutAway' | 'onDecorate'>,
   gifts?: GiftMenu | null,
   music?: MusicMenu | null,
+  foosball?: FoosballMenu | null,
 ): RailMenuEntry[] {
   if (pick.target === 'jukebox') return musicEntries(music, blocked, t);
-  if (pick.person) return giftEntries(pick.person, me, blocked, gifts, t);
+  if (pick.person) {
+    const call = callEntries(pick.person, me, blocked, foosball, t);
+    const sending = giftEntries(pick.person, me, blocked, gifts, t);
+    return call.length > 0 && sending.length > 0 ? [...call, { id: 'foosball.gifts', separator: true }, ...sending] : [...call, ...sending];
+  }
   if (pick.snowman) return snowmanEntries(pick.snowman, me, ownerName, blocked, t, actions.onDecorate);
   const entries: RailMenuEntry[] = [];
   const thing = pick.thing;
@@ -191,6 +265,7 @@ export function roomMenuEntries(
       caption: mine ? t('menu.yours', { name }) : ownerName ? t('menu.whose', { name, owner: ownerName }) : name,
     });
   }
+  if (thing?.item === FOOSBALL_ITEM) entries.push(...tableEntries(foosball, blocked, t));
   const act = pick.act;
   if (act) {
     entries.push({
@@ -221,12 +296,12 @@ export function roomMenuEntries(
 
 /**
  * The small menu at a click in the room: watch outside, drink water, water a plant, move one's own
- * thing, send someone a gift, choose a song at the music box, or dress up a snowman.
+ * thing, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, onDecorate, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball);
   if (items.length === 0) return null;
-  const label = pick.person ? t('gifts.menuLabel', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
+  const label = pick.person ? t(gifts ? 'gifts.menuLabel' : 'menu.person', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;
 }

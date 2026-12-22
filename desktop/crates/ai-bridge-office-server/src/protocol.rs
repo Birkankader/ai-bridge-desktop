@@ -245,7 +245,7 @@ pub struct SendGift {
     pub item: String,
 }
 
-/// A checked `POST /v1/music/coin`: one coin of the music box, paid with the caller's tokens.
+/// A checked `POST /v1/music/coin`: one coin of the music box and the foosball table, paid with the caller's tokens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MusicCoin {
     /// The login name, lower case.
@@ -571,7 +571,7 @@ pub(crate) fn user(value: Option<&Value>) -> Result<String, String> {
 }
 
 /// A login named in `field`, by the rule of `user`: the caller's own, or another person's.
-fn login(field: &str, value: Option<&Value>) -> Result<String, String> {
+pub(crate) fn login(field: &str, value: Option<&Value>) -> Result<String, String> {
     let text = string(field, value)?;
     let count = text.chars().count();
     let allowed = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | '\\');

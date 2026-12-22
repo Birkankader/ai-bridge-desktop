@@ -759,6 +759,7 @@ impl State {
                 self.standings.remove(target);
                 self.admins.remove(target);
                 self.room_items.retain(|thing| thing.owner != target);
+                self.forget_in_foosball(target);
                 self.remake_snapshot(now);
                 "Ofisten tamamen silindi.".to_owned()
             }

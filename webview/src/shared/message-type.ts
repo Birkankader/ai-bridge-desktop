@@ -1490,8 +1490,8 @@ export enum MessageType {
    */
   SEND_OFFICE_GIFT = 'SEND_OFFICE_GIFT',
   /**
-   * inbound webview→backend. Buy one coin of the office's music box with this user's tokens; no
-   * payload. One coin plays one song. ACK is the view of GET_OFFICE with the view's `shop` and `music`
+   * inbound webview→backend. Buy one coin of the office with this user's tokens; no payload. One coin
+   * plays one song of the music box or one game at the foosball table. ACK is the view of GET_OFFICE with the view's `shop` and `music`
    * (`{ coinPrice, coins, songs: [{ id, title, artist, video, seconds }], plays: [{ id, song, by, start,
    * seconds }] }`, null from a server without a music box or while its admin turned it off) as the
    * server answered, or with `refused` and `reason` when the server said no (`notEnough`, `musicOff`,
@@ -1507,6 +1507,40 @@ export enum MessageType {
    * `tooManySongs` or `unknownSong`. ERROR too when `song` is malformed.
    */
   PLAY_OFFICE_SONG = 'PLAY_OFFICE_SONG',
+  /**
+   * inbound webview→backend. Play on the foosball table with the id `table` (a thing of `roomItems`)
+   * for one of this user's coins: `{ table }` starts a game against the computer at once, `{ table, to }`
+   * invites the person `to`, and takes the coin only when they say yes within a minute. ACK is the view
+   * of GET_OFFICE with `match` (`{ id, table, by, to?, stage: 'invited' | 'playing' | 'over', since,
+   * score: [by, to], end?, winner? }`) and the view's `foosball` (`{ coinPrice, coins, keeper?, share?,
+   * matches, wins }`, null from a server without it or while its admin closed the table) as the server
+   * answered, or with `refused` and `reason` when the server said no (`noCoin`, `noTable`, `tableBusy`,
+   * `playing`, `theyPlay`, `notHere`, `selfMatch`, `unknownPerson`, `tooFast`, `foosballOff`, `muted`,
+   * `noFoosball` for a server older than foosball, …); ERROR when a field is malformed, the office is
+   * not connected or the server cannot be reached.
+   */
+  START_OFFICE_FOOSBALL = 'START_OFFICE_FOOSBALL',
+  /**
+   * inbound webview→backend. Say yes to the invitation `{ match }` of someone to a foosball match; the
+   * coin of the one who invited is played. ACK and ERROR as START_OFFICE_FOOSBALL; `refused` is
+   * `unknownMatch` when it was taken back or waited too long.
+   */
+  ACCEPT_OFFICE_FOOSBALL = 'ACCEPT_OFFICE_FOOSBALL',
+  /**
+   * inbound webview→backend. Leave the foosball match `{ match }` (the other player wins it), say no to
+   * an invitation or take one back. ACK and ERROR as START_OFFICE_FOOSBALL.
+   */
+  LEAVE_OFFICE_FOOSBALL = 'LEAVE_OFFICE_FOOSBALL',
+  /**
+   * inbound webview→backend. One exchange of a foosball match, sent some thirty times a second while it
+   * runs: `{ match, after?, frame?, score?, over? }`. `frame` is this page's newest numbers (the table
+   * from the one who started the match, the rods from the other player; none from someone watching),
+   * `after` the number of the newest frame it has of the other side, and `score` and `over` only the
+   * starter's. ACK is the server's answer, never the view: `{ match, seq, frame? }`, or `{ refused,
+   * reason }`; ERROR when a field is malformed, the office is not connected or the server cannot be
+   * reached. The server keeps the newest frame of each side in memory until the match is over.
+   */
+  EXCHANGE_OFFICE_FOOSBALL_FRAME = 'EXCHANGE_OFFICE_FOOSBALL_FRAME',
   /**
    * inbound webview→backend. Build a snowman with everyone while the office is dressed for the New
    * Year (the view's `snowmen` is a list then, null otherwise): `{ action: 'roll', x, z, r }` rolls a
