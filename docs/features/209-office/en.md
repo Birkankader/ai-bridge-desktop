@@ -19,8 +19,9 @@ Last updated 2026-12-15. Which tokens count, the office's admin and the admin's 
 The page needs no project. Drag to move around the room, drag with the right mouse button to turn it, and
 scroll to zoom. The two arrows in the room's lower corner turn the room a step at a time, and the button
 beside them puts the view back as it was at first. However you turn it, the walls on your side are left out,
-so you always see inside. Hover a name tag to see since when that person has been working, around or
-asleep. Your own chair has a yellow ring and your name tag is yellow.
+so you always see inside. A coloured dot over each person shows their state. Point at someone or their desk to
+see their name; it also shows while they say something in the office's chat. Keep the pointer on the dot to see
+since when they have been working, around or asleep. Your own chair has a yellow ring and your dot stands on yellow.
 
 | In the room | Means |
 |---|---|

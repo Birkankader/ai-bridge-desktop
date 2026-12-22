@@ -38,8 +38,15 @@ export class Bubbles {
   private still: boolean;
   private disposed = false;
 
-  /** `redraw` asks the scene for a frame, so a bubble shows and goes in still mode too. */
-  constructor(private readonly redraw: () => void, still: boolean) {
+  /**
+   * `redraw` asks the scene for a frame, so a bubble shows and goes in still mode too. `onTalk` is told
+   * when a person's bubble comes and goes, so their name shows with their words.
+   */
+  constructor(
+    private readonly redraw: () => void,
+    still: boolean,
+    private readonly onTalk: (id: string, talks: boolean) => void = () => undefined,
+  ) {
     this.still = still;
   }
 
@@ -84,6 +91,7 @@ export class Bubbles {
       object.center.set(0.5, 1);
       shown = { object, element, text: bubble };
       this.shown.set(id, shown);
+      this.onTalk(id, true);
     }
     shown.text.textContent = text;
     shown.element.classList.toggle('office-bubble-still', this.still);
@@ -98,6 +106,11 @@ export class Bubbles {
   setStill(still: boolean): void {
     this.still = still;
     for (const shown of this.shown.values()) shown.element.classList.toggle('office-bubble-still', still);
+  }
+
+  /** Whether `id`'s bubble is shown. */
+  talks(id: string): boolean {
+    return this.shown.has(id);
   }
 
   /** How many bubbles are shown (for tests). */
@@ -126,6 +139,7 @@ export class Bubbles {
     if (!shown) return;
     clearTimeout(shown.timer);
     this.shown.delete(id);
+    this.onTalk(id, false);
     // Taking it out of the scene takes its element out of the page too.
     shown.object.removeFromParent();
     shown.element.remove();

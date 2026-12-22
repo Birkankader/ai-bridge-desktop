@@ -433,6 +433,8 @@ export class OfficeScene {
   private roomPickables: Pickable[] = [];
   private pickables: Pickable[] = [];
   private readonly raycaster = new THREE.Raycaster();
+  /** Whose figure or desk the pointer is on: their name shows. */
+  private pointedAt: string | null = null;
   private press: { x: number; y: number; at: number; pointer: number } | null = null;
   /** Told of every click in the room: what was clicked, or null for nothing. */
   onPick: ((pick: RoomPick | null) => void) | null = null;
@@ -491,7 +493,7 @@ export class OfficeScene {
     this.container = container;
     this.palette = options.night ? NIGHT : DAY;
     this.still = options.still;
-    this.bubbles = new Bubbles(() => this.schedule(true), this.still);
+    this.bubbles = new Bubbles(() => this.schedule(true), this.still, () => this.showNames());
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1918,6 +1920,38 @@ export class OfficeScene {
     if (this.press) this.pressSnow(event);
   };
 
+  /** Whose figure or desk is under a point of the page, the user's own and the visitor included. */
+  private personUnder(clientX: number, clientY: number): string | null {
+    const people = [...this.seated.values()].map(seat => ({ id: seat.person.id, object: seat.group as THREE.Object3D }));
+    if (this.visitor) people.push({ id: VISITOR_ID, object: this.visitor.character.root });
+    const shown = people.filter(({ object }) => drawnInScene(object));
+    if (shown.length === 0) return null;
+    this.aim(clientX, clientY);
+    for (const hit of this.raycaster.intersectObjects(shown.map(({ object }) => object), true)) {
+      if (!drawnInScene(hit.object)) continue;
+      return shown.find(({ object }) => isWithin(hit.object, object))?.id ?? null;
+    }
+    return null;
+  }
+
+  private pointAt(id: string | null): void {
+    if (id === this.pointedAt) return;
+    this.pointedAt = id;
+    this.showNames();
+  }
+
+  /**
+   * Over each figure stands only the dot of its state: a room full of names hides the room. The name
+   * shows while the pointer is on the figure, its desk or the dot (`office.css`), and while they talk.
+   */
+  private showNames(): void {
+    const show = (id: string, label: HTMLElement) => {
+      label.classList.toggle('office-name-shown', id === this.pointedAt || this.bubbles.talks(id));
+    };
+    for (const seat of this.seated.values()) show(seat.person.id, seat.label);
+    if (this.visitor) show(VISITOR_ID, this.visitor.labelObject.element);
+  }
+
   private readonly onPointerMove = (event: PointerEvent) => {
     const placing = this.placing;
     if (placing) {
@@ -1928,6 +1962,7 @@ export class OfficeScene {
     }
     if (this.moveSnow(event)) return;
     if (this.arranging || event.buttons !== 0) return;
+    this.pointAt(this.personUnder(event.clientX, event.clientY));
     this.setCursor(this.pickableAt(event.clientX, event.clientY) || this.snowmanUnder(event.clientX, event.clientY) ? 'pointer' : '');
   };
 
@@ -1964,6 +1999,7 @@ export class OfficeScene {
   }
 
   private readonly onPointerLeave = () => {
+    this.pointAt(null);
     if (!this.placing) this.setCursor('');
   };
 
@@ -2577,6 +2613,7 @@ export class OfficeScene {
     seat.label.title = label.title;
     seat.label.dataset.state = shownState(person) satisfies ShownState;
     seat.label.classList.toggle('office-name-you', person.you === true);
+    this.showNames();
   }
 
   /**

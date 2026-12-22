@@ -91,6 +91,21 @@ describe('Bubbles', () => {
     expect(redraw).toHaveBeenCalled();
   });
 
+  it('tells who talks, once a bubble comes and once it is gone', () => {
+    const said: [string, boolean][] = [];
+    const bubbles: Bubbles = new Bubbles(() => undefined, false, (id, talks) => {
+      expect(bubbles.talks(id)).toBe(talks);
+      said.push([id, talks]);
+    });
+    bubbles.anchor('ayse', new THREE.Object3D());
+    bubbles.say('ayse', 'hello');
+    bubbles.say('ayse', 'again');
+    expect(said).toEqual([['ayse', true]]);
+    vi.advanceTimersByTime(bubbleLifetime('again') + BUBBLE_FADE_MS);
+    expect(said).toEqual([['ayse', true], ['ayse', false]]);
+    bubbles.dispose();
+  });
+
   it('moves with a figure built again, and goes with a person who left', () => {
     const bubbles = new Bubbles(() => undefined, false);
     const before = new THREE.Object3D();

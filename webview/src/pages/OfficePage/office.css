@@ -42,6 +42,22 @@
   user-select: none;
 }
 
+/* Only the dot of the state stands over a figure; the name shows with the pointer on the figure, its
+   desk or the dot, and while the person talks (`showNames` in OfficeScene.ts). */
+.office-name:not(.office-name-shown, :hover) {
+  padding: 3px;
+}
+
+.office-name:not(.office-name-shown, :hover) > :not(.office-name-dot) {
+  display: none;
+}
+
+.office-name.office-name-shown,
+.office-name:hover {
+  /* Over the dots of the others; the renderer sets a z-index of its own on the element. */
+  z-index: 100000 !important;
+}
+
 .office-name-text {
   min-width: 0;
   max-width: 126px;
@@ -113,7 +129,12 @@
   color: #5a4600;
 }
 
-/* The office's visitor: not one of the office, so a tag of another colour and no dot. */
+/* The office's visitor: not one of the office, so a tag of another colour and no dot, nothing at all
+   until the name shows. */
+.office-name.office-name-visitor:not(.office-name-shown) {
+  visibility: hidden;
+}
+
 .office-name.office-name-visitor {
   background: #2f6f8f;
   color: #ffffff;
