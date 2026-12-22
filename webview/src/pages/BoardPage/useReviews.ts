@@ -6,11 +6,12 @@ import {
   MessageType,
   type AtlassianConnections,
   type BitbucketPullRequest,
+  type BitbucketPullRequestAnswer,
   type BitbucketReviewView,
   type BitbucketReviewsAnswer,
 } from '@/shared';
 import { reviewKey } from './readiness';
-import type { PullRequestRef } from './useWork';
+import { pullRequestKey, type PullRequestRef } from './useWork';
 
 export const REVIEWS_QUERY_KEY = [MessageType.GET_BITBUCKET_REVIEWS];
 
@@ -24,9 +25,10 @@ export function refOf(pullRequest: BitbucketPullRequest): PullRequestRef | null 
 
 /**
  * Every review the app has of a pull request, kept current: the core pushes each change of a
- * review's state (in line, reading, done, failed) and the list follows without asking again.
+ * review's state (in line, reading, done, failed) and the list follows without asking again. Nobody
+ * listens while no page is open, so a page that opens passes `askOnMount`, whatever the cache holds.
  */
-export function useReviews(enabled: boolean) {
+export function useReviews(enabled: boolean, askOnMount = false) {
   const { send, subscribe, isConnected } = useBridge();
   const client = useQueryClient();
   const query = useQuery({
@@ -34,6 +36,7 @@ export function useReviews(enabled: boolean) {
     enabled: isConnected && enabled,
     retry: false,
     staleTime: 60_000,
+    refetchOnMount: askOnMount ? 'always' : true,
     queryFn: () => send<BitbucketReviewsAnswer>(MessageType.GET_BITBUCKET_REVIEWS),
   });
   useEffect(() => {
@@ -47,6 +50,13 @@ export function useReviews(enabled: boolean) {
         autoReview: previous?.autoReview ?? true,
         reviews: { ...(previous?.reviews ?? {}), [view.key]: view },
       }));
+      // A review just saved read the branch as it is now: a pull request held at another commit is
+      // the old one. Only then, as a running review is pushed many times with the saved one in it.
+      const commit = view.state === 'done' ? view.review?.commit : null;
+      const [projectKey, slug, id] = view.key.split('/');
+      const queryKey = pullRequestKey({ projectKey, slug, id: Number(id) });
+      const head = client.getQueryData<BitbucketPullRequestAnswer>(queryKey)?.pullRequest.fromRef?.latestCommit;
+      if (commit && head && commit !== head) void client.invalidateQueries({ queryKey }, { cancelRefetch: false });
     });
   }, [client, enabled, subscribe]);
   return query;

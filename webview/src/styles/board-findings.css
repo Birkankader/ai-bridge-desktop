@@ -13,7 +13,6 @@
 .board-finding[data-severity='bug'], [data-kind='bug'] { --tone-rgb: var(--state-error-fg-rgb); }
 .board-finding[data-severity='risk'], [data-kind='risk'] { --tone-rgb: var(--state-warning-fg-rgb); }
 .board-finding[data-severity='nit'], .board-finding[data-severity='unused'], [data-kind='nit'], [data-kind='unused'] { --tone-rgb: var(--text-tertiary-rgb); }
-.board-finding[data-severity='other'], [data-kind='other'] { --tone-rgb: var(--state-info-fg-rgb); }
 [data-kind='posted'] { --tone-rgb: var(--state-success-fg-rgb); }
 
 /* ---------- Small parts ---------- */

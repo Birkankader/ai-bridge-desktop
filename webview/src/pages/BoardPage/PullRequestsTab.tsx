@@ -47,7 +47,8 @@ function nameOf(user: { displayName?: string; name: string } | undefined): strin
 
 function readinessOfRow(pullRequest: BitbucketPullRequest, view: BitbucketReviewView | null): Readiness {
   // A row has no merge check of its own: the one Bitbucket gave when the review ended stands in.
-  return readinessOf({ pullRequest, merge: view?.review?.merge ?? null, review: view });
+  // One of an older commit says nothing of this one: a conflict may be gone, or new.
+  return readinessOf({ pullRequest, merge: reviewIsCurrent(pullRequest, view) ? view?.review?.merge : null, review: view });
 }
 
 function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
@@ -325,7 +326,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   useRefreshOnReturn(ASKED_ON_RETURN, connected);
   const toReview = usePullRequests('REVIEWER', connected);
   const mine = usePullRequests('AUTHOR', connected);
-  const reviews = useReviews(connected);
+  const reviews = useReviews(connected, true);
   const listed = useMemo(() => {
     const seen = new Set<string>();
     return [...(toReview.data?.values ?? []), ...(mine.data?.values ?? [])].filter(pullRequest => {
@@ -379,8 +380,11 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
         // A list that failed is not waited for: its error is said where the list would be.
         counted={!toReview.isLoading && !mine.isLoading && !reviews.isLoading}
         onOpen={ref => openAt(ref)}
-        refreshing={toReview.isFetching || mine.isFetching}
-        onRefresh={() => { void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] }); }}
+        refreshing={toReview.isFetching || mine.isFetching || reviews.isFetching}
+        onRefresh={() => {
+          void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
+          void client.invalidateQueries({ queryKey: REVIEWS_QUERY_KEY });
+        }}
       />
       <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3" data-pr-tools="">
         <div className="board-query flex h-[34px] min-w-[min(100%,240px)] max-w-[480px] flex-1 items-center gap-1.5 pe-1 ps-2.5" data-pr-search="">

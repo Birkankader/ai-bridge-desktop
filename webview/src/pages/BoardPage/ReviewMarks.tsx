@@ -164,6 +164,16 @@ export function ReviewerMark({ view, size = 'md' }: { view: BitbucketReviewView 
 }
 
 /**
+ * Which of a team review's source texts says how its auditor went: it checked the findings (the
+ * plain text), it could not finish (`Unaudited`), or none ran because no reviewer found anything
+ * an auditor checks (`Clean`: the record has no `audited`).
+ */
+function auditWord(audited: boolean | undefined): '' | 'Unaudited' | 'Clean' {
+  if (audited === false) return 'Unaudited';
+  return audited === undefined ? 'Clean' : '';
+}
+
+/**
  * How a saved review read the change, in words: the agent in a checkout of the branch, the user's
  * team, or the diff alone; and when the agent or the team could not review and the diff was read
  * instead, why.
@@ -180,7 +190,7 @@ export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' 
     }
     // A review of the user's team names it and its agents, and whether the auditor checked them.
     if (team && review.source === 'agent') {
-      const words = t(review.audited === false ? 'review.source.teamOfUnaudited' : 'review.source.teamOf', {
+      const words = t(`review.source.teamOf${auditWord(review.audited)}`, {
         team: team.name,
         agents: team.agents.join(', '),
         count: team.agents.length,
@@ -189,7 +199,7 @@ export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' 
     }
     // A review of the agent's team says how many read it and whether the auditor checked them.
     if (review.source === 'agent' && typeof review.reviewers === 'number' && review.reviewers > 0) {
-      return t(review.audited === false ? 'review.source.teamUnaudited' : 'review.source.team', { reviewers: review.reviewers });
+      return t(`review.source.team${auditWord(review.audited)}`, { reviewers: review.reviewers });
     }
     return t(`review.source.${review.source}`, { defaultValue: '' });
   };

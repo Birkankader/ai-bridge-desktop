@@ -176,8 +176,13 @@ export function readinessOf(input: {
   const blocked = gates.find(gate => gate.tone === 'blocked') ?? null;
   if (blocked) return { tone: 'blocked', headline: 'blocked', gates, blocker: blocked };
   const caution = gates.find(gate => gate.tone === 'caution') ?? null;
-  if (caution) return { tone: 'caution', headline: 'caution', gates, blocker: caution };
   const [conflicts, checks, builds, , agent] = gates;
+  if (caution) {
+    // "Can merge" is Bitbucket's to say: until its merge check has, the headline is what it waits for.
+    const clear = conflicts.tone === 'ready' && checks.tone === 'ready';
+    const headline = clear ? 'caution' : checks.text === 'approvals' ? 'approvals' : 'pending';
+    return { tone: 'caution', headline, gates, blocker: caution };
+  }
   // Ready means every source that can say no has said yes. Reviewers who have not answered do
   // not hold it back: when the repository requires approvals, Bitbucket says so as a merge check.
   // Builds that are not known, or that no build server reported, do not either.

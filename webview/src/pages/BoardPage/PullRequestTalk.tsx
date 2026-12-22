@@ -11,6 +11,7 @@ import {
   type BitbucketPullRequest,
   type BitbucketUser,
 } from '@/shared';
+import { commentActivities } from './commentThreads';
 import { anchorLabel } from './DiffView';
 import { Avatar, ago } from './ReviewMarks';
 import { refOf } from './useReviews';
@@ -50,10 +51,7 @@ function same(a: BitbucketUser | undefined, b: BitbucketUser | undefined): boole
  */
 export function spokenByOthers(activities: BitbucketActivity[], author: BitbucketUser | undefined): Spoken[] {
   const out: Spoken[] = [];
-  const seen = new Set<number>();
   const walk = (comment: BitbucketComment, reply: boolean, resolved: boolean, path?: string, line?: number) => {
-    if (seen.has(comment.id)) return;
-    seen.add(comment.id);
     const text = (comment.text ?? '').trim();
     if (text && !same(comment.author, author)) {
       out.push({
@@ -70,16 +68,9 @@ export function spokenByOthers(activities: BitbucketActivity[], author: Bitbucke
     }
     for (const answer of comment.comments ?? []) walk(answer, true, resolved, path, line);
   };
-  // A reply's own activity is read only when the comment it answers is not on the page.
-  for (const replies of [false, true]) {
-    for (const activity of activities) {
-      if (activity.action !== 'COMMENTED' || !activity.comment) continue;
-      if ((activity.commentAction === 'REPLIED') !== replies) continue;
-      const comment = activity.comment;
-      const resolved = comment.state === 'RESOLVED' || comment.threadResolved === true;
-      const anchor = activity.commentAnchor;
-      walk(comment, replies, resolved, anchor?.path || undefined, anchor?.path ? anchor.line : undefined);
-    }
+  for (const { comment, commentAction, commentAnchor: anchor } of commentActivities(activities)) {
+    const resolved = comment.state === 'RESOLVED' || comment.threadResolved === true;
+    walk(comment, commentAction === 'REPLIED', resolved, anchor?.path || undefined, anchor?.path ? anchor.line : undefined);
   }
   return out.sort((a, b) => (b.createdDate ?? 0) - (a.createdDate ?? 0) || b.id - a.id);
 }

@@ -34,8 +34,12 @@ export interface Review {
   fallback?: string | null;
   /** How many of the agent's reviewers read it; absent for a review of the diff. */
   reviewers?: number;
-  /** Whether the auditor checked the reviewers' findings (false: merged unchecked). */
+  /** Whether the auditor checked the reviewers' findings (false: merged unchecked; absent: none ran). */
   audited?: boolean;
+  /** What became of the review this one replaced; absent for the first review of a pull request. */
+  previous?: BitbucketReviewRecord['previous'];
+  /** How many new small findings in code unchanged since the review before were left out. */
+  heldBack?: number;
   /** The user's team the review was asked of; absent for the default review. */
   team?: BitbucketReviewTeam | null;
   summary: string;
@@ -48,6 +52,15 @@ export interface Review {
   drafts: Draft[];
 }
 
+/** Drafts that left the window for good, for the core to remove from the saved review too. */
+export interface GoneDrafts {
+  /** Their numbers in the saved review. */
+  draftIds: number[];
+  /** The review the numbers belong to: they start again in every review. */
+  reviewedAt?: string;
+}
+
+const NONE: GoneDrafts = { draftIds: [] };
 const reviews = new Map<string, Review>();
 /** The saved reviews this window already took its drafts from, by key and time: taken once each. */
 const seeded = new Set<string>();
@@ -69,6 +82,8 @@ function fromRecord(record: BitbucketReviewRecord): Review {
     fallback: record.fallback,
     reviewers: record.reviewers,
     audited: record.audited,
+    previous: record.previous,
+    heldBack: record.heldBack,
     team: record.team,
     summary: record.summary,
     score: record.score,
@@ -83,43 +98,59 @@ function fromRecord(record: BitbucketReviewRecord): Review {
   };
 }
 
-/** A review the user just asked for: it replaces what the window had. */
-export function setReview(ref: PullRequestRef, record: BitbucketReviewRecord): void {
+/**
+ * A review the user just asked for: it replaces what the window had, unless the core's push of the
+ * same review came first. The answer is the discarded drafts of the replaced review.
+ */
+export function setReview(ref: PullRequestRef, record: BitbucketReviewRecord): GoneDrafts {
   const key = keyOf(ref);
-  if (record.reviewedAt) seeded.add(`${key}@${record.reviewedAt}`);
+  if (record.reviewedAt) {
+    if (reviews.get(key)?.reviewedAt === record.reviewedAt) {
+      takeMarks(ref, record);
+      return NONE;
+    }
+    seeded.add(`${key}@${record.reviewedAt}`);
+  }
+  const gone = takeDiscarded(ref);
   reviews.set(key, fromRecord(record));
   changed();
+  return gone;
 }
 
 /**
  * The review the core has saved, taken once: a newer saved review replaces the window's drafts,
  * the same one never does (the user's edits and discards in this window stand). The same review
- * saved again brings only its marks: a draft posted, or found already said, since.
+ * saved again brings only its marks ([`takeMarks`]). The answer is the discarded drafts of the
+ * review a newer one replaced.
  */
-export function seedReview(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): void {
-  if (!record?.reviewedAt) return;
+export function seedReview(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): GoneDrafts {
+  if (!record?.reviewedAt) return NONE;
   const key = keyOf(ref);
   const mark = `${key}@${record.reviewedAt}`;
   if (seeded.has(mark)) {
     takeMarks(ref, record);
-    return;
+    return NONE;
   }
   seeded.add(mark);
+  const gone = takeDiscarded(ref);
   reviews.set(key, fromRecord(record));
   changed();
+  return gone;
 }
 
 /**
- * The marks of the saved review on the window's drafts of it: posted, or already said by
+ * What the saved review says since, on the window's copy of it: its number, verdict and counts
+ * (worked out again when drafts were discarded), and on its drafts posted, or already said by
  * somebody (which unticks it). The answer is how many drafts the window had ticked that the core
  * found already said.
  */
 export function takeMarks(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): number {
   const key = keyOf(ref);
   const review = reviews.get(key);
-  if (!review || !record?.drafts?.length || (record.reviewedAt && review.reviewedAt !== record.reviewedAt)) return 0;
-  const byId = new Map(record.drafts.flatMap(draft => (draft.id === undefined ? [] : [[draft.id, draft] as const])));
-  let touched = false;
+  if (!review || !record || (record.reviewedAt && review.reviewedAt !== record.reviewedAt)) return 0;
+  const byId = new Map((record.drafts ?? []).flatMap(draft => (draft.id === undefined ? [] : [[draft.id, draft] as const])));
+  const { score, verdict, counts } = record;
+  let touched = score !== review.score || verdict !== review.verdict || JSON.stringify(counts) !== JSON.stringify(review.counts);
   let unticked = 0;
   const drafts = review.drafts.map(draft => {
     const saved = draft.draftId === undefined ? undefined : byId.get(draft.draftId);
@@ -132,7 +163,7 @@ export function takeMarks(ref: PullRequestRef, record: BitbucketReviewRecord | n
     return { ...draft, ...(said ? { said } : {}), ...(posted ? { posted: true } : {}), selected: false };
   });
   if (touched) {
-    reviews.set(key, { ...review, drafts });
+    reviews.set(key, { ...review, score, verdict, counts, drafts });
     changed();
   }
   return unticked;
@@ -175,24 +206,28 @@ export function restoreDraft(ref: PullRequestRef, id: number): void {
  * The discarded drafts leave the window for good: their numbers in the saved review, for the core
  * to remove there too.
  */
-export function takeDiscarded(ref: PullRequestRef): number[] {
+export function takeDiscarded(ref: PullRequestRef): GoneDrafts {
+  return take(ref, draft => Boolean(draft.discarded));
+}
+
+/** Every draft that is not on Bitbucket leaves the window; the review and its posted drafts stay. */
+export function takeUnposted(ref: PullRequestRef): GoneDrafts {
+  return take(ref, draft => !draft.posted);
+}
+
+function take(ref: PullRequestRef, leaves: (draft: Draft) => boolean): GoneDrafts {
   const review = reviews.get(keyOf(ref));
-  if (!review?.drafts.some(draft => draft.discarded)) return [];
-  const gone = review.drafts.filter(draft => draft.discarded);
-  reviews.set(keyOf(ref), { ...review, drafts: review.drafts.filter(draft => !draft.discarded) });
+  const gone = review?.drafts.filter(leaves) ?? [];
+  if (!review || gone.length === 0) return NONE;
+  reviews.set(keyOf(ref), { ...review, drafts: review.drafts.filter(draft => !leaves(draft)) });
   changed();
-  return gone.flatMap(draft => (draft.draftId === undefined ? [] : [draft.draftId]));
+  return { draftIds: gone.flatMap(draft => (draft.draftId === undefined ? [] : [draft.draftId])), reviewedAt: review.reviewedAt };
 }
 
 export function removeDraft(ref: PullRequestRef, id: number): void {
   const review = reviews.get(keyOf(ref));
   if (!review) return;
   reviews.set(keyOf(ref), { ...review, drafts: review.drafts.filter(draft => draft.id !== id) });
-  changed();
-}
-
-export function clearReview(ref: PullRequestRef): void {
-  reviews.delete(keyOf(ref));
   changed();
 }
 

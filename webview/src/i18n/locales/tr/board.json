@@ -345,6 +345,9 @@
       "teamOf_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
       "teamOfUnaudited_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
       "teamOfUnaudited_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamClean": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
+      "teamOfClean_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onun raporundan oluşuyor.",
+      "teamOfClean_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
       "teamFallback": "{{team}} takımı bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
       "teamLeftOut": "Kapalı ya da bulunamadığı için dışarıda kalanlar: {{agents}}."
     },
@@ -393,6 +396,12 @@
       "notYet": "Henüz incelenmedi"
     },
     "notYet": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumları siz gönderene kadar burada taslak olarak bekler.",
+    "previous": "Önceki incelemeye göre ({{score}}/100): {{kept}} bulgu duruyor, {{gone}} bulgu artık yok, {{new}} bulgu yeni.",
+    "previousNoScore": "Önceki incelemeye göre: {{kept}} bulgu duruyor, {{gone}} bulgu artık yok, {{new}} bulgu yeni.",
+    "previousTitle": "Bu inceleme, yerini aldığı incelemenin bulgularını tek tek kontrol etti: kodda hâlâ duranlar aynı sözlerle kaldı, düzeltilenler ya da yanlış çıkanlar listeden düştü.",
+    "heldBack_one": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
+    "heldBack_other": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
+    "heldBackTitle": "Önceki inceleme o kodu okumuştu. Sonraki inceleme, değişmeyen dosyalarda yalnızca somut bir örnekle gösterilebilen hataları ekler; yeni risk, küçük şey ve kullanılmayan kod bulguları alınmaz.",
     "source": {
       "agent": "Dalı okudu",
       "diff": "Yalnızca fark",
@@ -425,8 +434,7 @@
       "bug": "Hata",
       "risk": "Risk",
       "nit": "Küçük şey",
-      "unused": "Kullanılmayan kod",
-      "other": "Diğer"
+      "unused": "Kullanılmayan kod"
     },
     "kindHint": {
       "unused": "Bu kodu hiçbir yer kullanmıyor; silinebilir. Puanı düşürmez."
@@ -564,7 +572,7 @@
       },
       "agent": {
         "blocked": "{{reviewer}} merge öncesinde düzeltilmesi gereken bir şey buldu.",
-        "changes": "{{reviewer}} değişiklik öneriyor. Bitbucket tarafında bir engel yok.",
+        "changes": "{{reviewer}} değişiklik öneriyor.",
         "reviewing": "{{reviewer}} değişikliği şu an okuyor.",
         "queued": "İnceleme sırasını bekliyor.",
         "none": "Henüz inceleme yok. İnceleme taslakları sekmesinden başlatın.",

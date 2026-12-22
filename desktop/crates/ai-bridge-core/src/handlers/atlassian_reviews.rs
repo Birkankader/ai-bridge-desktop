@@ -21,8 +21,11 @@
 //!   runs at a time ([`AT_ONCE`]), in the order they were queued, each pull request once per
 //!   commit, and once more each [`reviews::AGENT_AGAIN_AFTER`] while the agent could not read it
 //!   and the diff was read instead: a review is two to five processes of the agent asking the
-//!   gateway the user's chats ask, usually with the same key. A review of a commit already reviewed
-//!   is told what the last one found, to check rather than find again in other words.
+//!   gateway the user's chats ask, usually with the same key. A review of a pull request already
+//!   reviewed is told what the last one found, to check rather than find again in other words; one
+//!   of a later commit is also told which files changed since, and a new finding that is not a bug
+//!   in a file that did not change is left out (`reviews::hold_back`), so a review after a fix
+//!   says what became of the last one's findings and what the fix brought, not a new list.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the agent reads the branch in a checkout of that clone; with
 //!   `diffOnly`, the model reads the diff alone. With `teamId`, a team template of the user's
@@ -66,6 +69,7 @@ use crate::native::Patience;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
 use crate::services::Services;
+use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,6 +98,14 @@ const REPLY_TRIES: u32 = 3;
 /// the agent on the gateway the user's chats use, and several at once used up its quota for the
 /// chats too.
 const AT_ONCE: usize = 1;
+/// What a review the gateway stopped is remembered as having been told, whatever wait it named.
+const GATEWAY_STOP: &str = "the gateway asked for a long wait";
+/// How long a review that waits in the line sleeps at most before it looks at the line again, when
+/// nothing tells it to: a rest that ran out just as it looked would otherwise leave it waiting for
+/// a turn nobody calls.
+const LINE_LOOK: Duration = Duration::from_secs(30);
+/// How many saved reviews have their drafts compared with the comments at the same time.
+const COMPARED_AT_ONCE: usize = 3;
 
 /// Ask the model to review the diff until a reply holds a review, going on through what a chat's
 /// turn goes on through ([`Patience`]): an outage (a 429, a gateway that is down, a broken
@@ -280,17 +292,41 @@ async fn review(
         reading::context(&server, repo, id),
     );
     let pull_request = pull_request.map_err(|error| (None, error))?;
+    // A diff the server did not give says nothing about the commit: the failure is not named by
+    // it, so the app's next look asks again instead of leaving the commit unreviewed.
+    let diff = diff.map_err(|error| (None, error))?;
     let commit = pull_request["fromRef"]["latestCommit"]
         .as_str()
         .map(str::to_owned);
     let instructions = reviewer.map(|agent| agent.instructions.as_str());
     let outcome = async {
-        let diff = diff?;
-        context.issues = reading::issues(services, repo, id, &pull_request).await;
         context.dismissed = reviews.dismissed(key);
-        // What the last review of this very commit found is checked again, not found anew in
-        // other words: a review asked again, or one the agent makes after the diff was read alone.
+        // What the last review found is checked again, not found anew in other words: at the same
+        // commit (a review asked again, or one the agent makes after the diff was read alone) and
+        // at a later one, where the review is also told which files changed since.
         context.earlier = reviews.earlier(key, commit.as_deref());
+        context.follow_up = context.earlier.as_ref().is_some_and(|earlier| {
+            earlier.followed_up_by(team.and_then(|team| team.snapshot["id"].as_str()))
+        });
+        let since = async {
+            match (&context.earlier, commit.as_deref()) {
+                (Some(earlier), Some(commit)) if !earlier.same_commit => {
+                    bitbucket::changed_since(&server, repo, id, &earlier.commit, commit)
+                        .await
+                        .map_err(|error| {
+                            tracing::info!(%error, pull_request = %key, "what changed since the last review is not known");
+                        })
+                        .ok()
+                }
+                _ => None,
+            }
+        };
+        let (issues, since) = tokio::join!(
+            reading::issues(services, repo, id, &pull_request),
+            since
+        );
+        context.issues = issues;
+        context.since = since;
         let notes = reading::notes(&pull_request, &context, &diff);
         if notes.files.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
@@ -419,8 +455,11 @@ async fn review(
                         )
                         .await
                     }
+                    // The profile's own model, never its side model: a review that reads only the
+                    // diff is judged by the model the agent's reviewers run on, so the number does
+                    // not depend on which of the two ways the pull request was read.
                     None => {
-                        git::ask_model_counting(
+                        git::ask_model_as_counting(
                             profile,
                             system,
                             context.clone(),
@@ -458,6 +497,15 @@ async fn review(
         };
         stage(Stage::Drafts);
         let mut drafts = bitbucket::review_drafts(&reply, &diff)?;
+        // After a review of an earlier commit that read the branch, a new finding that is not a
+        // bug in a file that has not changed since leaves: the reviewer was told so, and this is
+        // what holds it to that.
+        let held_back = match (&context.earlier, &context.since) {
+            (Some(earlier), Some(since)) if context.follow_up => drafts["drafts"]
+                .as_array_mut()
+                .map_or(0, |list| reviews::hold_back(list, &earlier.findings, since)),
+            _ => 0,
+        };
         // What people already said is marked before the review is saved, so it is never offered
         // for posting first.
         let compared =
@@ -487,6 +535,9 @@ async fn review(
         );
         if let Some(compared) = compared {
             record["saidChecked"] = json!(compared);
+        }
+        if held_back > 0 {
+            record["heldBack"] = json!(held_back);
         }
         Ok(record)
     }
@@ -533,12 +584,16 @@ async fn run(
     };
     let outcome = review(services, repo, id, key, reading, reviewer, team).await;
     running.over = true;
+    // What a failure is told as: its own words, but a stop for the gateway is one failure however
+    // long the gateway asks for each time, so it is told once and not at every try.
+    let mut told_as = None;
     let result = match outcome {
         Ok(record) => services.atlassian_reviews.finish(key, record),
         Err((commit, error)) => match rest_line(services, &error) {
             // Stopped by the gateway, not by the pull request: no commit is named, so it is
             // queued again at the same commit and reviewed once the wait is over.
             Some(wait) => {
+                told_as = Some(GATEWAY_STOP);
                 let error = stopped_for(wait, &error);
                 services.atlassian_reviews.fail(key, None, &error);
                 Err(error)
@@ -558,7 +613,7 @@ async fn run(
         (Ok(after), Some(before)) if same_outcome(before, after) => {
             services.atlassian_reviews.forget_failure(key);
         }
-        _ => notify(services, key, &result).await,
+        _ => notify(services, key, &result, told_as).await,
     }
     result
 }
@@ -626,12 +681,18 @@ fn notification(key: &str, result: &Result<Value, String>, english: bool) -> (St
 
 /// Tell the user, in an OS notification, how a review ended. A failure that was told already for
 /// this pull request is not told again, so a review the app keeps starting does not repeat itself.
-async fn notify(services: &Services, key: &str, result: &Result<Value, String>) {
+/// `told_as` names the failure when its words differ from one time to the next.
+async fn notify(
+    services: &Services,
+    key: &str,
+    result: &Result<Value, String>,
+    told_as: Option<&str>,
+) {
     let reviews = &services.atlassian_reviews;
     match result {
         Ok(_) => reviews.forget_failure(key),
         Err(error) => {
-            if !reviews.tell_failure(key, error) {
+            if !reviews.tell_failure(key, told_as.unwrap_or(error)) {
                 return;
             }
         }
@@ -698,7 +759,10 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
                     () = turn => {}
                     () = tokio::time::sleep(left) => {}
                 },
-                None => turn.await,
+                None => tokio::select! {
+                    () = turn => {}
+                    () = tokio::time::sleep(LINE_LOOK) => {}
+                },
             },
         }
     };
@@ -772,8 +836,25 @@ pub(crate) async fn look(services: &Arc<Services>) -> Result<Vec<String>, String
     let mut seen = std::collections::HashSet::new();
     let mut queued = Vec::new();
     let mut commented = Vec::new();
-    for role in WATCHED_ROLES {
-        let page = bitbucket::dashboard(&server, role, 0).await?;
+    // The two lists are asked for together. One that the server did not give does not take the
+    // other with it: only when neither came is the look a failure.
+    let [reviewing, opened] = WATCHED_ROLES;
+    let (reviewing, opened) = tokio::join!(
+        bitbucket::dashboard(&server, reviewing, 0),
+        bitbucket::dashboard(&server, opened, 0),
+    );
+    let pages = match (reviewing, opened) {
+        (Err(error), Err(_)) => return Err(error),
+        (reviewing, opened) => [reviewing, opened],
+    };
+    for page in pages {
+        let page = match page {
+            Ok(page) => page,
+            Err(error) => {
+                tracing::info!(%error, "one of the lists of pull requests did not come");
+                continue;
+            }
+        };
         for (repo, id, commit, comments) in listed(&page) {
             if !seen.insert(reviews::key(&repo, id)) {
                 continue;
@@ -786,12 +867,16 @@ pub(crate) async fn look(services: &Arc<Services>) -> Result<Vec<String>, String
             }
         }
     }
-    for (repo, id) in commented {
-        let key = reviews::key(&repo, id);
-        if let Err(error) = said::check_saved(services, &repo, id, &key, None).await {
-            tracing::debug!(%error, pull_request = %key, "could not compare the drafts with the comments");
-        }
-    }
+    // A few at a time: each is a request to Bitbucket and, when there is something new to compare,
+    // one to the model.
+    futures_util::stream::iter(commented)
+        .for_each_concurrent(COMPARED_AT_ONCE, |(repo, id)| async move {
+            let key = reviews::key(&repo, id);
+            if let Err(error) = said::check_saved(services, &repo, id, &key, None).await {
+                tracing::debug!(%error, pull_request = %key, "could not compare the drafts with the comments");
+            }
+        })
+        .await;
     Ok(queued)
 }
 
@@ -933,11 +1018,12 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
     Ok(())
 }
 
-/// `DELETE_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id, draftIds, remember? }`: the user
-/// discarded drafts of the saved review. Its number, verdict and counts are worked out again from
-/// the drafts that are left (posted ones count); its summary stays. With `remember`
+/// `DELETE_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id, draftIds, remember?, reviewedAt? }`: the
+/// user discarded drafts of the saved review. Its number, verdict and counts are worked out again
+/// from the drafts that are left (posted ones count); its summary stays. With `remember`
 /// (discarded one by one as not worth raising), the next reviews of the pull request are told not
-/// to raise them again.
+/// to raise them again. `reviewedAt` names the review the numbers are of: when another review was
+/// saved since, nothing is discarded, since its numbers are other findings.
 pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (repo, id) = named_pull_request(&request)?;
@@ -950,9 +1036,10 @@ pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> Handler
             .collect::<Result<Vec<_>, _>>()?;
         let key = reviews::key(&repo, id);
         let remember = request.payload_bool("remember") == Some(true);
+        let reviewed_at = request.payload_non_empty_str("reviewedAt");
         ctx.services
             .atlassian_reviews
-            .discard(&key, &drafts, remember)?;
+            .discard(&key, &drafts, remember, reviewed_at)?;
         changed(&ctx.services, &key);
         Ok(json!({"status":"ok","review":ctx.services.atlassian_reviews.view(&key)}))
     })();
@@ -1116,7 +1203,7 @@ mod tests {
             .payload
             .unwrap();
         assert_eq!(listed["reviews"][&key]["state"], "done");
-        assert_eq!(listed["reviews"][&key]["review"]["score"], 78);
+        assert_eq!(listed["reviews"][&key]["review"]["score"], 87);
 
         let before = rig.sink.broadcasts().len();
         let left = request(
@@ -1131,11 +1218,39 @@ mod tests {
             left["review"]["review"]["drafts"],
             json!([{"text":"b","severity":"risk","id":2}])
         );
-        assert_eq!(left["review"]["review"]["score"], 79);
+        assert_eq!(left["review"]["review"]["score"], 88);
         let pushed = rig.sink.broadcasts().split_off(before);
         assert!(pushed
             .iter()
             .any(|envelope| envelope.kind == "BITBUCKET_REVIEW_CHANGED"));
+
+        // Numbers named as those of a review that is no longer the saved one discard nothing:
+        // they would be other findings of the review that replaced it.
+        let stale = request(
+            &rig,
+            MessageType::DELETE_BITBUCKET_REVIEW_DRAFTS,
+            json!({"projectKey":"PRJ","slug":"app","id":1,"draftIds":[2],"reviewedAt":"2026-11-12T09:00:00Z"}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(
+            stale["review"]["review"]["drafts"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let own = request(
+            &rig,
+            MessageType::DELETE_BITBUCKET_REVIEW_DRAFTS,
+            json!({"projectKey":"PRJ","slug":"app","id":1,"draftIds":[2],"reviewedAt":"2026-11-13T09:00:00Z"}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(own["review"]["review"]["drafts"], json!([]));
+        assert_eq!(own["review"]["review"]["score"], 100);
     }
 
     /// A Bitbucket server and a model gateway in one: every pull request has the same diff and
@@ -1275,6 +1390,14 @@ mod tests {
                             json!([row(2, "OPEN")])
                         };
                         ("application/json", json!({"values":values}).to_string())
+                    } else if path.contains("/changes?") {
+                        // What changed between two commits of the branch: another file than the
+                        // one the reviewer comments on.
+                        (
+                            "application/json",
+                            json!({"values":[{"path":{"toString":"src/other.rs"}}],"isLastPage":true})
+                                .to_string(),
+                        )
                     } else if path.contains("/diff") {
                         ("application/json", sample_diff().to_string())
                     } else if path.ends_with("/merge") {
@@ -1674,6 +1797,91 @@ mod tests {
             .filter(|call| matches!(call, HostCall::ShowNotification(..)))
             .count();
         assert_eq!(told, 1);
+    }
+
+    #[tokio::test]
+    async fn a_review_after_a_fix_checks_the_last_findings_and_adds_nothing_small_to_unchanged_code(
+    ) {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        let repo = Repo::new("PRJ", "app").unwrap();
+        let key = reviews::key(&repo, 6);
+        // The agent reviewed an earlier commit of the branch and found a risk, which the user
+        // posted. The branch moved on since; Bitbucket says only `src/other.rs` changed.
+        let earlier = |source: &'static str| {
+            reviews::record(
+                &repo,
+                6,
+                &json!({"title":"T","fromRef":{"latestCommit":"0123abc4567"}}),
+                json!({"summary":"S","drafts":[
+                    {"text":"may be empty","severity":"risk","anchor":{"path":"src/a.rs","line":2,"lineType":"ADDED"},"posted":true,"commentId":9}
+                ]}),
+                By {
+                    source,
+                    agent: Some(REVIEWER_AGENT),
+                    fallback: None,
+                    audit: None,
+                    team: None,
+                },
+                None,
+                "2026-11-13T09:00:00Z",
+            )
+        };
+        let ask = || {
+            request(
+                &rig,
+                MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+                json!({"projectKey":"PRJ","slug":"app","id":6,"diffOnly":true}),
+            )
+        };
+        rig.services
+            .atlassian_reviews
+            .finish(&key, earlier("agent"))
+            .unwrap();
+        let after = ask().await.payload.unwrap();
+        assert_eq!(after["status"], "ok", "{after}");
+        let asked = fake.asked.lock().unwrap().clone();
+        assert!(
+            asked[0]
+                .contains("The app reviewed an earlier commit of this pull request (0123abc4567)"),
+            "{}",
+            asked[0]
+        );
+        assert!(
+            asked[0].contains("No file of the pull request changed since"),
+            "{}",
+            asked[0]
+        );
+        assert!(
+            asked[0].contains("src/a.rs:2 (risk): may be empty"),
+            "{}",
+            asked[0]
+        );
+        // The reviewer's one finding is new, small and in a file that did not change since: it is
+        // left out, and the review says so. The earlier risk is gone, since it was not found again.
+        assert_eq!(after["drafts"], json!([]), "{after}");
+        assert_eq!(after["heldBack"], 1);
+        assert_eq!(after["score"], 100);
+        assert_eq!(after["previous"]["commit"], "0123abc4567");
+        assert_eq!(after["previous"]["score"], 88);
+        assert_eq!(after["previous"]["gone"], 1);
+        assert_eq!(after["previous"]["kept"], 0);
+
+        // After a review that read the diff alone, the code is read for the first time: nothing is
+        // left out.
+        rig.services
+            .atlassian_reviews
+            .finish(&key, earlier("model"))
+            .unwrap();
+        let first_read = ask().await.payload.unwrap();
+        assert_eq!(
+            first_read["drafts"].as_array().unwrap().len(),
+            1,
+            "{first_read}"
+        );
+        assert!(first_read.get("heldBack").is_none(), "{first_read}");
+        assert_eq!(first_read["previous"]["new"], 1);
     }
 
     #[tokio::test]

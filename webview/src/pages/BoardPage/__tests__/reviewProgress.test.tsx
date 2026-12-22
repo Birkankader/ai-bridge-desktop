@@ -174,6 +174,10 @@ describe('the step line of a running review', () => {
     const words = result.current;
     expect(words({ source: 'agent', reviewers: 3, audited: true })).toBe('Reviewed by 3 reviewers of the built-in agent at the same time, in a read-only checkout of the branch. An auditor checked their findings against the code and merged them into this review.');
     expect(words({ source: 'agent', reviewers: 2, audited: false })).toBe('Reviewed by 2 reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked.');
+    // No auditor ran: no reviewer found anything an auditor checks, so the record says neither.
+    expect(words({ source: 'agent', reviewers: 2 })).toBe('Reviewed by 2 reviewers of the built-in agent at the same time, in a read-only checkout of the branch. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.');
+    expect(words({ source: 'agent', reviewers: 1, team: { id: 't', name: 'Backend', agents: ['sql-reviewer'] } }))
+      .toBe('Reviewed by the team Backend: its agent sql-reviewer read the branch in a read-only checkout, as its own instructions say. It found nothing an auditor checks against the code (no bug, risk or unused code), so its report is the review.');
     // A record from before the team.
     expect(words({ source: 'agent' })).toBe('Reviewed by the built-in agent, in a read-only checkout of the branch.');
     expect(words({ source: 'model', fallback: 'No git.' })).toBe('Reviewed from the diff alone, because the agent could not review in a checkout: No git.');

@@ -96,6 +96,18 @@ describe('how ready a pull request is to merge', () => {
     expect(approved.gates[3]).toMatchObject({ text: 'approved', values: { approved: 1, total: 2 } });
   });
 
+  it('says a change with suggestions can be merged only when Bitbucket said so', () => {
+    const changes = reviewed(72, 'changes');
+    const headline = (merge: BitbucketMergeCheck | null) => {
+      const { tone, headline: said, blocker } = readinessOf({ pullRequest: pullRequest(), merge, review: changes });
+      expect({ tone, gate: blocker?.id }).toEqual({ tone: 'caution', gate: 'agent' });
+      return said;
+    };
+    expect(headline(clean)).toBe('caution');
+    expect(headline({ canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }] })).toBe('approvals');
+    expect(headline(null)).toBe('pending');
+  });
+
   it('waits while something has not answered: no merge check, no review, a review under way, an older commit', () => {
     expect(readinessOf({ pullRequest: pullRequest(), merge: null, review: reviewed(91, 'ready') }))
       .toMatchObject({ tone: 'pending', headline: 'pending', blocker: { id: 'conflicts', text: 'unknown' } });

@@ -8,15 +8,15 @@ const draft = (id: number, severity: string | undefined, path?: string, line?: n
 });
 
 describe('the kinds of a finding', () => {
-  it('knows bug, risk, nit and unused, and calls any other word of the reviewer other', () => {
-    expect(['bug', 'risk', 'nit', 'unused', 'major', undefined].map(kindOf)).toEqual(['bug', 'risk', 'nit', 'unused', 'other', 'other']);
-    expect([...KINDS]).toEqual(['bug', 'risk', 'nit', 'unused', 'other']);
+  it('knows bug, risk, nit and unused, and counts any other word of the reviewer as a small thing, as the core does', () => {
+    expect(['bug', 'risk', 'nit', 'unused', 'major', undefined].map(kindOf)).toEqual(['bug', 'risk', 'nit', 'unused', 'nit', 'nit']);
+    expect([...KINDS]).toEqual(['bug', 'risk', 'nit', 'unused']);
   });
 
   it('counts only what is still a finding: neither posted nor discarded', () => {
     const drafts = [draft(1, 'bug'), draft(2, 'bug', undefined, undefined, { posted: true }), draft(3, 'nit', undefined, undefined, { discarded: true }), draft(4, 'nit'), draft(5, 'unused')];
     expect(openDrafts(drafts).map(each => each.id)).toEqual([1, 4, 5]);
-    expect(kindCounts(openDrafts(drafts))).toEqual({ bug: 1, risk: 0, nit: 1, unused: 1, other: 0 });
+    expect(kindCounts(openDrafts(drafts))).toEqual({ bug: 1, risk: 0, nit: 1, unused: 1 });
   });
 });
 

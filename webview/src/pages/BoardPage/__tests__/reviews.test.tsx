@@ -262,7 +262,7 @@ describe('a pull request with a saved review', () => {
     expect(send.mock.calls.some(call => call[0] === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS)).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: /^Changes/ }));
     // Discarded one by one: the core remembers it, so the next review does not raise it again.
-    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7, draftIds: [3], remember: true }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7, draftIds: [3], reviewedAt: '2026-11-13T09:00:00Z', remember: true }));
     fireEvent.click(screen.getByRole('tab', { name: 'Review drafts (1)' }));
     expect(await screen.findByText('rename this')).toBeTruthy();
     expect(screen.queryByText('Draft discarded.')).toBeNull();
@@ -273,7 +273,7 @@ describe('a pull request with a saved review', () => {
     expect(screen.getByText('1 of 1 chosen')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
-      projectKey: 'PRJ', slug: 'app', id: 7, text: 'rename this', anchor: undefined, draftId: 1,
+      projectKey: 'PRJ', slug: 'app', id: 7, text: 'rename this', anchor: undefined, draftId: 1, reviewedAt: '2026-11-13T09:00:00Z',
     }));
     // Both posted ones are at the end now, and with nothing left to post the bar is gone.
     await waitFor(() => expect(screen.getByRole('region', { name: 'Posted to Bitbucket' }).querySelector('[data-kind="posted"]')?.textContent).toBe('2'));
@@ -291,6 +291,30 @@ describe('a pull request with a saved review', () => {
     const mark = document.querySelector<HTMLElement>('.board-findings-source')!;
     expect(mark.textContent).toMatch(/^3 reviewers: Reviewed by 3 reviewers of the built-in agent at the same time/);
     expect(mark.getAttribute('title')).toMatch(/An auditor checked their findings/);
+    // A first review says nothing of one before it.
+    expect(document.querySelector('[data-review-previous]')).toBeNull();
+  });
+
+  it('says what became of the findings of the review before it, and what was left out', async () => {
+    const after: BitbucketReviewView = {
+      ...done,
+      review: {
+        ...done.review!,
+        previous: { commit: '0123abc4567', score: 60, verdict: 'changes', reviewedAt: '2026-11-12T09:00:00Z', kept: 1, gone: 3, new: 1 },
+        heldBack: 2,
+      },
+    };
+    answers({ reviews: { 'PRJ/app/7': after } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    expect(await screen.findByText('Small and safe.')).toBeTruthy();
+    const line = document.querySelector<HTMLElement>('[data-review-previous]')!;
+    expect(line.textContent).toBe(
+      'Since the review before it (60/100): 1 still found, 3 no longer found, 1 new. '
+      + '2 new small findings in code that has not changed since that review were left out.',
+    );
+    expect(line.querySelector('[data-review-held-back]')?.getAttribute('title')).toMatch(/adds only bugs it can show with a concrete case/);
   });
 });
 
@@ -683,7 +707,7 @@ describe('what somebody already said', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (2)' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7 }, expect.anything()));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
-      projectKey: 'PRJ', slug: 'app', id: 7, text: 'not worth saying', anchor: undefined, draftId: 3,
+      projectKey: 'PRJ', slug: 'app', id: 7, text: 'not worth saying', anchor: undefined, draftId: 3, reviewedAt: '2026-11-13T09:00:00Z',
     }));
     expect(send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT)).toHaveLength(1);
     expect(toasts).toHaveBeenCalledWith('One of the chosen drafts was already said by someone on the pull request, so it was not posted.');
@@ -700,6 +724,123 @@ describe('what somebody already said', () => {
     push({ ...done, review: { ...done.review!, drafts: [{ ...done.review!.drafts[0], said }, ...done.review!.drafts.slice(1)] } });
     await waitFor(() => expect(rowOf('rename this').hasAttribute('data-said')).toBe(true));
     expect(screen.getByText('0 of 1 chosen')).toBeTruthy();
+  });
+});
+
+describe('a review that moves on while its page is open', () => {
+  const discards = () => send.mock.calls.filter(call => call[0] === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS).map(call => call[1]);
+  const rowOf = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-finding]')!;
+  const at = { projectKey: 'PRJ', slug: 'app', id: 7, reviewedAt: '2026-11-13T09:00:00Z' };
+  const openDraftsTab = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    await screen.findByText('rename this');
+  };
+  const newer: BitbucketReviewView = {
+    ...done, review: { ...done.review!, reviewedAt: '2026-11-13T10:00:00Z', drafts: [{ id: 1, text: 'a new finding', severity: 'nit' }] },
+  };
+
+  it('shows the number the core works out again after a discard', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    await openDraftsTab();
+    push({ ...done, review: { ...done.review!, score: 97, drafts: [] } });
+    const head = document.querySelector<HTMLElement>('[data-review-summary]')!;
+    await waitFor(() => expect(head.querySelector('[data-score="97"]')).toBeTruthy());
+  });
+
+  it('keeps the review with its posted drafts after Discard all drafts, and remembers only what was discarded one by one', async () => {
+    const left: BitbucketReviewView = { ...done, review: { ...done.review!, score: 95, drafts: [done.review!.drafts[1]] } };
+    answers({ reviews: { 'PRJ/app/7': done } }, type => (type === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS ? { status: 'ok', review: left } : undefined));
+    renderTab();
+    await openDraftsTab();
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More review actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Discard all drafts' }));
+    await waitFor(() => expect(discards()).toEqual([{ ...at, draftIds: [3], remember: true }, { ...at, draftIds: [1] }]));
+    expect(screen.queryByText('Not reviewed yet')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Posted to Bitbucket' })).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[data-review-summary] [data-score="95"]')).toBeTruthy());
+  });
+
+  it('sends what was discarded before the review is asked for again', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } }, type => {
+      if (type === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS) return { status: 'ok', review: done };
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) return { status: 'ok', ...newer.review! };
+      return undefined;
+    });
+    renderTab();
+    await openDraftsTab();
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
+    expect(await screen.findByText('a new finding')).toBeTruthy();
+    const order = send.mock.calls.map(call => call[0]).filter(type => type === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS || type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST);
+    expect(order).toEqual([MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, MessageType.REVIEW_BITBUCKET_PULL_REQUEST]);
+    expect(discards()).toEqual([{ ...at, draftIds: [3], remember: true }]);
+  });
+
+  it('sends what was discarded when a review starts by itself, and when its result replaces the drafts', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } }, type => (type === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS ? { status: 'ok', review: done } : undefined));
+    renderTab();
+    await openDraftsTab();
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Discard' }));
+    push(reviewingAt(7, { review: done.review }));
+    await waitFor(() => expect(discards()).toEqual([{ ...at, draftIds: [3], remember: true }]));
+    fireEvent.click(within(rowOf('rename this')).getByRole('button', { name: 'Discard' }));
+    push(newer);
+    expect(await screen.findByText('a new finding')).toBeTruthy();
+    expect(discards()).toEqual([{ ...at, draftIds: [3], remember: true }, { ...at, draftIds: [1], remember: true }]);
+  });
+
+  it('asks for the pull request again when a review of another commit is saved, not while one runs', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    await openDraftsTab();
+    const asked = () => send.mock.calls.filter(call => call[0] === MessageType.GET_BITBUCKET_PULL_REQUEST).length;
+    push(reviewingAt(7, { review: { ...done.review!, commit: 'older' } }));
+    push(done);
+    expect(asked()).toBe(1);
+    push({ ...newer, review: { ...newer.review!, commit: 'def' } });
+    await waitFor(() => expect(asked()).toBe(2));
+  });
+
+  it('asks for a pull request again each time it is opened', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    const asked = () => send.mock.calls.filter(call => call[0] === MessageType.GET_BITBUCKET_PULL_REQUEST).length;
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    await screen.findByRole('region', { name: 'Merge readiness' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    await waitFor(() => expect(asked()).toBe(2));
+  });
+
+  it('asks for the reviews again when the tab is opened again and with the refresh button', async () => {
+    answers({ reviews: { 'PRJ/app/7': reviewingAt(7) } });
+    const Query = makeQueryWrapper(createTestQueryClient());
+    const tab = (shown: boolean) => <MemoryRouter><Query>{shown && <PullRequestsTab connected url="https://bitbucket.example.com" />}</Query></MemoryRouter>;
+    const page = render(tab(true));
+    const state = async () => (await screen.findByRole('button', { name: /PRJ-1: Reset a password/ })).getAttribute('data-review-state');
+    await waitFor(async () => expect(await state()).toBe('reviewing'));
+    page.rerender(tab(false));
+    answers({ reviews: { 'PRJ/app/7': done } });
+    page.rerender(tab(true));
+    await waitFor(async () => expect(await state()).toBe('done'));
+    answers({ reviews: { 'PRJ/app/7': reviewingAt(7) } });
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    fireEvent.click(refresh);
+    await waitFor(async () => expect(await state()).toBe('reviewing'));
+  });
+
+  it('does not hold a row back by the merge check of a review of an older commit', async () => {
+    answers({ reviews: { 'PRJ/app/7': { ...done, review: { ...done.review!, commit: 'older', merge: { canMerge: false, conflicted: true, vetoes: [] } } } } });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    await waitFor(() => expect(row.getAttribute('data-review-state')).toBe('done'));
+    expect(row.getAttribute('data-tone')).toBe('pending');
+    const lane = screen.getByRole('region', { name: 'Automatic review' });
+    expect(lane.querySelector('[data-lane-count="blocked"] dd')?.textContent).toBe('0');
   });
 });
 

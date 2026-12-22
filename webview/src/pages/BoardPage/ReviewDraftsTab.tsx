@@ -18,7 +18,7 @@ import { splitPath } from './DiffView';
 import { anchorSide, choosableDrafts, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
 import { AgentPresence, ScoreRing, readDiffAlone, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
-import { chooseDrafts, discardDraft, restoreDraft, takeDiscarded, updateDraft, type Draft, type Review } from './reviewDrafts';
+import { chooseDrafts, discardDraft, restoreDraft, updateDraft, type Draft, type Review } from './reviewDrafts';
 import type { Project } from '@/hooks/useProjectsList';
 import type { ReviewTeamChoice } from './useReviewTeams';
 import type { PullRequestRef } from './useWork';
@@ -74,6 +74,32 @@ function SourceMark({ review }: { review: Review }) {
       {words}
       <span className="sr-only">: {sourceWords(review)}</span>
     </span>
+  );
+}
+
+/**
+ * What became of the review this one replaced: how many of its findings are still found, how many
+ * are gone and how many are new, and how many new small findings in unchanged code were left out.
+ * A review after a fix reads as what the fix did, not as a list to go through again. The numbers
+ * are the core's, of the review as it was saved; nothing is drawn for a first review.
+ */
+function SincePrevious({ review }: { review: Review }) {
+  const { t } = useTranslation('board');
+  const previous = review.previous;
+  const heldBack = review.heldBack ?? 0;
+  if (!previous && heldBack === 0) return null;
+  return (
+    <p className="board-findings-head__place" data-review-previous="">
+      {previous && (
+        <span title={t('findings.previousTitle')}>
+          {typeof previous.score === 'number'
+            ? t('findings.previous', { score: previous.score, kept: previous.kept, gone: previous.gone, new: previous.new })
+            : t('findings.previousNoScore', { kept: previous.kept, gone: previous.gone, new: previous.new })}
+        </span>
+      )}
+      {previous && heldBack > 0 && ' '}
+      {heldBack > 0 && <span title={t('findings.heldBackTitle')} data-review-held-back="">{t('findings.heldBack', { count: heldBack })}</span>}
+    </p>
   );
 }
 
@@ -180,6 +206,7 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
         ) : (
           <p className="board-findings-head__meta"><span>{t('findings.notYet')}</span></p>
         )}
+        {review && <SincePrevious review={review} />}
         {current !== APP_COPY && <p className="board-findings-head__place" data-review-place="">{t('findings.place.chosen', { place: placeLabel(current) })}</p>}
         {team && <p className="board-findings-head__place" data-review-chosen-team={team.template.id}>{t('findings.team.chosen', { team: team.template.name })}</p>}
       </div>
@@ -371,7 +398,7 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
       : t(old ? 'findings.lineOld' : 'findings.line', { line })
     : withFile && path ? splitPath(path)[1] : null;
   // A word of the reviewer's own is said as it wrote it.
-  const severityWord = kind === 'other' && draft.severity ? draft.severity : t(`findings.kind.${kind}`);
+  const severityWord = draft.severity && draft.severity !== kind ? draft.severity : t(`findings.kind.${kind}`);
   return (
     <li
       className="board-finding"
@@ -399,7 +426,7 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
         )}
       <div className="min-w-0">
         <div className="board-finding__head">
-          <span className="board-finding__severity" title={kind === 'unused' ? t('findings.kindHint.unused') : draft.severity && kind === 'other' ? draft.severity : undefined}>
+          <span className="board-finding__severity" title={kind === 'unused' ? t('findings.kindHint.unused') : undefined}>
             <i aria-hidden="true" />{severityWord}
           </span>
           {where && anchor && (
@@ -504,8 +531,8 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
   onStart: () => void;
   onDiscardAll: () => void;
   onShowLine: (anchor: BitbucketAnchor) => void;
-  /** The drafts discarded on the tab, by their number in the saved review, once the tab closes. */
-  onDiscarded: (draftIds: number[]) => void;
+  /** The tab closes: what was discarded on it is final. */
+  onDiscarded: () => void;
 }) {
   const { t, i18n } = useTranslation('board');
   const [filter, setFilter] = useState<Filter>('all');
@@ -514,12 +541,17 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
   const [editing, setEditing] = useState<number | null>(null);
   const [folded, setFolded] = useState<Set<string>>(() => new Set(['posted']));
   const list = useRef<HTMLDivElement>(null);
-  const latest = useRef({ pullRequest, onDiscarded });
-  latest.current = { pullRequest, onDiscarded };
-  // Leaving the tab makes the discards final.
-  useEffect(() => () => {
-    const ids = takeDiscarded(latest.current.pullRequest);
-    if (ids.length) latest.current.onDiscarded(ids);
+  const latest = useRef(onDiscarded);
+  latest.current = onDiscarded;
+  // Leaving the tab makes the discards final, closing the window on it too: caught before the page's
+  // own `pagehide` listener lets go of the bridge.
+  useEffect(() => {
+    const leave = () => latest.current();
+    window.addEventListener('pagehide', leave, { capture: true });
+    return () => {
+      window.removeEventListener('pagehide', leave, { capture: true });
+      leave();
+    };
   }, []);
 
   const drafts = review?.drafts ?? [];

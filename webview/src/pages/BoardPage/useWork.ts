@@ -10,10 +10,12 @@ import {
   type BitbucketPullRequestDraft,
   type BitbucketRepositoryRef,
   type BitbucketReviewAnswer,
+  type BitbucketReviewView,
   type BitbucketUser,
   type JiraIssuePromptAnswer,
   type JiraStartWorkAnswer,
 } from '@/shared';
+import type { GoneDrafts } from './reviewDrafts';
 import { ISSUES_QUERY_KEY } from './useBoard';
 
 /** The pull request a request names. */
@@ -86,13 +88,18 @@ export function pullRequestKey(ref: PullRequestRef) {
   return [MessageType.GET_BITBUCKET_PULL_REQUEST, ref.projectKey, ref.slug, ref.id];
 }
 
-/** One pull request with its diff and activities. */
+/**
+ * One pull request with its diff and activities. Asked again whenever it is opened: its builds, its
+ * merge check and its branch move on without a word to the app.
+ */
 export function usePullRequest(ref: PullRequestRef | null) {
   const { send, isConnected } = useBridge();
   return useQuery({
     queryKey: ref ? pullRequestKey(ref) : [MessageType.GET_BITBUCKET_PULL_REQUEST],
     enabled: isConnected && ref !== null,
     retry: false,
+    staleTime: 30_000,
+    refetchOnMount: 'always',
     queryFn: () => send<BitbucketPullRequestAnswer>(MessageType.GET_BITBUCKET_PULL_REQUEST, { ...ref }),
   });
 }
@@ -146,21 +153,27 @@ export function useWorkActions() {
       void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
       return answer.pullRequest;
     },
-    /** `draftId`: the draft of the saved review this comment is; the core then marks it posted. */
-    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor, draftId?: number) {
-      const payload = draftId === undefined ? { ...ref, text, anchor } : { ...ref, text, anchor, draftId };
+    /** `draftId`: the draft of the saved review made at `reviewedAt` this comment is; the core then marks it posted. */
+    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor, draftId?: number, reviewedAt?: string) {
+      const payload = draftId === undefined ? { ...ref, text, anchor } : { ...ref, text, anchor, draftId, reviewedAt };
       await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, payload);
       await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
     },
     /**
      * Drafts the user discarded leave the saved review too, so they do not come back. `remember`:
      * discarded one by one as not worth raising, so the next reviews of the pull request leave
-     * them out; clearing every draft remembers nothing.
+     * them out; clearing every draft remembers nothing. The answer is the saved review with its
+     * number worked out again, or null when nothing was asked or the core refused.
      */
-    discardDrafts(ref: PullRequestRef, draftIds: number[], remember = false) {
-      if (draftIds.length === 0) return Promise.resolve();
-      const payload = remember ? { ...ref, draftIds, remember } : { ...ref, draftIds };
-      return send(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, payload).then(() => undefined, () => undefined);
+    async discardDrafts(ref: PullRequestRef, gone: GoneDrafts, remember = false) {
+      if (gone.draftIds.length === 0) return null;
+      const payload = remember ? { ...ref, ...gone, remember } : { ...ref, ...gone };
+      try {
+        const answer = await send<{ review?: BitbucketReviewView }>(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, payload);
+        return answer?.review?.review ?? null;
+      } catch {
+        return null;
+      }
     },
     /**
      * Before posting: the core compares the open drafts with what people said on the pull request

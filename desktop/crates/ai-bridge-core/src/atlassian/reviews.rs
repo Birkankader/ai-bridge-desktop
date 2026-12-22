@@ -26,6 +26,13 @@
 //! keeps that team as it was then (`team`: `id`, `name`, the `agents` that read, the ones it named
 //! that were off as `unavailable`, and its `color` and `icon`); a review without one has no `team`.
 //!
+//! A review that replaces a saved one says what became of that one (`previous`: its `commit`,
+//! `score`, `verdict` and `reviewedAt`, and how many of its findings are `kept`, `gone` and how
+//! many of this one's are `new`), and the marks of that one's drafts go to the drafts in the same
+//! words on the same file, at a later commit too. A review after one of an earlier commit that
+//! read the branch leaves out a new finding that is not a bug in a file that has not changed since
+//! ([`hold_back`]); `heldBack` is how many it left out.
+//!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
 //! `atlassian-reviews.json.bad`. The newest [`MAX_REVIEWS`] are kept.
@@ -62,9 +69,12 @@ const BUG_CEILING: u64 = 60;
 const BUG_FLOOR: u64 = 20;
 /// From this score up, with no `bug` comment, the verdict is `ready`.
 const READY_FROM: u64 = 80;
-/// A review with a `risk` comment and no bug starts here: a risk asks for a fix first, so it is
-/// never `ready`.
-const RISK_CEILING: u64 = READY_FROM - 1;
+/// A review with a `risk` comment and no bug starts here. A risk is a case the code leaves open,
+/// not a defect that was shown: one or two of them are told and still leave the change `ready`,
+/// as a reviewer approves with a comment. From the third the number is below [`READY_FROM`].
+const RISK_CEILING: u64 = 88;
+/// What each further risk takes off a review with no bug.
+const RISK_STEP: u64 = 5;
 /// However many risks, a review with no bug is never scored below this, so risks alone never block.
 const RISK_FLOOR: u64 = 60;
 /// Below this score the verdict is `blocked`.
@@ -794,16 +804,17 @@ impl Reviews {
         let saved = {
             let _gate = lock(&self.gate);
             let mut read = self.read();
-            if let Some(old) = read
-                .reviews
-                .get(key)
-                .filter(|old| review["commit"].is_string() && old["commit"] == review["commit"])
-            {
-                carry_marks(old, &mut review);
-                // The agent could not read this commit again: the next try waits longer.
-                if review["fallback"].is_string() && old["fallback"].is_string() {
-                    review["agentTries"] = json!(old["agentTries"].as_u64().unwrap_or(1) + 1);
+            if let Some(old) = read.reviews.get(key) {
+                if review["commit"].is_string() && old["commit"] == review["commit"] {
+                    // Dismissed while this review ran, or said again in the very same words.
+                    leave_dismissed(old, &mut review);
+                    // The agent could not read this commit again: the next try waits longer.
+                    if review["fallback"].is_string() && old["fallback"].is_string() {
+                        review["agentTries"] = json!(old["agentTries"].as_u64().unwrap_or(1) + 1);
+                    }
                 }
+                carry_marks(old, &mut review);
+                review["previous"] = previous(old, &review);
             }
             // What the user dismissed of the earlier reviews stays dismissed.
             let earlier = read
@@ -835,54 +846,66 @@ impl Reviews {
         }
     }
 
-    fn change_drafts(
+    /// The user posted one draft as a comment: it is marked, with the number Bitbucket gave the
+    /// comment when it said one, so it is not offered again and the comment is not taken for
+    /// somebody else's. `reviewed_at` names the review the draft's number is of, when the caller
+    /// knows it: numbers start at 1 again in every review, so a review saved since is left alone
+    /// rather than have another finding marked.
+    pub fn mark_posted(
         &self,
         key: &str,
-        change: impl FnOnce(&mut Vec<Value>) -> bool,
+        draft: u64,
+        comment: Option<u64>,
+        reviewed_at: Option<&str>,
     ) -> Result<(), String> {
         let _gate = lock(&self.gate);
         let mut read = self.read();
-        let Some(Value::Array(drafts)) = read
-            .reviews
-            .get_mut(key)
-            .and_then(|review| review.get_mut("drafts"))
-        else {
+        let Some(review) = read.reviews.get_mut(key) else {
             return Ok(());
         };
-        if !change(drafts) {
+        if !is_review_of(review, reviewed_at) {
+            return Ok(());
+        }
+        let mut changed = false;
+        for each in review["drafts"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .filter(|each| each["id"] == draft)
+        {
+            each["posted"] = json!(true);
+            if let Some(comment) = comment {
+                each["commentId"] = json!(comment);
+            }
+            changed = true;
+        }
+        if !changed {
             return Ok(());
         }
         self.write(read)
-    }
-
-    /// The user posted one draft as a comment: it is marked, with the number Bitbucket gave the
-    /// comment when it said one, so it is not offered again and the comment is not taken for
-    /// somebody else's.
-    pub fn mark_posted(&self, key: &str, draft: u64, comment: Option<u64>) -> Result<(), String> {
-        self.change_drafts(key, |drafts| {
-            let mut changed = false;
-            for each in drafts.iter_mut().filter(|each| each["id"] == draft) {
-                each["posted"] = json!(true);
-                if let Some(comment) = comment {
-                    each["commentId"] = json!(comment);
-                }
-                changed = true;
-            }
-            changed
-        })
     }
 
     /// The user discarded drafts: they leave the saved review, and its number, verdict and counts
     /// are worked out again from the drafts that are left, as they were from all of them (the
     /// number is always the comments', so a finding the user threw away no longer lowers it). The
     /// summary stays. With `remember` (discarded one by one, as not worth raising) they are kept in
-    /// `dismissed`, and the next reviews of the pull request are told so.
-    pub fn discard(&self, key: &str, which: &[u64], remember: bool) -> Result<(), String> {
+    /// `dismissed`, and the next reviews of the pull request are told so. `reviewed_at` names the
+    /// review the numbers are of, when the caller knows it: a review saved since is left alone.
+    pub fn discard(
+        &self,
+        key: &str,
+        which: &[u64],
+        remember: bool,
+        reviewed_at: Option<&str>,
+    ) -> Result<(), String> {
         let _gate = lock(&self.gate);
         let mut read = self.read();
         let Some(review) = read.reviews.get_mut(key) else {
             return Ok(());
         };
+        if !is_review_of(review, reviewed_at) {
+            return Ok(());
+        }
         let Some(drafts) = review["drafts"].as_array_mut() else {
             return Ok(());
         };
@@ -893,11 +916,7 @@ impl Reviews {
         if gone.is_empty() {
             return Ok(());
         }
-        let (score, verdict) = judge(drafts);
-        let (bugs, risks, nits, unused) = counts(drafts);
-        review["score"] = json!(score);
-        review["verdict"] = json!(verdict);
-        review["counts"] = json!({"bug": bugs, "risk": risks, "nit": nits, "unused": unused});
+        rejudge(review);
         if remember {
             let mut all = review["dismissed"].as_array().cloned().unwrap_or_default();
             all.extend(gone.iter().map(dismissed_finding));
@@ -913,32 +932,39 @@ impl Reviews {
             .unwrap_or_default()
     }
 
-    /// The findings of the saved review of this pull request when it is of `commit`, each with its
-    /// text, kind and place, in its order: its drafts as they are now (the ones the user discarded
-    /// are gone from them, posted ones stay). A new review of the same commit is told them to check,
-    /// so it does not find the same things in other words or other kinds. None for another commit.
+    /// The saved review of this pull request, as a new review of `commit` is told it: the commit
+    /// it was of, and its findings, each with its text, kind and place, in its order (its drafts as
+    /// they are now: the ones the user discarded are gone from them, posted ones stay). A new
+    /// review checks them, so it does not find the same things in other words or other kinds: at
+    /// the same commit the same code is read again, and at a later one the author has usually
+    /// acted on them. None when nothing is saved, or no commit is named.
     ///
     /// A draft whose words the user dismissed in an earlier review is left out: the review is told
     /// not to raise those, and must not be told to keep one at the same time.
-    pub fn earlier(&self, key: &str, commit: Option<&str>) -> Vec<Value> {
-        let Some(review) =
-            commit.and_then(|commit| self.stored(key).filter(|review| review["commit"] == commit))
-        else {
-            return Vec::new();
-        };
+    pub fn earlier(&self, key: &str, commit: Option<&str>) -> Option<Earlier> {
+        let commit = commit?;
+        let review = self.stored(key)?;
+        let reviewed = review["commit"].as_str()?.to_owned();
         let dismissed: std::collections::HashSet<String> = review["dismissed"]
             .as_array()
             .into_iter()
             .flatten()
             .map(finding_words)
             .collect();
-        review["drafts"]
+        let findings = review["drafts"]
             .as_array()
             .into_iter()
             .flatten()
             .map(dismissed_finding)
             .filter(|finding| !dismissed.contains(&finding_words(finding)))
-            .collect()
+            .collect();
+        Some(Earlier {
+            same_commit: reviewed == commit,
+            commit: reviewed,
+            read_branch: review["source"] == "agent",
+            team: review["team"]["id"].as_str().map(str::to_owned),
+            findings,
+        })
     }
 
     /// Drafts of the review saved at `reviewed_at` that somebody already said: each `(draft id,
@@ -984,6 +1010,137 @@ impl Reviews {
     }
 }
 
+/// The app's last saved review of a pull request, as a new review of it is told it
+/// ([`Reviews::earlier`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Earlier {
+    /// The commit that review was of.
+    pub commit: String,
+    /// Whether that is the commit under review now: the same code is read again.
+    pub same_commit: bool,
+    /// Whether it read the branch in a checkout (`agent`), not the diff alone.
+    pub read_branch: bool,
+    /// The team of the user's it was asked of, by its id, when it was.
+    pub team: Option<String>,
+    /// Its findings, as [`dismissed_finding`] writes one.
+    pub findings: Vec<Value>,
+}
+
+impl Earlier {
+    /// Whether a review now, asked of `team` (a team of the user's, by its id, or none), only
+    /// follows this one up: it was of an earlier commit, it read the branch, and the same readers
+    /// read now. Such a review adds a finding in code that has not changed since only for a bug
+    /// ([`hold_back`]). Other readers (a team after the app's own reviewers, or the other way
+    /// round) read for the first time with their own eyes, and so does a review after one that
+    /// read the diff alone: all of the pull request is theirs to review.
+    pub fn followed_up_by(&self, team: Option<&str>) -> bool {
+        !self.same_commit && self.read_branch && self.team.as_deref() == team
+    }
+}
+
+/// Whether the saved `review` is the one a caller's draft numbers are of: the one saved at
+/// `reviewed_at`. A caller that names none is taken at its word.
+fn is_review_of(review: &Value, reviewed_at: Option<&str>) -> bool {
+    reviewed_at.is_none_or(|at| review["reviewedAt"].as_str() == Some(at))
+}
+
+/// The number, verdict and counts of a saved review, worked out again from its drafts.
+fn rejudge(review: &mut Value) {
+    let drafts = review["drafts"].as_array().cloned().unwrap_or_default();
+    let (score, verdict) = judge(&drafts);
+    let (bugs, risks, nits, unused) = counts(&drafts);
+    review["score"] = json!(score);
+    review["verdict"] = json!(verdict);
+    review["counts"] = json!({"bug": bugs, "risk": risks, "nit": nits, "unused": unused});
+}
+
+/// What a draft or a finding says and the file it says it of, to find it again in another review.
+/// The line is left out: it moves with every commit, and a review that keeps a finding may correct
+/// it.
+fn spot(draft: &Value) -> (String, Option<String>) {
+    finding_spot(&dismissed_finding(draft))
+}
+
+/// [`spot`] of a finding as [`dismissed_finding`] wrote it.
+fn finding_spot(finding: &Value) -> (String, Option<String>) {
+    (
+        finding_words(finding),
+        finding["path"].as_str().map(str::to_owned),
+    )
+}
+
+/// A review of the commit the saved one is of leaves out a draft the user dismissed there, in the
+/// same words on the same file: the code it is about has not changed, so it does not come back,
+/// whether the reviewer said it again or the user dismissed it while this review ran. The number
+/// is then worked out from the drafts that are left.
+fn leave_dismissed(old: &Value, review: &mut Value) {
+    let dismissed: std::collections::HashSet<(String, Option<String>)> = old["dismissed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(finding_spot)
+        .collect();
+    if dismissed.is_empty() {
+        return;
+    }
+    let Some(drafts) = review["drafts"].as_array_mut() else {
+        return;
+    };
+    let before = drafts.len();
+    drafts.retain(|draft| !dismissed.contains(&spot(draft)));
+    if drafts.len() != before {
+        rejudge(review);
+    }
+}
+
+/// What a review says of the one it replaces: the commit that one was of, its number and verdict,
+/// and how its findings fared: `kept` (still found, in the same words on the same file), `gone`
+/// (no longer found: fixed, or shown wrong) and `new` (found now and not then). A window shows a
+/// review after a fix as what became of the last one's findings, not as a list to read anew.
+fn previous(old: &Value, review: &Value) -> Value {
+    let spots = |review: &Value| -> Vec<(String, Option<String>)> {
+        review["drafts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(spot)
+            .collect()
+    };
+    let (before, now) = (spots(old), spots(review));
+    let kept = now.iter().filter(|each| before.contains(each)).count();
+    let gone = before.iter().filter(|each| !now.contains(each)).count();
+    json!({
+        "commit": old["commit"],
+        "score": old["score"],
+        "verdict": old["verdict"],
+        "reviewedAt": old["reviewedAt"],
+        "kept": kept,
+        "gone": gone,
+        "new": now.len() - kept,
+    })
+}
+
+/// In a review after one of an earlier commit that read the branch: the drafts that are new (not
+/// one of `earlier`'s findings), are not a `bug`, and are on a file that has not changed since
+/// that review (`changed`: every path that did) leave. That review read that code and the author
+/// acted on what it said; a later one that raises a new risk or small thing there each time makes
+/// a list that never ends. A `bug` stays wherever it is, and so does a comment on no file. The
+/// answer is how many left.
+pub fn hold_back(drafts: &mut Vec<Value>, earlier: &[Value], changed: &[String]) -> usize {
+    let known: Vec<(String, Option<String>)> = earlier.iter().map(finding_spot).collect();
+    let before = drafts.len();
+    drafts.retain(|draft| {
+        let here = spot(draft);
+        let Some(path) = here.1.as_deref() else {
+            return true;
+        };
+        draft["severity"] == "bug"
+            || known.contains(&here)
+            || changed.iter().any(|each| each == path)
+    });
+    before - drafts.len()
+}
+
 /// A draft as a finding to remember (one the user discarded, in `dismissed`) or to check again: its
 /// text, kind and place. The text of a draft on a file outside the diff starts with its place
 /// (`bitbucket::review_drafts` wrote it there for Bitbucket); the finding has the place once, in
@@ -1014,19 +1171,12 @@ fn dismissed_finding(draft: &Value) -> Value {
     finding
 }
 
-/// The marks of the saved review of the same commit that its drafts keep in a new review of it:
-/// one the user posted (`posted`, `commentId`) or that somebody already said (`said`) stays so, for
-/// the draft in the same words at the same place, so it is not offered again as new. A review of
-/// the same commit is told to keep its findings in the same words, so they come back that way.
+/// The marks of the saved review that its drafts keep in the review that replaces it: one the user
+/// posted (`posted`, `commentId`) or that somebody already said (`said`) stays so, for the draft in
+/// the same words on the same file, so it is not offered again as new. A review is told to keep
+/// the findings of the last one in the same words, so they come back that way; their line may have
+/// moved with a commit or been corrected, so it is not compared.
 fn carry_marks(old: &Value, review: &mut Value) {
-    let spot = |draft: &Value| {
-        let finding = dismissed_finding(draft);
-        (
-            finding_words(&finding),
-            finding["path"].clone(),
-            finding["line"].clone(),
-        )
-    };
     let marked: Vec<_> = old["drafts"]
         .as_array()
         .into_iter()
@@ -1061,8 +1211,9 @@ fn bare_text<'a>(text: &'a str, path: Option<&str>, line: Option<u64>) -> &'a st
     text.strip_prefix(place.as_str()).unwrap_or(text)
 }
 
-/// What a finding says, to compare it with another: its text without its place, trimmed. A
-/// dismissed finding an older release saved still has the place in its text.
+/// What a finding says, to compare it with another: its text without its place, with every run of
+/// spaces and line breaks as one space (a review is told a finding on one line, and gives it back
+/// so). A dismissed finding an older release saved still has the place in its text.
 fn finding_words(finding: &Value) -> String {
     let path = finding["path"].as_str();
     bare_text(
@@ -1070,8 +1221,9 @@ fn finding_words(finding: &Value) -> String {
         path,
         path.and(finding["line"].as_u64()),
     )
-    .trim()
-    .to_owned()
+    .split_whitespace()
+    .collect::<Vec<_>>()
+    .join(" ")
 }
 
 /// The newest [`MAX_DISMISSED`] of these, a text said twice kept once (its newest).
@@ -1157,15 +1309,16 @@ fn counts(drafts: &[Value]) -> (u64, u64, u64, u64) {
 ///
 /// * a bug: [`BUG_CEILING`], less 10 for each further bug, 2 for each risk and 1 for each small
 ///   thing, never below [`BUG_FLOOR`];
-/// * a risk and no bug: [`RISK_CEILING`], less 3 for each further risk and 1 for each small thing,
-///   never below [`RISK_FLOOR`];
+/// * a risk and no bug: [`RISK_CEILING`], less [`RISK_STEP`] for each further risk and 1 for each
+///   small thing, never below [`RISK_FLOOR`];
 /// * neither: 100, less 2 for each small thing, never below [`READY_FROM`].
 ///
 /// Unused code never lowers it. A number the reviewer wrote is not read: for the same findings it
 /// was a different number from one run to the next, and so was the verdict.
 ///
-/// `ready`: [`READY_FROM`] or more and no bug. `blocked`: below [`BLOCKED_BELOW`], which takes
-/// several bugs, or a bug with many other findings. `changes`: the rest.
+/// `ready`: [`READY_FROM`] or more and no bug, which one or two risks with few small things still
+/// are. `blocked`: below [`BLOCKED_BELOW`], which takes several bugs, or a bug with many other
+/// findings. `changes`: the rest.
 pub fn judge(drafts: &[Value]) -> (u64, &'static str) {
     let (bugs, risks, nits, _) = counts(drafts);
     let score = if bugs > 0 {
@@ -1176,7 +1329,7 @@ pub fn judge(drafts: &[Value]) -> (u64, &'static str) {
             .max(BUG_FLOOR)
     } else if risks > 0 {
         RISK_CEILING
-            .saturating_sub((risks - 1).saturating_mul(3))
+            .saturating_sub((risks - 1).saturating_mul(RISK_STEP))
             .saturating_sub(nits)
             .max(RISK_FLOOR)
     } else {
@@ -1210,11 +1363,13 @@ pub struct By<'a> {
 }
 
 /// How the agent's reviewers and auditor went: how many reviewers read the pull request, and
-/// whether the auditor checked their reports (false: they were merged as they were).
+/// whether the auditor checked their reports (false: it could not finish, and they were merged as
+/// they were; none: no auditor ran, because every reviewer reported and none found anything to
+/// check).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Audit {
     pub reviewers: u64,
-    pub audited: bool,
+    pub audited: Option<bool>,
 }
 
 /// What is saved of one finished review. `drafts` is the reviewer's reply as
@@ -1258,7 +1413,9 @@ pub fn record(
     }
     if let Some(audit) = by.audit {
         record["reviewers"] = json!(audit.reviewers);
-        record["audited"] = json!(audit.audited);
+        if let Some(audited) = audit.audited {
+            record["audited"] = json!(audited);
+        }
     }
     if let Some(team) = by.team {
         record["team"] = team.clone();
@@ -1303,11 +1460,18 @@ mod tests {
         assert_eq!(judge(&[nit.clone()]), (98, "ready"));
         // Small things alone never bring it below 80.
         assert_eq!(judge(&times(&nit, 15)), (80, "ready"));
-        // A risk asks for a fix first: never ready. More of them weigh a little more, and risks
-        // alone never block, however many a thorough review found.
-        assert_eq!(judge(&[risk.clone()]), (79, "changes"));
-        assert_eq!(judge(&[risk.clone(), nit.clone()]), (78, "changes"));
-        assert_eq!(judge(&times(&risk, 3)), (73, "changes"));
+        // A risk lowers it without turning the verdict by itself: one or two are still ready, so
+        // a finding called a risk in one review and a small thing in the next does not flip it.
+        // From the third they ask for a fix first, and risks alone never block, however many a
+        // thorough review found.
+        assert_eq!(judge(&[risk.clone()]), (88, "ready"));
+        assert_eq!(judge(&[risk.clone(), nit.clone()]), (87, "ready"));
+        assert_eq!(judge(&times(&risk, 2)), (83, "ready"));
+        let mut two_and_small_things = times(&risk, 2);
+        two_and_small_things.extend(times(&nit, 4));
+        assert_eq!(judge(&two_and_small_things), (79, "changes"));
+        assert_eq!(judge(&times(&risk, 3)), (78, "changes"));
+        assert_eq!(judge(&times(&risk, 6)), (63, "changes"));
         assert_eq!(judge(&times(&risk, 9)), (60, "changes"));
         assert_eq!(judge(&times(&risk, 30)), (60, "changes"));
         // A bug caps it; one bug does not block, several do.
@@ -1324,7 +1488,7 @@ mod tests {
         // Unused code is not subtracted.
         assert_eq!(
             judge(&[unused.clone(), unused.clone(), risk.clone()]),
-            (79, "changes")
+            (88, "ready")
         );
         assert_eq!(judge(&[nit.clone(), unused.clone()]), (98, "ready"));
         // The order of the comments does not matter, and a number the reviewer wrote is not read.
@@ -1347,8 +1511,8 @@ mod tests {
             None,
             "t",
         );
-        assert_eq!(said_95["score"], 79);
-        assert_eq!(said_95["verdict"], "changes");
+        assert_eq!(said_95["score"], 88);
+        assert_eq!(said_95["verdict"], "ready");
         assert_eq!(counts(&[nit, unused]), (0, 0, 1, 1));
     }
 
@@ -1441,8 +1605,8 @@ mod tests {
         let done = reviews.view(&key);
         assert_eq!(done["state"], "done");
         // A risk and a small thing: worked out from them, whatever number the reviewer wrote.
-        assert_eq!(done["review"]["score"], 78);
-        assert_eq!(done["review"]["verdict"], "changes");
+        assert_eq!(done["review"]["score"], 87);
+        assert_eq!(done["review"]["verdict"], "ready");
         assert_eq!(
             done["review"]["counts"],
             json!({"bug":0,"risk":1,"nit":1,"unused":0})
@@ -1547,22 +1711,55 @@ mod tests {
     }
 
     #[test]
-    fn the_findings_of_the_review_of_the_same_commit_are_there_to_check_again() {
+    fn the_findings_of_the_last_review_are_there_to_check_again() {
         let dir = tempfile::tempdir().unwrap();
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
         let key = key(&repo(), 7);
-        assert!(reviews.earlier(&key, Some("abc")).is_empty());
+        assert!(reviews.earlier(&key, Some("abc")).is_none());
         reviews.finish(&key, review("abc", "t")).unwrap();
+        let findings = vec![
+            json!({"text":"rename","severity":"nit"}),
+            json!({"text":"check","severity":"risk"}),
+        ];
+        let same = reviews.earlier(&key, Some("abc")).unwrap();
         assert_eq!(
-            reviews.earlier(&key, Some("abc")),
-            [
-                json!({"text":"rename","severity":"nit"}),
-                json!({"text":"check","severity":"risk"})
-            ]
+            same,
+            Earlier {
+                commit: "abc".to_owned(),
+                same_commit: true,
+                read_branch: false,
+                team: None,
+                findings: findings.clone(),
+            }
         );
-        // Another commit is another change: nothing to check again, and no commit to compare is none.
-        assert!(reviews.earlier(&key, Some("def")).is_empty());
-        assert!(reviews.earlier(&key, None).is_empty());
+        // A later commit is told them too, as the findings of the commit they were made at: the
+        // author has usually acted on them, and the review says what became of each.
+        let later = reviews.earlier(&key, Some("def")).unwrap();
+        assert!(!later.same_commit);
+        assert_eq!(later.commit, "abc");
+        assert_eq!(later.findings, findings);
+        // No commit to compare is none.
+        assert!(reviews.earlier(&key, None).is_none());
+        // Only a review that read the branch is followed up, by the same readers, at a later
+        // commit: one that read the diff alone has not read the code around the change.
+        assert!(!later.followed_up_by(None));
+        let of_branch = Earlier {
+            read_branch: true,
+            ..later.clone()
+        };
+        assert!(of_branch.followed_up_by(None));
+        assert!(!of_branch.followed_up_by(Some("team-1")));
+        let of_team = Earlier {
+            team: Some("team-1".to_owned()),
+            ..of_branch.clone()
+        };
+        assert!(of_team.followed_up_by(Some("team-1")));
+        assert!(!of_team.followed_up_by(None));
+        assert!(!Earlier {
+            same_commit: true,
+            ..of_branch
+        }
+        .followed_up_by(None));
 
         // A draft on a file outside the diff has its place at the start of its text: the finding
         // has it once, in its place. Words the user dismissed are not told to keep, also from an
@@ -1580,29 +1777,164 @@ mod tests {
         ]);
         reviews.finish(&key, placed).unwrap();
         assert_eq!(
-            reviews.earlier(&key, Some("abc")),
+            reviews.earlier(&key, Some("abc")).unwrap().findings,
             [
                 json!({"text":"leaks the handle","severity":"risk","path":"src/x.rs","line":4}),
                 json!({"text":"no test","severity":"nit","path":"src/y.rs"})
             ]
         );
+        // The team a review was asked of is told by its id.
+        let mut of_team = review("abc", "t");
+        of_team["source"] = json!("agent");
+        of_team["team"] = json!({"id":"team-1","name":"Backend"});
+        reviews.finish(&key, of_team).unwrap();
+        let earlier = reviews.earlier(&key, Some("def")).unwrap();
+        assert!(earlier.read_branch);
+        assert_eq!(earlier.team.as_deref(), Some("team-1"));
     }
 
     #[test]
-    fn a_review_again_of_the_same_commit_keeps_what_was_posted_and_said() {
+    fn a_review_that_replaces_one_keeps_what_was_posted_and_said_and_says_what_became_of_it() {
         let dir = tempfile::tempdir().unwrap();
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
         let key = key(&repo(), 7);
-        reviews.finish(&key, review("abc", "t")).unwrap();
-        reviews.mark_posted(&key, 2, Some(501)).unwrap();
+        let first = reviews.finish(&key, review("abc", "t")).unwrap();
+        assert!(first["previous"].is_null(), "{first}");
+        reviews.mark_posted(&key, 2, Some(501), None).unwrap();
         // The same findings again, in the same words: the posted one is still posted.
         let again = reviews.finish(&key, review("abc", "u")).unwrap();
         assert!(again["drafts"][0]["posted"].is_null(), "{again}");
         assert_eq!(again["drafts"][1]["posted"], true);
         assert_eq!(again["drafts"][1]["commentId"], 501);
-        // Another commit is another change: nothing is carried.
-        let moved = reviews.finish(&key, review("def", "v")).unwrap();
-        assert!(moved["drafts"][1]["posted"].is_null(), "{moved}");
+        assert_eq!(
+            again["previous"],
+            json!({"commit":"abc","score":87,"verdict":"ready","reviewedAt":"t","kept":2,"gone":0,"new":0})
+        );
+        // A later commit that still has the finding: it is on Bitbucket already, so it is not
+        // offered again. Its line may have moved, and its words may be broken over lines.
+        let mut later = review("def", "v");
+        later["drafts"] = json!([
+            {"id":1,"text":"check","severity":"risk","anchor":{"path":"src/a.rs","line":40}},
+            {"id":2,"text":"no  test\nfor this","severity":"nit"}
+        ]);
+        let mut before = review("abc", "u2");
+        before["drafts"] = json!([
+            {"id":1,"text":"rename","severity":"nit"},
+            {"id":2,"text":"check","severity":"risk","anchor":{"path":"src/a.rs","line":12},"posted":true,"commentId":501},
+            {"id":3,"text":"no test for this","severity":"nit","said":{"commentId":7}}
+        ]);
+        reviews.finish(&key, before).unwrap();
+        let moved = reviews.finish(&key, later).unwrap();
+        assert_eq!(moved["drafts"][0]["posted"], true, "{moved}");
+        assert_eq!(moved["drafts"][0]["commentId"], 501);
+        assert_eq!(moved["drafts"][1]["said"]["commentId"], 7);
+        // Two of the three are still found, "rename" is gone, and nothing is new.
+        assert_eq!(moved["previous"]["commit"], "abc");
+        assert_eq!(moved["previous"]["reviewedAt"], "u2");
+        assert_eq!(moved["previous"]["kept"], 2);
+        assert_eq!(moved["previous"]["gone"], 1);
+        assert_eq!(moved["previous"]["new"], 0);
+        // The same words on another file are another finding: nothing is carried to it.
+        let mut elsewhere = review("ghi", "w");
+        elsewhere["drafts"] = json!([
+            {"id":1,"text":"check","severity":"risk","anchor":{"path":"src/b.rs","line":40}}
+        ]);
+        let elsewhere = reviews.finish(&key, elsewhere).unwrap();
+        assert!(elsewhere["drafts"][0]["posted"].is_null(), "{elsewhere}");
+        assert_eq!(elsewhere["previous"]["kept"], 0);
+        assert_eq!(elsewhere["previous"]["gone"], 2);
+        assert_eq!(elsewhere["previous"]["new"], 1);
+    }
+
+    #[test]
+    fn a_review_after_a_fix_leaves_out_what_is_new_and_small_in_code_that_did_not_change() {
+        let earlier = vec![
+            json!({"text":"check","severity":"risk","path":"src/a.rs","line":12}),
+            json!({"text":"whole change is large","severity":"nit"}),
+        ];
+        let changed = vec!["src/fixed.rs".to_owned()];
+        let mut drafts = vec![
+            // One of the last review's findings, still there on a line that moved: it stays.
+            json!({"text":"check","severity":"risk","anchor":{"path":"src/a.rs","line":14}}),
+            // New, in a file that changed since: it stays.
+            json!({"text":"off by one","severity":"risk","anchor":{"path":"src/fixed.rs","line":3}}),
+            // New and not a bug, in files that did not change: they leave.
+            json!({"text":"may be empty","severity":"risk","anchor":{"path":"src/old.rs","line":9}}),
+            json!({"text":"rename","severity":"nit","anchor":{"path":"src/a.rs","line":2}}),
+            json!({"text":"src/far.rs:5: never called","severity":"unused","place":{"path":"src/far.rs","line":5}}),
+            // A bug stays wherever it is, and so does a comment on no file.
+            json!({"text":"panics on an empty list","severity":"bug","anchor":{"path":"src/old.rs","line":20}}),
+            json!({"text":"no test at all","severity":"risk"}),
+        ];
+        assert_eq!(hold_back(&mut drafts, &earlier, &changed), 3);
+        let texts: Vec<&str> = drafts
+            .iter()
+            .map(|draft| draft["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "check",
+                "off by one",
+                "panics on an empty list",
+                "no test at all"
+            ]
+        );
+        // Nothing to leave out a second time.
+        assert_eq!(hold_back(&mut drafts, &earlier, &changed), 0);
+    }
+
+    #[test]
+    fn a_draft_number_is_of_one_review_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t1")).unwrap();
+        // The window still showed the review saved at "t0": its numbers are other findings.
+        reviews.mark_posted(&key, 2, Some(501), Some("t0")).unwrap();
+        reviews.discard(&key, &[1], true, Some("t0")).unwrap();
+        let stored = reviews.stored(&key).unwrap();
+        assert_eq!(stored["drafts"].as_array().unwrap().len(), 2);
+        assert!(stored["drafts"][1]["posted"].is_null(), "{stored}");
+        assert!(reviews.dismissed(&key).is_empty());
+        // Named as the review that is saved, they do what they say.
+        reviews.mark_posted(&key, 2, Some(501), Some("t1")).unwrap();
+        reviews.discard(&key, &[1], true, Some("t1")).unwrap();
+        let stored = reviews.stored(&key).unwrap();
+        assert_eq!(stored["drafts"].as_array().unwrap().len(), 1);
+        assert_eq!(stored["drafts"][0]["posted"], true);
+        assert_eq!(reviews.dismissed(&key).len(), 1);
+    }
+
+    #[test]
+    fn a_finding_dismissed_at_a_commit_does_not_come_back_at_that_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t1")).unwrap();
+        reviews.discard(&key, &[2], true, None).unwrap();
+        // The reviewer says it again at the same commit, its words broken over two lines: it is
+        // left out, and the number is the one of what is left.
+        let mut again = review("abc", "t2");
+        again["drafts"][1]["text"] = json!("check\n");
+        let again = reviews.finish(&key, again).unwrap();
+        let texts: Vec<&str> = again["drafts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|draft| draft["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(texts, ["rename"]);
+        assert_eq!(again["score"], 98);
+        assert_eq!(again["verdict"], "ready");
+        assert_eq!(
+            again["counts"],
+            json!({"bug":0,"risk":0,"nit":1,"unused":0})
+        );
+        // At a later commit the code may have changed: the reviewer is told not to raise it, but
+        // one it does raise is shown.
+        let later = reviews.finish(&key, review("def", "t3")).unwrap();
+        assert_eq!(later["drafts"].as_array().unwrap().len(), 2);
     }
 
     #[test]
@@ -1611,8 +1943,8 @@ mod tests {
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
         let key = key(&repo(), 7);
         reviews.finish(&key, review("abc", "t")).unwrap();
-        reviews.mark_posted(&key, 2, Some(501)).unwrap();
-        reviews.discard(&key, &[1], false).unwrap();
+        reviews.mark_posted(&key, 2, Some(501), None).unwrap();
+        reviews.discard(&key, &[1], false, None).unwrap();
         let drafts = reviews.stored(&key).unwrap()["drafts"].clone();
         assert_eq!(drafts.as_array().unwrap().len(), 1);
         assert_eq!(drafts[0]["id"], 2);
@@ -1621,11 +1953,11 @@ mod tests {
         // The number is the comments' that are left: the risk is posted and stays, so it still
         // counts; the nit is gone.
         let left = reviews.stored(&key).unwrap();
-        assert_eq!(left["score"], 79);
-        assert_eq!(left["verdict"], "changes");
+        assert_eq!(left["score"], 88);
+        assert_eq!(left["verdict"], "ready");
         assert_eq!(left["counts"], json!({"bug":0,"risk":1,"nit":0,"unused":0}));
         // The risk thrown away too: nothing is left to lower it.
-        reviews.discard(&key, &[2], false).unwrap();
+        reviews.discard(&key, &[2], false, None).unwrap();
         let left = reviews.stored(&key).unwrap();
         assert_eq!(left["score"], 100);
         assert_eq!(left["verdict"], "ready");
@@ -1633,8 +1965,8 @@ mod tests {
         // Cleared, not dismissed: nothing is remembered.
         assert!(reviews.dismissed(&key).is_empty());
         // A review that is not there is nothing to change.
-        reviews.mark_posted("PRJ/app/9", 1, None).unwrap();
-        reviews.discard("PRJ/app/9", &[1], true).unwrap();
+        reviews.mark_posted("PRJ/app/9", 1, None, None).unwrap();
+        reviews.discard("PRJ/app/9", &[1], true, None).unwrap();
     }
 
     #[test]
@@ -1645,7 +1977,7 @@ mod tests {
         let mut first = review("abc", "t1");
         first["drafts"][1]["anchor"] = json!({"path": "src/a.rs", "line": 12, "lineType": "ADDED"});
         reviews.finish(&key, first).unwrap();
-        reviews.discard(&key, &[2], true).unwrap();
+        reviews.discard(&key, &[2], true, None).unwrap();
         assert_eq!(
             reviews.dismissed(&key),
             [json!({"text": "check", "severity": "risk", "path": "src/a.rs", "line": 12})]
@@ -1653,7 +1985,7 @@ mod tests {
         // A review of a newer commit keeps what was dismissed, and adds what is dismissed of it.
         reviews.finish(&key, review("def", "t2")).unwrap();
         assert_eq!(reviews.dismissed(&key).len(), 1);
-        reviews.discard(&key, &[1, 2], true).unwrap();
+        reviews.discard(&key, &[1, 2], true, None).unwrap();
         let texts: Vec<Value> = reviews
             .dismissed(&key)
             .iter()
@@ -1676,7 +2008,7 @@ mod tests {
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
         let key = key(&repo(), 7);
         reviews.finish(&key, review("abc", "t1")).unwrap();
-        reviews.mark_posted(&key, 1, Some(500)).unwrap();
+        reviews.mark_posted(&key, 1, Some(500), None).unwrap();
         let said =
             json!({"commentId": 600, "author": {"displayName": "Ayşe"}, "text": "Kontrol et"});
         // A posted draft is not marked; the other is.
@@ -2053,7 +2385,7 @@ mod tests {
                 fallback: None,
                 audit: Some(Audit {
                     reviewers: 3,
-                    audited: false,
+                    audited: Some(false),
                 }),
                 team: None,
             },
@@ -2063,6 +2395,28 @@ mod tests {
         assert_eq!(saved["reviewers"], 3);
         assert_eq!(saved["audited"], false);
         assert!(saved.get("team").is_none());
+        // No auditor ran, since no reviewer found anything to check: the review says neither that
+        // it was audited nor that it was not.
+        let unaudited = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"S","drafts":[]}),
+            By {
+                source: "agent",
+                agent: None,
+                fallback: None,
+                audit: Some(Audit {
+                    reviewers: 2,
+                    audited: None,
+                }),
+                team: None,
+            },
+            None,
+            "t6",
+        );
+        assert_eq!(unaudited["reviewers"], 2);
+        assert!(unaudited.get("audited").is_none());
     }
 
     #[test]
@@ -2093,7 +2447,7 @@ mod tests {
                 fallback: None,
                 audit: Some(Audit {
                     reviewers: 2,
-                    audited: true,
+                    audited: Some(true),
                 }),
                 team: Some(&team),
             },

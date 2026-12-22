@@ -311,6 +311,68 @@ pub async fn pull_request_commits(server: &Server, repo: &Repo, id: u64) -> Resu
     Ok(client::get(server, &path).await?.body)
 }
 
+/// The most changed paths asked for when a review wants to know what changed since an earlier one.
+const CHANGES_PAGE: u64 = 1000;
+
+/// The paths a page of Bitbucket's changes names (`values[].path.toString`, and `srcPath` for a
+/// rename), when the page is the whole answer; `None` when more pages follow, since a list with
+/// files missing would read as "these did not change".
+pub(super) fn changed_paths(page: &Value) -> Option<Vec<String>> {
+    if page["isLastPage"] == false {
+        return None;
+    }
+    let mut paths = Vec::new();
+    for change in page["values"].as_array()? {
+        for side in ["path", "srcPath"] {
+            if let Some(path) = change[side]["toString"].as_str() {
+                if !paths.iter().any(|known| known == path) {
+                    paths.push(path.to_owned());
+                }
+            }
+        }
+    }
+    Some(paths)
+}
+
+/// The paths that changed in a pull request between two commits of its branch, `since` (the older,
+/// which an earlier review read) and `until` (the one under review): what Bitbucket itself shows
+/// as the changes since a commit. A server that does not answer that is asked to compare the two
+/// commits instead. An error when neither says, or the answer has more than [`CHANGES_PAGE`]
+/// paths: the caller then does not know what changed, and must not take anything as unchanged.
+pub async fn changed_since(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+    since: &str,
+    until: &str,
+) -> Result<Vec<String>, String> {
+    let since = commit_id(since).ok_or("Not a commit id.")?;
+    let until = commit_id(until).ok_or("Not a commit id.")?;
+    let ranged = format!(
+        "{}/changes?changeScope=RANGE&sinceId={since}&untilId={until}&withComments=false&limit={CHANGES_PAGE}",
+        pull_request_base(repo, id)?
+    );
+    let page = match client::get(server, &ranged).await {
+        // An answer that names its scope and names another one is of a server that did not take
+        // the range: it lists the whole pull request, not what changed since.
+        Ok(answer)
+            if answer.body["properties"]["changeScope"]
+                .as_str()
+                .is_none_or(|scope| scope.eq_ignore_ascii_case("RANGE")) =>
+        {
+            answer.body
+        }
+        _ => {
+            let compared = format!(
+                "{}/compare/changes?from={until}&to={since}&limit={CHANGES_PAGE}",
+                repo.base()
+            );
+            client::get(server, &compared).await?.body
+        }
+    };
+    changed_paths(&page).ok_or_else(|| "Bitbucket named too many changed files.".to_owned())
+}
+
 /// One page of the pull request's activities: comments, approvals, updates.
 pub async fn activities(
     server: &Server,
@@ -620,6 +682,12 @@ pub fn review_diff(diff: &Value) -> ReviewDiff {
             None => file_text(&mut text, path, entry),
         }
     }
+    // The server cut the diff as a whole: the list is not every changed file, and says so.
+    if diff["truncated"] == true {
+        files.push_str(
+            "(Bitbucket cut this diff short: more files changed than are listed here, and their lines are not in the diff.)\n",
+        );
+    }
     ReviewDiff { files, text }
 }
 
@@ -699,27 +767,35 @@ fn draft_anchor(
     let Some(wanted) = line else {
         return Some(anchor);
     };
-    for hunk in entry["hunks"].as_array().into_iter().flatten() {
-        for segment in hunk["segments"].as_array().into_iter().flatten() {
-            let kind = segment["type"].as_str().unwrap_or("CONTEXT");
-            if line_type.is_some_and(|asked| asked != kind) {
-                continue;
-            }
-            for each in segment["lines"].as_array().into_iter().flatten() {
-                if let Some((number, side)) = anchor_of(kind, each) {
-                    if number == wanted {
-                        anchor["line"] = json!(number);
-                        anchor["lineType"] = json!(kind);
-                        anchor["fileType"] = json!(side);
-                        return Some(anchor);
+    let find = |fits: &dyn Fn(&str) -> bool| {
+        for hunk in entry["hunks"].as_array().into_iter().flatten() {
+            for segment in hunk["segments"].as_array().into_iter().flatten() {
+                let kind = segment["type"].as_str().unwrap_or("CONTEXT");
+                if !fits(kind) {
+                    continue;
+                }
+                for each in segment["lines"].as_array().into_iter().flatten() {
+                    if let Some((number, side)) = anchor_of(kind, each) {
+                        if number == wanted {
+                            return Some((number, kind, side));
+                        }
                     }
                 }
             }
         }
-    }
-    // The line is not in the diff under that type: under any type, before giving the line up.
-    if line_type.is_some() {
-        return draft_anchor(diff, path, line, None);
+        None
+    };
+    // Under the type the reviewer named; then, before giving the line up, under any type: a line
+    // of the file as it is now first (a reviewer in a checkout reads those numbers), and a removed
+    // line, which is numbered by the file before the change, only when no other has the number.
+    let found = line_type
+        .and_then(|asked| find(&|kind| kind == asked))
+        .or_else(|| find(&|kind| kind != "REMOVED"))
+        .or_else(|| find(&|kind| kind == "REMOVED"));
+    if let Some((number, kind, side)) = found {
+        anchor["line"] = json!(number);
+        anchor["lineType"] = json!(kind);
+        anchor["fileType"] = json!(side);
     }
     Some(anchor)
 }

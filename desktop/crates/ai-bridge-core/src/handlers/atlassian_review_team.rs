@@ -19,7 +19,13 @@
 //! reviews that part itself. When every reviewer failed there is no review in the checkout. When
 //! the auditor fails, the reports are merged as they are, unchecked: every `bug` and `risk`, then
 //! small things, then unused code, up to [`MERGED_COMMENTS`] comments in all, and the saved review
-//! says so.
+//! says so; but when a part then has no report at all, nobody read it, and the team gives no
+//! review (the diff is read whole instead).
+//!
+//! No auditor runs when the reports leave it nothing to check ([`nothing_to_audit`]): every
+//! reviewer answered from all of its part and none found a `bug`, a `risk` or unused code. The
+//! reports are then merged as they are, and the review does not wait for a turn that could only
+//! tidy small things.
 //!
 //! A reviewer that stopped because the gateway asked for a long wait ([`gateway_rest`]) stops the
 //! team: no auditor runs, and the review ends with the gateway's words, to be made again once the
@@ -249,12 +255,13 @@ fn report_text(
 }
 
 /// What the team answered: the one review, how many reviewers read the pull request, and whether
-/// the auditor checked their reports (false: they were merged unchecked).
+/// the auditor checked their reports (`Some(false)`: it could not, and they were merged unchecked;
+/// `None`: no auditor ran, because no report had anything for one to check).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TeamAnswer {
     pub reply: String,
     pub reviewers: u64,
-    pub audited: bool,
+    pub audited: Option<bool>,
     /// The gateway's words, when the auditor stopped because it asked for a long wait: the
     /// reports were merged unchecked, and the reviews the app starts by itself wait that long.
     pub rest: Option<String>,
@@ -312,46 +319,99 @@ async fn ask(
     }
 }
 
-/// The reviewers' reports merged as they are, when the auditor could not check them: their
-/// summaries one after the other, every `bug` and `risk` once, then small things, then unused
-/// code, up to [`MERGED_COMMENTS`] comments in all. The number is worked out from those comments
-/// when the review is saved, as for every review.
-fn merged(answers: &[Result<String, String>]) -> String {
-    let reviews: Vec<Value> = answers
+/// What a reviewer was asked gave: its answer and whether it came from a turn that was cut short
+/// (its part may be only partly read), or why there is none.
+type Asked = Result<(String, bool), String>;
+
+/// How heavy a comment is, the heaviest first: `bug`, `risk`, a small thing, `unused`.
+fn rank(comment: &Value) -> u8 {
+    match comment["severity"].as_str() {
+        Some("bug") => 0,
+        Some("risk") => 1,
+        Some("unused") => 3,
+        _ => 2,
+    }
+}
+
+/// The reviews in the reviewers' answers, in their order.
+fn reviews_in(answers: &[Result<String, String>]) -> Vec<Value> {
+    answers
         .iter()
         .filter_map(|answer| answer.as_ref().ok())
         .filter_map(|reply| bitbucket::review_json(reply))
-        .collect();
+        .collect()
+}
+
+/// How many reviewers answered with a review.
+fn reviewed(answers: &[Result<String, String>]) -> usize {
+    reviews_in(answers).len()
+}
+
+/// The reviewers' reports merged as they are, with no auditor: every `bug` and `risk` once, then
+/// small things, then unused code, up to [`MERGED_COMMENTS`] comments in all. Two comments on the
+/// same line of the same file are taken as one finding said twice (reviewers who read the same
+/// files find the same things, each in its own words), and the heavier one is kept, so a finding
+/// is not counted once per reviewer. The summaries follow one another; with `one_summary` (every
+/// reviewer read the whole pull request, so each summary is of all of it) only the first is kept.
+/// The number is worked out from those comments when the review is saved, as for every review.
+fn merged(answers: &[Result<String, String>], one_summary: bool) -> String {
+    let reviews = reviews_in(answers);
     let summary = reviews
         .iter()
         .filter_map(|review| review["summary"].as_str())
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
+        .take(if one_summary { 1 } else { usize::MAX })
         .collect::<Vec<_>>()
         .join("\n\n");
-    let mut seen = std::collections::HashSet::new();
-    let mut comments: Vec<Value> = reviews
+    // Each comment with the report it is from.
+    let mut comments: Vec<(usize, Value)> = reviews
         .iter()
-        .flat_map(|review| review["comments"].as_array().cloned().unwrap_or_default())
-        .filter(|comment| {
-            seen.insert((
-                comment["path"].as_str().unwrap_or("").to_owned(),
-                comment["line"].as_u64(),
-                comment["severity"].as_str().unwrap_or("").to_owned(),
-                comment["text"].as_str().unwrap_or("").trim().to_owned(),
-            ))
+        .enumerate()
+        .flat_map(|(report, review)| {
+            review["comments"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .map(move |comment| (report, comment))
         })
         .collect();
-    let rank = |comment: &Value| match comment["severity"].as_str() {
-        Some("bug") => 0,
-        Some("risk") => 1,
-        Some("unused") => 3,
-        _ => 2,
-    };
-    comments.sort_by_key(rank);
+    // Stable: among comments of one weight, the order of the reports stays.
+    comments.sort_by_key(|(_, comment)| rank(comment));
+    let mut lines = std::collections::HashMap::new();
+    let mut said = std::collections::HashSet::new();
+    comments.retain(|(report, comment)| {
+        let path = comment["path"].as_str().unwrap_or("").trim().to_owned();
+        let text = comment["text"].as_str().unwrap_or("").trim().to_owned();
+        if !said.insert((path.clone(), text)) {
+            return false;
+        }
+        // The same line in another reviewer's report: the same finding, which the heavier comment
+        // (it came first) already says. One reviewer's two comments on a line are two findings.
+        match comment["line"].as_u64().filter(|_| !path.is_empty()) {
+            Some(line) => *lines.entry((path, line)).or_insert(*report) == *report,
+            None => true,
+        }
+    });
+    let mut comments: Vec<Value> = comments.into_iter().map(|(_, comment)| comment).collect();
     let important = comments.iter().filter(|comment| rank(comment) < 2).count();
     comments.truncate(important.max(MERGED_COMMENTS));
     json!({"summary": summary, "comments": comments}).to_string()
+}
+
+/// Whether the reports leave an auditor nothing to do: every reviewer answered, none of them from
+/// a part it had only partly read, and no report has a `bug`, a `risk` or an `unused` comment,
+/// which are the ones an auditor checks against the code. What is left is small things at most,
+/// and the review is `ready` whatever an auditor would have made of them.
+fn nothing_to_audit(answers: &[Result<String, String>], cut_short: &[bool]) -> bool {
+    let reviews = reviews_in(answers);
+    reviews.len() == answers.len()
+        && !cut_short.contains(&true)
+        && reviews
+            .iter()
+            .flat_map(|review| review["comments"].as_array().into_iter().flatten())
+            .all(|comment| rank(comment) == 2)
 }
 
 /// The reviewers of `parts` in `checkout` (where the review notes already are), at most `at_once`
@@ -434,14 +494,19 @@ pub(super) async fn review_as_team(
                     }
                 }
                 progress(total, done.fetch_add(1, Ordering::SeqCst) + 1);
-                answer
+                (at, answer)
             }
         })
         .collect();
-    let asked: Vec<Result<(String, bool), String>> = futures_util::stream::iter(asked)
-        .buffered(at_once.max(1))
+    // Unordered: a place is free the moment its reviewer ends, whichever that is (an ordered
+    // buffer keeps a finished one's place until every earlier one ended too). The answers are put
+    // back in the order of the parts.
+    let mut asked: Vec<(usize, Asked)> = futures_util::stream::iter(asked)
+        .buffer_unordered(at_once.max(1))
         .collect()
         .await;
+    asked.sort_by_key(|(at, _)| *at);
+    let asked: Vec<Asked> = asked.into_iter().map(|(_, answer)| answer).collect();
     let cut_short: Vec<bool> = asked
         .iter()
         .map(|answer| matches!(answer, Ok((_, true))))
@@ -470,6 +535,17 @@ pub(super) async fn review_as_team(
             .unwrap_or_else(|| "No reviewer answered with a review.".to_owned());
         return Err(why);
     }
+    // Every reviewer of a team, and the two of a small pull request, read all of it.
+    let whole = parts.iter().all(|part| part.files.is_empty());
+    // Nothing an auditor checks: the reports are the review, and its turn is not waited for.
+    if nothing_to_audit(&answers, &cut_short) {
+        return Ok(TeamAnswer {
+            reply: merged(&answers, whole),
+            reviewers: total,
+            audited: None,
+            rest: None,
+        });
+    }
     let reports = notes.join("reports");
     std::fs::create_dir(&reports).map_err(|error| error.to_string())?;
     for (index, (part, answer)) in parts.iter().zip(&answers).enumerate() {
@@ -496,15 +572,28 @@ pub(super) async fn review_as_team(
         Ok((reply, _)) => Ok(TeamAnswer {
             reply,
             reviewers: total,
-            audited: true,
+            audited: Some(true),
             rest: None,
         }),
+        // A part whose reviewer gave no report was the auditor's to read. With no auditor nobody
+        // read it, and the reports of the other parts are not a review of the pull request: the
+        // review ends here, so the diff is read whole instead (or, when the gateway asked for a
+        // long wait, the review is made again after it).
+        Err(error) if reviewed(&answers) < answers.len() && !whole => {
+            tracing::info!(%error, "the auditor of a pull request's review did not finish and a part has no report");
+            if gateway_rest(&error).is_some() {
+                return Err(error);
+            }
+            Err(format!(
+                "A reviewer gave no report of its part, and the auditor who would have read it did not finish: {error}"
+            ))
+        }
         Err(error) => {
             tracing::info!(%error, "the auditor of a pull request's review did not finish; the reports are merged unchecked");
             Ok(TeamAnswer {
-                reply: merged(&answers),
-                reviewers: total,
-                audited: false,
+                reply: merged(&answers, whole),
+                reviewers: reviewed(&answers) as u64,
+                audited: Some(false),
                 rest: gateway_rest(&error).is_some().then_some(error),
             })
         }
@@ -644,6 +733,9 @@ mod tests {
     const LONG_WAIT: &str =
         "Provider asked to retry after 1800 seconds; wait before sending another message.";
 
+    /// A reviewer's report with a finding an auditor checks.
+    const RISKY: &str = r#"{"summary":"Fine.","score":90,"comments":[{"path":"src/a.rs","line":3,"severity":"risk","text":"r"}]}"#;
+
     fn stopped_by_the_gateway(session: &str) -> Result<Value, String> {
         Ok(json!({"sessionId": session, "result": "", "isError": true, "error": LONG_WAIT}))
     }
@@ -706,7 +798,9 @@ mod tests {
                 .unwrap();
             result(
                 &format!("member-{part}"),
-                &format!(r#"{{"summary":"Member {part}.","comments":[]}}"#),
+                &format!(
+                    r#"{{"summary":"Member {part}.","comments":[{{"path":"src/a.rs","line":{part},"severity":"risk","text":"r{part}"}}]}}"#
+                ),
             )
         });
         let parts = team_parts(vec![
@@ -733,7 +827,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(answer.reviewers, 3);
-        assert!(answer.audited);
+        assert_eq!(answer.audited, Some(true));
         assert_eq!(*progress.lock().unwrap(), [(3, 0), (3, 1), (3, 2), (3, 3)]);
 
         let notes = checkout.path().join(REVIEW_NOTES_DIR);
@@ -877,7 +971,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(answer.reviewers, 3);
-        assert!(answer.audited);
+        assert_eq!(answer.audited, Some(true));
         assert!(answer.reply.contains("Bir hata doğrulandı."));
         assert_eq!(*stages.lock().unwrap(), [Stage::Model, Stage::Verify]);
         assert_eq!(*progress.lock().unwrap(), [(3, 0), (3, 1), (3, 2), (3, 3)]);
@@ -956,7 +1050,8 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(answer.audited);
+        // A part that may be only partly read is the auditor's to check, findings or none.
+        assert_eq!(answer.audited, Some(true));
         let report = std::fs::read_to_string(
             checkout
                 .path()
@@ -1009,7 +1104,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(answer.audited);
+        assert_eq!(answer.audited, Some(true));
         let reports = checkout.path().join(REVIEW_NOTES_DIR).join("reports");
         let first = std::fs::read_to_string(reports.join("reviewer-1.txt")).unwrap();
         assert_eq!(
@@ -1086,7 +1181,7 @@ mod tests {
             if prompt == AUDIT_PROMPT {
                 return stopped_by_the_gateway("audit");
             }
-            result("r", r#"{"summary":"Fine.","score":90,"comments":[]}"#)
+            result("r", RISKY)
         });
         let answer = review_as_team(
             &turn,
@@ -1101,7 +1196,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(!answer.audited);
+        assert_eq!(answer.audited, Some(false));
         assert_eq!(answer.rest.as_deref(), Some(LONG_WAIT));
         // Any other failure of the auditor is no reason to rest.
         let fake = Fake::new();
@@ -1114,7 +1209,7 @@ mod tests {
                         .into(),
                 );
             }
-            result("r", r#"{"summary":"Fine.","score":90,"comments":[]}"#)
+            result("r", RISKY)
         });
         let answer = review_as_team(
             &turn,
@@ -1129,8 +1224,130 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(!answer.audited);
+        assert_eq!(answer.audited, Some(false));
         assert_eq!(answer.rest, None);
+    }
+
+    #[tokio::test]
+    async fn reports_with_nothing_an_auditor_checks_are_the_review_and_no_auditor_runs() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                panic!("nothing to audit");
+            }
+            if prompt.contains("part-1") {
+                return result("r1", r#"{"summary":"Bir.","comments":[]}"#);
+            }
+            result(
+                "r2",
+                r#"{"summary":"İki.","comments":[{"path":"a.rs","line":2,"severity":"nit","text":"n"}]}"#,
+            )
+        });
+        let stages = Mutex::new(Vec::new());
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            2,
+            None,
+            None,
+            &|stage| stages.lock().unwrap().push(stage),
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.reviewers, 2);
+        assert_eq!(answer.audited, None);
+        assert_eq!(answer.rest, None);
+        assert_eq!(*stages.lock().unwrap(), [Stage::Model]);
+        assert_eq!(fake.calls.lock().unwrap().len(), 2);
+        let review: Value = serde_json::from_str(&answer.reply).unwrap();
+        assert_eq!(review["summary"], "Bir.\n\nİki.");
+        assert_eq!(review["comments"].as_array().unwrap().len(), 1);
+
+        // One `unused` is enough to need the auditor: it searches for the name's users.
+        let ok = |text: &str| Ok::<_, String>(text.to_owned());
+        let clean = ok(r#"{"summary":"S","comments":[{"severity":"nit","text":"n"}]}"#);
+        let unused = ok(r#"{"summary":"S","comments":[{"severity":"unused","text":"u"}]}"#);
+        assert!(nothing_to_audit(
+            &[clean.clone(), clean.clone()],
+            &[false, false]
+        ));
+        assert!(!nothing_to_audit(&[clean.clone(), unused], &[false, false]));
+        // So is a part nobody reported on, an answer that is no review, and a part read in part.
+        assert!(!nothing_to_audit(
+            &[clean.clone(), Err("failed".to_owned())],
+            &[false, false]
+        ));
+        assert!(!nothing_to_audit(
+            &[clean.clone(), ok("I read it.")],
+            &[false, false]
+        ));
+        assert!(!nothing_to_audit(&[clean.clone(), clean], &[false, true]));
+    }
+
+    #[tokio::test]
+    async fn a_part_nobody_read_is_no_review_when_the_auditor_fails_too() {
+        let reply = |prompt: &str| {
+            if prompt == AUDIT_PROMPT {
+                return Err("The auditor stopped.".to_owned());
+            }
+            if prompt.contains("part-1") {
+                return Err("The provider refused.".to_owned());
+            }
+            result("r2", RISKY)
+        };
+        // Each reviewer had files of its own: the first part was read by nobody, so what the
+        // second found is not a review of the pull request.
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(move |prompt, _| reply(prompt));
+        let error = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            2,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "A reviewer gave no report of its part, and the auditor who would have read it did not finish: The auditor stopped."
+        );
+        // Each read the whole pull request: the one that answered did review all of it, and the
+        // review says one reviewer read it.
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(move |prompt, _| reply(prompt));
+        let whole = team_parts(vec![
+            member("security-reviewer", "Read.", None),
+            member("sql-reviewer", "Read.", None),
+        ]);
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &whole,
+            2,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.reviewers, 1);
+        assert_eq!(answer.audited, Some(false));
     }
 
     #[tokio::test]
@@ -1184,7 +1401,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(!answer.audited);
+        assert_eq!(answer.audited, Some(false));
         assert_eq!(answer.reviewers, 2);
         let review: Value = serde_json::from_str(&answer.reply).unwrap();
         assert_eq!(review["summary"], "Bir.\n\nİki.");
@@ -1209,14 +1426,67 @@ mod tests {
             Ok(json!({"summary": "", "comments": comments}).to_string())
         };
         let kept: Value =
-            serde_json::from_str(&merged(&[review("nit", 30), review("risk", 25)])).unwrap();
+            serde_json::from_str(&merged(&[review("nit", 30), review("risk", 25)], false)).unwrap();
         let comments = kept["comments"].as_array().unwrap();
         assert_eq!(comments.len(), 25);
         assert!(comments.iter().all(|c| c["severity"] == "risk"));
         assert!(kept.get("score").is_none());
         let few: Value =
-            serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)])).unwrap();
+            serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)], false)).unwrap();
         assert_eq!(few["comments"].as_array().unwrap().len(), MERGED_COMMENTS);
+    }
+
+    #[test]
+    fn a_merge_counts_a_finding_two_reviewers_made_once() {
+        let report = |summary: &str, comments: Value| {
+            Ok::<_, String>(json!({"summary": summary, "comments": comments}).to_string())
+        };
+        // Two reviewers of the whole pull request found the same line, each in its own words and
+        // one of them as a risk: it is one finding, the heavier. One reviewer's two comments on a
+        // line are two findings, and a comment on no line is never taken for another.
+        let answers = [
+            report(
+                "Bir.",
+                json!([
+                    {"path":"a.rs","line":4,"severity":"risk","text":"may panic"},
+                    {"path":"a.rs","line":9,"severity":"nit","text":"rename"},
+                    {"path":"a.rs","line":9,"severity":"nit","text":"no comment"},
+                    {"path":"a.rs","severity":"nit","text":"no test"}
+                ]),
+            ),
+            report(
+                "İki.",
+                json!([
+                    {"path":"a.rs","line":4,"severity":"bug","text":"panics on an empty list"},
+                    {"path":"a.rs","line":9,"severity":"nit","text":"name it better"},
+                    {"path":"a.rs","severity":"nit","text":"no docs"},
+                    {"path":"b.rs","line":4,"severity":"risk","text":"may panic"}
+                ]),
+            ),
+        ];
+        let review: Value = serde_json::from_str(&merged(&answers, true)).unwrap();
+        let texts: Vec<&str> = review["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            texts,
+            [
+                "panics on an empty list",
+                "may panic",
+                "rename",
+                "no comment",
+                "no test",
+                "no docs"
+            ]
+        );
+        assert_eq!(review["comments"][1]["path"], "b.rs");
+        // Each summary is of the whole pull request: one is enough.
+        assert_eq!(review["summary"], "Bir.");
+        let parts: Value = serde_json::from_str(&merged(&answers, false)).unwrap();
+        assert_eq!(parts["summary"], "Bir.\n\nİki.");
     }
 
     #[test]
@@ -1227,12 +1497,15 @@ mod tests {
                 .collect();
             Ok(json!({"summary": "", "comments": comments}).to_string())
         };
-        let ordered: Value = serde_json::from_str(&merged(&[
-            review("unused", 1),
-            review("nit", 1),
-            review("risk", 1),
-            review("bug", 1),
-        ]))
+        let ordered: Value = serde_json::from_str(&merged(
+            &[
+                review("unused", 1),
+                review("nit", 1),
+                review("risk", 1),
+                review("bug", 1),
+            ],
+            false,
+        ))
         .unwrap();
         let severities: Vec<&str> = ordered["comments"]
             .as_array()
@@ -1243,7 +1516,8 @@ mod tests {
         assert_eq!(severities, ["bug", "risk", "nit", "unused"]);
 
         let cut: Value =
-            serde_json::from_str(&merged(&[review("unused", 15), review("nit", 30)])).unwrap();
+            serde_json::from_str(&merged(&[review("unused", 15), review("nit", 30)], false))
+                .unwrap();
         let comments = cut["comments"].as_array().unwrap();
         assert_eq!(comments.len(), MERGED_COMMENTS);
         assert!(comments.iter().all(|c| c["severity"] == "nit"));

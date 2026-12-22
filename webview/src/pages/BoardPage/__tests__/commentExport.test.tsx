@@ -66,6 +66,16 @@ describe('what the PDF export offers and writes', () => {
     expect(entries[3]).toMatchObject({ author: 'AI Bridge review', severity: 'bug', date: '2026-11-21T08:00:00Z' });
   });
 
+  it('lists a reply once when Bitbucket gives it as an activity of its own too, and keeps one whose comment is not on the page', () => {
+    const reply = activities[0].comment!.comments![0];
+    const page: BitbucketActivity[] = [
+      { id: 9, action: 'COMMENTED', commentAction: 'REPLIED', comment: { id: 90, text: 'To an older comment', author: { name: 'can' } } },
+      { id: 8, action: 'COMMENTED', commentAction: 'REPLIED', comment: reply },
+      ...activities,
+    ];
+    expect(exportEntries(page, null, 'r').map(entry => entry.id)).toEqual(['comment:90', 'comment:10', 'comment:11', 'comment:20']);
+  });
+
   it('writes only the chosen ones, each with its author, date, place and severity, in Turkish', async () => {
     await i18n.changeLanguage('tr');
     const entries = exportEntries(activities, review, 'AI Bridge incelemesi');

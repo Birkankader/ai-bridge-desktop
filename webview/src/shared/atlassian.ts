@@ -597,6 +597,17 @@ export interface BitbucketReviewTeam {
   icon?: string;
 }
 
+/** What a saved review says of the one it replaced (`BitbucketReviewRecord.previous`). */
+export interface BitbucketReviewPrevious {
+  commit?: string | null;
+  score?: number | null;
+  verdict?: BitbucketReviewVerdict | null;
+  reviewedAt?: string | null;
+  kept: number;
+  gone: number;
+  new: number;
+}
+
 /**
  * A finished review as `~/.ai-bridge/atlassian-reviews.json` keeps it. The app's own reading of
  * the pull request at `commit`: nothing in it is on Bitbucket.
@@ -625,9 +636,23 @@ export interface BitbucketReviewRecord {
   team?: BitbucketReviewTeam | null;
   /**
    * With `reviewers`: true when the auditor checked their findings and wrote the review, false
-   * when it could not finish and their reports were merged unchecked.
+   * when it could not finish and their reports were merged unchecked. Absent when no auditor ran,
+   * because every reviewer reported and none found anything an auditor checks (a bug, a risk or
+   * unused code): their reports are the review.
    */
   audited?: boolean;
+  /**
+   * What became of the review this one replaced: the commit that one was of, its number and
+   * verdict, and how many of its findings are still found (`kept`, in the same words on the same
+   * file), no longer found (`gone`), and how many of this one's it did not have (`new`). Absent on
+   * the first review of a pull request and on an older record.
+   */
+  previous?: BitbucketReviewPrevious | null;
+  /**
+   * In a review after one of an earlier commit that read the branch: how many new findings that
+   * were not a bug, in files that have not changed since, the app left out. Absent when none.
+   */
+  heldBack?: number;
   summary: string;
   drafts: BitbucketReviewDraft[];
   /** 0 to 100: how ready the change is to merge as it stands, in the reviewer's opinion. */

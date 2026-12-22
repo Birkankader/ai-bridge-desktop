@@ -904,7 +904,10 @@ pub(super) async fn write_commit_message(ctx: Ctx, request: Envelope) -> Handler
 /// What the review of a working tree is shown: every tracked change against `HEAD`, staged or not;
 /// in a repository with no commit yet, what is staged. Files Git does not track are not in it.
 async fn review_diff(git: &SafeGit, root: &str) -> Result<String, GitError> {
-    let blanks = git.blanked_filters(root).await?;
+    let mut blanks = git.blanked_filters(root).await?;
+    // Paths as they are, not escaped byte by byte: a file whose name has a letter outside ASCII
+    // would otherwise be named in the diff by a path no comment could be put on.
+    blanks.push("core.quotepath=false".to_owned());
     let diff = |against: &'static [&'static str]| {
         let mut args: Vec<&str> = vec![
             "diff",
@@ -1023,11 +1026,13 @@ pub(super) async fn review_changes(ctx: Ctx, request: Envelope) -> HandlerResult
         }
     };
     let system = format!(
-        "You review the uncommitted changes of a Git working tree from their diff alone, before they are committed. {}",
+        "You review the uncommitted changes of a Git working tree from their diff alone, before they are committed: you cannot read the rest of the code, so do not guess what it does. Comment only on what the diff itself shows: a doubt that depends on code you cannot see (whether a caller checks a value, whether it can be empty, whether something is handled elsewhere) is not a finding, so leave it out rather than ask. The code you cannot see is never a reason for a higher severity, and call something `unused` only when the diff itself shows that nothing uses it. {}",
         super::atlassian_work::REVIEW_FORMAT
     );
     let context = format!("Uncommitted changes, {files} file(s):\n\nDiff:\n{shown}");
-    let reply = match ask_model_counting(
+    // The profile's own model, never its side model: the number is the one the Board would give
+    // the same change, and the Board's reviews run on this model.
+    let reply = match ask_model_as_counting(
         &profile,
         &system,
         context,
@@ -1288,8 +1293,8 @@ fn reply_chars(raw: &Value) -> u64 {
 }
 
 /// [`ask_model_counting`] with exactly the model `profile` names, for a request whose model was
-/// chosen (an agent file that names one): no side model in front of it and no second try. Its
-/// one caller, a pull request's review, shows the progress, so there is no variant without it.
+/// chosen (an agent file that names one) or must be the chat's own (a review, whose number must not
+/// depend on which model happened to read it): no side model in front of it and no second try.
 pub(super) async fn ask_model_as_counting(
     profile: &crate::native::config::Profile,
     system: &str,

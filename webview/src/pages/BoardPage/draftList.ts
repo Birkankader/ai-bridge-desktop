@@ -2,14 +2,14 @@ import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffSegment } from '@/sha
 import { diffPath } from './DiffView';
 import type { Draft } from './reviewDrafts';
 
-/** The kinds a review's findings are filtered by, the worst first: bug, risk, nit, unused, then a word of the reviewer's own as `other`. */
-export const KINDS = ['bug', 'risk', 'nit', 'unused', 'other'] as const;
+/** The kinds a review's findings are filtered by, the worst first: bug, risk, nit, unused, a word of the reviewer's own counting as `nit`, as the core counts it. */
+export const KINDS = ['bug', 'risk', 'nit', 'unused'] as const;
 export type Kind = typeof KINDS[number];
 
-const RANK: Record<Kind, number> = { bug: 0, risk: 1, nit: 2, unused: 3, other: 4 };
+const RANK: Record<Kind, number> = { bug: 0, risk: 1, nit: 2, unused: 3 };
 
 export function kindOf(severity: string | undefined): Kind {
-  return severity === 'bug' || severity === 'risk' || severity === 'nit' || severity === 'unused' ? severity : 'other';
+  return severity === 'bug' || severity === 'risk' || severity === 'unused' ? severity : 'nit';
 }
 
 /**
@@ -27,7 +27,7 @@ export function choosableDrafts(drafts: readonly Draft[]): Draft[] {
 
 /** How many findings of each kind, of the ones given. */
 export function kindCounts(drafts: readonly Draft[]): Record<Kind, number> {
-  const counts: Record<Kind, number> = { bug: 0, risk: 0, nit: 0, unused: 0, other: 0 };
+  const counts: Record<Kind, number> = { bug: 0, risk: 0, nit: 0, unused: 0 };
   for (const draft of drafts) counts[kindOf(draft.severity)] += 1;
   return counts;
 }

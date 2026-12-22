@@ -12,10 +12,11 @@ import { isRemotePage } from '@/config/environment';
 import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
-import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketPullRequest, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
+import { MessageType, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketPullRequest, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { isCloneOf } from './cloneOptions';
 import { exportEntries } from './commentExport';
 import { buildEntries, fixDefaults } from './commentFix';
+import { commentActivities } from './commentThreads';
 import { DiffView, anchorLabel, type DiffFocus } from './DiffView';
 import { anchorSide, choosableDrafts, openDrafts } from './draftList';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
@@ -27,8 +28,9 @@ import { reviewKey } from './readiness';
 import { Avatar, BranchPair, ScoreRing, ago, readDiffAlone, useReviewerName } from './ReviewMarks';
 import { usualDurations } from './ReviewProgress';
 import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
-import { clearReview, currentReview, seedReview, setReview, takeMarks, updateDraft, useReview } from './reviewDrafts';
+import { currentReview, seedReview, setReview, takeDiscarded, takeMarks, takeUnposted, updateDraft, useReview, type GoneDrafts } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
+import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { useReviews } from './useReviews';
 import { useReviewTeams } from './useReviewTeams';
 import { DIFF_ONLY, messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
@@ -39,6 +41,8 @@ type Tab = 'changes' | 'activity' | 'review';
 type Verdict = 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED';
 /** How many reviewers' tiles the header draws before it says how many more there are. */
 const STACK = 4;
+/** Asked again when the user comes back to the window: the author may have pushed, a build ended. */
+const ASKED_ON_RETURN = [[MessageType.GET_BITBUCKET_PULL_REQUEST]];
 
 function when(value: number | undefined, language: string): string {
   return value ? new Date(value).toLocaleString(language) : '';
@@ -143,6 +147,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   const { t, i18n } = useTranslation('board');
   const actions = useWorkActions();
   const query = usePullRequest(pullRequest);
+  useRefreshOnReturn(ASKED_ON_RETURN);
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -192,12 +197,25 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
         ...(team ? { team: { id: team.template.id, name: team.template.name, agents: team.agents, color: team.template.color, icon: team.template.icon } } : {}),
       }
       : null;
-  // The saved review's drafts come into the window once; a newer review brings its own.
+  // Drafts that left the window leave the saved review too; the window takes its number from the answer.
+  const discard = async (gone: GoneDrafts, remember: boolean) => {
+    const record = await actions.discardDrafts(pullRequest, gone, remember);
+    if (record) takeMarks(pullRequest, record);
+  };
+  // What the user discarded one by one, made final.
+  const sendDiscarded = () => discard(takeDiscarded(pullRequest), true);
+  const latest = useRef({ discard, sendDiscarded });
+  latest.current = { discard, sendDiscarded };
+  // The saved review's drafts come into the window once; a newer review brings its own, and what was
+  // discarded on the one it replaces still goes out.
   const saved = live?.review ?? null;
-  useEffect(() => { seedReview(pullRequest, saved); }, [pullRequest, saved]);
+  useEffect(() => { void latest.current.discard(seedReview(pullRequest, saved), true); }, [pullRequest, saved]);
+  // A review that starts by itself is told the findings that stand: a discarded one is not among them.
+  const underway = live?.state === 'reviewing';
+  useEffect(() => { if (underway) void latest.current.sendDiscarded(); }, [underway]);
 
-  const comments = useMemo(() => (data?.activities?.values ?? []).filter((activity): activity is BitbucketActivity & { comment: BitbucketComment } => (
-    activity.action === 'COMMENTED' && Boolean(activity.comment))), [data]);
+  // Each thread once: Bitbucket gives a reply under its comment and as an activity of its own.
+  const comments = useMemo(() => commentActivities(data?.activities?.values ?? []), [data]);
   // A discarded draft is gone from every list but its own row, which can still take it back.
   const kept = useMemo(() => (review ? { ...review, drafts: review.drafts.filter(draft => !draft.discarded) } : null), [review]);
   // What the PDF export offers: every comment and reply, then the drafts as this window holds them.
@@ -246,7 +264,9 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     setAsked(true);
     setError('');
     try {
-      setReview(pullRequest, await actions.review(pullRequest, place, team?.template.id ?? null));
+      // First what the user discarded, so the new review is not told to keep it.
+      await sendDiscarded();
+      void discard(setReview(pullRequest, await actions.review(pullRequest, place, team?.template.id ?? null)), true);
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -265,12 +285,13 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     } catch {
       // Not compared: what the user chose goes out as before.
     }
-    const now = choosableDrafts(currentReview(pullRequest)?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
+    const chosen = currentReview(pullRequest);
+    const now = choosableDrafts(chosen?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
     if (skipped > 0) toast(t('review.saidSkipped', { count: skipped }));
     let posted = 0;
     for (const draft of now) {
       try {
-        await actions.comment(pullRequest, draft.text.trim(), draft.anchor as BitbucketAnchor | undefined, draft.draftId);
+        await actions.comment(pullRequest, draft.text.trim(), draft.anchor as BitbucketAnchor | undefined, draft.draftId, chosen?.reviewedAt);
         updateDraft(pullRequest, draft.id, { posted: true, selected: false, error: undefined });
         posted += 1;
       } catch (caught) {
@@ -306,10 +327,12 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
       setMerging(false);
     }
   };
+  // The ones discarded one by one before go out as such; the rest are cleared and not remembered.
+  // The review stays, with its posted drafts and the number the core works out from them.
   const discardAll = () => {
-    const ids = (review?.drafts ?? []).filter(draft => !draft.posted).flatMap(draft => (draft.draftId === undefined ? [] : [draft.draftId]));
-    clearReview(pullRequest);
-    void actions.discardDrafts(pullRequest, ids);
+    const dismissed = takeDiscarded(pullRequest);
+    const cleared = takeUnposted(pullRequest);
+    void discard(dismissed, true).then(() => discard(cleared, false));
   };
   // A draft's line, or its file, in the Changes tab.
   const showLine = (anchor: BitbucketAnchor) => {
@@ -549,7 +572,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
               onStart={() => void startReview()}
               onDiscardAll={discardAll}
               onShowLine={showLine}
-              onDiscarded={ids => void actions.discardDrafts(pullRequest, ids, true)}
+              onDiscarded={() => void sendDiscarded()}
             />
           )}
           {data && tab !== 'review' && (

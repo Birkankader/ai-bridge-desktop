@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { BitbucketActivity, BitbucketComment, BitbucketPullRequest } from '@/shared';
+import { commentActivities } from './commentThreads';
 import type { Draft, Review } from './reviewDrafts';
 import type { PullRequestRef } from './useWork';
 
@@ -68,10 +69,7 @@ export function exportEntries(activities: BitbucketActivity[], review: Review | 
     });
     for (const reply of comment.comments ?? []) thread(reply, depth + 1, root, resolved, path, line);
   };
-  for (const activity of activities) {
-    if (activity.action !== 'COMMENTED' || !activity.comment) continue;
-    const anchor = activity.commentAnchor;
-    const comment = activity.comment;
+  for (const { comment, commentAnchor: anchor } of commentActivities(activities)) {
     thread(comment, 0, `comment:${comment.id}`, isResolved(comment), anchor?.path || undefined, anchor?.path ? anchor.line : undefined);
   }
   for (const draft of review?.drafts ?? []) entries.push(draftEntry(draft, review, reviewer));

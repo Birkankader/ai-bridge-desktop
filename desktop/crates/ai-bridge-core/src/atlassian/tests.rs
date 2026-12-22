@@ -1865,6 +1865,73 @@ fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
 }
 
 #[test]
+fn a_comment_whose_line_type_is_wrong_or_missing_goes_to_the_line_the_change_has() {
+    // Line 2 is both the line the change removes (old 2) and the one it adds (new 2). A reviewer
+    // who names the wrong type, or none, means the code as it is now: never the removed line.
+    let reply = "{\"summary\":\"S\",\"comments\":[\
+        {\"path\":\"src/a.rs\",\"line\":2,\"lineType\":\"CONTEXT\",\"text\":\"wrong type\"},\
+        {\"path\":\"src/a.rs\",\"line\":2,\"text\":\"no type\"},\
+        {\"path\":\"src/a.rs\",\"line\":2,\"lineType\":\"REMOVED\",\"text\":\"the removed one\"},\
+        {\"path\":\"gone.txt\",\"line\":1,\"lineType\":\"ADDED\",\"text\":\"only removed lines\"}]}";
+    let drafts = super::bitbucket::review_drafts(reply, &sample_diff()).unwrap();
+    let anchors: Vec<Value> = drafts["drafts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|draft| json!([draft["anchor"]["lineType"], draft["anchor"]["fileType"]]))
+        .collect();
+    assert_eq!(
+        anchors,
+        [
+            json!(["ADDED", "TO"]),
+            json!(["ADDED", "TO"]),
+            json!(["REMOVED", "FROM"]),
+            json!(["REMOVED", "FROM"]),
+        ],
+        "{drafts}"
+    );
+}
+
+#[test]
+fn a_diff_bitbucket_cut_short_says_so_to_the_reviewer() {
+    let mut diff = sample_diff();
+    assert!(!super::bitbucket::review_diff(&diff)
+        .files
+        .contains("cut this diff short"));
+    diff["truncated"] = json!(true);
+    let read = super::bitbucket::review_diff(&diff);
+    assert!(
+        read.files
+            .contains("Bitbucket cut this diff short: more files changed than are listed here"),
+        "{}",
+        read.files
+    );
+}
+
+#[test]
+fn the_paths_that_changed_since_a_commit_are_known_only_from_a_whole_answer() {
+    let page = json!({"isLastPage": true, "values": [
+        {"path": {"toString": "src/a.rs"}},
+        {"path": {"toString": "src/new.rs"}, "srcPath": {"toString": "src/old.rs"}},
+        {"path": {"toString": "src/a.rs"}},
+    ]});
+    assert_eq!(
+        super::bitbucket::changed_paths(&page).unwrap(),
+        ["src/a.rs", "src/new.rs", "src/old.rs"]
+    );
+    // Nothing changed is an answer; more pages, or no list at all, is not: a list with files
+    // missing would read as "these did not change".
+    assert_eq!(
+        super::bitbucket::changed_paths(&json!({"values": []})).unwrap(),
+        Vec::<String>::new()
+    );
+    let mut more = page.clone();
+    more["isLastPage"] = json!(false);
+    assert!(super::bitbucket::changed_paths(&more).is_none());
+    assert!(super::bitbucket::changed_paths(&json!({"errors": []})).is_none());
+}
+
+#[test]
 fn a_path_the_reviewer_wrote_loosely_still_finds_its_file_of_the_diff() {
     let mut diff = sample_diff();
     let entries = diff["diffs"].as_array_mut().unwrap();

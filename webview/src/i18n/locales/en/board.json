@@ -345,6 +345,9 @@
       "teamOf_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. An auditor checked their findings against the code and merged them into this review.",
       "teamOfUnaudited_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. The auditor could not finish, so the findings are merged here unchecked.",
       "teamOfUnaudited_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. The auditor could not finish, so their findings are merged here unchecked.",
+      "teamClean": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
+      "teamOfClean_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. It found nothing an auditor checks against the code (no bug, risk or unused code), so its report is the review.",
+      "teamOfClean_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
       "teamFallback": "Reviewed from the diff alone, because the team {{team}} could not review in a checkout: {{reason}}",
       "teamLeftOut": "Left out because they are off or missing: {{agents}}."
     },
@@ -393,6 +396,12 @@
       "notYet": "Not reviewed yet"
     },
     "notYet": "A review writes nothing to Bitbucket. Its comments wait here as drafts until you post them.",
+    "previous": "Since the review before it ({{score}}/100): {{kept}} still found, {{gone}} no longer found, {{new}} new.",
+    "previousNoScore": "Since the review before it: {{kept}} still found, {{gone}} no longer found, {{new}} new.",
+    "previousTitle": "This review checked the findings of the review it replaced one by one: the ones the code still has stayed in the same words, and the ones that were fixed or shown wrong left the list.",
+    "heldBack_one": "{{count}} new small finding in code that has not changed since that review was left out.",
+    "heldBack_other": "{{count}} new small findings in code that has not changed since that review were left out.",
+    "heldBackTitle": "The review before read that code. A later review adds only bugs it can show with a concrete case to files that did not change; new risks, small things and unused code there are left out.",
     "source": {
       "agent": "Read the branch",
       "diff": "Diff only",
@@ -425,8 +434,7 @@
       "bug": "Bug",
       "risk": "Risk",
       "nit": "Small thing",
-      "unused": "Unused code",
-      "other": "Other"
+      "unused": "Unused code"
     },
     "kindHint": {
       "unused": "Nothing uses this code; it can be removed. It does not lower the score."
@@ -564,7 +572,7 @@
       },
       "agent": {
         "blocked": "{{reviewer}} found something to fix before merging.",
-        "changes": "{{reviewer}} suggests changes. Bitbucket itself does not stand in the way.",
+        "changes": "{{reviewer}} suggests changes.",
         "reviewing": "{{reviewer}} is reading the change now.",
         "queued": "The review is waiting for its turn.",
         "none": "No review yet. Start one on the Review drafts tab.",
