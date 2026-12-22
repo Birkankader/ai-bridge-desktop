@@ -78,7 +78,7 @@ import {
   type Point,
   type Walk,
 } from './wander';
-import { SANTA_HAT, wearKey, type Wear } from './wear';
+import { newYearWear, wearKey, type Wear } from './wear';
 
 /**
  * The office room: a small diorama seen from above at an angle, one desk seat per person, drawn
@@ -2565,9 +2565,9 @@ export class OfficeScene {
     return `${lookKey(person.look)}|${wearKey(person.wear)}|${this.season ?? ''}`;
   }
 
-  /** The clothes with the season's own: at New Year a Santa hat on everyone. */
+  /** The clothes with the season's own: at New Year a Santa hat on everyone but who wears a New Year hat already. */
   private seasonWear(wear: Wear | undefined): Wear | undefined {
-    return this.season === 'newyear' ? { ...wear, hat: SANTA_HAT } : wear;
+    return this.season === 'newyear' ? newYearWear(wear) : wear;
   }
 
   /**

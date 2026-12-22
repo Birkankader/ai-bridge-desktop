@@ -1,6 +1,6 @@
 //! The admin pages: the office with names (`GET /`), one person and everything the admin can do to
-//! them (`GET /admin/person`), the songs of the music box (`GET /admin/music`), the rules and the
-//! password (`GET /admin/settings`) and the login.
+//! them (`GET /admin/person`), the songs of the music box (`GET /admin/music`), the campaigns of the
+//! shop (`GET /admin/campaigns`), the rules and the password (`GET /admin/settings`) and the login.
 //!
 //! This is the one place names leave the server next to token counts, and the one place anything in
 //! the office can be changed by hand, so it is closed by default: without a password only the server
@@ -17,12 +17,16 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
 use crate::auth::encode_component;
-use crate::catalog::Area;
+use crate::campaigns::{
+    may_be_given, summary, thing_name, Campaign, Group, Offer, Status, When, COIN, MAX_CAMPAIGNS,
+    MAX_CAMPAIGN_NAME, MAX_FREEBIES, MAX_PERCENT,
+};
+use crate::catalog::{Area, Catalog, Season};
 use crate::moderation::{AdminDetail, Flag, LogEntry, Rules};
 use crate::music::Song;
 use crate::scene::{day_name, Scene, ThemeChoice};
 use crate::songs::{length_text, MAX_SONGS, MAX_SONG_TEXT};
-use crate::state::{AdminPerson, AdminView, Ranked, RoomState};
+use crate::state::{AdminPerson, AdminView, Ranked, RoomState, State};
 
 /// Escapes text for HTML element content and quoted attributes. Every string a client sent (names,
 /// ids, app versions) goes through here before it is put in the page.
@@ -172,7 +176,7 @@ td.rank { width:2.5em; color:var(--soft); font-variant-numeric:tabular-nums; }
 form.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
 form.inline { display:inline; }
 label { font-size:13px; color:var(--soft); }
-input[type=text], input[type=password], input[type=number], select, textarea { font:inherit; color:inherit; background:#fff;
+input[type=text], input[type=password], input[type=number], input[type=date], select, textarea { font:inherit; color:inherit; background:#fff;
   border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-width:0; }
 textarea { width:100%; min-height:64px; resize:vertical; }
 button { font:inherit; font-weight:600; color:#fff; background:var(--accent); border:none;
@@ -187,6 +191,17 @@ button.link { background:none; color:var(--accent); padding:0; font-weight:norma
 .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
 .stat b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
 .stat span { color:var(--soft); font-size:13px; }
+fieldset { border:1px solid var(--line); border-radius:12px; margin:14px 0; padding:10px 14px 12px; }
+legend { font-weight:600; font-size:14px; padding:0 6px; }
+.picks { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:4px 14px; margin:6px 0; }
+.picks label { color:var(--ink); }
+details { margin-top:8px; }
+summary { cursor:pointer; font-size:14px; }
+.campaign { border-top:1px solid var(--line); padding:14px 0; }
+.campaign:first-of-type { border-top:none; padding-top:0; }
+.campaign p { margin:4px 0; }
+.campaign b { font-size:16px; }
+.tag.on { color:var(--work); background:var(--work-bg); }
 .login { max-width:380px; margin:12vh auto 0; }
 .login input { width:100%; margin:6px 0 12px; }
 "#;
@@ -213,7 +228,7 @@ fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
 /// whether there is one to log out of.
 fn nav(csrf: &str, session: bool) -> String {
     let mut out = String::from(
-        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/campaigns\">Kampanyalar</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
     );
     if session {
         let _ = write!(
@@ -1125,6 +1140,269 @@ pub fn music_page(view: &MusicPage, csrf: &str, session: bool, notice: &Notice) 
     page.push_str("</section>\n");
     foot(&mut page);
     page
+}
+
+/// The names of the shop's areas over the lists of its things.
+const AREAS: [(Area, &str); 4] = [
+    (Area::Desk, "Masa eşyaları"),
+    (Area::Wear, "Kıyafetler"),
+    (Area::Room, "Ofis eşyaları"),
+    (Area::Gift, "Hediyeler"),
+];
+
+/// The campaigns (`GET /admin/campaigns`): every one with where it stands and what came of it, with a
+/// switch (`POST /admin/campaigns/switch`) and a way to delete it (`POST /admin/campaigns/remove`), and
+/// the form that adds one or changes the one `id` names (`POST /admin/campaigns`), holding `offer`.
+pub fn campaigns_page(
+    state: &State,
+    id: Option<u64>,
+    offer: &Offer,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let mut page = String::with_capacity(32 * 1024);
+    head(
+        &mut page,
+        "Kampanyalar · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+    let campaigns = state.campaigns();
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Kampanyalar <small>{} kampanya, en çok {MAX_CAMPAIGNS}</small></h2>",
+        campaigns.len()
+    );
+    if campaigns.is_empty() {
+        page.push_str("<p class=\"empty\">Henüz kampanya yok. Aşağıdaki formla ekleyin ya da hazır yılbaşı kampanyasından başlayın.</p>\n");
+    }
+    for campaign in campaigns.iter().rev() {
+        campaign_row(&mut page, state, campaign, csrf);
+    }
+    page.push_str("<p><a href=\"/admin/campaigns?template=newyear#form\">Hazır yılbaşı kampanyasını forma doldur</a></p>\n");
+    page.push_str("<p class=\"hint\">İndirimler üst üste binmez: bir eşyayı birkaç kampanya kapsıyorsa en yüksek indirim geçerlidir. Kampanya bitince fiyatlar eski hâline döner, alınan ve verilen eşyalar sahibinde kalır.</p>\n</section>\n");
+    campaign_form(&mut page, state.catalog(), id, offer, csrf);
+    foot(&mut page);
+    page
+}
+
+/// One campaign of the list.
+fn campaign_row(page: &mut String, state: &State, campaign: &Campaign, csrf: &str) {
+    let offer = &campaign.offer;
+    let (class, label) = match state.campaign_status(campaign) {
+        Status::Running => ("on", "sürüyor"),
+        Status::Waiting => ("flag", "bekliyor"),
+        Status::Over => ("grey", "bitti"),
+        Status::Off => ("grey", "kapalı"),
+    };
+    let days = match (&offer.from, &offer.until) {
+        (Some(from), Some(until)) => format!("{} – {}", day(from), day(until)),
+        (Some(from), None) => format!("{} gününden başlayarak", day(from)),
+        (None, Some(until)) => format!("{} gününün sonuna kadar", day(until)),
+        (None, None) => "tarih sınırı yok".to_owned(),
+    };
+    let theme = if offer.when == When::NewYear {
+        " · yalnız yılbaşı teması açıkken"
+    } else {
+        ""
+    };
+    let _ = writeln!(
+        page,
+        "<div class=\"campaign\"><p><b>{}</b><span class=\"tag {class}\">{label}</span></p>\
+         <p>{}</p><p class=\"meta\">{days}{theme}</p>",
+        escape(&offer.name),
+        escape(&summary(offer, state.catalog())),
+    );
+    let spent = campaign
+        .people
+        .values()
+        .fold(0u64, |sum, tally| sum.saturating_add(tally.spent));
+    let buyers = campaign
+        .people
+        .values()
+        .filter(|tally| tally.spent > 0)
+        .count();
+    let _ = write!(
+        page,
+        "<p class=\"meta\">{buyers} kişi {} token harcadı",
+        thousands(spent)
+    );
+    for freebie in &offer.freebies {
+        let given = campaign
+            .people
+            .values()
+            .filter(|tally| tally.got.contains(&freebie.item))
+            .count();
+        let _ = write!(
+            page,
+            " · {}: {given} kişiye verildi",
+            escape(&thing_name(&freebie.item, state.catalog()))
+        );
+    }
+    page.push_str("</p>\n");
+    let (to, word) = if offer.on {
+        ("0", "Kapat")
+    } else {
+        ("1", "Aç")
+    };
+    let _ = writeln!(
+        page,
+        "<form method=\"post\" action=\"/admin/campaigns/switch\" class=\"inline\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"id\" value=\"{id}\">\
+         <input type=\"hidden\" name=\"on\" value=\"{to}\"><button class=\"small\">{word}</button></form> \
+         <a href=\"/admin/campaigns?edit={id}#form\">Düzenle</a> \
+         <form method=\"post\" action=\"/admin/campaigns/remove\" class=\"inline\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"id\" value=\"{id}\">\
+         <button class=\"quiet small\">Sil</button></form></div>",
+        csrf = escape(csrf),
+        id = campaign.id,
+    );
+}
+
+fn ticked(on: bool) -> &'static str {
+    if on {
+        " checked"
+    } else {
+        ""
+    }
+}
+
+/// The form of a campaign: its name and days, the discount with what it covers, and the freebies.
+fn campaign_form(page: &mut String, catalog: &Catalog, id: Option<u64>, offer: &Offer, csrf: &str) {
+    let title = if id.is_some() {
+        "Kampanyayı düzenle"
+    } else {
+        "Yeni kampanya"
+    };
+    let _ = writeln!(
+        page,
+        "<section class=\"card\" id=\"form\">\n<h2>{title}</h2>\n\
+         <form method=\"post\" action=\"/admin/campaigns\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">",
+        escape(csrf)
+    );
+    if let Some(id) = id {
+        let _ = writeln!(page, "<input type=\"hidden\" name=\"id\" value=\"{id}\">");
+    }
+    let date = |key: &Option<String>| escape(key.as_deref().unwrap_or_default());
+    let season = offer.when == When::NewYear;
+    let _ = writeln!(
+        page,
+        "<p><label>Kampanyanın adı (ofistekiler görür)<br><input type=\"text\" name=\"name\" value=\"{}\" maxlength=\"{MAX_CAMPAIGN_NAME}\" size=\"40\" required style=\"max-width:100%\"></label></p>\
+         <p class=\"side\"><label>Ne zaman<br><select name=\"when\">\
+         <option value=\"always\"{}>Seçilen günlerde</option>\
+         <option value=\"newyear\"{}>Yalnız yılbaşı teması açıkken</option></select></label> \
+         <label>İlk gün<br><input type=\"date\" name=\"from\" value=\"{}\"></label> \
+         <label>Son gün<br><input type=\"date\" name=\"until\" value=\"{}\"></label></p>\
+         <p class=\"hint\">Günleri boş bırakırsanız sınır olmaz; ikisi de kampanyaya dahildir. Yılbaşı teması kendiliğinden 15 Aralık – 6 Ocak arasında açılır; <a href=\"/admin/settings\">Kurallar ve şifre</a> sayfasından elle de açabilirsiniz.</p>",
+        escape(&offer.name),
+        if season { "" } else { " selected" },
+        if season { " selected" } else { "" },
+        date(&offer.from),
+        date(&offer.until),
+    );
+
+    let _ = writeln!(
+        page,
+        "<fieldset><legend>İndirim</legend>\
+         <p><label>Yüzde kaç <input type=\"number\" name=\"percent\" min=\"0\" max=\"{MAX_PERCENT}\" value=\"{}\" style=\"width:5.5em\"></label></p>\
+         <p class=\"hint\">İndirim istemiyorsanız 0 bırakın. Kapsadıklarını seçin:</p><div class=\"picks\">",
+        offer.percent
+    );
+    for group in Group::EVERY {
+        let _ = writeln!(
+            page,
+            "<label><input type=\"checkbox\" name=\"group\" value=\"{}\"{}> {}</label>",
+            group.code(),
+            ticked(offer.groups.contains(&group)),
+            group.label()
+        );
+    }
+    let _ = writeln!(
+        page,
+        "</div><details{}><summary>Tek tek eşya seç</summary>",
+        if offer.items.is_empty() { "" } else { " open" }
+    );
+    for (area, name) in AREAS {
+        let _ = writeln!(page, "<h3>{name}</h3><div class=\"picks\">");
+        for item in catalog
+            .items()
+            .iter()
+            .filter(|item| item.area == area && !item.admin_only())
+        {
+            let season = if item.season == Some(Season::NewYear) {
+                " ❄"
+            } else {
+                ""
+            };
+            let _ = writeln!(
+                page,
+                "<label><input type=\"checkbox\" name=\"item\" value=\"{}\"{}> {}{season}</label>",
+                escape(&item.id),
+                ticked(offer.items.contains(&item.id)),
+                escape(&thing_name(&item.id, catalog)),
+            );
+        }
+        page.push_str("</div>\n");
+    }
+    page.push_str("</details></fieldset>\n");
+
+    page.push_str("<fieldset><legend>Eşantiyonlar</legend><p class=\"hint\">Her kişiye bir kez verilir. Harcama 0 ya da boşsa ofise gelen herkes alır; değilse kampanya boyunca dükkânda bu kadar token harcayan alır.</p>\n");
+    for row in 0..MAX_FREEBIES {
+        let chosen = offer.freebies.get(row);
+        let _ = write!(
+            page,
+            "<p class=\"side\"><label>{}. eşantiyon<br><select name=\"free{row}\"><option value=\"\">Yok</option>",
+            row + 1
+        );
+        let option = |page: &mut String, id: &str| {
+            let _ = write!(
+                page,
+                "<option value=\"{}\"{}>{}</option>",
+                escape(id),
+                if chosen.is_some_and(|freebie| freebie.item == id) {
+                    " selected"
+                } else {
+                    ""
+                },
+                escape(&thing_name(id, catalog)),
+            );
+        };
+        option(page, COIN);
+        for (area, name) in AREAS {
+            if area == Area::Gift {
+                continue;
+            }
+            let _ = write!(page, "<optgroup label=\"{name}\">");
+            for item in catalog
+                .items()
+                .iter()
+                .filter(|item| item.area == area && may_be_given(&item.id, catalog))
+            {
+                option(page, &item.id);
+            }
+            page.push_str("</optgroup>");
+        }
+        let _ = writeln!(
+            page,
+            "</select></label> <label>Harcama (token)<br><input type=\"text\" name=\"at{row}\" value=\"{}\" placeholder=\"0\" size=\"14\" maxlength=\"20\"></label></p>",
+            chosen.map_or_else(String::new, |freebie| thousands(freebie.at))
+        );
+    }
+    let _ = writeln!(
+        page,
+        "</fieldset>\n<p><label><input type=\"checkbox\" name=\"on\" value=\"1\"{}> Kampanya açık</label></p>\
+         <p><button>{}</button>{}</p></form>\n</section>",
+        ticked(offer.on),
+        if id.is_some() { "Kaydet" } else { "Kampanyayı ekle" },
+        if id.is_some() {
+            " <a href=\"/admin/campaigns\">Vazgeç</a>"
+        } else {
+            ""
+        }
+    );
 }
 
 /// The login page. `wait` is how many seconds this address has to wait after too many wrong

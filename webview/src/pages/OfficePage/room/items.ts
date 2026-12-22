@@ -478,6 +478,67 @@ function neonSign(ctx: ItemContext): Part {
   return { object };
 }
 
+function mushroomLamp(ctx: ItemContext): Part {
+  const { materials: m, geometries: g } = ctx;
+  const object = new THREE.Group();
+  const stem = mesh(g.get('mushroomStem', () => new THREE.LatheGeometry(
+    [[0, 0], [0.05, 0], [0.052, 0.015], [0.03, 0.05], [0.024, 0.11], [0.03, 0.16]].map(([r, y]) => new THREE.Vector2(r, y)), 18,
+  )), m.matte('#f6efe2'));
+  object.add(stem);
+  const cap = mesh(g.get('mushroomCap', () => new THREE.SphereGeometry(0.095, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)), lampLight(ctx, '#d9483b', '#ff7a5c'));
+  cap.position.y = 0.14;
+  cap.scale.y = 0.85;
+  object.add(cap);
+  object.add(at(mesh(cylinder(g, 0.093, 0.075, 0.012, 20), lampLight(ctx, '#f9eeda', '#fff0cf')), 0, 0.136, 0));
+  const dot = sphere(g, 0.015, 8, 6);
+  for (const [up, around] of [[0.12, 0], [0.75, 0.4], [0.75, 1.75], [0.75, 3], [0.75, 4.4], [0.75, 5.5], [1.25, 1.1], [1.25, 2.4], [1.25, 3.7], [1.25, 5]] as const) {
+    const spot = mesh(dot, lampLight(ctx, '#fff8ec', '#fffaf0'), false);
+    spot.position.set(Math.sin(up) * Math.cos(around) * 0.092, 0.14 + Math.cos(up) * 0.078, Math.sin(up) * Math.sin(around) * 0.092);
+    spot.scale.y = 0.6;
+    object.add(spot);
+  }
+  return { object };
+}
+
+/** The outline of a five-pointed star, `outer` from its middle to a point, a point up. */
+function starShape(outer: number, inner: number): THREE.Shape {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 10; i += 1) {
+    const a = Math.PI / 2 + (i / 10) * Math.PI * 2;
+    const r = i % 2 === 0 ? outer : inner;
+    if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  shape.closePath();
+  return shape;
+}
+
+/** A paper star on a wooden foot, lit from inside at night. */
+function starLantern(ctx: ItemContext): Part {
+  const { materials: m, geometries: g } = ctx;
+  const object = new THREE.Group();
+  const wood = m.matte('#8a5f3d');
+  object.add(at(mesh(cylinder(g, 0.05, 0.055, 0.018, 16), wood), 0, 0.009, 0));
+  object.add(at(mesh(cylinder(g, 0.006, 0.006, 0.09, 8), wood), 0, 0.06, 0));
+  // Two flat-sided pyramids over one star, so its faces catch the light as folded paper does.
+  const paper = lampLight(ctx, '#f7d774', '#ffd35e');
+  const fold = g.get('starFold', () => {
+    const points: number[] = [];
+    const rim = starShape(0.115, 0.048).getPoints(1).slice(0, 10);
+    rim.forEach((a, i) => {
+      const b = rim[(i + 1) % rim.length];
+      points.push(a.x, a.y, 0, b.x, b.y, 0, 0, 0, 0.04);
+      points.push(b.x, b.y, 0, a.x, a.y, 0, 0, 0, -0.04);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+  object.add(at(mesh(fold, paper), 0, 0.2, 0));
+  return { object };
+}
+
 // --- plants -------------------------------------------------------------------------------------
 
 function cactus({ materials: m, geometries: g }: ItemContext): Part {
@@ -560,6 +621,41 @@ function bonsai({ materials: m, geometries: g }: ItemContext): Part {
   return { object };
 }
 
+/** A little New Year tree in a pot, its lights blinking in turn. */
+function miniTree({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  object.add(at(mesh(cylinder(g, 0.042, 0.032, 0.055, 14), m.matte('#c0392f')), 0, 0.0275, 0));
+  object.add(at(mesh(cylinder(g, 0.045, 0.045, 0.012, 14), m.matte('#f4ede0')), 0, 0.052, 0));
+  const tiers = [{ r: 0.085, h: 0.11, y: 0.058 }, { r: 0.066, h: 0.095, y: 0.118 }, { r: 0.046, h: 0.085, y: 0.172 }];
+  const greens = ['#2e7d43', '#35894b', '#3f9857'];
+  const lights: THREE.Mesh[] = [];
+  const bulb = sphere(g, 0.008, 8, 6);
+  const on = ['#ffd54a', '#ff6b6b', '#6bb8ff'].map(color => m.glow(color));
+  const off = m.matte('#8f8a78');
+  tiers.forEach((tier, i) => {
+    object.add(at(mesh(g.get(`miniTier:${i}`, () => new THREE.ConeGeometry(tier.r, tier.h, 10)), m.matte(greens[i], true)), 0, tier.y + tier.h / 2, 0));
+    const around = 6 - i;
+    for (let j = 0; j < around; j += 1) {
+      const a = (j / around) * Math.PI * 2 + i * 0.7;
+      const light = mesh(bulb, on[(i + j) % on.length], false, false);
+      light.position.set(Math.cos(a) * tier.r * 0.8, tier.y + tier.h * 0.2, Math.sin(a) * tier.r * 0.8);
+      object.add(light);
+      lights.push(light);
+    }
+  });
+  const star = mesh(g.get('miniStar', () => new THREE.OctahedronGeometry(0.018)), m.glow('#ffd54a'), false, false);
+  star.position.y = 0.27;
+  object.add(star);
+  return {
+    object,
+    update(time) {
+      lights.forEach((light, i) => {
+        light.material = Math.sin(time * 2.4 + i * 1.9) > -0.3 ? on[i % on.length] : off;
+      });
+    },
+  };
+}
+
 // --- drinks -------------------------------------------------------------------------------------
 
 function coffeeCup({ materials: m, geometries: g }: ItemContext): Part {
@@ -599,6 +695,41 @@ function teaSet({ materials: m, geometries: g }: ItemContext): Part {
   object.add(handle);
   object.add(at(mesh(cylinder(g, 0.04, 0.04, 0.006, 14), china), 0.1, 0.003, 0.06));
   object.add(at(mesh(cylinder(g, 0.028, 0.022, 0.035, 12), blue), 0.1, 0.024, 0.06));
+  return { object };
+}
+
+/** A red mug of hot chocolate: marshmallows on it and a candy cane over the rim. */
+function cocoaMug({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  const red = m.matte('#b9312f');
+  object.add(at(mesh(cylinder(g, 0.044, 0.04, 0.095, 18), red), 0, 0.0475, 0));
+  object.add(at(mesh(cylinder(g, 0.0438, 0.0425, 0.022, 18), m.matte('#f6efe4')), 0, 0.048, 0));
+  object.children[1].scale.set(1.012, 1, 1.012);
+  object.add(at(mesh(cylinder(g, 0.039, 0.039, 0.004, 18), m.matte('#5b3522'), false), 0, 0.0945, 0));
+  const handle = mesh(g.get('cocoaHandle', () => new THREE.TorusGeometry(0.026, 0.007, 8, 16)), red);
+  handle.position.set(0.05, 0.05, 0);
+  object.add(handle);
+  const soft = g.roundBox(0.02, 0.016, 0.02, 0.006);
+  for (const [x, z, turn] of [[-0.014, 0.01, 0.3], [0.012, 0.014, 1], [0.002, -0.016, 0.6], [-0.02, -0.012, 1.3]] as const) {
+    const marshmallow = mesh(soft, m.matte('#fffaf3'));
+    marshmallow.position.set(x, 0.102, z);
+    marshmallow.rotation.y = turn;
+    object.add(marshmallow);
+  }
+  // The candy cane: a straight end in the mug and a hook over it, in red and white rings.
+  const cane = at(new THREE.Group(), 0.022, 0.075, -0.012);
+  cane.rotation.z = -0.28;
+  const ring = cylinder(g, 0.006, 0.006, 0.013, 8);
+  const colors = [m.matte('#ffffff'), m.matte('#d3222e')];
+  for (let i = 0; i < 7; i += 1) cane.add(at(mesh(ring, colors[i % 2]), 0, i * 0.0125, 0));
+  for (let i = 0; i < 6; i += 1) {
+    const a = Math.PI - ((i + 0.5) / 6) * Math.PI;
+    const piece = mesh(ring, colors[(i + 1) % 2]);
+    piece.position.set(0.022 + Math.cos(a) * 0.022, 0.081 + Math.sin(a) * 0.022, 0);
+    piece.rotation.z = a;
+    cane.add(piece);
+  }
+  object.add(cane);
   return { object };
 }
 
@@ -670,6 +801,33 @@ function radio(ctx: ItemContext): Part {
   antenna.rotation.z = -0.5;
   object.add(antenna);
   return { object };
+}
+
+/** A record player; the record turns, its label's mark with it. */
+function turntable({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  object.add(at(mesh(g.roundBox(0.22, 0.035, 0.17, 0.008), m.matte('#8a5a3a')), 0, 0.0255, 0));
+  for (const x of [-0.09, 0.09]) for (const z of [-0.065, 0.065]) object.add(at(mesh(cylinder(g, 0.01, 0.01, 0.01, 8), m.matte('#1f2126')), x, 0.005, z));
+  object.add(at(mesh(cylinder(g, 0.074, 0.074, 0.006, 28), m.shiny('#c9ccd2')), -0.025, 0.046, 0));
+  const record = at(new THREE.Group(), -0.025, 0.051, 0);
+  record.add(mesh(cylinder(g, 0.071, 0.071, 0.004, 28), m.shiny('#17181c')));
+  record.add(at(mesh(cylinder(g, 0.045, 0.045, 0.001, 24), m.matte('#2a2c32'), false), 0, 0.0023, 0));
+  record.add(at(mesh(cylinder(g, 0.024, 0.024, 0.002, 18), m.matte('#e8604c'), false), 0, 0.0028, 0));
+  record.add(at(mesh(g.box(0.012, 0.001, 0.005), m.matte('#fbf3e4'), false), 0.014, 0.0042, 0));
+  record.add(at(mesh(cylinder(g, 0.003, 0.003, 0.012, 6), m.shiny('#c9ccd2'), false), 0, 0.006, 0));
+  object.add(record);
+  const steel = m.shiny('#c9ccd2');
+  object.add(at(mesh(cylinder(g, 0.013, 0.014, 0.03, 12), m.matte('#2b2f36')), 0.082, 0.058, -0.055));
+  const arm = at(new THREE.Group(), 0.082, 0.071, -0.055);
+  arm.rotation.y = -0.42;
+  const tube = mesh(cylinder(g, 0.003, 0.003, 0.12, 6), steel);
+  tube.rotation.x = Math.PI / 2;
+  tube.position.z = 0.055;
+  arm.add(tube);
+  arm.add(at(mesh(g.box(0.011, 0.012, 0.02), m.matte('#2b2f36')), 0, -0.006, 0.118));
+  object.add(arm);
+  object.add(at(mesh(cylinder(g, 0.008, 0.008, 0.008, 10), steel), 0.088, 0.046, 0.06));
+  return { object, update: time => { record.rotation.y = -time * 2.2; } };
 }
 
 // --- things to look at -------------------------------------------------------------------------
@@ -776,6 +934,156 @@ function trophy({ materials: m, geometries: g }: ItemContext): Part {
     const piece = mesh(handle, gold);
     piece.position.set(side * 0.055, 0.155, 0);
     object.add(piece);
+  }
+  return { object };
+}
+
+/** Newton's cradle: the ball at one end swings out and back, then the one at the other end. */
+function cradle({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  const steel = m.shiny('#c9ccd2');
+  object.add(at(mesh(g.roundBox(0.17, 0.016, 0.1, 0.006), m.matte('#2b2f36')), 0, 0.008, 0));
+  const post = cylinder(g, 0.0035, 0.0035, 0.13, 8);
+  const rail = cylinder(g, 0.0035, 0.0035, 0.15, 8);
+  for (const z of [-0.04, 0.04]) {
+    for (const x of [-0.073, 0.073]) object.add(at(mesh(post, steel), x, 0.081, z));
+    const bar = mesh(rail, steel);
+    bar.rotation.z = Math.PI / 2;
+    object.add(at(bar, 0, 0.146, z));
+  }
+  const length = 0.095;
+  const swing = [-2, -1, 0, 1, 2].map(i => {
+    const hung = at(new THREE.Group(), i * 0.0215, 0.146, 0);
+    hung.add(at(mesh(sphere(g, 0.0105, 14, 10), steel), 0, -length, 0));
+    for (const side of [-1, 1]) {
+      const wire = mesh(cylinder(g, 0.0007, 0.0007, Math.hypot(length, 0.04), 4), m.matte('#9aa0aa'), false);
+      wire.position.set(0, -length / 2, side * 0.02);
+      wire.rotation.x = side * -Math.atan2(0.04, length);
+      hung.add(wire);
+    }
+    object.add(hung);
+    return hung;
+  });
+  return {
+    object,
+    update(time) {
+      const phase = Math.sin(time * 5);
+      swing[0].rotation.z = -Math.max(0, phase) * 0.6;
+      swing[4].rotation.z = Math.max(0, -phase) * 0.6;
+    },
+  };
+}
+
+/** A snow globe: a little house and a tree in the snow that keeps falling round them. */
+function snowGlobe(ctx: ItemContext): Part {
+  const { materials: m, geometries: g } = ctx;
+  const object = new THREE.Group();
+  object.add(at(mesh(cylinder(g, 0.055, 0.066, 0.035, 20), m.matte('#8f2f2c')), 0, 0.0175, 0));
+  object.add(at(mesh(cylinder(g, 0.0575, 0.0575, 0.006, 20), m.shiny('#e2b43c')), 0, 0.037, 0));
+  const middle = 0.098;
+  const snow = m.matte('#ffffff');
+  const drift = mesh(g.get('globeDrift', () => new THREE.SphereGeometry(0.063, 18, 8, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38)), snow, false);
+  object.add(at(drift, 0, middle, 0));
+  const floor = middle - 0.0235;
+  object.add(at(mesh(cylinder(g, 0.058, 0.058, 0.002, 18), snow, false), 0, floor, 0));
+  object.add(at(mesh(g.box(0.026, 0.02, 0.022), m.matte('#d98a4e')), -0.016, floor + 0.01, 0.006));
+  const roof = mesh(g.get('globeRoof', () => new THREE.ConeGeometry(0.024, 0.018, 4).rotateY(Math.PI / 4)), m.matte('#b9312f'));
+  object.add(at(roof, -0.016, floor + 0.029, 0.006));
+  object.add(at(mesh(g.box(0.007, 0.008, 0.001), m.glow('#ffd97a'), false, false), -0.016, floor + 0.009, 0.0175));
+  const green = m.matte('#2e7d43', true);
+  for (const [r, y] of [[0.018, 0.012], [0.013, 0.026], [0.008, 0.038]] as const) {
+    object.add(at(mesh(g.get(`globeTree:${r}`, () => new THREE.ConeGeometry(r, 0.022, 8)), green), 0.021, floor + y, -0.004));
+  }
+  const flake = sphere(g, 0.0021, 6, 4);
+  const flakes = Array.from({ length: 16 }, (_, i) => {
+    const mote = mesh(flake, snow, false, false);
+    object.add(mote);
+    return { mote, angle: i * 2.4, out: 0.012 + ((i * 7) % 16) / 16 * 0.038, from: (i * 5) % 16 / 16, pace: 0.09 + (i % 4) * 0.018 };
+  });
+  const glass = ctx.own(new THREE.MeshStandardMaterial({ color: '#dff1fb', transparent: true, opacity: 0.24, roughness: 0.05, depthWrite: false }));
+  object.add(at(mesh(sphere(g, 0.066, 24, 18), glass, false, false), 0, middle, 0));
+  const update = (time: number) => {
+    for (const { mote, angle, out, from, pace } of flakes) {
+      const fallen = (from + time * pace) % 1;
+      const y = middle + 0.05 - fallen * 0.072;
+      // Kept inside the glass where it is narrow near the top.
+      const room = Math.sqrt(Math.max(0, 0.06 ** 2 - (y - middle) ** 2));
+      const r = Math.min(out, room);
+      mote.position.set(Math.cos(angle + time * 0.25) * r, y, Math.sin(angle + time * 0.25) * r);
+    }
+  };
+  update(0);
+  return { object, update };
+}
+
+/** A wooden nutcracker in a red coat and a tall black hat. */
+function nutcracker({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  const gold = m.shiny('#e2b43c');
+  const red = m.matte('#c0302f');
+  const black = m.matte('#1d1f24');
+  const skin = m.matte('#f0c39c');
+  const white = m.matte('#fbf7ef');
+  object.add(at(mesh(g.roundBox(0.075, 0.014, 0.06, 0.005), m.matte('#2e7d43')), 0, 0.007, 0));
+  for (const side of [-1, 1]) {
+    object.add(at(mesh(cylinder(g, 0.011, 0.012, 0.035, 10), black), side * 0.015, 0.031, 0));
+    object.add(at(mesh(cylinder(g, 0.01, 0.01, 0.03, 10), white), side * 0.015, 0.062, 0));
+    const arm = mesh(cylinder(g, 0.0085, 0.0085, 0.05, 10), red);
+    arm.position.set(side * 0.036, 0.106, 0);
+    arm.rotation.z = side * 0.12;
+    object.add(arm);
+    object.add(at(mesh(sphere(g, 0.009, 8, 6), skin), side * 0.04, 0.079, 0));
+    object.add(at(mesh(cylinder(g, 0.013, 0.013, 0.006, 10), gold), side * 0.033, 0.132, 0));
+    object.add(at(mesh(sphere(g, 0.0032, 6, 4), black), side * 0.008, 0.161, 0.0195));
+  }
+  object.add(at(mesh(cylinder(g, 0.027, 0.025, 0.058, 14), red), 0, 0.105, 0));
+  object.add(at(mesh(cylinder(g, 0.0262, 0.0262, 0.007, 14), black), 0, 0.09, 0));
+  for (const y of [0.104, 0.116, 0.127]) object.add(at(mesh(sphere(g, 0.0036, 6, 4), gold), 0, y, 0.026));
+  object.add(at(mesh(cylinder(g, 0.021, 0.021, 0.034, 14), skin), 0, 0.152, 0));
+  // The beard, the moustache and the big jaw he cracks nuts with.
+  object.add(at(mesh(g.roundBox(0.026, 0.022, 0.012, 0.005), white), 0, 0.14, 0.017));
+  object.add(at(mesh(g.box(0.012, 0.004, 0.002), m.matte('#a32525'), false), 0, 0.147, 0.0236));
+  object.add(at(mesh(g.roundBox(0.024, 0.005, 0.006, 0.002), white), 0, 0.153, 0.021));
+  object.add(at(mesh(cylinder(g, 0.0235, 0.022, 0.04, 14), black), 0, 0.189, 0));
+  object.add(at(mesh(cylinder(g, 0.0238, 0.0238, 0.007, 14), gold), 0, 0.174, 0));
+  object.add(at(mesh(sphere(g, 0.006, 8, 6), gold), 0, 0.19, 0.022));
+  return { object };
+}
+
+/** A gingerbread house with icing on its roof and sweets along it. */
+function gingerHouse({ materials: m, geometries: g }: ItemContext): Part {
+  const object = new THREE.Group();
+  const dough = m.matte('#b8733a');
+  const icing = m.matte('#fffaf2');
+  object.add(at(mesh(cylinder(g, 0.11, 0.115, 0.01, 24), icing), 0, 0.005, 0));
+  object.add(at(mesh(g.box(0.12, 0.066, 0.09), dough), 0, 0.043, 0));
+  // The gables: a prism along x, its front and back closed.
+  const gable = mesh(g.get('gingerGable', () => {
+    const face = new THREE.Shape([new THREE.Vector2(-0.045, 0), new THREE.Vector2(0.045, 0), new THREE.Vector2(0, 0.05)]);
+    return new THREE.ExtrudeGeometry(face, { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06).rotateY(Math.PI / 2);
+  }), dough);
+  object.add(at(gable, 0, 0.076, 0));
+  const slope = Math.atan2(0.05, 0.045);
+  const sweets = ['#e0445a', '#4c9be8', '#f2c230', '#46b36b'];
+  for (const side of [-1, 1]) {
+    const roof = at(new THREE.Group(), 0, 0.104, side * 0.026);
+    roof.rotation.x = side * slope;
+    roof.add(mesh(g.roundBox(0.142, 0.008, 0.08, 0.003), m.matte('#8f5226')));
+    roof.add(at(mesh(g.roundBox(0.136, 0.006, 0.05, 0.003), icing), 0, 0.005, side * -0.012));
+    for (let i = 0; i < 4; i += 1) roof.add(at(mesh(sphere(g, 0.0065, 8, 6), m.matte(sweets[(i + (side > 0 ? 0 : 2)) % 4])), -0.048 + i * 0.032, 0.01, side * 0.003));
+    object.add(roof);
+  }
+  object.add(at(mesh(g.roundBox(0.146, 0.01, 0.014, 0.004), icing), 0, 0.133, 0));
+  object.add(at(mesh(g.box(0.02, 0.036, 0.02), dough), 0.038, 0.128, -0.022));
+  object.add(at(mesh(g.roundBox(0.025, 0.008, 0.025, 0.003), icing), 0.038, 0.148, -0.022));
+  object.add(at(mesh(g.roundBox(0.024, 0.04, 0.004, 0.002), m.matte('#7a3d1c')), 0, 0.03, 0.046));
+  object.add(at(mesh(sphere(g, 0.003, 6, 4), m.matte('#f2c230')), 0.007, 0.03, 0.049));
+  for (const x of [-0.037, 0.037]) {
+    object.add(at(mesh(g.box(0.024, 0.024, 0.002), icing), x, 0.046, 0.0455));
+    object.add(at(mesh(g.box(0.018, 0.018, 0.003), m.glow('#ffd97a'), false, false), x, 0.046, 0.0457));
+  }
+  for (const [x, z, color] of [[-0.07, 0.062, 0], [0.066, 0.066, 1], [0.088, 0.02, 2], [-0.09, 0.012, 3]] as const) {
+    object.add(at(mesh(sphere(g, 0.009, 8, 6), m.matte(sweets[color])), x, 0.017, z));
   }
   return { object };
 }
@@ -898,25 +1206,34 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   'lamp.globe': globeLamp,
   'lamp.arm': armLamp,
   'lamp.lava': lavaLamp,
+  'lamp.mushroom': mushroomLamp,
   'lamp.neon': neonSign,
+  'lamp.star': starLantern,
   'plant.cactus': cactus,
   'plant.succulents': succulents,
   'plant.flowers': flowers,
   'plant.bonsai': bonsai,
+  'plant.minitree': miniTree,
   'drink.coffee': coffeeCup,
   'drink.bottle': waterBottle,
   'drink.tea': teaSet,
+  'drink.cocoa': cocoaMug,
   'drink.espresso': espressoMachine,
   'drink.goblet': goblet,
   'audio.radio': radio,
   'audio.headphones': headphoneStand,
   'audio.speakers': speakers,
+  'audio.turntable': turntable,
   'deco.duck': duck,
   'deco.photo': photoFrame,
   'deco.cat': cat,
   'deco.robot': robot,
   'deco.globe': deskGlobe,
+  'deco.cradle': cradle,
   'deco.trophy': trophy,
+  'deco.snowglobe': snowGlobe,
+  'deco.nutcracker': nutcracker,
+  'deco.gingerhouse': gingerHouse,
   'deco.nameplate': namePlate,
   'gadget.clock': deskClock,
   'gadget.phone': phoneStand,

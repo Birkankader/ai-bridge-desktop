@@ -143,6 +143,7 @@
     "coins_one": "{{count}} jeton",
     "coins_other": "{{count}} jeton",
     "balance": "Harcanabilir {{tokens}} token",
+    "coinWas": "Jeton şimdi {{was}} yerine {{price}} token.",
     "notEnough": "Bir jeton {{price}} token",
     "coinBought": "Müzik kutusu için bir jeton aldınız",
     "started": "Ofiste çalıyor: {{title}}",
@@ -333,6 +334,18 @@
     "desk": "Masa",
     "wear": "Giyim"
   },
+  "campaign": {
+    "off": "−%{{percent}}",
+    "was": "{{price}} yerine",
+    "discount": "Mağazada işaretli olanlarda %{{percent}} indirim.",
+    "until": "Son gün: {{day}}",
+    "freebies": "Eşantiyonlar",
+    "coin": "Müzik kutusu için bir jeton",
+    "got": "Sizin",
+    "gotRoom": "Sizin. Ofis sekmesinden yerleştirebilirsiniz.",
+    "coming": "Birazdan size gelecek",
+    "progress": "Harcanan: {{spent}} / {{at}} token"
+  },
   "shop": {
     "title": "Masa mağazası",
     "notConnected": "Mağaza, ofise bağlıyken açılır.",
@@ -355,6 +368,7 @@
     "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür.",
     "filter": "Neler gösterilsin",
     "all": "Tümü",
+    "newYear": "Yılbaşı",
     "slots": {
       "monitor": "Monitörler",
       "keyboard": "Klavyeler",
@@ -444,25 +458,30 @@
         "globe": "Küre lamba",
         "arm": "Kollu lamba",
         "lava": "Lav lambası",
-        "neon": "Neon tabela"
+        "mushroom": "Mantar lamba",
+        "neon": "Neon tabela",
+        "star": "Yıldız fener"
       },
       "plant": {
         "cactus": "Kaktüs",
         "succulents": "Sukulentler",
         "flowers": "Vazoda çiçekler",
-        "bonsai": "Bonsai"
+        "bonsai": "Bonsai",
+        "minitree": "Mini yılbaşı ağacı"
       },
       "drink": {
         "coffee": "Karton bardak kahve",
         "bottle": "Su matarası",
         "tea": "Demlik ve fincan",
+        "cocoa": "Marşmelovlu sıcak çikolata",
         "espresso": "Espresso makinesi",
         "goblet": "Altın kadeh"
       },
       "audio": {
         "radio": "Radyo",
         "headphones": "Standda kulaklık",
-        "speakers": "Hoparlörler"
+        "speakers": "Hoparlörler",
+        "turntable": "Pikap"
       },
       "deco": {
         "duck": "Lastik ördek",
@@ -470,7 +489,11 @@
         "cat": "Masa kedisi",
         "robot": "Küçük robot",
         "globe": "Dünya küresi",
+        "cradle": "Newton sarkacı",
         "trophy": "Kupa",
+        "snowglobe": "Kar küresi",
+        "nutcracker": "Fındıkkıran",
+        "gingerhouse": "Zencefilli kurabiye ev",
         "nameplate": "Yönetici isimliği"
       },
       "gadget": {
@@ -483,6 +506,7 @@
       "seating": {
         "beanbag": "Armut koltuk",
         "armchair": "Berjer",
+        "rocking": "Sallanan sandalye",
         "sofa": "Kanepe"
       },
       "greenery": {
@@ -494,24 +518,30 @@
         "rug": "Halı",
         "coffeetable": "Sehpa",
         "whiteboard": "Beyaz tahta",
-        "bookcase": "Kitaplık"
+        "bookcase": "Kitaplık",
+        "fireplace": "Çoraplı şömine"
       },
       "lighting": {
         "floorlamp": "Lambader",
-        "arclamp": "Kavisli lambader"
+        "arclamp": "Kavisli lambader",
+        "reindeer": "Işıklı ren geyiği"
       },
       "fun": {
         "aquarium": "Akvaryum",
         "jukebox": "Müzik kutusu",
         "foosball": "Langırt",
         "arcade": "Atari makinesi",
+        "piano": "Piyano",
         "serverrack": "Sunucu kabini"
       },
       "top": {
         "dressshirt": "Gömlek",
         "hoodie": "Kapüşonlu sweatshirt",
         "hawaiian": "Hawaii gömleği",
+        "raincoat": "Sarı yağmurluk",
         "xmassweater": "Yılbaşı kazağı",
+        "reindeer": "Ren geyikli kazak",
+        "denim": "Kot ceket",
         "leather": "Deri ceket",
         "turkiye": "Türkiye milli forması",
         "fenerbahce": "Fenerbahçe forması",
@@ -522,6 +552,8 @@
       },
       "scarf": {
         "wool": "Yün atkı",
+        "candycane": "Şeker bastonu atkı",
+        "rainbow": "Gökkuşağı atkı",
         "turkiye": "Türkiye atkısı",
         "fenerbahce": "Fenerbahçe atkısı",
         "galatasaray": "Galatasaray atkısı",
@@ -529,8 +561,12 @@
       },
       "hat": {
         "cap": "Kasket",
+        "elf": "Elf şapkası",
+        "antlers": "Ren geyiği boynuzları",
         "beret": "Bere",
+        "chef": "Aşçı şapkası",
         "fedora": "Fötr şapka",
+        "graduation": "Mezuniyet kepi",
         "cowboy": "Kovboy şapkası",
         "tophat": "Silindir şapka"
       },
@@ -541,7 +577,9 @@
         "lemonade": "Limonata",
         "latte": "Latte",
         "salep": "Salep",
+        "cocoa": "Sıcak çikolata",
         "simit": "Simit",
+        "gingerbread": "Zencefilli kurabiye adam",
         "cake": "Dilim pasta",
         "baklava": "Baklava"
       }

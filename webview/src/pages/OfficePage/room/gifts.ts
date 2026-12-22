@@ -19,7 +19,9 @@ export const GIFTS = {
   'gift.lemonade': 'drink',
   'gift.latte': 'drink',
   'gift.salep': 'drink',
+  'gift.cocoa': 'drink',
   'gift.simit': 'eat',
+  'gift.gingerbread': 'eat',
   'gift.cake': 'eat',
   'gift.baklava': 'eat',
 } as const satisfies Record<string, TreatKind>;

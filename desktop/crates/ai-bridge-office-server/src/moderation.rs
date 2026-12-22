@@ -12,9 +12,10 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::campaigns::NotGiven;
 use crate::catalog::{split_slot, Area, MAX_COPIES};
 use crate::protocol::{day_key, parse_day, Look, MAX_TOKENS};
-use crate::state::{shift, AdminPerson, RoomItem, State, CREDIT_DAYS};
+use crate::state::{shift, AdminPerson, State, CREDIT_DAYS};
 
 /// The ceiling of a day until the admin sets another: three busy days of the person the shop's
 /// prices were chosen for.
@@ -601,41 +602,20 @@ impl State {
                 if item.admin_only() && !self.is_admin(target) {
                     return Err("Bu eşya yöneticiye özel; önce yönetici yapın.".to_owned());
                 }
-                match item.area {
-                    // Put on, on the desk or the figure, when nothing is in its slot yet.
-                    Area::Desk | Area::Wear => {
-                        let wallet = self.wallets.entry(target.to_owned()).or_default();
-                        if wallet.owned.insert(item.id.clone()) {
-                            wallet.equipped.entry(item.slot).or_insert(item.id);
-                            format!("{id} verildi.")
-                        } else if item.area == Area::Desk {
-                            // One more of a desk's thing: a copy, which the person puts in one
-                            // of its copy slots themselves.
-                            let copies = wallet.copies.get(&item.id).copied().unwrap_or(0);
-                            if copies >= MAX_COPIES {
-                                return Err(format!(
-                                    "Bundan zaten {} tane var; birinden en çok bu kadar olabilir.",
-                                    MAX_COPIES + 1
-                                ));
-                            }
-                            wallet.copies.insert(item.id, copies + 1);
-                            format!("{id} verildi; artık {} tane.", copies + 2)
-                        } else {
-                            return Err("Bu eşya zaten onun.".to_owned());
-                        }
-                    }
-                    Area::Room => {
-                        let number = self.next_room_item_id();
-                        self.room_items.push(RoomItem {
-                            id: number,
-                            item: item.id,
-                            owner: target.to_owned(),
-                            place: None,
-                        });
-                        format!("{id} verildi.")
+                // Put on, on the desk or the figure, when nothing is in its slot yet; one more of a
+                // desk's thing is a copy, which the person puts in one of its copy slots themselves.
+                match self.hand_over(target, &item) {
+                    Ok(1) => format!("{id} verildi."),
+                    Ok(count) => format!("{id} verildi; artık {count} tane."),
+                    Err(NotGiven::Theirs) => return Err("Bu eşya zaten onun.".to_owned()),
+                    Err(NotGiven::TooManyCopies) => {
+                        return Err(format!(
+                            "Bundan zaten {} tane var; birinden en çok bu kadar olabilir.",
+                            MAX_COPIES + 1
+                        ))
                     }
                     // Never owned: people send gifts to each other.
-                    Area::Gift => {
+                    Err(NotGiven::Gift) => {
                         return Err(
                             "Hediyeler verilemez; ofistekiler onları birbirine gönderir."
                                 .to_owned(),
@@ -746,6 +726,12 @@ impl State {
                     wallet.copies.clear();
                     wallet.equipped.clear();
                 }
+                // What campaigns gave them is gone with the rest and is not given again.
+                for campaign in &mut self.campaigns {
+                    if let Some(tally) = campaign.people.get_mut(target) {
+                        tally.spent = 0;
+                    }
+                }
                 self.arrangements.remove(target);
                 self.room_items.retain(|thing| thing.owner != target);
                 "Cüzdanı sıfırlandı: tokenları ve eşyaları gitti.".to_owned()
@@ -758,6 +744,9 @@ impl State {
                 self.seats.remove(target);
                 self.standings.remove(target);
                 self.admins.remove(target);
+                for campaign in &mut self.campaigns {
+                    campaign.people.remove(target);
+                }
                 self.room_items.retain(|thing| thing.owner != target);
                 self.remake_snapshot(now);
                 "Ofisten tamamen silindi.".to_owned()

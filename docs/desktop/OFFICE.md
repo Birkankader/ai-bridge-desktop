@@ -66,6 +66,10 @@ aside by the user knowingly.
 Later that day (paraphrased): the music plays in all of AI Bridge and goes on while the app is open, not only
 on the Office page.
 
+User decision, 2026-12-22 (Turkish, paraphrased): more clothes and more things in the shop. The admin can
+start a campaign made for the New Year theme, on a **Kampanyalar** (campaigns) page of the admin pages where
+the discounts and the freebies are set ([Campaigns](#campaigns)).
+
 ## The pieces
 
 | Piece | Where | What it does |
@@ -285,6 +289,7 @@ Answer `200`:
 - `music`: the music box for the caller,
   `{ "coinPrice": 2000000, "coins": 1, "songs": [ { "id": "take.on.me", "title": "Take On Me", "artist": "a-ha", "video": "djV11Xbc914", "seconds": 244 } ], "plays": [ { "id": 7, "song": "take.on.me", "by": "bkader", "start": <ms>, "seconds": 244 } ] }`.
   `coinPrice` is one coin's price in tokens (with `--price-percent` counted in), `coins` the caller's own.
+  While a campaign makes a coin cheaper, `coinWas` is its price without the campaign.
   `video` is a YouTube video's id, never an address: a client checks its shape and makes the address itself.
   `plays` is public: the song that plays and the ones waiting, in order, each with who put it on and its
   `start` on the server's clock. A song is over `seconds` after its `start` and then gone from the list.
@@ -328,6 +333,14 @@ asks again every two minutes, so the office opens by itself when the admin opens
   and `food`); a thing for a desk has no `area`. The desk requests refuse a thing for the office with
   `wrongArea`, and the office's requests a thing for a desk or to wear. A gift is only ever sent
   (`/v1/gift`): buying it is `wrongArea`, putting it on a desk, wearing or arranging it `unknownSlot`.
+  While a campaign makes something cheaper, `price` is what it costs now and `was` what it costs without the
+  campaign; an app that does not know `was` still shows and pays the right price. `"season": "newyear"` marks
+  the things made for New Year, absent for the rest.
+- `campaigns`: the campaigns that run now ([Campaigns](#campaigns)), absent while none does. Each has its
+  `id`, its `name`, `until` (its last day, `YYYY-MM-DD`, absent while it has none), `percent` (0 when it only
+  gives things), `spent` (the caller's tokens spent while it ran) and `freebies`: `{ "item": "deco.snowglobe",
+  "at": 0, "got": true }`, where `item` is an id of the shop or `coin` for a coin of the music box, `at` the
+  tokens to spend for it and `got` whether the caller has had it.
 - `wallet`: the caller's tokens. `earned` is every token ever credited, `spent` what purchases and the
   gifts they sent took, `received` what came with the gifts others sent them (half of each price; 0 while
   none, absent from a server before gifts brought tokens), `balance` what is left to spend: what was
@@ -679,6 +692,9 @@ runs the office: the room with names, everything of every person, and a way to s
 | `POST /admin/music/song` | Adds a song, or changes the one of the same video: `link` (a YouTube address or a video's id), `title`, `artist` (1 to 80 characters each) and `length` (`3:45`, from `0:10` to `30:00`) |
 | `POST /admin/music/remove` | Takes a song out of the box (`song`: its id) |
 | `POST /admin/music/reset` | Puts the list that came with the server back |
+| `GET /admin/campaigns` | The campaigns with how each stands, what was spent and given in it, and a form for a new one. `edit=<id>` fills the form with a campaign, `template=newyear` with one ready for New Year |
+| `POST /admin/campaigns` | Saves a campaign: `id` (absent for a new one), `name`, `on` (`1` for a ticked box), `when` (`always` or `newyear`), `from`, `until`, `percent`, `group` and `item` (one field each), `free0` to `free2` and `at0` to `at2`. A form that cannot be saved is answered `400` with the page and what was typed still in it |
+| `POST /admin/campaigns/switch`, `POST /admin/campaigns/remove` | Turns a campaign on or off (`id`, `on`), or deletes it (`id`) |
 | `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
 | `POST /admin/password` | A new admin password, with the current one |
 
@@ -744,6 +760,29 @@ the same id.
 A song taken out while it plays stops at every app's next presence and its coin is spent; one that waits gives
 its coin back, and the ones behind it come forward. A changed length holds for the next time it is put on.
 
+#### Campaigns
+
+A campaign (`campaigns.rs`, kept in `office.json` as `campaigns`, at most 20) takes something off prices,
+gives something away, or both.
+
+- **When it runs.** While it is on, between its first and last day on the server's calendar (either may be
+  empty, both are included), and with `when` `newyear` only while the room is dressed for New Year. So a New
+  Year campaign starts and ends with the theme by itself, or with the theme the admin turns on by hand.
+- **The discount.** 0 to 90 percent off what it covers: everything, the New Year things, the desk's things,
+  clothes, the office's things, gifts, the music box's coin, or single items. Discounts never add up: of
+  several campaigns the best one counts, on top of `--price-percent`, and nothing costs less than one token.
+  Whoever a gift is for gets half of what was paid for it, not of the full price.
+- **The freebies.** Up to three things or coins, each once a person and never an admin's own thing or a gift.
+  One at 0 tokens comes with the next presence of everyone in the office; the others once the person has spent
+  that much in the shop while the campaign ran, whatever they bought. A desk's thing and clothes go on by
+  themselves where the slot is free, one the person has already comes as one more copy (clothes do not), and a
+  thing for the office waits put away until they place it. While someone has as many things for the office as
+  one may have, it waits until there is room.
+- **Afterwards.** Prices go back; what was bought or given stays. Changing a campaign keeps what it knows of
+  who spent and got what; deleting it forgets that. **Empty the wallet** sets a person's spending in every
+  campaign to 0 but gives them no freebie twice; **Forget the person** forgets both. Taking a thing back
+  *with* the tokens returns its full price, also when it was bought cheaper.
+
 **The season, the visitor, the gifts and the music box** are kept in `office.json` as `scene`:
 `{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 }, "gifts": true, "music": true }`,
 the defaults while nothing was saved (a `scene` without `gifts` or `music` means on). With gifts off nobody can send
@@ -774,18 +813,19 @@ other server, client or file knows them.
   credit.
 - **What it costs.** The items and their prices in tokens are compiled into the server
   (`ai-bridge-office-server/src/catalog.json`): ten slots (monitor, keyboard, mouse, mouse pad, lamp, plant,
-  drink, sound, ornament, gadget) and forty items, from a 2-million-token coffee to a 150-million-token row
+  drink, sound, ornament, gadget) and forty-nine items, from a 2-million-token coffee to a 150-million-token row
   of three monitors, chosen for someone whose built-in agent uses about 10 million tokens on a busy day.
   `--price-percent` scales every price (100 means as listed; 50 halves them, 200 doubles them; 1 to 10000,
   never below one token). An item owned is the person's for good. A desk's thing may be owned more than
   once, up to nine of the very same item, each bought at its price: the first is in `owned`, the others
   are its `copies`, and each can stand in a slot of its own (its own slot and the copy slots `lamp.2` to
   `lamp.9`), so a desk can hold two lamps or three plants. Clothes are owned once.
-- **Clothes.** Twenty-one items to wear (`"area": "wear"`) in three slots: tops (a dress shirt, a hoodie,
-  a Hawaiian shirt, a Christmas sweater, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
+- **Clothes.** Thirty items to wear (`"area": "wear"`) in three slots: tops (a dress shirt, a hoodie,
+  a Hawaiian shirt, a raincoat, a Christmas sweater, a reindeer sweater, a denim jacket, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
   Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens), scarves (wool,
-  Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, a beret, a fedora, a
-  cowboy hat, a top hat; 35 to 300 million). They are dearer than the desk's things on purpose: a club's
+  candy cane, rainbow, Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, an elf
+  hat, reindeer antlers, a beret, a chef's hat, a fedora, a graduation cap, a cowboy hat, a top hat; 35 to 300
+  million). They are dearer than the desk's things on purpose: a club's
   jersey is 180 million tokens.
 - **An admin's own things.** Four more items carry `"only": "admin"` and cost nothing: a golden name plate
   that says ADMIN (`deco.nameplate`), a ban hammer on a stand (`gadget.banhammer`) and a jewelled goblet
@@ -1300,7 +1340,7 @@ its lights run, the record turns and notes rise from it, by the server's clock.
 
 While the server has gifts on, a click on someone else's figure opens the menu with the gifts the shop
 sells (`giftsForSale`, drinks first, then something to eat; each with its price): tea, ayran, Turkish
-coffee, lemonade, a latte, salep, a simit, a slice of cake and baklava. An item is dimmed with the reason
+coffee, lemonade, a latte, salep, hot chocolate, a simit, a gingerbread man, a slice of cake and baklava. An item is dimmed with the reason
 while the person is not at their desk, the user has a gift under way to them already, three are under way
 to them, or the balance is below its price (`giftBlock`, the server's own rules); the server decides. The
 user's own figure opens nothing. A refusal is a toast; a gift that reaches the user is a toast too, with
@@ -1366,7 +1406,8 @@ snow falls over the whole room, the lounge included (at most 1,600 flakes, each 
 the server's clock, so the snow too is the same on every computer and stands still with the room); a
 slim tree with a glowing star, baubles, blinking lights and three presents stands in the front corner on
 the right, a corner the office's things keep free; everyone wears a Santa hat over what they wear (a
-crown stays a crown), except whoever took it off on the Figure tab (`seasonHat` `off` in their look, which
+crown stays a crown, and the shop's two New Year hats, the elf hat and the antlers, stay on: `newYearWear`),
+except whoever took it off on the Figure tab (`seasonHat` `off` in their look, which
 every computer honours and which lasts until they put it back on); and the visitor comes as Santa Claus, in a red suit with white fur and a belt, a
 Santa hat and a white beard. When the theme goes, all of it goes, on every computer at the same push.
 
@@ -1408,12 +1449,21 @@ What the user does shows at once and stays until the server's answer; a refusal 
 snowman, too tall, melted, no longer New Year, too many at once, or a server older than snowmen) is a
 toast, and the snowman goes back as the server has it. Anyone in the room may build, a muted person too.
 
+### Campaigns in the shop
+
+While the presence answer has `campaigns`, every side of the Shop tab shows a card for each under the wallet
+(`CampaignCards`): its name, what it takes off, its last day, and each freebie with how far the user's
+spending is or that it is theirs. A cheaper thing has a mark with the percent on its picture and its old price
+struck through before the new one (`Price`, `DiscountBadge`); the gift menu says the percent before a gift's
+price, and the music box's songs what a coin cost before. The desk's and the clothes' sides have a **New Year**
+filter for the things with that `season`, campaign or not.
+
 ### The lounge and the office's things
 
 The **Office** side of the Shop tab (`RoomShopPanel`) sells things for the office: seating (a bean bag,
-an armchair, a sofa), plants (a monstera, a ficus, a palm), furniture (a rug, a coffee table, a whiteboard,
-a bookcase), lighting (a floor lamp, an arc lamp) and fun (an aquarium, a jukebox, a foosball table, an
-arcade machine), drawn by `room/roomItems.ts`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
+an armchair, a rocking chair, a sofa), plants (a monstera, a ficus, a palm), furniture (a rug, a coffee table, a whiteboard,
+a bookcase, a fireplace with stockings), lighting (a floor lamp, an arc lamp, a reindeer of lights) and fun
+(an aquarium, a jukebox, a foosball table, an arcade machine, a piano), drawn by `room/roomItems.ts`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
 metres beside the desks' floor, on its right, from the back wall forward, with walls of its own and a
 window of its own; the desks' right wall opens into it (`room/lounge.ts`). It is drawn only while something
 stands in it or the thing being placed is in it, so an office that bought nothing looks as before.

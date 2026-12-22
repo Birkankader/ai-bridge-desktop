@@ -1,7 +1,7 @@
 import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, CircleStackIcon, EyeIcon, MusicalNoteIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
-import { formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
+import { discountOf, formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
 import type { ActKind } from './room/acts';
 import type { OfficeGift } from './room/gifts';
 import type { RoomPick } from './room/OfficeScene';
@@ -92,11 +92,13 @@ function giftEntries(
     }
     const gift = t(`shop.items.${item.id}`, { defaultValue: item.id });
     const short = gifts.balance < item.price;
+    const off = discountOf(item);
     entries.push({
       id: `gift.${item.id}`,
       label: t('gifts.send', { gift }),
       icon: item.slot === 'drink' ? <BeakerIcon className="h-4 w-4" /> : <CakeIcon className="h-4 w-4" />,
-      meta: formatTokens(item.price, gifts.locale),
+      // A menu's price is plain words: how much a campaign takes off stands before it.
+      meta: off === null ? formatTokens(item.price, gifts.locale) : `${t('campaign.off', { percent: off })} · ${formatTokens(item.price, gifts.locale)}`,
       disabled: why !== null || short,
       title: why ?? (short ? t('gifts.notEnough', { price: formatTokens(item.price, gifts.locale) }) : undefined),
       onSelect: () => gifts.onSend(person, item.id),

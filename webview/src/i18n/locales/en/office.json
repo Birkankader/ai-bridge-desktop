@@ -143,6 +143,7 @@
     "coins_one": "{{count}} coin",
     "coins_other": "{{count}} coins",
     "balance": "{{tokens}} tokens to spend",
+    "coinWas": "A coin costs {{price}} instead of {{was}} now.",
     "notEnough": "A coin takes {{price}} tokens",
     "coinBought": "You bought a coin for the music box",
     "started": "Playing for the office: {{title}}",
@@ -333,6 +334,18 @@
     "desk": "Desk",
     "wear": "Clothes"
   },
+  "campaign": {
+    "off": "−{{percent}}%",
+    "was": "instead of {{price}}",
+    "discount": "{{percent}}% off the things marked in the shop.",
+    "until": "Last day: {{day}}",
+    "freebies": "What you get for free",
+    "coin": "A coin for the music box",
+    "got": "Yours",
+    "gotRoom": "Yours. Place it from the Office tab.",
+    "coming": "Comes to you in a moment",
+    "progress": "{{spent}} of {{at}} tokens spent"
+  },
   "shop": {
     "title": "Desk shop",
     "notConnected": "The shop opens while you are connected to the office.",
@@ -355,6 +368,7 @@
     "arrangeHint": "Put the things on your desk where you like them. Everyone sees it.",
     "filter": "What to show",
     "all": "All",
+    "newYear": "New Year",
     "slots": {
       "monitor": "Monitors",
       "keyboard": "Keyboards",
@@ -444,25 +458,30 @@
         "globe": "Globe lamp",
         "arm": "Arm lamp",
         "lava": "Lava lamp",
-        "neon": "Neon sign"
+        "mushroom": "Mushroom lamp",
+        "neon": "Neon sign",
+        "star": "Star lantern"
       },
       "plant": {
         "cactus": "Cactus",
         "succulents": "Succulents",
         "flowers": "Vase of flowers",
-        "bonsai": "Bonsai"
+        "bonsai": "Bonsai",
+        "minitree": "Little New Year tree"
       },
       "drink": {
         "coffee": "Coffee to go",
         "bottle": "Water bottle",
         "tea": "Teapot and cup",
+        "cocoa": "Hot chocolate with marshmallows",
         "espresso": "Espresso machine",
         "goblet": "Golden goblet"
       },
       "audio": {
         "radio": "Radio",
         "headphones": "Headphones on a stand",
-        "speakers": "Speakers"
+        "speakers": "Speakers",
+        "turntable": "Turntable"
       },
       "deco": {
         "duck": "Rubber duck",
@@ -470,7 +489,11 @@
         "cat": "Desk cat",
         "robot": "Little robot",
         "globe": "Globe",
+        "cradle": "Newton's cradle",
         "trophy": "Trophy",
+        "snowglobe": "Snow globe",
+        "nutcracker": "Nutcracker",
+        "gingerhouse": "Gingerbread house",
         "nameplate": "Admin name plate"
       },
       "gadget": {
@@ -483,6 +506,7 @@
       "seating": {
         "beanbag": "Bean bag",
         "armchair": "Armchair",
+        "rocking": "Rocking chair",
         "sofa": "Sofa"
       },
       "greenery": {
@@ -494,24 +518,30 @@
         "rug": "Rug",
         "coffeetable": "Coffee table",
         "whiteboard": "Whiteboard",
-        "bookcase": "Bookcase"
+        "bookcase": "Bookcase",
+        "fireplace": "Fireplace with stockings"
       },
       "lighting": {
         "floorlamp": "Floor lamp",
-        "arclamp": "Arc lamp"
+        "arclamp": "Arc lamp",
+        "reindeer": "Reindeer of lights"
       },
       "fun": {
         "aquarium": "Aquarium",
         "jukebox": "Jukebox",
         "foosball": "Foosball table",
         "arcade": "Arcade machine",
+        "piano": "Piano",
         "serverrack": "Server rack"
       },
       "top": {
         "dressshirt": "Dress shirt",
         "hoodie": "Hoodie",
         "hawaiian": "Hawaiian shirt",
+        "raincoat": "Yellow raincoat",
         "xmassweater": "Christmas sweater",
+        "reindeer": "Reindeer sweater",
+        "denim": "Denim jacket",
         "leather": "Leather jacket",
         "turkiye": "Türkiye national jersey",
         "fenerbahce": "Fenerbahçe jersey",
@@ -522,6 +552,8 @@
       },
       "scarf": {
         "wool": "Wool scarf",
+        "candycane": "Candy cane scarf",
+        "rainbow": "Rainbow scarf",
         "turkiye": "Türkiye scarf",
         "fenerbahce": "Fenerbahçe scarf",
         "galatasaray": "Galatasaray scarf",
@@ -529,8 +561,12 @@
       },
       "hat": {
         "cap": "Cap",
+        "elf": "Elf hat",
+        "antlers": "Reindeer antlers",
         "beret": "Beret",
+        "chef": "Chef's hat",
         "fedora": "Fedora",
+        "graduation": "Graduation cap",
         "cowboy": "Cowboy hat",
         "tophat": "Top hat"
       },
@@ -541,7 +577,9 @@
         "lemonade": "Lemonade",
         "latte": "Latte",
         "salep": "Salep",
+        "cocoa": "Hot chocolate",
         "simit": "Simit",
+        "gingerbread": "Gingerbread man",
         "cake": "Slice of cake",
         "baklava": "Baklava"
       }

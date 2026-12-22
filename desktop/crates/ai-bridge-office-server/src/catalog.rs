@@ -63,7 +63,7 @@ impl Area {
 }
 
 /// One thing a desk or the office can have.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: String,
     /// The desk slot it goes in; for a thing of the office, its kind (a client groups by it).
@@ -82,6 +82,25 @@ pub struct Item {
     /// shop of someone who may have it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only: Option<Only>,
+    /// The season a thing was made for; absent for the rest. It is sold all year; a campaign may
+    /// cover a season's things (`campaigns.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub season: Option<Season>,
+    /// Its Turkish name, for the admin pages only: a client has its own names. The webview's tests
+    /// hold it to the app's.
+    #[serde(default, skip_serializing)]
+    pub name: String,
+    /// What it costs without the campaign that makes it cheaper now; absent while none does. Never in
+    /// the catalog itself: the shop's view adds it.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub was: Option<u64>,
+}
+
+/// A season a thing was made for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Season {
+    NewYear,
 }
 
 /// Who alone may have a thing of the shop.
@@ -241,6 +260,7 @@ mod tests {
                 "{}: only an admin's own thing is free",
                 item.id
             );
+            assert!(!item.name.is_empty(), "{} needs a name", item.id);
         }
         let admin: Vec<&str> = file
             .items
@@ -296,7 +316,9 @@ mod tests {
                 ("gift.lemonade", 1_500_000, 150),
                 ("gift.latte", 2_000_000, 240),
                 ("gift.salep", 2_000_000, 200),
+                ("gift.cocoa", 2_000_000, 200),
                 ("gift.simit", 1_500_000, 180),
+                ("gift.gingerbread", 1_500_000, 150),
                 ("gift.cake", 3_000_000, 180),
                 ("gift.baklava", 4_000_000, 200),
             ]

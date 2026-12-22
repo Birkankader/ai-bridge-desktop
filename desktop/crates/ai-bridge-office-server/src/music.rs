@@ -78,6 +78,9 @@ impl Play {
 #[serde(rename_all = "camelCase")]
 pub struct MusicView {
     pub coin_price: u64,
+    /// What a coin costs without the campaign that makes it cheaper now; absent while none does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coin_was: Option<u64>,
     /// The caller's own coins.
     pub coins: u32,
     pub songs: Vec<Song>,
@@ -97,7 +100,7 @@ impl State {
     /// Sells the caller one coin of the box for their tokens.
     pub fn buy_coin(&mut self, buy: &MusicCoin) -> Result<(), Refusal> {
         self.may_use_music(&buy.user, &buy.install)?;
-        let price = self.catalog().music().coin_price;
+        let (price, _) = self.coin_price();
         let wallet = self
             .wallets
             .get_mut(&buy.user)
@@ -106,6 +109,7 @@ impl State {
         wallet.coins = wallet.coins.checked_add(1).ok_or(Refusal::TooMany)?;
         wallet.spent = wallet.spent.saturating_add(price);
         self.changes += 1;
+        self.note_spent(&buy.user, price);
         Ok(())
     }
 
@@ -153,9 +157,10 @@ impl State {
 
     /// The box as `caller` sees it at `now`; `None` while the admin turned it off.
     pub fn music_for(&self, caller: &str, now: u64) -> Option<MusicView> {
-        let book = self.catalog().music();
+        let (coin_price, coin_was) = self.coin_price();
         self.scene.music.then(|| MusicView {
-            coin_price: book.coin_price,
+            coin_price,
+            coin_was,
             coins: self.wallets.get(caller).map_or(0, |wallet| wallet.coins),
             songs: self.songs().to_vec(),
             plays: self

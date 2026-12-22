@@ -71,7 +71,12 @@ export interface OfficePerson {
 export interface ShopItem {
   id: string;
   slot: string;
+  /** What it costs this moment, with the best discount of the campaigns that run taken off. */
   price: number;
+  /** What it costs without a campaign; only while a campaign makes it cheaper. */
+  was?: number;
+  /** The season it is made for; absent for a thing of all year. */
+  season?: OfficeTheme;
   /**
    * `room` for a thing for the office, `wear` for clothes for one's figure, `gift` for something to send
    * someone; absent for a thing for one's desk.
@@ -81,6 +86,29 @@ export interface ShopItem {
   lasts?: number;
   /** `admin` for a thing the office server sells only to an office admin, and lists only for one; absent for everyone's. */
   only?: 'admin';
+}
+
+/** Something a campaign gives for nothing, once a person. */
+export interface CampaignFreebie {
+  /** The catalog's id, or `coin` for a coin of the music box. */
+  item: string;
+  /** The tokens to spend in the campaign to get it; 0 for everyone who is in the office while it runs. */
+  at: number;
+  /** The user has it already. */
+  got: boolean;
+}
+
+/** A campaign that runs now, as the office's admin made it. */
+export interface Campaign {
+  id: number;
+  name: string;
+  /** Its last day, `YYYY-MM-DD`; absent while it has none. */
+  until?: string;
+  /** What it takes off the price of the things in it, in percent; 0 when it only gives things. */
+  percent: number;
+  /** The tokens the user spent while it ran. */
+  spent: number;
+  freebies: CampaignFreebie[];
 }
 
 /**
@@ -134,6 +162,8 @@ export interface OfficeShop {
   admin?: boolean;
   /** What the server says of the user's earning; absent from a server before it. */
   fairPlay?: FairPlay;
+  /** The campaigns that run now; absent while none does, and from a server before them. */
+  campaigns?: Campaign[];
 }
 
 export type LeaderboardPeriod = 'day' | 'week' | 'month';
@@ -411,6 +441,35 @@ function readCopies(value: unknown): Record<string, number> | undefined {
     isNumber(entry[1]) && Number.isInteger(entry[1]) && entry[1] > 0));
 }
 
+/** The campaigns the server sent, the ones it can read; undefined for none. */
+function readCampaigns(value: unknown): Campaign[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const campaigns = value.flatMap((entry): Campaign[] => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { id, name, until, percent, spent, freebies } = entry as Record<string, unknown>;
+    if (!isNumber(id) || typeof name !== 'string' || name.trim() === '') return [];
+    return [{
+      id,
+      name: name.trim(),
+      until: typeof until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(until) ? until : undefined,
+      percent: isNumber(percent) && percent > 0 ? percent : 0,
+      spent: isNumber(spent) && spent > 0 ? spent : 0,
+      freebies: (Array.isArray(freebies) ? freebies : []).flatMap((freebie: unknown): CampaignFreebie[] => {
+        if (!freebie || typeof freebie !== 'object') return [];
+        const { item, at, got } = freebie as Record<string, unknown>;
+        return typeof item === 'string' && isNumber(at) ? [{ item, at, got: got === true }] : [];
+      }),
+    }];
+  });
+  return campaigns.length > 0 ? campaigns : undefined;
+}
+
+/** How much less a thing costs now, in whole percent; null while no campaign makes it cheaper. */
+export function discountOf(item: Pick<ShopItem, 'price' | 'was'>): number | null {
+  if (item.was === undefined || item.was <= item.price) return null;
+  return Math.max(1, Math.round((1 - item.price / item.was) * 100));
+}
+
 /** The view's shop when it has the shape this page reads, else null (a server without a shop). */
 export function readShop(view: OfficeView | null): OfficeShop | null {
   const shop = view?.shop;
@@ -423,6 +482,8 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
       area: item.area === 'room' || item.area === 'wear' || item.area === 'gift' ? item.area : undefined,
       lasts: isNumber(item.lasts) && item.lasts > 0 ? item.lasts : undefined,
       only: item.only === 'admin' ? 'admin' as const : undefined,
+      was: isNumber(item.was) && item.was > item.price ? item.was : undefined,
+      season: item.season === 'newyear' ? 'newyear' as const : undefined,
     }));
   const wallet = {
     earned: isNumber(shop.wallet.earned) ? shop.wallet.earned : 0,
@@ -440,6 +501,7 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
     creditDays: isNumber(shop.creditDays) ? shop.creditDays : undefined,
     admin: shop.admin === true || undefined,
     fairPlay: readFairPlay(shop.fairPlay),
+    campaigns: readCampaigns(shop.campaigns),
   };
 }
 

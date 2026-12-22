@@ -13,6 +13,7 @@ use jiff::civil::Date;
 use jiff::Span;
 use serde::{Deserialize, Serialize};
 
+use crate::campaigns::{self, Campaign, CampaignView};
 use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
@@ -579,6 +580,9 @@ pub struct ShopView {
     pub admin: Option<bool>,
     /// What counts for the caller. Its presence says this server keeps the rules of fair play.
     pub fair_play: FairPlay,
+    /// The campaigns running now; absent while none is. The prices of `items` are theirs already.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub campaigns: Vec<CampaignView>,
 }
 
 /// One row of a ranking, with the person's id and name: the server's own copy, never sent to a
@@ -864,6 +868,8 @@ pub struct AdminView {
     pub rules: Rules,
     /// The theme and the visitor as the admin set them.
     pub scene: Scene,
+    /// Every campaign, with what each person spent during it and was given.
+    pub campaigns: Vec<Campaign>,
     /// What the admin did, newest first.
     pub log: Vec<LogEntry>,
 }
@@ -922,6 +928,11 @@ struct FileIn {
     /// The admin's own list of songs; absent while the box has the compiled-in one.
     #[serde(default)]
     songs: Option<Vec<Song>>,
+    /// Added with campaigns; a file without them has none.
+    #[serde(default)]
+    campaigns: Vec<Campaign>,
+    #[serde(default)]
+    next_campaign: u64,
 }
 
 #[derive(Serialize)]
@@ -948,6 +959,8 @@ struct FileOut<'a> {
     next_play: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     songs: Option<&'a Vec<Song>>,
+    campaigns: &'a Vec<Campaign>,
+    next_campaign: u64,
 }
 
 /// The whole state of the office.
@@ -992,6 +1005,10 @@ pub struct State {
     pub(crate) next_play: u64,
     /// The admin's own list of songs for the music box; `None` while it has the compiled-in one.
     pub(crate) songs: Option<Vec<Song>>,
+    /// The campaigns the admin set up, in the order of their ids.
+    pub(crate) campaigns: Vec<Campaign>,
+    /// The id the next campaign gets.
+    pub(crate) next_campaign: u64,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
     /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
@@ -1048,6 +1065,11 @@ impl State {
             .last()
             .map_or(1, |play| play.id.saturating_add(1))
             .max(file.next_play);
+        let campaigns = campaigns::checked(file.campaigns);
+        let next_campaign = campaigns
+            .last()
+            .map_or(1, |campaign| campaign.id.saturating_add(1))
+            .max(file.next_campaign);
         Ok(State {
             people: file.people,
             snapshot: file.snapshot,
@@ -1068,6 +1090,8 @@ impl State {
             plays,
             next_play,
             songs: file.songs.map(songs::checked),
+            campaigns,
+            next_campaign,
             day: String::new(),
             snow: Snow::default(),
             catalog: Catalog::default(),
@@ -1111,6 +1135,8 @@ impl State {
             plays: &self.plays,
             next_play: self.next_play,
             songs: self.songs.as_ref(),
+            campaigns: &self.campaigns,
+            next_campaign: self.next_campaign,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -1247,6 +1273,7 @@ impl State {
             }
         }
         self.take_seat(&presence.user, now);
+        self.give_freebies(&presence.user);
         joined
     }
 
@@ -1377,7 +1404,8 @@ impl State {
         if buy.place.is_some() && !self.has_room_for_place(&buy.user, &slot) {
             return Err(Refusal::TooManyPlaces);
         }
-        if item.price == 0 {
+        let (price, _) = self.price_of(&item);
+        if price == 0 {
             // Free things need no tokens, so no wallet to take them from either.
             self.wallets.entry(buy.user.clone()).or_default();
         }
@@ -1395,10 +1423,10 @@ impl State {
                 return Err(Refusal::TooManyCopies);
             }
         }
-        if wallet.balance() < item.price {
+        if wallet.balance() < price {
             return Err(Refusal::NotEnough);
         }
-        wallet.spent = wallet.spent.saturating_add(item.price);
+        wallet.spent = wallet.spent.saturating_add(price);
         if owned {
             *wallet.copies.entry(item.id.clone()).or_insert(0) += 1;
         } else {
@@ -1409,6 +1437,7 @@ impl State {
             self.put_place(&buy.user, &slot, place);
         }
         self.changes += 1;
+        self.note_spent(&buy.user, price);
         Ok(())
     }
 
@@ -1606,7 +1635,8 @@ impl State {
         if item.admin_only() && !self.is_admin(&buy.user) {
             return Err(Refusal::AdminOnly);
         }
-        if item.price == 0 {
+        let (price, _) = self.price_of(&item);
+        if price == 0 {
             self.wallets.entry(buy.user.clone()).or_default();
         }
         if self.room_items.len() >= MAX_ROOM_ITEMS {
@@ -1623,9 +1653,9 @@ impl State {
         let wallet = self
             .wallets
             .get_mut(&buy.user)
-            .filter(|wallet| wallet.balance() >= item.price)
+            .filter(|wallet| wallet.balance() >= price)
             .ok_or(Refusal::NotEnough)?;
-        wallet.spent = wallet.spent.saturating_add(item.price);
+        wallet.spent = wallet.spent.saturating_add(price);
         let id = self.next_room_item_id();
         self.room_items.push(RoomItem {
             id,
@@ -1634,6 +1664,7 @@ impl State {
             place: Some(buy.place),
         });
         self.changes += 1;
+        self.note_spent(&buy.user, price);
         Ok(id)
     }
 
@@ -1740,19 +1771,20 @@ impl State {
         if within(GIFT_DAY_MS) >= GIFTS_A_DAY {
             return Err(Refusal::GiftLimit);
         }
-        if item.price == 0 {
+        let (price, _) = self.price_of(&item);
+        if price == 0 {
             // A free gift needs no tokens, so no wallet to take them from either.
             self.wallets.entry(gift.user.clone()).or_default();
         }
         let wallet = self
             .wallets
             .get_mut(&gift.user)
-            .filter(|wallet| wallet.balance() >= item.price)
+            .filter(|wallet| wallet.balance() >= price)
             .ok_or(Refusal::NotEnough)?;
-        wallet.spent = wallet.spent.saturating_add(item.price);
-        // Half the price goes to the one it is for at once, rounded down; a free gift brings nothing
-        // and makes no wallet for them.
-        let tokens = item.price / 2;
+        wallet.spent = wallet.spent.saturating_add(price);
+        // Half of what was paid goes to the one it is for at once, rounded down; a free gift brings
+        // nothing and makes no wallet for them.
+        let tokens = price / 2;
         if tokens > 0 {
             let theirs = self.wallets.entry(gift.to.clone()).or_default();
             theirs.received = theirs.received.saturating_add(tokens);
@@ -1774,6 +1806,7 @@ impl State {
             .or_default()
             .push(now);
         self.changes += 1;
+        self.note_spent(&gift.user, price);
         Ok(sent)
     }
 
@@ -1865,7 +1898,15 @@ impl State {
                 .map(|install| install.app.as_deref())
         });
         ShopView {
-            items: self.catalog.items_for(admin),
+            items: self
+                .catalog
+                .items_for(admin)
+                .into_iter()
+                .map(|mut item| {
+                    (item.price, item.was) = self.price_of(&item);
+                    item
+                })
+                .collect(),
             wallet: wallet.map_or_else(WalletView::default, |wallet| WalletView {
                 earned: wallet.earned_in_all(),
                 spent: wallet.spent,
@@ -1909,6 +1950,7 @@ impl State {
                     .then_some(true),
                 counts_unattended: self.rules.counts_unattended.then_some(true),
             },
+            campaigns: self.campaigns_for(caller),
         }
     }
 
@@ -2142,6 +2184,7 @@ impl State {
             leaderboard: self.snapshot.clone(),
             rules: self.rules.clone(),
             scene: self.scene.clone(),
+            campaigns: self.campaigns.clone(),
             log: self.log.iter().rev().cloned().collect(),
         }
     }
@@ -4239,7 +4282,7 @@ mod tests {
             area: Area::Gift,
             price,
             lasts: Some(60),
-            only: None,
+            ..Item::default()
         }
     }
 
@@ -4463,6 +4506,7 @@ mod tests {
             price: 0,
             lasts: Some(60),
             only: Some(crate::catalog::Only::Admin),
+            ..Item::default()
         });
         let mut state = office_of_five();
         state.set_catalog(Catalog::of(items));

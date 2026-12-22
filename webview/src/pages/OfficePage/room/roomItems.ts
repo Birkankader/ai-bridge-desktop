@@ -110,6 +110,40 @@ function sofa(ctx: RoomItemContext): RoomPart {
   return upholstered(ctx, 1.9, 3, '#7a9b74');
 }
 
+/** A wooden rocking chair with a cushion and a blanket over its back. */
+function rockingChair({ materials: m, geometries: g }: RoomItemContext): RoomPart {
+  const object = new THREE.Group();
+  const wood = m.matte('#9a6a42');
+  // A rocker is a shallow arc: part of a large ring standing in the y-z plane, its lowest point on the floor.
+  const radius = 1.1;
+  const sweep = 0.9;
+  const rocker = g.get('rocker', () => new THREE.TorusGeometry(radius, 0.024, 6, 20, sweep).rotateZ(-Math.PI / 2 - sweep / 2).rotateY(Math.PI / 2));
+  for (const x of [-0.27, 0.27]) {
+    object.add(at(mesh(rocker, wood), x, radius + 0.024, 0));
+    for (const z of [-0.22, 0.24]) {
+      const foot = radius + 0.024 - Math.sqrt(radius ** 2 - z ** 2);
+      object.add(at(mesh(cylinder(g, 0.02, 0.02, 0.4, 8), wood), x, foot + 0.2, z));
+    }
+    object.add(at(mesh(cylinder(g, 0.018, 0.018, 0.24, 8), wood), x, 0.56, 0.22));
+    object.add(at(mesh(g.roundBox(0.07, 0.035, 0.56, 0.015), wood), x, 0.69, 0.02));
+  }
+  object.add(at(mesh(g.roundBox(0.62, 0.05, 0.56, 0.02), wood), 0, 0.43, 0));
+  object.add(at(mesh(g.roundBox(0.52, 0.07, 0.48, 0.03), m.matte('#c9573f')), 0, 0.48, 0.02));
+  const back = at(new THREE.Group(), 0, 0.44, -0.25);
+  back.rotation.x = -0.24;
+  for (const x of [-0.28, 0.28]) back.add(at(mesh(cylinder(g, 0.022, 0.022, 0.82, 8), wood), x, 0.41, 0));
+  for (const x of [-0.17, -0.06, 0.06, 0.17]) back.add(at(mesh(g.box(0.045, 0.62, 0.016), wood), x, 0.38, 0));
+  back.add(at(mesh(g.roundBox(0.64, 0.14, 0.04, 0.02), wood), 0, 0.76, 0));
+  // The blanket: over the top rail, down in front and behind, in three stripes.
+  for (const [x, color] of [[-0.11, '#f1e6d2'], [0, '#3f7f78'], [0.11, '#f1e6d2']] as const) {
+    back.add(at(mesh(g.roundBox(0.112, 0.4, 0.016, 0.006), m.matte(color)), x, 0.66, 0.031));
+    back.add(at(mesh(g.roundBox(0.112, 0.02, 0.08, 0.008), m.matte(color)), x, 0.842, 0));
+    back.add(at(mesh(g.roundBox(0.112, 0.3, 0.016, 0.006), m.matte(color)), x, 0.7, -0.031));
+  }
+  object.add(back);
+  return { object };
+}
+
 // --- greenery -----------------------------------------------------------------------------------
 
 function monstera(ctx: RoomItemContext): RoomPart {
@@ -226,7 +260,138 @@ function bookcase({ materials: m, geometries: g, palette }: RoomItemContext): Ro
   return { object };
 }
 
+/** A brick fireplace with a fire that flickers, a garland and three stockings. */
+function fireplace(ctx: RoomItemContext): RoomPart {
+  const { materials: m, geometries: g } = ctx;
+  const object = new THREE.Group();
+  const brick = m.matte('#a8553f');
+  const pale = m.matte('#bd6a50');
+  const stone = m.matte('#d9d2c6');
+  object.add(at(mesh(g.roundBox(1.5, 0.08, 0.62, 0.02), stone), 0, 0.04, 0.06));
+  for (const side of [-1, 1]) object.add(at(mesh(g.box(0.32, 0.86, 0.4), brick), side * 0.5, 0.51, 0));
+  object.add(at(mesh(g.box(1.32, 0.24, 0.4), brick), 0, 1.02, 0));
+  object.add(at(mesh(g.box(0.7, 0.86, 0.05), m.matte('#2a2422')), 0, 0.5, -0.17));
+  object.add(at(mesh(g.box(0.7, 0.02, 0.34), m.matte('#2a2422')), 0, 0.09, 0));
+  // Some bricks stand out a little from the wall.
+  const one = g.roundBox(0.14, 0.055, 0.02, 0.006);
+  for (const [x, y] of [[-0.55, 0.2], [-0.42, 0.33], [-0.57, 0.5], [-0.44, 0.7], [0.43, 0.24], [0.57, 0.38], [0.45, 0.56], [0.56, 0.74], [-0.2, 0.96], [0.12, 0.95], [0.5, 1.06]] as const) {
+    object.add(at(mesh(one, pale), x, y, 0.2));
+  }
+  const mantel = 1.18;
+  object.add(at(mesh(g.roundBox(1.56, 0.08, 0.52, 0.02), m.matte('#7a4f31')), 0, mantel, 0.03));
+  const log = cylinder(g, 0.05, 0.05, 0.42, 10);
+  for (const [y, z, turn] of [[0.15, 0.04, 0.15], [0.15, -0.07, -0.2], [0.23, -0.01, 0.5]] as const) {
+    const piece = mesh(log, m.matte('#5a3a26'));
+    piece.rotation.set(0, turn, Math.PI / 2, 'YXZ');
+    object.add(at(piece, 0, y, z));
+  }
+  const flame = g.get('flame', () => new THREE.ConeGeometry(0.075, 0.34, 8).translate(0, 0.17, 0));
+  const flames = ([[-0.13, 0.75, '#ff7a2e'], [0, 1.1, '#ff9a3a'], [0.13, 0.85, '#ff7a2e'], [-0.05, 0.6, '#ffd45c'], [0.07, 0.65, '#ffd45c']] as const).map(([x, size, color], i) => {
+    const piece = mesh(flame, m.glow(color), false, false);
+    object.add(at(piece, x, 0.22, i > 2 ? 0.06 : -0.01));
+    return { piece, size };
+  });
+  // The garland along the mantel, with lights, and the stockings under it.
+  const needles = g.get('garland', () => new THREE.IcosahedronGeometry(0.055, 0));
+  const lights = ['#ffd54a', '#ff6b6b', '#6bb8ff', '#8dff9a'];
+  for (let i = 0; i <= 14; i += 1) {
+    const x = -0.72 + i * 0.103;
+    const y = mantel - 0.03 - Math.abs(Math.sin((i / 14) * Math.PI * 3)) * 0.07;
+    object.add(at(mesh(needles, m.matte(i % 2 ? '#2e7d43' : '#3b8c50', true)), x, y, 0.29));
+    if (i % 2 === 0) object.add(at(mesh(sphere(g, 0.017, 8, 6), m.glow(lights[(i / 2) % 4]), false, false), x, y - 0.01, 0.345));
+  }
+  const sock = ['#c0302f', '#f4ede0', '#2e7d43'];
+  sock.forEach((color, i) => {
+    const hung = at(new THREE.Group(), -0.45 + i * 0.45, 0.86, 0.3);
+    hung.add(mesh(g.roundBox(0.1, 0.2, 0.05, 0.02), m.matte(color)));
+    hung.add(at(mesh(g.roundBox(0.16, 0.08, 0.05, 0.03), m.matte(color)), 0.035, -0.11, 0));
+    hung.add(at(mesh(g.roundBox(0.12, 0.05, 0.065, 0.015), m.matte(i === 1 ? '#c0302f' : '#fffaf2')), 0, 0.1, 0));
+    hung.rotation.z = (i - 1) * 0.05;
+    object.add(hung);
+  });
+  for (const [x, h] of [[-0.6, 0.16], [-0.5, 0.11], [0.58, 0.14]] as const) {
+    object.add(at(mesh(cylinder(g, 0.028, 0.028, h, 10), m.matte('#f6efe2')), x, mantel + 0.04 + h / 2, 0));
+    object.add(at(mesh(g.get('candle', () => new THREE.ConeGeometry(0.012, 0.045, 8)), m.glow('#ffcf6b'), false, false), x, mantel + 0.06 + h, 0));
+  }
+  const update = (time: number) => {
+    flames.forEach(({ piece, size }, i) => {
+      const flicker = Math.sin(time * 7 + i * 2.1) * 0.14 + Math.sin(time * 11.3 + i) * 0.09;
+      piece.scale.set(1 - flicker * 0.4, size * (1 + flicker), 1 - flicker * 0.4);
+      piece.rotation.z = Math.sin(time * 4.3 + i * 1.7) * 0.09;
+    });
+  };
+  update(0);
+  return { object, update };
+}
+
 // --- lighting -----------------------------------------------------------------------------------
+
+/** A standing reindeer of white wire with warm lights along it, some of them twinkling. */
+function lightReindeer(ctx: RoomItemContext): RoomPart {
+  const { materials: m, geometries: g } = ctx;
+  const object = new THREE.Group();
+  const wire = lampLight(ctx, '#f4ecdc', '#ffe9bd');
+  const bulbs: THREE.Mesh[] = [];
+  const on = m.glow('#ffd062');
+  const off = m.matte('#b9ab8c');
+  const up = new THREE.Vector3(0, 1, 0);
+  /** A bar from `a` to `b`, `thick` at its ends, with `lights` bulbs along it. */
+  const bar = (a: readonly [number, number, number], b: readonly [number, number, number], from: number, to: number, lights = 0) => {
+    const start = new THREE.Vector3(...a);
+    const way = new THREE.Vector3(...b).sub(start);
+    const length = Math.round(way.length() * 1000) / 1000;
+    const piece = mesh(cylinder(g, to, from, length, 8), wire);
+    piece.position.copy(start).addScaledVector(way, 0.5);
+    piece.quaternion.setFromUnitVectors(up, way.clone().normalize());
+    object.add(piece);
+    for (let i = 0; i < lights; i += 1) {
+      const bulb = mesh(sphere(g, 0.02, 8, 6), on, false, false);
+      bulb.position.copy(start).addScaledVector(way, (i + 0.5) / lights);
+      bulb.position.x += (i % 2 ? 1 : -1) * (from + 0.008);
+      object.add(bulb);
+      bulbs.push(bulb);
+    }
+  };
+  const body = mesh(g.get('deerBody', () => new THREE.CapsuleGeometry(0.15, 0.42, 6, 14).rotateX(Math.PI / 2)), wire);
+  object.add(at(body, 0, 0.82, 0));
+  for (const x of [-0.09, 0.09]) {
+    bar([x, 0.75, 0.24], [x * 1.1, 0, 0.27], 0.035, 0.02, 4);
+    bar([x, 0.75, -0.24], [x * 1.1, 0, -0.27], 0.04, 0.02, 4);
+    // An antler: a beam that sweeps back and out, with two points forward.
+    bar([x * 0.5, 1.42, 0.44], [x * 2.2, 1.72, 0.36], 0.014, 0.012, 1);
+    bar([x * 2.2, 1.72, 0.36], [x * 2.9, 1.93, 0.42], 0.012, 0.008, 1);
+    bar([x * 1.4, 1.58, 0.4], [x * 1.9, 1.7, 0.54], 0.01, 0.007);
+    bar([x * 2.3, 1.75, 0.37], [x * 3.4, 1.82, 0.32], 0.01, 0.007);
+    const ear = mesh(g.get('deerEar', () => new THREE.ConeGeometry(0.03, 0.11, 6)), wire);
+    ear.rotation.z = -Math.sign(x) * 1.25;
+    object.add(at(ear, x * 1.35, 1.39, 0.42));
+  }
+  bar([0, 0.88, 0.28], [0, 1.32, 0.45], 0.085, 0.06, 3);
+  const head = mesh(g.get('deerHead', () => new THREE.CapsuleGeometry(0.07, 0.14, 6, 12).rotateX(Math.PI / 2)), wire);
+  head.rotation.x = 0.28;
+  object.add(at(head, 0, 1.35, 0.53));
+  object.add(at(mesh(sphere(g, 0.033, 10, 8), m.glow('#ff4a3d'), false, false), 0, 1.32, 0.68));
+  object.add(at(mesh(sphere(g, 0.05, 8, 6), wire), 0, 0.9, -0.36));
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    const bulb = mesh(sphere(g, 0.02, 8, 6), on, false, false);
+    bulb.position.set(Math.cos(a) * 0.155, 0.82 + Math.sin(a) * 0.155, -0.18 + (i % 3) * 0.18);
+    object.add(bulb);
+    bulbs.push(bulb);
+  }
+  // A red scarf, so it does not vanish against a pale wall by day.
+  const scarf = mesh(g.get('deerScarf', () => new THREE.TorusGeometry(0.085, 0.032, 8, 18).rotateX(Math.PI / 2 - 0.37)), m.matte('#c0302f'));
+  object.add(at(scarf, 0, 1.12, 0.37));
+  object.add(at(mesh(g.roundBox(0.06, 0.2, 0.025, 0.01), m.matte('#c0302f')), 0.05, 1.01, 0.43));
+  return {
+    object,
+    update(time) {
+      bulbs.forEach((bulb, i) => {
+        bulb.material = Math.sin(time * 2.1 + i * 2.7) > -0.55 ? on : off;
+      });
+    },
+  };
+}
 
 function floorLamp(ctx: RoomItemContext): RoomPart {
   const { materials: m, geometries: g } = ctx;
@@ -368,6 +533,52 @@ function arcade(ctx: RoomItemContext): RoomPart {
   return { object, update };
 }
 
+/** An upright piano with its stool in front and a sheet of music on it. */
+function piano({ materials: m, geometries: g }: RoomItemContext): RoomPart {
+  const object = new THREE.Group();
+  const body = m.shiny('#26201e');
+  const ivory = m.matte('#fbf8f0');
+  const black = m.matte('#17181b');
+  const z = -0.3;
+  object.add(at(mesh(g.roundBox(1.46, 1.16, 0.36, 0.02), body), 0, 0.6, z));
+  object.add(at(mesh(g.roundBox(1.52, 0.05, 0.42, 0.015), body), 0, 1.2, z));
+  object.add(at(mesh(g.roundBox(1.46, 0.09, 0.3, 0.02), body), 0, 0.7, z + 0.3));
+  for (const side of [-1, 1]) {
+    object.add(at(mesh(g.roundBox(0.09, 0.14, 0.3, 0.02), body), side * 0.685, 0.79, z + 0.3));
+    object.add(at(mesh(g.box(0.07, 0.66, 0.07), body), side * 0.68, 0.33, z + 0.39));
+  }
+  object.add(at(mesh(g.box(1.27, 0.02, 0.2), ivory), 0, 0.755, z + 0.32));
+  // The black keys in their twos and threes over the white ones, and the gaps between those.
+  const keys = 28;
+  const wide = 1.27 / keys;
+  const line = g.box(0.003, 0.004, 0.2);
+  const sharp = g.box(wide * 0.55, 0.022, 0.12);
+  for (let i = 1; i < keys; i += 1) {
+    const x = -0.635 + i * wide;
+    object.add(at(mesh(line, m.matte('#b9b3a6'), false, false), x, 0.765, z + 0.32));
+    if (![0, 3].includes(i % 7)) object.add(at(mesh(sharp, black), x, 0.774, z + 0.28));
+  }
+  object.add(at(mesh(g.box(1.27, 0.012, 0.02), m.matte('#a32b2b'), false), 0, 0.77, z + 0.215));
+  const sheet = at(new THREE.Group(), 0, 0.97, z + 0.215);
+  sheet.rotation.x = -0.14;
+  sheet.add(mesh(g.box(0.5, 0.02, 0.05), body).translateY(-0.13));
+  for (const side of [-1, 1]) {
+    sheet.add(at(mesh(g.box(0.18, 0.25, 0.006), ivory), side * 0.092, 0, 0));
+    for (let i = 0; i < 5; i += 1) sheet.add(at(mesh(g.box(0.14, 0.006, 0.002), black, false, false), side * 0.092, 0.08 - i * 0.042, 0.0045));
+  }
+  object.add(sheet);
+  const brass = m.shiny('#d9a93f');
+  for (const x of [-0.08, 0, 0.08]) object.add(at(mesh(g.roundBox(0.04, 0.015, 0.1, 0.006), brass), x, 0.06, z + 0.21));
+  for (const side of [-1, 1]) {
+    object.add(at(mesh(cylinder(g, 0.03, 0.045, 0.02, 12), brass), side * 0.55, 1.235, z));
+    object.add(at(mesh(cylinder(g, 0.016, 0.016, 0.16, 8), ivory), side * 0.55, 1.32, z));
+  }
+  object.add(at(mesh(g.roundBox(0.62, 0.09, 0.32, 0.03), m.matte('#8a2f35')), 0, 0.48, 0.42));
+  object.add(at(mesh(g.roundBox(0.62, 0.04, 0.32, 0.01), body), 0, 0.42, 0.42));
+  for (const x of [-0.26, 0.26]) for (const dz of [-0.11, 0.11]) object.add(at(mesh(cylinder(g, 0.022, 0.018, 0.4, 8), body), x, 0.2, 0.42 + dz));
+  return { object };
+}
+
 /** The office's things by id, as `catalog.json` names them. */
 /** The status lights of the server rack that blink: their colour and whether they are lit at a time. */
 const RACK_LIGHTS: Readonly<Record<string, { color: string; lit: (time: number) => boolean }>> = {
@@ -403,6 +614,7 @@ function serverRack(ctx: RoomItemContext): RoomPart {
 export const ROOM_ITEMS: Readonly<Record<string, Builder>> = {
   'seating.beanbag': beanbag,
   'seating.armchair': armchair,
+  'seating.rocking': rockingChair,
   'seating.sofa': sofa,
   'greenery.monstera': monstera,
   'greenery.ficus': ficus,
@@ -411,12 +623,15 @@ export const ROOM_ITEMS: Readonly<Record<string, Builder>> = {
   'furniture.coffeetable': coffeeTable,
   'furniture.whiteboard': whiteboard,
   'furniture.bookcase': bookcase,
+  'furniture.fireplace': fireplace,
   'lighting.floorlamp': floorLamp,
   'lighting.arclamp': arcLamp,
+  'lighting.reindeer': lightReindeer,
   'fun.aquarium': aquarium,
   'fun.jukebox': jukebox,
   'fun.foosball': foosball,
   'fun.arcade': arcade,
+  'fun.piano': piano,
   'fun.serverrack': serverRack,
 };
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CheckCircleIcon, CubeIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
+import { CampaignCards, DiscountBadge, Price } from './Campaigns';
 import { formatTokens, type OfficeShop, type RoomThing, type ShopItem } from './officeTypes';
 import type { RoomPlace } from './room/lounge';
 import { ROOM_SLOTS, roomItemSlot, type RoomSlot } from './room/roomItems';
@@ -123,6 +124,7 @@ export function RoomShopPanel({ shop, things, me, connected, night, locale, onPl
   return (
     <section aria-labelledby="office-shop-title" className="flex min-h-0 flex-col gap-3">
       <WalletCard shop={shop} locale={locale} />
+      <CampaignCards campaigns={shop.campaigns} locale={locale} />
       <p className="m-0 text-caption leading-snug text-text-tertiary">{t('roomShop.hint')}</p>
 
       {mine.length > 0 && (
@@ -182,11 +184,12 @@ export function RoomShopPanel({ shop, things, me, connected, night, locale, onPl
                         ? <img src={picture} alt="" className="h-full w-full object-contain" draggable={false} />
                         : <CubeIcon className="h-7 w-7 text-text-tertiary/60" aria-hidden="true" />}
                       {item.only === 'admin' && <AdminOnlyBadge />}
+                      <DiscountBadge item={item} />
                     </span>
                     <span className="flex flex-col gap-0.5 px-2 py-1.5">
                       <span className="truncate text-xs font-medium text-text-primary">{name(item.id)}</span>
                       <span className={`text-2xs tabular-nums ${short ? 'text-text-tertiary' : 'text-text-secondary'}`}>
-                        {item.price <= 0 ? t('shop.free') : t('shop.price', { price: tokens(item.price) })}
+                        <Price item={item} locale={locale} />
                       </span>
                     </span>
                   </button>

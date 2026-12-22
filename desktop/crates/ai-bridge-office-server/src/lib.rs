@@ -6,6 +6,7 @@
 
 pub mod admin;
 pub mod auth;
+pub mod campaigns;
 pub mod catalog;
 pub mod chat;
 pub mod config;

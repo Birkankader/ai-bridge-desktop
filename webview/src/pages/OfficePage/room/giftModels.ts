@@ -5,7 +5,8 @@ import { isGiftItem, PIECES, type GiftItem } from './gifts';
 
 /**
  * The gifts as drawn: a tea in its tulip glass on a saucer, a Turkish coffee with a piece of lokum, an
- * ayran, a lemonade, a latte, a salep, a simit on a napkin, a slice of cake and a plate of baklava.
+ * ayran, a lemonade, a latte, a salep, a hot chocolate, a simit on a napkin, a gingerbread man, a slice of
+ * cake and a plate of baklava.
  * Each is built standing on y = 0 with its middle over the origin, about the size of the mug on a desk.
  * What is drunk goes down in its glass as it is drunk ({@link GiftModel.setLevel}); what is eaten gets
  * smaller, or fewer.
@@ -47,7 +48,9 @@ export const HELD: Record<GiftItem, { height: number; tilt: number }> = {
   'gift.lemonade': { height: 0.14, tilt: 0.25 },
   'gift.latte': { height: 0.115, tilt: 1 },
   'gift.salep': { height: 0.075, tilt: 0.9 },
+  'gift.cocoa': { height: 0.075, tilt: 0.9 },
   'gift.simit': { height: 0.06, tilt: 1.2 },
+  'gift.gingerbread': { height: 0.06, tilt: 1.2 },
   'gift.cake': { height: 0.02, tilt: 0 },
   'gift.baklava': { height: 0.02, tilt: 0 },
 };
@@ -161,8 +164,11 @@ function buildTall(materials: Materials, geometries: Geometries, held: boolean, 
   };
 }
 
-/** A cup with a handle: a Turkish coffee's small one with a piece of lokum on the saucer, or a salep's mug. */
-function buildCup(materials: Materials, geometries: Geometries, held: boolean, kind: 'coffee' | 'salep'): GiftModel {
+/**
+ * A cup with a handle: a Turkish coffee's small one with a piece of lokum on the saucer, a salep's mug
+ * dusted with cinnamon, or a hot chocolate's with marshmallows on it.
+ */
+function buildCup(materials: Materials, geometries: Geometries, held: boolean, kind: 'coffee' | 'salep' | 'cocoa'): GiftModel {
   const group = new THREE.Group();
   const coffee = kind === 'coffee';
   const radius = coffee ? 0.026 : 0.038;
@@ -177,7 +183,7 @@ function buildCup(materials: Materials, geometries: Geometries, held: boolean, k
   }
   const vessel = new THREE.Group();
   vessel.position.y = held ? 0 : 0.008;
-  const color = coffee ? '#f7f3ec' : '#b5473a';
+  const color = { coffee: '#f7f3ec', salep: '#b5473a', cocoa: '#2f7a4a' }[kind];
   vessel.add(mesh(cylinder(geometries, radius, radius * 0.82, height, 18, true), materials.matte(color)));
   const bottom = mesh(cylinder(geometries, radius * 0.82, radius * 0.82, 0.003, 18), materials.matte(color));
   vessel.add(bottom);
@@ -185,10 +191,19 @@ function buildCup(materials: Materials, geometries: Geometries, held: boolean, k
   handle.position.set(radius + height * 0.18, height * 0.55, 0);
   vessel.add(handle);
   // The surface of what is in the cup, lower as it is drunk.
-  const surface = mesh(cylinder(geometries, radius * 0.95, radius * 0.95, 0.003, 18), materials.matte(coffee ? '#3b2416' : '#f1e3c8'), false);
+  const surface = mesh(cylinder(geometries, radius * 0.95, radius * 0.95, 0.003, 18), materials.matte({ coffee: '#3b2416', salep: '#f1e3c8', cocoa: '#5b3522' }[kind]), false);
   vessel.add(surface);
-  let dust: THREE.Mesh | null = null;
-  if (!coffee) {
+  let dust: THREE.Object3D | null = null;
+  if (kind === 'cocoa') {
+    dust = new THREE.Group();
+    for (const [x, z] of [[-0.013, 0.008], [0.012, 0.013], [0.003, -0.015]] as const) {
+      const marshmallow = mesh(geometries.roundBox(0.018, 0.014, 0.018, 0.005), materials.matte('#fffaf3'));
+      marshmallow.position.set(x, 0.004, z);
+      marshmallow.rotation.y = x * 60;
+      dust.add(marshmallow);
+    }
+    vessel.add(dust);
+  } else if (!coffee) {
     dust = mesh(cylinder(geometries, radius * 0.5, radius * 0.5, 0.002, 12), materials.matte('#8a5530'), false);
     vessel.add(dust);
   }
@@ -259,6 +274,70 @@ function buildSimit(materials: Materials, geometries: Geometries, held: boolean)
       const left = Math.round(Math.min(1, Math.max(0, level)) * SIMIT_STEPS);
       parts.forEach((part, i) => {
         part.visible = i + 1 === left;
+      });
+    },
+  };
+}
+
+/** A gingerbread man on a napkin, eaten a limb at a time: the head first, the body last. */
+function buildGingerbread(materials: Materials, geometries: Geometries, held: boolean): GiftModel {
+  const group = new THREE.Group();
+  if (!held) {
+    const napkin = mesh(geometries.box(0.13, 0.003, 0.13), materials.matte('#cfe3d2'));
+    napkin.position.y = 0.0015;
+    napkin.rotation.y = 0.4;
+    group.add(napkin);
+  }
+  const man = new THREE.Group();
+  man.position.y = held ? 0 : 0.01;
+  const dough = materials.matte('#b8733a', true);
+  const icing = materials.matte('#fffaf2');
+  const part = (...made: THREE.Mesh[]) => {
+    const limb = new THREE.Group();
+    limb.add(...made);
+    man.add(limb);
+    return limb;
+  };
+  const piece = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turn = 0) => {
+    const m = mesh(geometry, material);
+    m.position.set(x, y, z);
+    m.rotation.y = turn;
+    return m;
+  };
+  const limb = geometries.roundBox(0.024, 0.014, 0.044, 0.007);
+  const line = geometries.box(0.018, 0.002, 0.004);
+  const dot = geometries.get('gift:icingDot', () => new THREE.SphereGeometry(0.0035, 8, 6));
+  // He lies on his back, his head away from who eats him.
+  const body = part(
+    piece(geometries.roundBox(0.04, 0.014, 0.05, 0.007), dough, 0, 0, 0),
+    piece(dot, materials.matte('#c8202b'), 0, 0.007, -0.01),
+    piece(dot, materials.matte('#2f7a4a'), 0, 0.007, 0.006),
+  );
+  const arms = [-1, 1].map(side => part(
+    piece(limb, dough, side * 0.032, 0, -0.012, side * -1.15),
+    piece(line, icing, side * 0.04, 0.007, -0.016, side * 0.42 + Math.PI / 2),
+  ));
+  const legs = [-1, 1].map(side => part(
+    piece(limb, dough, side * 0.016, 0, 0.038, side * 0.3),
+    piece(line, icing, side * 0.02, 0.007, 0.05, side * 0.3),
+  ));
+  const headDisc = geometries.get('gift:gingerHead', () => new THREE.CylinderGeometry(0.023, 0.023, 0.014, 18));
+  const head = part(
+    piece(headDisc, dough, 0, 0, -0.043),
+    piece(dot, icing, -0.008, 0.007, -0.049),
+    piece(dot, icing, 0.008, 0.007, -0.049),
+    piece(line, icing, 0, 0.007, -0.036),
+  );
+  // From the last bite to the first.
+  const order = [body, legs[0], legs[1], arms[0], arms[1], head];
+  group.add(man);
+  return {
+    group,
+    lifted: man,
+    setLevel(level) {
+      const left = Math.round(Math.min(1, Math.max(0, level)) * order.length);
+      order.forEach((bit, i) => {
+        bit.visible = i < left;
       });
     },
   };
@@ -378,8 +457,10 @@ export function buildGiftModel(item: GiftItem, materials: Materials, geometries:
     case 'gift.lemonade': return buildTall(materials, geometries, false, 'lemonade');
     case 'gift.turkishcoffee': return buildCup(materials, geometries, false, 'coffee');
     case 'gift.salep': return buildCup(materials, geometries, false, 'salep');
+    case 'gift.cocoa': return buildCup(materials, geometries, false, 'cocoa');
     case 'gift.latte': return buildLatte(materials, geometries, false);
     case 'gift.simit': return buildSimit(materials, geometries, false);
+    case 'gift.gingerbread': return buildGingerbread(materials, geometries, false);
     case 'gift.cake': return buildCake(materials, geometries);
     case 'gift.baklava': return buildBaklava(materials, geometries);
   }
@@ -399,8 +480,10 @@ function heldModel(item: GiftItem, materials: Materials, geometries: Geometries)
     case 'gift.lemonade': return buildTall(materials, geometries, true, 'lemonade');
     case 'gift.turkishcoffee': return buildCup(materials, geometries, true, 'coffee');
     case 'gift.salep': return buildCup(materials, geometries, true, 'salep');
+    case 'gift.cocoa': return buildCup(materials, geometries, true, 'cocoa');
     case 'gift.latte': return buildLatte(materials, geometries, true);
     case 'gift.simit': return buildSimit(materials, geometries, true);
+    case 'gift.gingerbread': return buildGingerbread(materials, geometries, true);
     case 'gift.cake': return buildBite(materials, geometries, 'gift.cake');
     case 'gift.baklava': return buildBite(materials, geometries, 'gift.baklava');
   }

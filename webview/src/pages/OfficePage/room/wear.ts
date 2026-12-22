@@ -165,6 +165,27 @@ const TOPS: Record<string, TopSpec> = {
       c.fillRect(FRONT - 1.5, SHOULDERS - 8, 3, SIZE);
     },
   },
+  'top.raincoat': {
+    sleeve: '#f4c430',
+    long: true,
+    gloss: true,
+    extra: 'hood',
+    draw: c => {
+      fill(c, '#f4c430');
+      // The flap over the buttons, two pockets and a pale reflecting band round the body.
+      c.fillStyle = '#e3b11f';
+      c.fillRect(FRONT - 1, 34, 7, SIZE);
+      c.fillStyle = '#eef1f2';
+      c.fillRect(0, 76, SIZE, 5);
+      for (const x of [FRONT - 19, FRONT + 9]) {
+        c.fillStyle = '#e3b11f';
+        c.fillRect(x, 88, 11, 12);
+        c.fillStyle = '#c99a14';
+        c.fillRect(x, 88, 11, 2.5);
+      }
+      buttons(c, '#5b4a1d', 42, 104, 12, 1.7);
+    },
+  },
   'top.xmassweater': {
     sleeve: '#c0272d',
     long: true,
@@ -192,6 +213,93 @@ const TOPS: Record<string, TopSpec> = {
       c.fillStyle = '#f7f3ea';
       for (let x = 0; x < SIZE; x += 8) c.fillRect(x + 3, 108, 2, 2);
       neckBand(c, '#f7f3ea', 26);
+    },
+  },
+  'top.reindeer': {
+    sleeve: '#1f5138',
+    long: true,
+    draw: c => {
+      fill(c, '#1f5138');
+      // Snow all round, a band of red and white at the hem, and a reindeer's face on the chest.
+      const random = seeded('reindeer');
+      c.fillStyle = '#e9f1ea';
+      for (let i = 0; i < 60; i += 1) {
+        const x = random() * SIZE;
+        const y = 34 + random() * 64;
+        if (Math.abs(x - FRONT) < 17 && y > 42 && y < 90) continue;
+        c.fillRect(x, y, 1.6, 1.6);
+      }
+      c.fillStyle = '#c0272d';
+      c.fillRect(0, 98, SIZE, 7);
+      c.fillStyle = '#f7f3ea';
+      for (let x = 0; x < SIZE; x += 8) c.fillRect(x, 100, 4, 3);
+      c.strokeStyle = '#d9b27c';
+      c.lineWidth = 2;
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(FRONT + side * 4, 60);
+        c.lineTo(FRONT + side * 11, 46);
+        c.moveTo(FRONT + side * 7.5, 53);
+        c.lineTo(FRONT + side * 13, 54);
+        c.stroke();
+        c.fillStyle = '#8a5a34';
+        c.beginPath();
+        c.ellipse(FRONT + side * 11, 64, 4.5, 2.2, side * 0.4, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = '#a06a3e';
+      c.beginPath();
+      c.ellipse(FRONT, 70, 8, 11, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#1a1411';
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.arc(FRONT + side * 3.4, 67, 1.4, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = '#e8262f';
+      c.beginPath();
+      c.arc(FRONT, 75, 3.4, 0, Math.PI * 2);
+      c.fill();
+      neckBand(c, '#c0272d', 27);
+    },
+  },
+  'top.denim': {
+    sleeve: '#4a719e',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#4a719e');
+      // Seams in orange thread, two chest pockets, copper buttons, and the T-shirt at the neck.
+      openFront(c, '#f4f2ec', 56, 9);
+      c.fillStyle = '#3f6390';
+      c.fillRect(FRONT - 3, 56, 6, SIZE);
+      c.fillRect(0, 101, SIZE, 6);
+      c.strokeStyle = '#d39a55';
+      c.lineWidth = 0.9;
+      for (const x of [FRONT - 4, FRONT + 4, FRONT - 22, FRONT + 22, 82, 110]) {
+        c.beginPath();
+        c.moveTo(x, x === FRONT - 4 || x === FRONT + 4 ? 56 : SHOULDERS);
+        c.lineTo(x, 101);
+        c.stroke();
+      }
+      c.beginPath();
+      c.moveTo(0, 54);
+      c.lineTo(FRONT - 9, 54);
+      c.moveTo(FRONT + 9, 54);
+      c.lineTo(SIZE, 54);
+      c.stroke();
+      for (const x of [FRONT - 18, FRONT + 7]) {
+        c.fillStyle = '#547dab';
+        c.fillRect(x, 60, 11, 12);
+        c.strokeRect(x, 60, 11, 12);
+        c.beginPath();
+        c.moveTo(x, 60);
+        c.lineTo(x + 5.5, 65);
+        c.lineTo(x + 11, 60);
+        c.stroke();
+      }
+      buttons(c, '#c98544', 62, 98, 9, 1.5);
     },
   },
   'top.leather': {
@@ -321,25 +429,41 @@ const TOPS: Record<string, TopSpec> = {
 /** The scarves: their colours, as bands across the knot and down the ends. */
 const SCARVES: Record<string, readonly string[]> = {
   'scarf.wool': ['#b83a32', '#e9dfcc'],
+  'scarf.candycane': ['#d3222e', '#fffdf8'],
+  'scarf.rainbow': ['#e23b3b', '#f08a2c', '#f5cf3a', '#46b05a', '#3b82d6', '#7a4fc0'],
   'scarf.turkiye': ['#d71f2b', '#d71f2b', '#ffffff'],
   'scarf.fenerbahce': ['#14234b', '#f6d21e'],
   'scarf.galatasaray': ['#fdb913', '#a90432'],
   'scarf.besiktas': ['#151515', '#f5f5f5'],
 };
 
-type HatShape = 'cap' | 'beret' | 'fedora' | 'cowboy' | 'tophat' | 'santa';
+type HatShape = 'cap' | 'beret' | 'fedora' | 'cowboy' | 'tophat' | 'santa' | 'elf' | 'antlers' | 'chef' | 'graduation';
 
 const HATS: Record<string, { shape: HatShape; color: string; band?: string }> = {
   'hat.cap': { shape: 'cap', color: '#22365e' },
+  'hat.elf': { shape: 'elf', color: '#2f8a48', band: '#c8202b' },
+  'hat.antlers': { shape: 'antlers', color: '#8a5a34', band: '#c8202b' },
+  'hat.chef': { shape: 'chef', color: '#fbfaf6', band: '#eeebe3' },
   'hat.beret': { shape: 'beret', color: '#7a1f2b' },
   'hat.fedora': { shape: 'fedora', color: '#5b4a3c', band: '#2a211b' },
+  'hat.graduation': { shape: 'graduation', color: '#1f222b', band: '#e2b43c' },
   'hat.cowboy': { shape: 'cowboy', color: '#b07a44', band: '#5d3b22' },
   'hat.tophat': { shape: 'tophat', color: '#141414', band: '#8a1c24' },
   [SANTA_HAT]: { shape: 'santa', color: '#c8202b' },
 };
 
+/** The hats of the shop made for the New Year: whoever wears one keeps it on instead of the Santa hat. */
+const NEW_YEAR_HATS: readonly string[] = ['hat.elf', 'hat.antlers'];
+
+/** The clothes at New Year: a Santa hat over them, unless the hat is one made for the New Year itself. */
+export function newYearWear(wear: Wear | undefined): Wear {
+  return wear?.hat && NEW_YEAR_HATS.includes(wear.hat) ? wear : { ...wear, hat: SANTA_HAT };
+}
+
 /** How much higher the name hangs over each hat. */
-const HAT_ROOM: Record<HatShape, number> = { cap: 0.02, beret: 0.02, fedora: 0.06, cowboy: 0.08, tophat: 0.2, santa: 0.12 };
+const HAT_ROOM: Record<HatShape, number> = {
+  cap: 0.02, beret: 0.02, fedora: 0.06, cowboy: 0.08, tophat: 0.2, santa: 0.12, elf: 0.24, antlers: 0.2, chef: 0.16, graduation: 0.05,
+};
 
 /** The slot of something this version can draw on a figure, or undefined. */
 export function wearSlot(id: string): WearSlot | undefined {
@@ -585,6 +709,76 @@ export function addHat(head: THREE.Group, id: string | undefined, materials: Mat
       cone.add(pom);
       const rim = add(geometries.get('wear:santaRim', () => new THREE.TorusGeometry(0.2, 0.045, 8, 22)), white, 0, 0.29, -0.01);
       rim.rotation.x = Math.PI / 2 - 0.2;
+      break;
+    }
+    case 'elf': {
+      // A tall cone that leans, a red rim of points round it and a gold bell on its tip.
+      const cone = new THREE.Group();
+      cone.position.set(0, 0.28, -0.01);
+      cone.rotation.set(-0.2, 0, -0.16);
+      head.add(cone);
+      cone.add(mesh(geometries.get('wear:elfCone', () => new THREE.ConeGeometry(0.2, 0.36, 18, 1, true).translate(0, 0.18, 0)), color));
+      const bell = mesh(geometries.get('wear:elfBell', () => new THREE.SphereGeometry(0.036, 12, 10)), materials.shiny('#e2b43c'));
+      bell.position.y = 0.36;
+      cone.add(bell);
+      const rim = add(geometries.get('wear:elfRim', () => new THREE.TorusGeometry(0.2, 0.03, 8, 22)), band, 0, 0.285, -0.01);
+      rim.rotation.x = Math.PI / 2 - 0.12;
+      const point = geometries.get('wear:elfPoint', () => new THREE.ConeGeometry(0.04, 0.08, 4).rotateX(Math.PI));
+      for (let i = 0; i < 9; i += 1) {
+        const a = (i / 9) * Math.PI * 2;
+        const y = 0.255 - Math.sin(a) * 0.024;
+        const flap = add(point, band, Math.cos(a) * 0.207, y, Math.sin(a) * 0.207 - 0.01);
+        flap.rotation.y = -a;
+      }
+      break;
+    }
+    case 'antlers': {
+      // A band over the head from ear to ear, two antlers with their points, and the ears under them.
+      const hoop = add(geometries.get('wear:antlerBand', () => new THREE.TorusGeometry(0.212, 0.014, 8, 24, Math.PI)), band, 0, 0.17, 0);
+      hoop.scale.set(1, 1.02, 1);
+      const beam = geometries.get('wear:antlerBeam', () => new THREE.CylinderGeometry(0.013, 0.02, 0.24, 8).translate(0, 0.12, 0));
+      const tine = geometries.get('wear:antlerTine', () => new THREE.CylinderGeometry(0.008, 0.013, 0.11, 8).translate(0, 0.055, 0));
+      const ear = geometries.get('wear:antlerEar', () => new THREE.SphereGeometry(0.045, 10, 8));
+      for (const side of [-1, 1]) {
+        const antler = new THREE.Group();
+        antler.position.set(side * 0.1, 0.35, 0);
+        antler.rotation.set(-0.1, 0, side * -0.4);
+        head.add(antler);
+        antler.add(mesh(beam, color));
+        for (const [y, lean] of [[0.08, -1], [0.14, 0.95], [0.21, -0.75]] as const) {
+          const branch = mesh(tine, color);
+          branch.position.y = y;
+          branch.rotation.set(0.15, 0, side * lean);
+          antler.add(branch);
+        }
+        const lobe = add(ear, materials.matte('#a06a3e'), side * 0.165, 0.33, 0);
+        lobe.scale.set(1.25, 0.6, 0.45);
+        lobe.rotation.z = side * -0.35;
+      }
+      break;
+    }
+    case 'chef': {
+      add(geometries.get('wear:chefBand', () => new THREE.CylinderGeometry(0.19, 0.185, 0.11, 22)), band, 0, 0.34, -0.005);
+      // The puffed top: a soft crown with folds round it.
+      const puff = add(geometries.get('wear:chefPuff', () => new THREE.SphereGeometry(0.2, 20, 14)), color, 0, 0.45, -0.005);
+      puff.scale.set(1.1, 0.68, 1.1);
+      const fold = geometries.get('wear:chefFold', () => new THREE.SphereGeometry(0.085, 12, 10));
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i / 8) * Math.PI * 2;
+        add(fold, color, Math.cos(a) * 0.155, 0.455, Math.sin(a) * 0.155 - 0.005).scale.y = 0.95;
+      }
+      break;
+    }
+    case 'graduation': {
+      const skull = add(geometries.get('wear:gradCap', () => new THREE.CylinderGeometry(0.17, 0.2, 0.1, 20)), color, 0, 0.33, -0.005);
+      skull.scale.z = 1.02;
+      // The square board, a corner to the front, with a button and a tassel over its edge.
+      const board = add(geometries.box(0.42, 0.018, 0.42), color, 0, 0.388, -0.005);
+      board.rotation.y = Math.PI / 4;
+      add(geometries.get('wear:gradButton', () => new THREE.SphereGeometry(0.016, 8, 6)), band, 0, 0.4, -0.005);
+      const cord = add(geometries.box(0.21, 0.006, 0.01), band, 0.1, 0.4, 0.03);
+      cord.rotation.y = -0.35;
+      add(geometries.get('wear:gradTassel', () => new THREE.CylinderGeometry(0.009, 0.02, 0.12, 8)), band, 0.205, 0.34, 0.068);
       break;
     }
   }

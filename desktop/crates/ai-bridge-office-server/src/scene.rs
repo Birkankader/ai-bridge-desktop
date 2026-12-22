@@ -196,6 +196,17 @@ pub fn theme_on(choice: ThemeChoice, today: Date) -> Option<&'static str> {
     }
 }
 
+/// The last day of the theme that is on at `today`; `None` while none is on, or while the admin put it
+/// on for good.
+pub fn theme_until(choice: ThemeChoice, today: Date) -> Option<Date> {
+    if choice != ThemeChoice::Auto {
+        return None;
+    }
+    theme_on(choice, today)?;
+    let year = today.year() + i16::from(today.month() == 12);
+    Date::new(year, 1, 6).ok()
+}
+
 /// The visitor while `now` (the server's local clock) is in their hours of one of their days; `None`
 /// otherwise, and while the rule names nobody.
 pub fn visitor_on(rule: &VisitorRule, now: &Zoned) -> Option<VisitorRow> {
@@ -327,6 +338,19 @@ mod tests {
             theme_on(ThemeChoice::NewYear, date(2027, 7, 1)),
             Some("newyear")
         );
+    }
+
+    #[test]
+    fn a_theme_of_the_season_ends_on_the_sixth_of_january() {
+        let last = |choice, year, month, day| {
+            theme_until(choice, jiff::civil::date(year, month, day)).map(|date| date.to_string())
+        };
+        let ends = Some("2027-01-06".to_owned());
+        assert_eq!(last(ThemeChoice::Auto, 2026, 12, 20), ends);
+        assert_eq!(last(ThemeChoice::Auto, 2027, 1, 6), ends);
+        assert_eq!(last(ThemeChoice::Auto, 2027, 1, 7), None);
+        assert_eq!(last(ThemeChoice::NewYear, 2026, 12, 20), None);
+        assert_eq!(last(ThemeChoice::Off, 2026, 12, 20), None);
     }
 
     #[test]

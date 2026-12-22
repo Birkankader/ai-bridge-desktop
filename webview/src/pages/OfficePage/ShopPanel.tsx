@@ -3,6 +3,7 @@ import { CheckCircleIcon, CubeIcon, ShoppingBagIcon, Squares2X2Icon } from '@her
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import { AdminCrown } from './AdminCrown';
+import { CampaignCards, DiscountBadge, Price } from './Campaigns';
 import { formatTokens, type FairPlay, type OfficeShop, type ShopItem } from './officeTypes';
 import { MAX_COPY } from './room/deskKeys';
 import { deskCount, takeOffKey, type DeskSpot } from './room/deskSpots';
@@ -12,7 +13,7 @@ import { drawThumbnails, keptThumbnail } from './room/thumbnails';
 import { WEAR_SLOTS, wearSlot, type WearSlot } from './room/wear';
 import type { ShopOutcome } from './useOffice';
 
-type Filter = DeskSlot | WearSlot | 'all';
+type Filter = DeskSlot | WearSlot | 'all' | 'newyear';
 
 interface Props {
   /** Null while the office server has no shop or has not answered. */
@@ -211,8 +212,6 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
 
   const tokens = (n: number) => formatTokens(n, locale);
   const name = (id: string) => t(`shop.items.${id}`, { defaultValue: id });
-  /** What an item costs, in words: nothing for what is free. */
-  const priceOf = (item: ShopItem) => (item.price <= 0 ? t('shop.free') : t('shop.price', { price: tokens(item.price) }));
 
   if (!connected || !shop) {
     return (
@@ -226,7 +225,8 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   }
 
   const slots = (wear ? WEAR_SLOTS : DESK_SLOTS).filter(slot => items.some(item => item.slot === slot));
-  const shown = filter === 'all' ? items : items.filter(item => item.slot === filter);
+  const seasonal = items.some(item => item.season === 'newyear');
+  const shown = filter === 'all' ? items : items.filter(item => (filter === 'newyear' ? item.season === 'newyear' : item.slot === filter));
   const standing = selected ? itemStanding(shop, selected) : null;
   // A desk item's choices count the ones on the desk and the room left there; clothes stay one of each.
   const offer = selected && !wear ? deskOffer(shop, selected, spot) : null;
@@ -271,6 +271,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   return (
     <section aria-labelledby="office-shop-title" className="flex min-h-0 flex-col gap-3">
       <WalletCard shop={shop} locale={locale} />
+      <CampaignCards campaigns={shop.campaigns} locale={locale} />
 
       {wear && <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.wear.hint')}</p>}
 
@@ -284,7 +285,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
       )}
 
       <div className="flex flex-wrap gap-1" role="group" aria-label={t('shop.filter')}>
-        {(['all', ...slots] as Filter[]).map(slot => (
+        {(['all', ...(seasonal ? ['newyear'] : []), ...slots] as Filter[]).map(slot => (
           <button
             key={slot}
             type="button"
@@ -294,7 +295,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
               ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
               : 'border-border-subtle text-text-secondary hover:bg-surface-hover'}`}
           >
-            {slot === 'all' ? t('shop.all') : t(`shop.slots.${slot}`)}
+            {slot === 'all' ? t('shop.all') : slot === 'newyear' ? t('shop.newYear') : t(`shop.slots.${slot}`)}
           </button>
         ))}
       </div>
@@ -320,6 +321,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
                     ? <img src={picture} alt="" className="h-full w-full object-contain" draggable={false} />
                     : <CubeIcon className="h-7 w-7 text-text-tertiary/60" aria-hidden="true" />}
                   {item.only === 'admin' && <AdminOnlyBadge />}
+                  {state !== 'equipped' && state !== 'owned' && <DiscountBadge item={item} />}
                   {(state === 'equipped' || state === 'owned') && (
                     <span className={`absolute end-1 top-1 rounded-full px-1.5 py-px text-2xs font-semibold ${state === 'equipped' ? 'bg-[#3fb468] text-white' : 'bg-surface-overlay/90 text-text-secondary'}`}>
                       {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}{count > 1 ? ` ×${count}` : ''}
@@ -329,7 +331,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
                 <span className="flex flex-col gap-0.5 px-2 py-1.5">
                   <span className="truncate text-xs font-medium text-text-primary">{name(item.id)}</span>
                   <span className={`text-2xs tabular-nums ${state === 'short' ? 'text-text-tertiary' : 'text-text-secondary'}`}>
-                    {state === 'equipped' || state === 'owned' ? t('shop.yours') : priceOf(item)}
+                    {state === 'equipped' || state === 'owned' ? t('shop.yours') : <Price item={item} locale={locale} />}
                   </span>
                 </span>
               </button>

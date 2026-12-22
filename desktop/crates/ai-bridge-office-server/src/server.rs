@@ -30,6 +30,7 @@ use tracing::{debug, info, warn};
 
 use crate::admin::{self, MusicPage, Notice, PasswordForm};
 use crate::auth::{self, PasswordHash, Sessions, Throttle};
+use crate::campaigns::Offer;
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
 use crate::config::AdminSecret;
@@ -354,6 +355,9 @@ enum Route {
     AdminSongSave,
     AdminSongRemove,
     AdminSongsReset,
+    AdminCampaigns,
+    AdminCampaignSwitch,
+    AdminCampaignRemove,
     AdminPassword,
 }
 
@@ -428,6 +432,9 @@ impl Route {
             "/admin/music/song" => Some(Route::AdminSongSave),
             "/admin/music/remove" => Some(Route::AdminSongRemove),
             "/admin/music/reset" => Some(Route::AdminSongsReset),
+            "/admin/campaigns" => Some(Route::AdminCampaigns),
+            "/admin/campaigns/switch" => Some(Route::AdminCampaignSwitch),
+            "/admin/campaigns/remove" => Some(Route::AdminCampaignRemove),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -442,7 +449,8 @@ impl Route {
             Route::MusicCoin | Route::MusicPlay => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
             Route::AdminPerson | Route::AdminSettings | Route::AdminMusic => Takes::Get,
-            Route::AdminLogin => Takes::Both,
+            Route::AdminLogin | Route::AdminCampaigns => Takes::Both,
+            Route::AdminCampaignSwitch | Route::AdminCampaignRemove => Takes::Post,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
             }
@@ -574,6 +582,9 @@ where
         | Route::AdminSongSave
         | Route::AdminSongRemove
         | Route::AdminSongsReset
+        | Route::AdminCampaigns
+        | Route::AdminCampaignSwitch
+        | Route::AdminCampaignRemove
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -766,6 +777,33 @@ where
         Route::AdminMusic => music_songs(office, &query, &csrf, session, &notice, now),
         Route::AdminSongSave | Route::AdminSongRemove | Route::AdminSongsReset => {
             change_songs(office, peer, route, &fields, now)
+        }
+        Route::AdminCampaigns if posted => {
+            save_campaign(office, peer, &fields, &csrf, session, now)
+        }
+        Route::AdminCampaigns => {
+            let find = |name: &str| auth::field(&query, name).unwrap_or_default();
+            let mut state = office.state();
+            state.begin(now.today);
+            let edited = find("edit").parse::<u64>().ok().and_then(|id| {
+                let campaign = state.campaigns().iter().find(|kept| kept.id == id)?;
+                Some((id, campaign.offer.clone()))
+            });
+            let (id, offer) = match edited {
+                Some((id, offer)) => (Some(id), offer),
+                None if find("template") == "newyear" => (None, Offer::new_year()),
+                None => (
+                    None,
+                    Offer {
+                        on: true,
+                        ..Offer::default()
+                    },
+                ),
+            };
+            campaigns_answer(&state, StatusCode::OK, id, &offer, &csrf, session, &notice)
+        }
+        Route::AdminCampaignSwitch | Route::AdminCampaignRemove => {
+            change_campaign(office, peer, route, &fields, now)
         }
         Route::AdminPassword => password(office, &visitor, &fields, now).await,
         Route::AdminLogout => {
@@ -1022,7 +1060,7 @@ fn music_songs(
         changed: state.songs_changed(),
         on: &on,
         open: state.scene().music,
-        coin_price: state.catalog().music().coin_price,
+        coin_price: state.coin_price().0,
         form: SONG_FIELDS.map(|name| auth::field(query, name).unwrap_or_default()),
     };
     html_answer(
@@ -1080,6 +1118,99 @@ fn change_songs(
             }
             redirect(&noticed(&page, "err", problem))
         }
+    }
+}
+
+/// The page of the campaigns with `offer` in its form: the campaign `id` to change, or a new one.
+fn campaigns_answer(
+    state: &State,
+    status: StatusCode,
+    id: Option<u64>,
+    offer: &Offer,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> Answer {
+    html_answer(
+        status,
+        admin::campaigns_page(state, id, offer, csrf, session, notice),
+    )
+}
+
+/// `POST /admin/campaigns`: keeps a new campaign, or changes the one `id` names. One that was refused
+/// is answered with the page and what was typed still in its form; nothing was done, so sending it
+/// again does no harm.
+fn save_campaign(
+    office: &Office,
+    peer: SocketAddr,
+    fields: &[(String, String)],
+    csrf: &str,
+    session: bool,
+    now: Now,
+) -> Answer {
+    let id = auth::field(fields, "id").and_then(|id| id.trim().parse::<u64>().ok());
+    let mut state = office.state();
+    state.begin(now.today);
+    let (offer, problem) = Offer::read(fields, state.catalog());
+    let saved = problem.and_then(|()| {
+        state
+            .save_campaign(id, offer.clone(), now.ms)
+            .map_err(str::to_owned)
+    });
+    match saved {
+        Ok(added) => {
+            info!(name = %offer.name, added, percent = offer.percent, freebies = offer.freebies.len(), %peer, "admin saved a campaign");
+            let done = if added { "eklendi" } else { "güncellendi" };
+            redirect(&noticed(
+                "/admin/campaigns",
+                "ok",
+                &format!("{} {done}.", offer.name),
+            ))
+        }
+        Err(problem) => {
+            let notice = Notice {
+                ok: None,
+                err: Some(problem),
+            };
+            campaigns_answer(
+                &state,
+                StatusCode::BAD_REQUEST,
+                id,
+                &offer,
+                csrf,
+                session,
+                &notice,
+            )
+        }
+    }
+}
+
+/// `POST /admin/campaigns/switch` (`id`, and `on` as `1` or `0`) and `/admin/campaigns/remove` (`id`).
+fn change_campaign(
+    office: &Office,
+    peer: SocketAddr,
+    route: Route,
+    fields: &[(String, String)],
+    now: Now,
+) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/campaigns", kind, text));
+    let id = auth::field(fields, "id")
+        .and_then(|id| id.trim().parse::<u64>().ok())
+        .unwrap_or_default();
+    let mut state = office.state();
+    let (name, done) = if route == Route::AdminCampaignRemove {
+        (state.remove_campaign(id, now.ms), "silindi")
+    } else {
+        let on = auth::field(fields, "on") == Some("1");
+        let done = if on { "açıldı" } else { "kapatıldı" };
+        (state.switch_campaign(id, on, now.ms), done)
+    };
+    match name {
+        Some(name) => {
+            info!(id, %name, ?route, %peer, "admin changed a campaign");
+            back("ok", &format!("{name} {done}."))
+        }
+        None => back("err", "Bu kampanya artık yok."),
     }
 }
 
@@ -1250,8 +1381,9 @@ fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
             Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
         };
         let mut state = office.state();
+        state.begin(Now::system().today);
         let result = state.buy(&buy).map(|()| {
-            let price = state.catalog().item(&buy.item).map_or(0, |item| item.price);
+            let price = state.price_now(&buy.item);
             info!(user = %buy.user, item = %buy.item, price, %peer, "bought");
             state.shop_for(&buy.user)
         });
@@ -1347,8 +1479,9 @@ fn room(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
             Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
         };
         let mut state = office.state();
+        state.begin(Now::system().today);
         let result = state.room_buy(&buy).map(|id| {
-            let price = state.catalog().item(&buy.item).map_or(0, |item| item.price);
+            let price = state.price_now(&buy.item);
             info!(user = %buy.user, item = %buy.item, id, price, %peer, "bought for the office");
             (
                 state.shop_for(&buy.user),
@@ -1398,8 +1531,9 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
     let now = Now::system();
     let result = {
         let mut state = office.state();
+        state.begin(now.today);
         state.gift(&request, now.ms).map(|gift| {
-            let price = state.catalog().item(&gift.item).map_or(0, |item| item.price);
+            let price = state.price_now(&gift.item);
             info!(user = %request.user, to = %request.to, item = %gift.item, id = gift.id, price, "sent a gift");
             GiftAnswer {
                 protocol: PROTOCOL,
@@ -1422,13 +1556,14 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
 /// shop's do (see [`refused`]): 403 `musicOff` while the admin turned the box off, 404 `unknownSong`,
 /// 409 `notEnough` for a coin, and `noCoin`, `songWaiting`, `musicFull` or `tooManySongs` for a song.
 fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
-    let now = Now::system().ms;
+    let Now { ms: now, today } = Now::system();
     let (user, result) = if route == Route::MusicCoin {
         let buy = match protocol::parse_music_coin(body) {
             Ok(buy) => buy,
             Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
         };
         let mut state = office.state();
+        state.begin(today);
         let result = state.buy_coin(&buy).map(|()| {
             info!(user = %buy.user, "bought a coin of the music box");
             state.music_answer(&buy.user, now)

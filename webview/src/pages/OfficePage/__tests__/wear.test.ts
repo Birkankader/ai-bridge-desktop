@@ -7,6 +7,7 @@ import {
   dressTop,
   hairUnderHat,
   hatRoom,
+  newYearWear,
   readWear,
   SANTA_HAT,
   SANTA_SUIT,
@@ -79,6 +80,12 @@ describe('clothes', () => {
     expect(hairUnderHat('long')).toBe('long');
     expect(hatRoom(undefined)).toBe(0);
     expect(hatRoom('hat.tophat')).toBeGreaterThan(hatRoom('hat.cap'));
+  });
+
+  it('puts the Santa hat over what is worn at New Year, but not over a hat made for it', () => {
+    expect(newYearWear(undefined)).toEqual({ hat: SANTA_HAT });
+    expect(newYearWear({ top: 'top.suit', hat: 'hat.cap' })).toEqual({ top: 'top.suit', hat: SANTA_HAT });
+    for (const hat of ['hat.elf', 'hat.antlers']) expect(newYearWear({ hat })).toEqual({ hat });
   });
 
   it('dresses a top on the body and both arms', () => {

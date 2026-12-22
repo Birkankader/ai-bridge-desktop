@@ -110,6 +110,12 @@ describe('the menu of a click in the room', () => {
       return { items, balance: 1_200_000, gifts: [], now: 1_000, locale: 'en', onSend, ...over };
     }
 
+    it('says how much a campaign takes off a gift, before its price', () => {
+      const cheaper = items.map(item => (item.id === 'gift.tea' ? { ...item, was: item.price * 2 } : item));
+      const entries = roomMenuEntries(pick, 'ada', null, null, t, actions, menu({ items: cheaper }));
+      expect((entries[1] as { meta?: string }).meta).toBe('campaign.off {"percent":50} · 1M');
+    });
+
     it('offers a gift to send them, drinks first, each with its price', () => {
       const entries = roomMenuEntries(pick, 'ada', null, null, t, actions, menu());
       expect(entries.map(entry => entry.id)).toEqual(['gifts', 'gift.gift.tea', 'gifts.food', 'gift.gift.simit']);

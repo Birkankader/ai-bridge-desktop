@@ -82,6 +82,9 @@ export function MusicDialog({ box, offset, balance, me, nameOf, locale, blocked,
         <p className="m-0 min-w-0 flex-1 text-xs text-text-secondary">
           <span className="font-semibold text-text-primary">{t('music.coins', { count: box.coins })}</span>
           <span className="block text-caption">{t('music.balance', { tokens: formatTokens(balance, locale) })}</span>
+          {box.coinWas !== undefined && (
+            <span className="block text-caption font-medium text-text-primary">{t('music.coinWas', { was: formatTokens(box.coinWas, locale), price })}</span>
+          )}
         </p>
         <Button
           variant={box.coins === 0 ? 'primary' : 'line'}

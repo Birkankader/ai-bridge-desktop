@@ -864,6 +864,93 @@ async fn the_admin_keeps_the_music_boxs_songs() {
 }
 
 #[tokio::test]
+async fn the_admin_runs_a_campaign_and_every_shop_shows_it() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+    assert_eq!(get(address, "/admin/campaigns", None).await.status, 303);
+    let session = log_in(address, "correct horse").await;
+    let page = get(address, "/admin/campaigns", Some(&session)).await;
+    let csrf = page.csrf();
+    assert!(page.text().contains("Henüz kampanya yok"));
+    let template = get(address, "/admin/campaigns?template=newyear", Some(&session))
+        .await
+        .text();
+    assert!(template.contains("value=\"Yılbaşı kampanyası\""));
+    assert!(template.contains("value=\"deco.snowglobe\" selected"));
+
+    let item = |answer: &Value, id: &str| {
+        let items = answer["shop"]["items"].as_array().unwrap();
+        items.iter().find(|item| item["id"] == id).unwrap().clone()
+    };
+    let before = beat(address, "ada", "0.92.0", 20_000_000).await.json();
+    assert!(before["shop"].get("campaigns").is_none());
+    let list = item(&before, "deco.duck")["price"].as_u64().unwrap();
+
+    let mut offer = vec![
+        ("name", "Açılış <indirimi>"),
+        ("on", "1"),
+        ("when", "always"),
+        ("percent", "50"),
+        ("group", "desk"),
+        ("free0", "deco.snowglobe"),
+        ("at0", "1.000.000"),
+    ];
+    let forged = form(address, "/admin/campaigns", Some(&session), &offer).await;
+    assert_eq!(forged.status, 403);
+    offer.push(("csrf", csrf.as_str()));
+    // Refused, what was typed is still in the form.
+    offer[3].1 = "95";
+    let refused = form(address, "/admin/campaigns", Some(&session), &offer).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.text().contains("value=\"Açılış &lt;indirimi&gt;\""));
+    offer[3].1 = "50";
+    let saved = form(address, "/admin/campaigns", Some(&session), &offer).await;
+    assert_eq!(saved.status, 303, "{}", saved.text());
+
+    let after = beat(address, "ada", "0.92.0", 20_000_000).await.json();
+    assert_eq!(item(&after, "deco.duck")["price"], list / 2);
+    assert_eq!(item(&after, "deco.duck")["was"], list);
+    assert!(item(&after, "hat.cap").get("was").is_none());
+    let campaign = &after["shop"]["campaigns"][0];
+    assert_eq!(campaign["name"], "Açılış <indirimi>");
+    assert_eq!(campaign["freebies"][0]["got"], false);
+
+    let bought = api(
+        address,
+        "/v1/shop/buy",
+        &json!({ "protocol": 1, "user": "ada", "install": install("ada"), "item": "deco.duck" }),
+    )
+    .await
+    .json();
+    assert_eq!(bought["shop"]["wallet"]["spent"], list / 2);
+    assert_eq!(bought["shop"]["campaigns"][0]["freebies"][0]["got"], true);
+    let owned = bought["shop"]["owned"].as_array().unwrap();
+    assert!(owned.contains(&json!("deco.snowglobe")));
+
+    let page = get(address, "/admin/campaigns", Some(&session))
+        .await
+        .text();
+    assert!(page.contains("Açılış &lt;indirimi&gt;") && !page.contains("Açılış <indirimi>"));
+    assert!(page.contains("sürüyor") && page.contains("Kar küresi: 1 kişiye verildi"));
+    let edit = get(address, "/admin/campaigns?edit=1", Some(&session)).await;
+    assert!(edit.text().contains("name=\"id\" value=\"1\""));
+
+    let switch = [("csrf", csrf.as_str()), ("id", "1"), ("on", "0")];
+    form(address, "/admin/campaigns/switch", Some(&session), &switch).await;
+    let closed = beat(address, "ada", "0.92.0", 20_000_000).await.json();
+    assert_eq!(item(&closed, "deco.duck")["price"], list);
+    assert!(closed["shop"].get("campaigns").is_none());
+    let remove = [("csrf", csrf.as_str()), ("id", "1")];
+    let gone = form(address, "/admin/campaigns/remove", Some(&session), &remove).await;
+    assert!(gone.header("location").unwrap().contains("?ok="));
+    let gone = form(address, "/admin/campaigns/remove", Some(&session), &remove).await;
+    assert!(gone.header("location").unwrap().contains("?err="));
+    running.stop().await;
+}
+
+#[tokio::test]
 async fn the_admin_melts_the_snowmen_from_the_settings_page() {
     let data = tempfile::tempdir().unwrap();
     let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();

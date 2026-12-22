@@ -32,6 +32,8 @@ export interface Play {
 export interface MusicBox {
   /** Tokens for one coin; one coin plays one song. */
   coinPrice: number;
+  /** Tokens for one coin without a campaign; only while a campaign makes it cheaper. */
+  coinWas?: number;
   /** The user's own coins. */
   coins: number;
   songs: Song[];
@@ -65,11 +67,17 @@ function readPlay(value: unknown, songs: readonly Song[]): Play[] {
 /** The view's music box; null from an office server without one, or with it turned off. */
 export function readMusic(value: unknown): MusicBox | null {
   if (!value || typeof value !== 'object') return null;
-  const { coinPrice, coins, songs, plays } = value as Record<string, unknown>;
+  const { coinPrice, coinWas, coins, songs, plays } = value as Record<string, unknown>;
   if (!isCount(coinPrice) || !isCount(coins) || !Array.isArray(songs)) return null;
   const known = songs.flatMap(readSong);
   const read = Array.isArray(plays) ? plays.flatMap(play => readPlay(play, known)) : [];
-  return { coinPrice, coins, songs: known, plays: read.sort((a, b) => a.start - b.start) };
+  return {
+    coinPrice,
+    ...(isCount(coinWas) && coinWas > coinPrice ? { coinWas } : {}),
+    coins,
+    songs: known,
+    plays: read.sort((a, b) => a.start - b.start),
+  };
 }
 
 /** When a play is over, in milliseconds on the server's clock. */
