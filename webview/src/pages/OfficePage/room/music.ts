@@ -87,9 +87,17 @@ export function waitingAt(plays: readonly Play[], now: number): Play[] {
   return plays.filter(play => play.start > now);
 }
 
-/** Milliseconds from `now` until a song next starts or ends; null when nothing is left to play. */
+/** How long before a song starts its player is opened, so it is ready to play on time, in milliseconds. */
+export const READY = 8_000;
+
+/** The song whose player is to be made ready at `now`: the next one, once it is near. */
+export function readyingAt(plays: readonly Play[], now: number): Play | null {
+  return plays.find(play => play.start > now && play.start - READY <= now) ?? null;
+}
+
+/** Milliseconds from `now` until a song next is made ready, starts or ends; null when nothing is left to play. */
 export function untilChange(plays: readonly Play[], now: number): number | null {
-  const next = plays.flatMap(play => [play.start, playEnd(play)]).filter(at => at > now);
+  const next = plays.flatMap(play => [play.start - READY, play.start, playEnd(play)]).filter(at => at > now);
   return next.length === 0 ? null : Math.min(...next) - now;
 }
 

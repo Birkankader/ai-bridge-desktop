@@ -21,10 +21,11 @@ const STALLED = 4_000;
 /** Why a song cannot be heard here: the video is not allowed or gone, or YouTube did not answer. */
 export type SongTrouble = 'refused' | 'unreachable';
 
-/** The player's address for a video from `start` seconds on. `video` was checked when it was read. */
-export function playerAddress(video: string, start: number, origin: string): string {
+/** The player's address for a video from `start` seconds on, playing by itself or waiting to be told.
+ * `video` was checked when it was read. */
+export function playerAddress(video: string, start: number, origin: string, plays = true): string {
   const query = new URLSearchParams({
-    enablejsapi: '1', autoplay: '1', playsinline: '1', rel: '0', start: String(Math.floor(start)), origin,
+    enablejsapi: '1', autoplay: plays ? '1' : '0', playsinline: '1', rel: '0', start: String(Math.floor(start)), origin,
   });
   return `${YOUTUBE}/embed/${encodeURIComponent(video)}?${query.toString()}`;
 }
@@ -68,11 +69,12 @@ interface Props {
  * browser that starts no sound by itself, or a media key that paused it, is told with `onStalled`. The
  * page loads no script of YouTube's: it talks to the frame with `postMessage` and listens only to that
  * frame. Mount it with the play's id as its key; the address is made once, so turning the volume never
- * loads it again.
+ * loads it again. Mounted before its song starts, the player loads and waits, and plays at the start.
  */
 export function SongFrame({ play, song, offset, volume, title, starts, onStalled, onTrouble }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [src] = useState(() => playerAddress(song.video, positionAt(play, Date.now() + offset), window.location.origin));
+  const [early] = useState(() => play.start > Date.now() + offset);
+  const [src] = useState(() => playerAddress(song.video, positionAt(play, Date.now() + offset), window.location.origin, !early));
   const latest = useRef({ play, offset, volume, onStalled, onTrouble });
   const answered = useRef(false);
   const asked = useRef(starts);
@@ -92,6 +94,25 @@ export function SongFrame({ play, song, offset, volume, title, starts, onStalled
     let movedAt = Date.now();
     let playing = false;
     let stall: number | undefined;
+    // An early player has begun once its song started and it was there to be told so.
+    let begun = !early;
+    let start: number | undefined;
+    const begin = () => {
+      if (begun || !answered.current) return;
+      const at = Date.now() + latest.current.offset;
+      const wait = latest.current.play.start - at;
+      if (wait > 0) {
+        window.clearTimeout(start);
+        start = window.setTimeout(begin, wait);
+        return;
+      }
+      begun = true;
+      const position = positionAt(latest.current.play, at);
+      movedAt = Date.now();
+      if (position > 1) command('seekTo', position, true);
+      command('playVideo');
+      stall ??= window.setTimeout(() => latest.current.onStalled(true), STALLED);
+    };
     // The player tells its state only to a page that asked; it may not be there yet, so ask again.
     const listen = () => frame.current?.contentWindow?.postMessage(
       JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YOUTUBE,
@@ -114,8 +135,10 @@ export function SongFrame({ play, song, offset, volume, title, starts, onStalled
         window.clearInterval(asking);
         window.clearTimeout(patience);
         command('setVolume', latest.current.volume);
+        begin();
       }
-      if (message.state !== undefined) {
+      // Before its song a player only waits.
+      if (message.state !== undefined && begun) {
         playing = message.state === PLAYING;
         const waits = [UNSTARTED, PAUSED, CUED].includes(message.state);
         if (!waits) {
@@ -140,13 +163,15 @@ export function SongFrame({ play, song, offset, volume, title, starts, onStalled
       window.removeEventListener('message', heard);
       window.clearInterval(asking);
       window.clearTimeout(patience);
+      window.clearTimeout(start);
       window.clearTimeout(stall);
     };
-  }, []);
+  }, [early]);
 
   useEffect(() => {
     if (asked.current === starts) return;
     asked.current = starts;
+    if (latest.current.play.start > Date.now() + latest.current.offset) return;
     command('seekTo', positionAt(latest.current.play, Date.now() + latest.current.offset), true);
     command('playVideo');
   }, [starts]);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import BOOK from '../../../../../desktop/crates/ai-bridge-office-server/src/songs.json';
 import { DEFAULT_SOUND, MUSIC_KEY, readMusicSound, writeMusicSound } from '../music';
 import { layoutFor } from '../room/layout';
-import { playingAt, positionAt, readMusic, songLength, songOf, untilChange, waitingAt, type Play } from '../room/music';
+import { playingAt, positionAt, readMusic, readyingAt, songLength, songOf, untilChange, waitingAt, type Play } from '../room/music';
 import { FIGURE_RADIUS, floorPlan, isClear, jukeboxSpot } from '../room/wander';
 import { playerAddress, readPlayerMessage } from '../SongFrame';
 
@@ -47,9 +47,17 @@ describe('what plays', () => {
 
   it('knows when it next changes', () => {
     expect(untilChange(plays, 0)).toBe(1_000);
-    expect(untilChange(plays, 1_000)).toBe(100_000);
+    expect(untilChange(plays, 1_000)).toBe(95_000);
+    expect(untilChange(plays, 96_000)).toBe(5_000);
     expect(untilChange(plays, 101_000)).toBe(3_000);
     expect(untilChange(plays, 204_000)).toBeNull();
+  });
+
+  it('makes the next song ready a little before it starts', () => {
+    expect(readyingAt(plays, 95_999)).toBeNull();
+    expect(readyingAt(plays, 96_000)?.id).toBe(2);
+    expect(readyingAt(plays, 103_999)?.id).toBe(2);
+    expect(readyingAt(plays, 104_000)).toBeNull();
   });
 
   it('knows how far into a song the office is', () => {

@@ -19,6 +19,7 @@ pub(crate) struct FakeChat {
 
 struct FakeState {
     next: u64,
+    room: u64,
     messages: Vec<Value>,
     seen: Vec<(String, Value)>,
 }
@@ -29,6 +30,7 @@ impl FakeChat {
         let url = format!("http://{}", listener.local_addr().unwrap());
         let state = Arc::new(StdMutex::new(FakeState {
             next: 100,
+            room: 0,
             messages: Vec::new(),
             seen: Vec::new(),
         }));
@@ -54,6 +56,16 @@ impl FakeChat {
         };
         self.said.notify_waiters();
         message
+    }
+
+    /// A song was put on: the waits held are told that the room changed.
+    fn room_changes(&self) {
+        {
+            let mut state = self.state.lock().unwrap();
+            state.room = state.next;
+            state.next += 1;
+        }
+        self.said.notify_waiters();
     }
 
     pub(crate) fn seen(&self, path: &str) -> Vec<Value> {
@@ -147,7 +159,7 @@ async fn answer(
             let until = tokio::time::Instant::now() + Duration::from_millis(500);
             loop {
                 let woken = said.notified();
-                let (messages, newest) = {
+                let (messages, newest, room) = {
                     let state = state.lock().unwrap();
                     let messages: Vec<Value> = match after {
                         None if body["recent"] == true => state
@@ -164,15 +176,17 @@ async fn answer(
                             .cloned()
                             .collect(),
                     };
-                    (messages, state.next - 1)
+                    let room = after.is_some_and(|after| state.room > after);
+                    (messages, state.next - 1, room)
                 };
                 if after.is_none()
                     || !messages.is_empty()
+                    || room
                     || tokio::time::timeout_at(until, woken).await.is_err()
                 {
                     break (
                         200,
-                        json!({ "protocol": 1, "messages": messages, "newest": newest }),
+                        json!({ "protocol": 1, "messages": messages, "newest": newest, "room": room }),
                     );
                 }
             }
@@ -566,6 +580,23 @@ fn a_failure_waits_longer_each_time_up_to_half_a_minute() {
     assert_eq!(backoff(4), Duration::from_secs(16));
     assert_eq!(backoff(5), MAX_BACKOFF);
     assert_eq!(backoff(50), MAX_BACKOFF);
+}
+
+#[tokio::test]
+async fn a_changed_room_is_asked_for_at_once() {
+    let server = FakeChat::start(true).await;
+    let rig = TestRig::new();
+    connect(&rig.services.office, &server.url).await;
+    let running = tokio::spawn(crate::office::run(Arc::clone(&rig.services)));
+    eventually("a wait from the newest id", || {
+        server.seen("/v1/chat/wait").len() >= 2
+    })
+    .await;
+    let before = server.seen("/v1/presence").len();
+    server.room_changes();
+    // Well before the next presence, which is 15 seconds away.
+    eventually("a presence", || server.seen("/v1/presence").len() > before).await;
+    running.abort();
 }
 
 #[tokio::test]

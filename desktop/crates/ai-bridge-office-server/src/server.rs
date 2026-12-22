@@ -979,6 +979,8 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
     .checked();
     info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, gifts, music, %peer, "admin set the office's theme, visitor, gifts and music box");
     office.state().set_scene(scene, now.ms);
+    // Music that was turned off stops at once.
+    office.chat().room_changed();
     back(
         "ok",
         "Tema, ziyaretçi, hediyeler ve müzik kutusu kaydedildi.",
@@ -1445,7 +1447,13 @@ fn music(office: &Office, route: Route, body: &[u8]) -> Answer {
         (play.user, result)
     };
     match result {
-        Ok(answer) => json_answer(StatusCode::OK, &answer),
+        Ok(answer) => {
+            if route == Route::MusicPlay {
+                // Everyone hears it from its start, so their apps learn of it now.
+                office.chat().room_changed();
+            }
+            json_answer(StatusCode::OK, &answer)
+        }
         Err(refusal) => {
             debug!(%user, code = refusal.code(), "music refused");
             refused(refusal)

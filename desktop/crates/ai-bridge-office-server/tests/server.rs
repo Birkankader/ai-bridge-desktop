@@ -811,7 +811,25 @@ async fn a_song_put_on_for_a_coin_plays_for_everyone_over_real_http() {
         (404, &json!("unknownSong"))
     );
 
+    // Someone else's app waits on the chat and is told to ask for the room as soon as the song is on.
+    let wait = |after: Value| json!({ "protocol": 1, "user": "mehmet", "install": install, "after": after });
+    let from = post(address, "/v1/chat/wait", &wait(Value::Null))
+        .await
+        .json();
+    let held = tokio::spawn({
+        let body = wait(from["newest"].clone());
+        async move { post(address, "/v1/chat/wait", &body).await.json() }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     let played = post(address, "/v1/music/play", &ask("ayse", &id)).await;
+    let told = tokio::time::timeout(std::time::Duration::from_secs(5), held)
+        .await
+        .expect("the wait is answered at once")
+        .unwrap();
+    assert_eq!(
+        (&told["room"], &told["messages"]),
+        (&json!(true), &json!([]))
+    );
     assert_eq!(
         played.status,
         200,

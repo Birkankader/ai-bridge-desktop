@@ -658,6 +658,9 @@ impl Office {
 struct Heard {
     messages: Vec<Value>,
     newest: u64,
+    /// The room changed (a song was put on): the presence answer tells what. Absent from an older
+    /// server, which leaves it to the next presence.
+    room: bool,
 }
 
 #[derive(Debug)]
@@ -717,7 +720,11 @@ async fn wait_once(target: &Target, after: Option<u64>) -> Result<Heard, Failure
     }
     let newest = answer["newest"].as_u64().ok_or_else(wrong)?;
     let messages = answer["messages"].as_array().cloned().ok_or_else(wrong)?;
-    Ok(Heard { messages, newest })
+    Ok(Heard {
+        messages,
+        newest,
+        room: answer["room"] == true,
+    })
 }
 
 /// Completes when the wait for `target` is no longer wanted: the office was turned off or moved to
@@ -822,6 +829,9 @@ pub async fn run(services: Arc<Services>) {
                 // The first answer at a server is what it kept from before: history, not news.
                 let live = after.is_some();
                 after = Some(heard.newest);
+                if heard.room {
+                    office.wake();
+                }
                 if office.chat.set_support(&target, Support::Available) {
                     office.push_if_changed(&services);
                 }

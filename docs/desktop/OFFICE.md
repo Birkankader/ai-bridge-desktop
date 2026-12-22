@@ -452,7 +452,7 @@ seconds gets `429` with `tooFast`. `at` is the server's clock in milliseconds.
 ### `POST /v1/chat/wait`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "after": 1765190000122 }` →
-`200 { "protocol": 1, "messages": [ … ], "newest": 1765190000123 }`. A long poll: it answers at once with
+`200 { "protocol": 1, "messages": [ … ], "newest": 1765190000123, "room": false }`. A long poll: it answers at once with
 the messages whose `id` is greater than `after`, oldest first, or, when there are none, holds the request
 up to 25 seconds and answers with what came meanwhile, or an empty list. `newest` is always the newest id
 the server has given. `after: null` (or none) answers at once with no messages and the newest id, so a
@@ -463,6 +463,12 @@ it was away; a server from before `recent` ignores it and answers no messages. `
 `false` when it is there, else `400`. An `after` greater than the newest id (the server started again with
 its clock behind) is answered at once too, and the client goes on from `newest`. The same
 `403 unknownInstall` as above; while 256 waits are held the server answers `503` with `busy`.
+
+`room: true` says that something the presence answer tells is new since `after`: a song was put on, or the
+admin saved the office's settings (the music box turned off, say). It takes an id of its own, answers the
+waits held at once, usually with no messages, and the app then sends its presence at once instead of up to 15
+seconds later, so everyone hears a song from its start. A server from before it sends no `room`, and a client
+from before it goes on from `newest`.
 
 `id` grows by one a message from the server's start time in milliseconds, so ids keep growing across a
 restart. A server older than chat answers both with `404` and no `code`.
@@ -1173,7 +1179,10 @@ view's maths). It always looks down at the same angle. The room has four walls, 
 camera and the room are left out with what hangs on them, so the room is always seen cut open toward the
 viewer, whichever way it is turned; at first that is the front and the right wall, as before. The reset
 button puts back the first view, turned as at first. The user's own chair has a ring and their name tag is
-yellow. A computer that cannot draw WebGL gets a
+yellow. Over a figure stands only the dot of its state (user decision, 2026-12-22: the names took too much
+room). The name tag opens while the pointer is on the figure, its desk or the dot, and while a speech
+bubble of theirs is shown (`showNames` in `room/OfficeScene.ts`); the visitor, who has no dot, shows nothing
+until then. A computer that cannot draw WebGL gets a
 sentence instead, and the list beside it still shows everyone.
 
 Each desk is drawn from its owner's `desk`: every slot that holds an item this app knows shows that item
@@ -1273,6 +1282,10 @@ its lights run, the record turns and notes rise from it, by the server's clock.
   down a frame it does not draw. When it waits or is paused for four seconds (a phone's browser starts no
   sound before a touch, a media key paused it), the cards offer **Start**. Under it is this computer's volume, 40 of 100 at first, and a button that turns the music off here: the player is then
   not loaded. Both are kept in `localStorage` (`aibridge:officeMusic`) and sent nowhere.
+- The app learns of a song at once, from the chat's wait (`room`, see `POST /v1/chat/wait`), and a song's
+  player is opened up to 8 seconds before the song starts (`READY` in `room/music.ts`), beside the one that
+  still plays. It loads and waits (`autoplay=0`) and is told to play at the start, so the time YouTube's
+  player takes to load is not heard as a delay. A player ready only after the start begins where the office is.
 - Music plays on every page of the app shell while AI Bridge is open, a minimized window included, and a
   song goes on from page to page in the same player. With two windows open one of them plays (a Web Lock);
   the other says so. On a paired device it plays only while its Office page is open, since the computer

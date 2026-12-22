@@ -9,7 +9,7 @@ and notes rise from it.
 1. Open the **Office** page and click the music box. A small menu opens over it.
 2. Click **Buy a coin**. A coin costs tokens, and one coin plays one song.
 3. Click **Play music** and pick a song. It starts after about three seconds, or after the songs already
-   waiting.
+   waiting, for everyone at the same moment.
 
 The **Office** tab beside the room also has a **Play music** button that opens the same list.
 
@@ -26,7 +26,10 @@ on again on the Office page. If you open AI Bridge in the middle of a song, you 
 is. With two windows open, one of them plays. On a phone or another paired device, music plays only while the
 Office page is open there.
 
-Version 0.90.0 played music only on the Office page.
+Version 0.90.0 played music only on the Office page. Before 0.92.0 a song could reach the others up to
+12 seconds late; for it to reach everyone at once, both the app and the office server have to be 0.92.0 or
+newer. YouTube may show an advertisement before a song: whoever gets one hears it instead of the song, and then
+joins the song where everyone else is.
 
 ## Limits
 

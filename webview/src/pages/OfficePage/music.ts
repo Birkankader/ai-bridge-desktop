@@ -72,7 +72,7 @@ export function useMusicSound(): [MusicSound, (change: Partial<MusicSound>) => v
 /** The longest wait a timer takes; a longer one is asked for again. */
 const LONGEST_WAIT = 60_000;
 
-/** Now on the office server's clock, said again whenever a song starts or ends. */
+/** Now on the office server's clock, said again whenever a song is made ready, starts or ends. */
 export function useMusicClock(plays: readonly Play[], offset: number): number {
   const [now, setNow] = useState(() => Date.now() + offset);
   useEffect(() => {

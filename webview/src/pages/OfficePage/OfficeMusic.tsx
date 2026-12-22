@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 import { Route, pathToRoute } from '@/router/routes';
 import { useMusicClock, useMusicSound, useMusicTurn, type MusicSound } from './music';
 import { clockOffsetOf, readViewMusic, type OfficeView } from './officeTypes';
-import { playingAt, songOf, waitingAt, type MusicBox, type Play, type Song } from './room/music';
+import { playingAt, readyingAt, songOf, waitingAt, type MusicBox, type Play, type Song } from './room/music';
 import { SongFrame, type SongTrouble } from './SongFrame';
 import { useOffice } from './useOffice';
 
@@ -60,16 +60,20 @@ export function OfficeMusicProvider({ children }: { children: ReactNode }) {
   const offset = clockOffsetOf(view);
   const at = useMusicClock(box.plays, offset);
   const [sound, setSound] = useMusicSound();
-  const [trouble, setTrouble] = useState<{ play: number; what: SongTrouble } | null>(null);
+  const [troubles, setTroubles] = useState<Record<number, SongTrouble>>({});
   const [stalled, setStalled] = useState<number | null>(null);
   const [starts, setStarts] = useState(0);
   const play = playingAt(box.plays, at);
   const song = play ? songOf(box, play) : null;
   const now = play && song ? { play, song } : null;
-  const wanted = now !== null && !sound.muted && (onOfficePage || !isRemotePage());
+  // The next song's player opens a little early and waits, so the song starts with everyone else's.
+  const next = readyingAt(box.plays, at);
+  const nextSong = next ? songOf(box, next) : null;
+  const open = [...(now ? [now] : []), ...(next && nextSong ? [{ play: next, song: nextSong }] : [])];
+  const wanted = open.length > 0 && !sound.muted && (onOfficePage || !isRemotePage());
   const turn = useMusicTurn(wanted);
-  const failed = now && trouble?.play === now.play.id ? trouble.what : null;
-  const plays = wanted && turn && !failed;
+  const failed = now ? troubles[now.play.id] ?? null : null;
+  const plays = wanted && turn;
   const music: OfficeMusic = {
     now,
     waiting: waitingAt(box.plays, at).length,
@@ -77,26 +81,26 @@ export function OfficeMusicProvider({ children }: { children: ReactNode }) {
     setSound,
     elsewhere: wanted && !turn,
     trouble: failed,
-    stalled: plays && stalled === now?.play.id,
+    stalled: plays && !failed && stalled === now?.play.id,
     start: () => setStarts(count => count + 1),
     by: now && now.play.by !== view?.me.id ? nameOf(view, now.play.by) : null,
   };
   return (
     <OfficeMusicContext.Provider value={music}>
       {children}
-      {now && plays && (
+      {plays && open.filter(({ play: { id } }) => !troubles[id]).map(({ play: one, song: its }) => (
         <SongFrame
-          key={now.play.id}
-          play={now.play}
-          song={now.song}
+          key={one.id}
+          play={one}
+          song={its}
           offset={offset}
           volume={sound.volume}
-          title={t('music.playerLabel', { title: now.song.title, artist: now.song.artist })}
+          title={t('music.playerLabel', { title: its.title, artist: its.artist })}
           starts={starts}
-          onStalled={waits => setStalled(waits ? now.play.id : null)}
-          onTrouble={what => setTrouble({ play: now.play.id, what })}
+          onStalled={waits => setStalled(waits ? one.id : null)}
+          onTrouble={what => setTroubles(known => ({ ...known, [one.id]: what }))}
         />
-      )}
+      ))}
     </OfficeMusicContext.Provider>
   );
 }

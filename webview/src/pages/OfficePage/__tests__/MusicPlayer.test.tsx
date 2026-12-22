@@ -146,14 +146,42 @@ describe('MusicPlayer', () => {
 
   it('goes on to the next song by itself and is quiet after the last', () => {
     const { onChoose } = showPlayer({ plays: [...PLAYS, { id: 8, song: 'two', by: 'me', start: NOW + 173_000, seconds: 100 }] });
-    act(() => { vi.advanceTimersByTime(170_000); });
-    expect(player()).toBeNull();
-    act(() => { vi.advanceTimersByTime(3_000); });
-    expect(new URL(player()?.src ?? '').pathname).toBe('/embed/bbbbbbbbbbb');
+    says({ event: 'initialDelivery', info: { playerState: 1, currentTime: 30 } });
+    act(() => { vi.advanceTimersByTime(164_000); });
+    expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    // The next song's player opens before the start, beside the one that still plays, and waits.
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(document.querySelectorAll('iframe')).toHaveLength(2);
+    act(() => { vi.advanceTimersByTime(4_000); });
+    const ready = player();
+    const src = new URL(ready?.src ?? '');
+    expect(src.pathname).toBe('/embed/bbbbbbbbbbb');
+    expect(src.searchParams.get('autoplay')).toBe('0');
+    const post = vi.spyOn(ready!.contentWindow!, 'postMessage');
+    const told = () => post.mock.calls.map(([message]) => JSON.parse(String(message)).func).filter(Boolean);
+    says({ event: 'initialDelivery', info: { playerState: 5, currentTime: 0 } });
+    expect(told()).toEqual(['setVolume']);
+    act(() => { vi.advanceTimersByTime(2_900); });
+    expect(told()).toEqual(['setVolume']);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(told()).toEqual(['setVolume', 'playVideo']);
+    expect(player()).toBe(ready);
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
     act(() => { vi.advanceTimersByTime(100_000); });
     expect(player()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Play music' }));
     expect(onChoose).toHaveBeenCalled();
+  });
+
+  it('starts a song whose player was ready too late from where the office is', () => {
+    showPlayer({ plays: [{ id: 9, song: 'two', by: 'me', start: NOW + 3_000, seconds: 100 }] });
+    const post = vi.spyOn(player()!.contentWindow!, 'postMessage');
+    act(() => { vi.advanceTimersByTime(5_000); });
+    post.mockClear();
+    says({ event: 'initialDelivery', info: { playerState: 5, currentTime: 0 } });
+    const told = post.mock.calls.map(([message]) => JSON.parse(String(message)));
+    expect(told.map(({ func }) => func)).toEqual(['setVolume', 'seekTo', 'playVideo']);
+    expect(told[1].args[0]).toBe(2);
   });
 
   it('takes no room on the other tabs while nothing plays', () => {

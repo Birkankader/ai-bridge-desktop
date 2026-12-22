@@ -22,6 +22,11 @@
 //! answer for [`ACT_SHOWN_MS`], so a computer that opens the room in the middle of one shows it too.
 //! An interaction stays in the log for [`ACT_KEEP_MS`] only and is never in a `recent` answer: a walk
 //! that is over is not walked again.
+//!
+//! [`Chat::room_changed`] uses the same waits to say that something the presence answer tells is new: a
+//! song was put on the music box. It takes an id of its own and answers the waits held with `room: true`
+//! and no entry, so an app asks for the room at once instead of at its next presence, up to 15 seconds
+//! later. A client from before it goes on from the new id.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
@@ -170,6 +175,8 @@ pub struct Wait {
 pub struct Found {
     pub messages: Vec<Entry>,
     pub newest: u64,
+    /// The room changed since the client's id, in a way the presence answer tells.
+    pub room: bool,
 }
 
 /// The person sent [`RATE_COUNT`] messages within the last [`RATE_WINDOW_MS`], or started
@@ -238,6 +245,8 @@ struct Inner {
     /// The id the next entry gets.
     next: u64,
     entries: VecDeque<Entry>,
+    /// The id the newest change of the room took; 0 before the first.
+    room: u64,
     /// Per person, when their messages of the last [`RATE_WINDOW_MS`] were taken, oldest first.
     sent: BTreeMap<String, VecDeque<u64>>,
     /// Per person, when their interactions of the last [`ACT_WINDOW_MS`] were taken, oldest first.
@@ -334,6 +343,7 @@ impl Chat {
             inner: Mutex::new(Inner {
                 next,
                 entries: VecDeque::new(),
+                room: 0,
                 sent: BTreeMap::new(),
                 acted: BTreeMap::new(),
                 latest: BTreeMap::new(),
@@ -402,6 +412,17 @@ impl Chat {
         Ok(interaction)
     }
 
+    /// Tells every client waiting to ask for the room now: a song was put on, or the box was turned off.
+    pub fn room_changed(&self) {
+        let id = {
+            let mut inner = self.lock();
+            inner.room = inner.next;
+            inner.next += 1;
+            inner.room
+        };
+        self.newest.send_replace(id);
+    }
+
     /// Each person's newest interaction of the last [`ACT_SHOWN_MS`].
     pub fn latest(&self, now: u64) -> BTreeMap<String, Interaction> {
         let mut inner = self.lock();
@@ -430,12 +451,16 @@ impl Chat {
                 .cloned()
                 .collect(),
         };
-        Found { messages, newest }
+        Found {
+            messages,
+            newest,
+            room: after.is_some_and(|after| inner.room > after),
+        }
     }
 
     /// Answers at once when there is something to say: messages after `after`, no `after` at all (with
-    /// the messages still kept when `recent` asks for them), or an `after` beyond the newest id. Else
-    /// holds until a message comes or [`Chat::hold`] passes, and answers what there is then (usually
+    /// the messages still kept when `recent` asks for them), a change of the room after it, or an
+    /// `after` beyond the newest id. Else holds until one of them comes or [`Chat::hold`] passes, and answers what there is then (usually
     /// nothing). `now` reads the clock.
     pub async fn wait(&self, after: Option<u64>, recent: bool, now: impl Fn() -> u64) -> Found {
         let deadline = tokio::time::Instant::now() + self.hold;
@@ -446,7 +471,7 @@ impl Chat {
             let found = self.after(after, recent, now());
             let ready = match after {
                 None => true,
-                Some(after) => !found.messages.is_empty() || after > found.newest,
+                Some(after) => !found.messages.is_empty() || found.room || after > found.newest,
             };
             if ready {
                 return found;
@@ -594,7 +619,7 @@ pub(crate) async fn wait(office: &Office, body: &[u8]) -> Answer {
         .await;
     json_answer(
         StatusCode::OK,
-        &json!({ "protocol": PROTOCOL, "messages": found.messages, "newest": found.newest }),
+        &json!({ "protocol": PROTOCOL, "messages": found.messages, "newest": found.newest, "room": found.room }),
     )
 }
 
@@ -788,6 +813,24 @@ mod tests {
         let all = chat.after(Some(0), false, START + 500);
         assert_eq!(all.messages.len(), ACT_KEEP + 1);
         assert_eq!(all.messages[0], Entry::from(said));
+    }
+
+    #[tokio::test]
+    async fn a_change_of_the_room_answers_a_wait_once_without_an_entry() {
+        let chat = Arc::new(chat());
+        let before = chat.after(None, false, START).newest;
+        let waiting = {
+            let chat = Arc::clone(&chat);
+            tokio::spawn(async move { chat.wait(Some(before), false, || START).await })
+        };
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        chat.room_changed();
+        let told = waiting.await.unwrap();
+        assert!(told.room && told.messages.is_empty());
+        assert!(told.newest > before);
+        // Told once: the next wait holds, and a client that only starts has the room already.
+        assert!(!chat.wait(Some(told.newest), false, || START).await.room);
+        assert!(!chat.wait(None, true, || START).await.room);
     }
 
     #[tokio::test]
