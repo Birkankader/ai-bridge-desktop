@@ -13,7 +13,7 @@ use base64::Engine;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
-use super::driver::{fit_inside, Driver, DriverResult, MouseButton, ScreenSize, Screenshot};
+use super::driver::{fit_inside, Driver, DriverResult, MouseButton, ScreenSize, Screenshot, PNG};
 
 /// Runs a command to the end; its stdout, or the message of its failure.
 async fn run(command: &str, args: &[String]) -> DriverResult<String> {
@@ -229,6 +229,7 @@ impl Driver for MacDriver {
             data: read_base64(&scaled)?,
             width: target.width,
             height: target.height,
+            mime: PNG,
         })
     }
 
@@ -417,11 +418,13 @@ impl Driver for LinuxDriver {
                 data: read_base64(&scaled)?,
                 width: target.width,
                 height: target.height,
+                mime: PNG,
             }),
             Err(_) => Ok(Screenshot {
                 data: read_base64(&raw)?,
                 width: screen.width,
                 height: screen.height,
+                mime: PNG,
             }),
         }
     }

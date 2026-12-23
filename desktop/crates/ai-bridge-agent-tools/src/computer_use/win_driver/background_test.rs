@@ -198,6 +198,7 @@ async fn acts_on_a_window_behind_the_others_without_the_mouse() {
     let query = DesktopQuery {
         title: Some(TITLE.to_string()),
         pid: None,
+        handle: None,
         foreground_only: false,
         max_elements: 200,
         budget_ms: 5_000,

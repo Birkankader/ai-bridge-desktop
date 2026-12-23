@@ -5,7 +5,7 @@ use crate::computer_use::{
     driver::DriverResult,
 };
 use std::{
-    sync::Arc,
+    sync::{Arc, Once},
     time::{Duration, Instant},
 };
 use windows::{
@@ -14,8 +14,8 @@ use windows::{
         Foundation::{HWND, LPARAM},
         System::{
             Com::{
-                CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-                COINIT_MULTITHREADED,
+                CoCreateInstance, CoIncrementMTAUsage, CoInitializeEx, CoUninitialize,
+                CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
             },
             StationsAndDesktops::EnumDesktopWindows,
             Variant::{InitVariantFromInt32Array, VariantToInt32Array},
@@ -38,6 +38,12 @@ pub(super) fn with_automation<T>(
     test: bool,
     work: impl FnOnce(&IUIAutomation) -> DriverResult<T>,
 ) -> DriverResult<T> {
+    // One use of the multithreaded apartment for as long as the program runs: without it every read
+    // that ends unloads UI Automation, and the next one loads it again.
+    static KEPT: Once = Once::new();
+    KEPT.call_once(|| {
+        let _ = unsafe { CoIncrementMTAUsage() };
+    });
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
         .ok()
         .map_err(|e| e.message())?;
@@ -56,7 +62,10 @@ pub(super) fn with_automation<T>(
             .SetTransactionTimeout(1500)
             .map_err(|e| e.message())?;
     }
-    work(&automation.cast().map_err(|e| e.message())?)
+    // Named, so it is let go of before the apartment: a temporary of the last expression outlives the
+    // locals, and the last apartment takes UI Automation's library with it.
+    let automation: IUIAutomation = automation.cast().map_err(|e| e.message())?;
+    work(&automation)
 }
 
 fn foreground() -> HWND {

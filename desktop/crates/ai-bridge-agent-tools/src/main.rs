@@ -8,6 +8,10 @@
 //!     of an Android emulator or device. --text-screenshots: for a model that does not read images,
 //!     screenshots come back as a text description.
 //!
+//! ai-bridge-agent-tools voice-control
+//!     The same computer for the app's voice control, a private protocol between the two: looks as
+//!     data, single steps, and what the user does with the mouse and keyboard meanwhile.
+//!
 //! ai-bridge-agent-tools launch-test-app TEST_ID PROFILE_ROOT [MODE ...] ABSOLUTE_EXE [ARG ...]
 //!     Windows only. The agent's command tool launches the test executable on the desktop
 //!     returned by prepare_app_test, with the command's existing permissions.
@@ -34,7 +38,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_bridge_agent_tools::computer_use::{android::Android, create_driver, ComputerUse};
+use ai_bridge_agent_tools::computer_use::{
+    android::Android, create_driver, ComputerUse, LiveControl,
+};
 use ai_bridge_agent_tools::mcp::serve;
 use ai_bridge_agent_tools::stop::stop_requested;
 use ai_bridge_agent_tools::web::{WebTools, WebToolsOptions};
@@ -49,7 +55,8 @@ const DRAIN: Duration = Duration::from_secs(2);
 /// leave a browser nobody owns. A call that is not a start takes the time it takes, up to this.
 const WEB_DRAIN: Duration = Duration::from_secs(60);
 
-const USAGE: &str = "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp|run> [...]";
+const USAGE: &str =
+    "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|web-mcp|run> [...]";
 
 async fn run_computer_use(text_screenshots: bool) -> i32 {
     let driver = match create_driver() {
@@ -71,6 +78,24 @@ async fn run_computer_use(text_screenshots: bool) -> i32 {
         },
         () = stop_requested() => 0,
     };
+    server.close();
+    code
+}
+
+async fn run_voice_control() -> i32 {
+    let driver = match create_driver() {
+        Ok(driver) => driver,
+        Err(error) => {
+            eprintln!("[agent-tools] {error}");
+            return 1;
+        }
+    };
+    let server = Arc::new(LiveControl::new(driver));
+    let code = tokio::select! {
+        result = serve(server.clone(), BufReader::new(tokio::io::stdin()), tokio::io::stdout(), Duration::ZERO) => i32::from(result.is_err()),
+        () = stop_requested() => 0,
+    };
+    // Nothing stays held down and nothing stays drawn once the app lets go.
     server.close();
     code
 }
@@ -147,6 +172,7 @@ async fn main() {
         }
         "acp-bridge" => ai_bridge_agent_tools::acp::run(rest).await,
         "computer-use-mcp" => run_computer_use(text_screenshots).await,
+        "voice-control" => run_voice_control().await,
         "web-mcp" => run_web(text_screenshots).await,
         "run" => ai_bridge_agent_tools::headless::run(rest).await,
         _ => {

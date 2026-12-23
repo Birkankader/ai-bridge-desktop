@@ -29,13 +29,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMenuItemCount, GetMenuItemID, GetMenuState, GetMenuStringW, GetSubMenu,
     GetWindowThreadProcessId, IsHungAppWindow, IsIconic, PostMessageW, SendMessageTimeoutW,
     SetForegroundWindow, SetWindowPos, ShowWindow, ASFW_ANY, GA_ROOT, HMENU, MF_BYPOSITION,
-    MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, SMTO_ABORTIFHUNG, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOWNORMAL, WM_COMMAND, WM_INITMENUPOPUP,
+    MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE,
+    SC_RESTORE, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE,
+    SW_SHOWNORMAL, WM_COMMAND, WM_INITMENUPOPUP, WM_SYSCOMMAND,
 };
 
 use super::background::{missing_item, path_name, MenuAnswer, MenuItem};
 use super::desktop::{pick_app, App, Pick};
-use super::driver::{DriverResult, Placement, Rect, WindowQuery};
+use super::driver::{DriverResult, Placement, Rect, WindowCommand, WindowQuery};
 
 // --- Displays -------------------------------------------------------------------------------------
 
@@ -230,6 +231,19 @@ fn front_window() -> HWND {
 }
 
 /// Opens the app `name` means and waits for its window.
+/// The first of `names` that names one installed app. The list is read again once when none does.
+pub fn find_app(names: &[String]) -> Option<String> {
+    for fresh in [false, true] {
+        let listed = apps(fresh).ok()?;
+        for name in names {
+            if let Pick::One(app) = pick_app(&listed, name) {
+                return Some(app.name.clone());
+            }
+        }
+    }
+    None
+}
+
 pub fn open_app(name: &str) -> DriverResult<String> {
     let mut listed = apps(false)?;
     let mut pick = pick_app(&listed, name);
@@ -261,7 +275,7 @@ pub fn open_app(name: &str) -> DriverResult<String> {
     launch(&app)?;
     let started = Instant::now();
     loop {
-        std::thread::sleep(Duration::from_millis(250));
+        std::thread::sleep(Duration::from_millis(60));
         if front_window() != front_before {
             let (title, _) = super::win_tree::foreground();
             if !title.trim().is_empty() {
@@ -272,11 +286,23 @@ pub fn open_app(name: &str) -> DriverResult<String> {
                 ));
             }
         }
-        if started.elapsed() > Duration::from_secs(3) {
-            if let Some((_, title, _)) = super::win_tree::titled_windows()
+        // Its window is there and stays behind: the system did not let it come up by itself.
+        if started.elapsed() > Duration::from_millis(500) {
+            if let Some((handle, title, _)) = super::win_tree::titled_windows()
                 .into_iter()
                 .find(|(handle, _, _)| !before.contains(handle))
             {
+                let hwnd = HWND(handle as _);
+                // SAFETY: plain window calls on a handle that may have closed since.
+                unsafe { bring_to_front(hwnd) };
+                std::thread::sleep(Duration::from_millis(120));
+                if front_window() == hwnd {
+                    return Ok(format!(
+                        "Opened {:?}; the window {:?} is in front.",
+                        app.name,
+                        title.trim()
+                    ));
+                }
                 return Ok(format!(
                     "Opened {:?}; its window {:?} came up behind another (switch_window brings it to the front).",
                     app.name,
@@ -347,6 +373,94 @@ pub fn switch_window(query: &WindowQuery, placement: Placement) -> DriverResult<
         ));
     }
     Ok(title.trim().to_string())
+}
+
+/// Whether the window at a place, or the one in front, is `window`, owned by it, or a menu or list
+/// of its program that has no title bar.
+pub fn is_part_of(window: usize, place: Option<(i64, i64)>) -> bool {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetWindowLongPtrW, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT,
+        GA_ROOTOWNER, GWL_STYLE, WS_CAPTION,
+    };
+    let home = HWND(window as *mut _);
+    // SAFETY: plain window queries; a handle that is gone answers nothing.
+    unsafe {
+        let there = match place {
+            Some((x, y)) => {
+                let at = POINT {
+                    x: x as i32,
+                    y: y as i32,
+                };
+                GetAncestor(WindowFromPoint(at), GA_ROOT)
+            }
+            None => front_window(),
+        };
+        if there == home || GetAncestor(there, GA_ROOTOWNER) == home {
+            return true;
+        }
+        let program = |hwnd| {
+            let mut pid = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            pid
+        };
+        let captioned = GetWindowLongPtrW(there, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        !captioned && program(there) != 0 && program(there) == program(home)
+    }
+}
+
+/// Minimizes, maximizes, restores or closes the window in front, as its title bar's buttons do: a
+/// program with unsaved work still asks.
+pub fn window_command(command: WindowCommand) -> DriverResult<String> {
+    let hwnd = front_window();
+    let (title, _) = super::win_tree::foreground();
+    if hwnd.0.is_null() {
+        return Err("No window is in front.".into());
+    }
+    let command = match command {
+        WindowCommand::Minimize => SC_MINIMIZE,
+        WindowCommand::Maximize => SC_MAXIMIZE,
+        WindowCommand::Restore => SC_RESTORE,
+        WindowCommand::Close => SC_CLOSE,
+    };
+    // SAFETY: a posted message carries no pointer, and a window that is gone refuses it.
+    unsafe {
+        PostMessageW(
+            Some(hwnd),
+            WM_SYSCOMMAND,
+            WPARAM(command as usize),
+            LPARAM(0),
+        )
+    }
+    .map_err(|e| format!("{title:?} did not take the command: {}", e.message()))?;
+    Ok(title.trim().to_string())
+}
+
+/// Opens a web address with the user's browser, or an existing folder with Explorer. Nothing else:
+/// a program, a script or another scheme is not started this way.
+pub fn open_address(address: &str) -> DriverResult<()> {
+    let address = address.trim();
+    let web = url::Url::parse(address)
+        .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host());
+    if !web && !std::path::Path::new(address).is_dir() {
+        return Err(format!(
+            "{address:?} is neither a web address (https://...) nor a folder of this computer."
+        ));
+    }
+    let target = HSTRING::from(address);
+    let shown = address.to_string();
+    in_shell_apartment(move || {
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpFile: PCWSTR(target.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // SAFETY: the structure and the string it points to live for the call.
+        unsafe { ShellExecuteExW(&mut info) }
+            .map_err(|e| format!("Windows could not open {shown:?}: {}", e.message()))
+    })
 }
 
 /// SetForegroundWindow, with this thread's input joined to the front window's so Windows allows

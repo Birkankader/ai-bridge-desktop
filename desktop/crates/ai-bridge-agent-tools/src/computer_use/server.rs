@@ -19,10 +19,12 @@ use serde_json::{json, Map, Value};
 use super::desktop::{self, DesktopSnapshot, DesktopWindow, Element, View, WindowStatus};
 use super::driver::{
     fit_inside, is_modifier, parse_key_combo, Driver, MouseButton, Placement, Rect, WindowQuery,
+    JPEG,
 };
 use super::window_layout::{
     format_window_layout, parse_window_tree, platform_name, unsupported_message, LayoutContext,
 };
+use super::{changes, marks};
 use crate::jsfmt::{js_num, js_round, utf16_len};
 use crate::mcp::ToolServer;
 
@@ -38,7 +40,8 @@ const MAX_TEXT: usize = 5000;
 /// How long window_layout walks a window's tree before answering with what it has.
 const WINDOW_BUDGET_MS: u64 = 8000;
 /// What a look at the screen waits after input, so that a click and a screenshot in one reply show the
-/// click's result and the model does not have to look again.
+/// click's result and the model does not have to look again. Where the platform gives thumbnails the
+/// wait ends as soon as the screen has stopped changing ([`changes::settled`]); this is the rest.
 const SCREEN_SETTLES: Duration = Duration::from_millis(250);
 /// How long the user's mouse and keyboard must have been still before this server moves them.
 const QUIET: Duration = Duration::from_millis(700);
@@ -61,13 +64,42 @@ const INPUT_TOOLS: [&str; 12] = [
     "switch_window",
 ];
 /// The tools besides [`INPUT_TOOLS`] that need the screen itself, which a lock takes away.
-const SCREEN_TOOLS: [&str; 2] = ["screenshot", "cursor_position"];
+const SCREEN_TOOLS: [&str; 5] = [
+    "screenshot",
+    "cursor_position",
+    "zoom",
+    "copy_screenshot",
+    "record_screen",
+];
 /// Why those are refused while the screen is locked. On a locked screen the mouse and the keyboard
 /// reach the lock screen's own desktop, which this program cannot use, and a capture of the display
 /// fails; the windows behind it still answer accessibility and draw themselves.
 const SCREEN_LOCKED: &str = "The screen is locked, so nothing was done: the mouse, the keyboard and screenshots of the display reach nothing until the user unlocks it. Behind the lock screen the windows still answer: snapshot with window lists a window's controls (with screenshot: true, a picture of that window alone), and press_control, set_control_text, scroll_control and window_menu act on them. If those cannot do it, ask the user to unlock the screen; Keep the screen on and unlocked, in Settings, keeps it from locking on its own while an agent works.";
 /// What a snapshot adds while the screen is locked.
 const SNAPSHOT_LOCKED: &str = "The screen is locked: until the user unlocks it, the mouse and keyboard tools are refused and there is no screenshot of the display. Act on these controls with press_control, set_control_text, scroll_control and window_menu; with window and screenshot: true, that window is pictured alone, but a browser or an Electron app stops drawing behind the lock, so its picture may be from before the lock.";
+/// How long after input a look still waits for the screen to stop changing.
+const MAY_STILL_CHANGE: Duration = Duration::from_millis(1_000);
+/// The tools run_steps takes, besides the numbered-control ones of a desktop reader.
+const STEP_TOOLS: [&str; 17] = [
+    "mouse_move",
+    "left_click",
+    "right_click",
+    "middle_click",
+    "double_click",
+    "triple_click",
+    "left_click_drag",
+    "scroll",
+    "type",
+    "key",
+    "open_app",
+    "switch_window",
+    "wait",
+    "wait_for",
+    "press_control",
+    "set_control_text",
+    "scroll_control",
+];
+const MAX_STEPS: usize = 20;
 /// How often wait_for looks again.
 const WAIT_FOR_EVERY: Duration = Duration::from_millis(400);
 
@@ -104,7 +136,7 @@ pub fn tools() -> Vec<Value> {
     vec![
         json!({
             "name": "screenshot",
-            "description": "Capture the primary screen. Returns a PNG scaled to fit 1280x800; every other tool takes coordinates in this image's pixels.",
+            "description": "Capture the primary screen. Returns a picture scaled to fit 1280x800; every other tool takes coordinates in this image's pixels.",
             "inputSchema": { "type": "object", "properties": {} },
         }),
         json!({ "name": "cursor_position", "description": "Report the mouse position in screenshot pixels.", "inputSchema": { "type": "object", "properties": {} } }),
@@ -166,6 +198,62 @@ pub fn tools() -> Vec<Value> {
             "name": "wait",
             "description": "Wait before the next action, e.g. for a window to open.",
             "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "description": "0.1-30" } }, "required": ["seconds"] },
+        }),
+        json!({
+            "name": "run_steps",
+            "description": "Run several steps in one call, one after another, and look at the result once: much faster than a call per step. \
+        Use it whenever the next steps do not depend on seeing the screen in between, e.g. click a field, type, press enter. It stops at the first step that fails and says which.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_STEPS,
+                        "description": "Each step is a tool of this server by name with its own arguments beside it, e.g. {\"tool\": \"left_click\", \"x\": 40, \"y\": 60}, {\"tool\": \"type\", \"text\": \"hello\"}, {\"tool\": \"key\", \"keys\": \"enter\"}.",
+                        "items": { "type": "object", "properties": { "tool": { "type": "string", "enum": STEP_TOOLS } }, "required": ["tool"] },
+                    },
+                    "then": { "type": "string", "enum": ["screenshot", "snapshot", "nothing"], "description": "What to look at after the last step (default screenshot)." },
+                },
+                "required": ["steps"],
+            },
+        }),
+        json!({
+            "name": "zoom",
+            "description": "A sharp picture of one part of the screen at its own size, for text or icons too small to read in the screenshot. Its pixels are not screenshot pixels: keep using the screenshot's for the other tools.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "x": { "type": "number", "description": "Left edge, in screenshot pixels" }, "y": { "type": "number", "description": "Top edge, in screenshot pixels" },
+                    "width": { "type": "number" }, "height": { "type": "number" },
+                },
+                "required": ["x", "y", "width", "height"],
+            },
+        }),
+    ]
+}
+
+/// The tools of a platform that can draw over the screen and record it.
+fn screen_tools() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "draw_on_screen",
+            "description": "Draw over the screen for the user: a ring, box, arrow, words or numbered steps on what you talk about, e.g. to show them where to click. Clicks go through the drawing and screenshots leave it out.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "marks": { "type": "array", "minItems": 1, "maxItems": 20, "items": marks::schema("label") },
+                    "clear": { "type": "boolean", "description": "Remove earlier drawings first." },
+                },
+                "required": ["marks"],
+            },
+        }),
+        json!({ "name": "clear_drawings", "description": "Remove everything draw_on_screen drew.", "inputSchema": { "type": "object", "properties": {} } }),
+        json!({ "name": "copy_screenshot", "description": "Put a full-size picture of the screen on the clipboard, for the user to paste.", "inputSchema": { "type": "object", "properties": {} } }),
+        json!({
+            "name": "record_screen",
+            "description": "Record the screen into an MP4 file in the user's Videos folder and answer with its path. The recording has no sound.",
+            "inputSchema": { "type": "object", "properties": { "seconds": { "type": "number", "description": "1-60 (default 10)" } } },
         }),
     ]
 }
@@ -353,6 +441,8 @@ pub struct ComputerUse {
     /// The tools of an Android device, when this computer has adb.
     android: Option<super::android::Android>,
     last_input: Mutex<Option<Instant>>,
+    /// The screen's thumbnail from before the latest input, where the platform makes one.
+    before: Mutex<Option<Vec<u8>>>,
     /// The display the screenshot shows, 0 being the primary.
     display: Mutex<usize>,
     // A sequence owns this helper until its last checked step.
@@ -378,6 +468,7 @@ impl ComputerUse {
             describe: Arc::new(SystemDescribe),
             android: None,
             last_input: Mutex::new(None),
+            before: Mutex::new(None),
             display: Mutex::new(0),
             controls: Default::default(),
         }
@@ -656,23 +747,23 @@ impl ComputerUse {
                 None => {
                     let shot = self
                         .driver
-                        .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
+                        .picture(view.area(), MAX_WIDTH, MAX_HEIGHT, snapshot.secrets())
                         .await?;
                     let boxes = desktop::label_boxes(&snapshot, &described.labels, &view);
                     Some((shot, boxes))
                 }
             };
             if let Some((shot, boxes)) = pictured {
-                let data = match desktop::annotate_png(&shot.data, &boxes) {
-                    Ok(drawn) => drawn,
+                let (data, mime) = match desktop::annotate_shot(&shot.data, &boxes) {
+                    Ok(drawn) => (drawn, JPEG),
                     Err(_) => {
                         content.push(json!({ "type": "text", "text": "The numbers could not be drawn on this screenshot." }));
-                        shot.data
+                        (shot.data, shot.mime)
                     }
                 };
                 content.insert(
                     0,
-                    json!({ "type": "image", "data": data, "mimeType": "image/png" }),
+                    json!({ "type": "image", "data": data, "mimeType": mime }),
                 );
             }
         }
@@ -705,6 +796,7 @@ impl ComputerUse {
         let query = desktop::DesktopQuery {
             title,
             pid,
+            handle: None,
             foreground_only: !named,
             max_elements: 1000,
             budget_ms: 3000,
@@ -797,9 +889,24 @@ impl ComputerUse {
         Ok(text(format!("{front:?} is in front.")))
     }
 
-    /// Waits out the rest of [`SCREEN_SETTLES`] after the latest input, if there is any left.
+    /// Waits until the screen has stopped changing after the latest input, or, without thumbnails,
+    /// waits out the rest of [`SCREEN_SETTLES`].
     async fn screen_settled(&self) {
         let input = *self.last_input.lock().unwrap_or_else(|e| e.into_inner());
+        let before = self.before.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(before) = before {
+            if input.is_none_or(|input| input.elapsed() >= MAY_STILL_CHANGE) {
+                return;
+            }
+            if let Ok(view) = self.view().await {
+                if changes::settled(self.driver.as_ref(), view.area(), Some(&before))
+                    .await
+                    .is_some()
+                {
+                    return;
+                }
+            }
+        }
         if let Some(rest) = input.and_then(|input| SCREEN_SETTLES.checked_sub(input.elapsed())) {
             tokio::time::sleep(rest).await;
         }
@@ -880,6 +987,12 @@ impl ComputerUse {
         if INPUT_TOOLS.contains(&name) {
             self.wait_for_quiet().await?;
         }
+        if INPUT_TOOLS.contains(&name) {
+            if let Ok(view) = self.view().await {
+                let before = self.driver.thumbnail(view.area()).await.ok();
+                *self.before.lock().unwrap_or_else(|e| e.into_inner()) = before;
+            }
+        }
         let mut aim = Aim::default();
         if desktop::LABELLED.contains(&name) || name == "left_click_drag" {
             if let Some((point, field)) = self.aim(current, args, "label", ("x", "y")).await? {
@@ -916,6 +1029,10 @@ impl ComputerUse {
                 self.background(current, name, args).await
             }
             "window_menu" => self.window_menu(args).await,
+            "run_steps" => Box::pin(self.run_steps(current, args)).await,
+            "draw_on_screen" if self.driver.draws_marks() => {
+                self.draw_on_screen(current, args).await
+            }
             _ => self.act(name, args, aim).await,
         };
         // A look right after these waits for what they did to show.
@@ -942,6 +1059,105 @@ impl ComputerUse {
             *self.last_input.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         }
         result
+    }
+
+    /// The run_steps tool. A step that fails ends it, and the look still comes, so the model sees
+    /// where it stands.
+    async fn run_steps(
+        &self,
+        current: &mut ControlState,
+        args: &Args,
+    ) -> Result<Vec<Value>, String> {
+        let steps = args
+            .get("steps")
+            .and_then(Value::as_array)
+            .filter(|steps| (1..=MAX_STEPS).contains(&steps.len()))
+            .ok_or_else(|| format!("steps must be a list of 1 to {MAX_STEPS} steps"))?;
+        let then = match args.get("then").and_then(Value::as_str) {
+            None => "screenshot",
+            Some(then @ ("screenshot" | "snapshot" | "nothing")) => then,
+            Some(_) => return Err("then must be screenshot, snapshot or nothing".into()),
+        };
+        // Every step is known before the first one runs.
+        let mut checked = Vec::with_capacity(steps.len());
+        for (at, step) in steps.iter().enumerate() {
+            let mut own = step
+                .as_object()
+                .cloned()
+                .ok_or_else(|| format!("step {} must be an object", at + 1))?;
+            let tool = own
+                .remove("tool")
+                .and_then(|tool| tool.as_str().map(str::to_owned))
+                .filter(|tool| STEP_TOOLS.contains(&tool.as_str()))
+                .ok_or_else(|| {
+                    format!(
+                        "step {}: tool must be one of {}",
+                        at + 1,
+                        STEP_TOOLS.join(", ")
+                    )
+                })?;
+            checked.push((tool, own));
+        }
+        let mut lines = Vec::new();
+        for (at, (tool, own)) in checked.iter().enumerate() {
+            let last = at + 1 == checked.len();
+            match self.run_step(current, tool, own).await {
+                Ok(said) => {
+                    let said = said
+                        .iter()
+                        .filter_map(|part| part["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    lines.push(format!("{}. {tool}: {said}", at + 1));
+                }
+                Err(reason) => {
+                    lines.push(format!("{}. {tool} failed: {reason}", at + 1));
+                    if !last {
+                        lines.push(format!(
+                            "The {} steps after it were not run.",
+                            checked.len() - at - 1
+                        ));
+                    }
+                    break;
+                }
+            }
+            // The next click or key goes to what this one opened.
+            if !last && INPUT_TOOLS.contains(&tool.as_str()) {
+                self.screen_settled().await;
+            }
+        }
+        let mut content = Vec::new();
+        if then != "nothing" {
+            match self.run_step(current, then, &Args::new()).await {
+                Ok(look) => content = look,
+                Err(reason) => lines.push(format!("The screen could not be shown: {reason}")),
+            }
+        }
+        content.push(json!({ "type": "text", "text": lines.join("\n") }));
+        Ok(content)
+    }
+
+    /// The draw_on_screen tool.
+    async fn draw_on_screen(
+        &self,
+        state: &ControlState,
+        args: &Args,
+    ) -> Result<Vec<Value>, String> {
+        let view = self.view().await?;
+        let marks = marks::read(
+            args.get("marks").unwrap_or(&Value::Null),
+            "label",
+            &view,
+            &|label| match label {
+                0 => Err("label must be a [number] from the latest snapshot".into()),
+                label => Self::labelled(state, label).map(|(_, _, element)| element.rect),
+            },
+        )?;
+        if flag(args, "clear")? {
+            self.driver.clear_marks();
+        }
+        self.driver.show_marks(marks);
+        Ok(text("Drawn."))
     }
 
     async fn list_controls(
@@ -1031,12 +1247,69 @@ impl ComputerUse {
                 }
                 let shot = self
                     .driver
-                    .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
+                    .picture(view.area(), MAX_WIDTH, MAX_HEIGHT, Vec::new())
                     .await?;
                 Ok(vec![
-                    json!({ "type": "image", "data": shot.data, "mimeType": "image/png" }),
+                    json!({ "type": "image", "data": shot.data, "mimeType": shot.mime }),
                     json!({ "type": "text", "text": format!("Screenshot {}x{}. Use these pixel coordinates for the other tools.{which}", shot.width, shot.height) }),
                 ])
+            }
+            "zoom" => {
+                let (x, y) = self
+                    .to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
+                    .await?;
+                let (width, height) = (
+                    num(args.get("width"), "width")?,
+                    num(args.get("height"), "height")?,
+                );
+                let view = self.view().await?;
+                let (area, shot) = (view.area(), view.shot);
+                let part = Rect::new(
+                    x,
+                    y,
+                    js_round(width * area.width as f64 / shot.width as f64) as i64,
+                    js_round(height * area.height as f64 / shot.height as f64) as i64,
+                )
+                .intersect(&area)
+                .filter(|part| part.width >= 8 && part.height >= 8)
+                .ok_or("width and height must be at least a few pixels")?;
+                if self.text_screenshots {
+                    return Err(
+                        "This model reads no images. Use snapshot or window_layout for small text."
+                            .into(),
+                    );
+                }
+                let shot = self
+                    .driver
+                    .picture(part, MAX_WIDTH, MAX_HEIGHT, Vec::new())
+                    .await?;
+                Ok(vec![
+                    json!({ "type": "image", "data": shot.data, "mimeType": shot.mime }),
+                    json!({ "type": "text", "text": "That part of the screen alone. Its pixels are not screenshot pixels." }),
+                ])
+            }
+            "clear_drawings" if self.driver.draws_marks() => {
+                self.driver.clear_marks();
+                Ok(text("Cleared."))
+            }
+            "copy_screenshot" if self.driver.draws_marks() => {
+                let view = self.view().await?;
+                self.driver.copy_picture(view.area()).await?;
+                Ok(text("The picture is on the clipboard."))
+            }
+            "record_screen" if self.driver.draws_marks() => {
+                let seconds = match args.get("seconds") {
+                    None | Some(Value::Null) => 10.0,
+                    Some(value) => num(Some(value), "seconds")?.clamp(1.0, 60.0),
+                };
+                let file = ai_bridge_core::voice_control::recording_file()?;
+                let view = self.view().await?;
+                self.driver.record(view.area(), seconds, &file).await?;
+                Ok(text(format!(
+                    "Recorded {}s to {}.",
+                    js_num(seconds),
+                    file.display()
+                )))
             }
             "cursor_position" => {
                 let (x, y) = self.driver.cursor_position().await?;
@@ -1236,6 +1509,9 @@ impl ToolServer for ComputerUse {
             desktop::augment(&mut listed);
             listed.extend(super::controls::tools());
         }
+        if self.driver.draws_marks() {
+            listed.extend(screen_tools());
+        }
         if self.android.is_some() {
             listed.extend(super::android::tools(self.text_screenshots));
         }
@@ -1431,6 +1707,7 @@ pub(crate) mod fake {
                 data: self.picture(size),
                 width: size.width,
                 height: size.height,
+                mime: crate::computer_use::driver::PNG,
             })
         }
         async fn displays(&self) -> DriverResult<Vec<Rect>> {
@@ -1459,6 +1736,7 @@ pub(crate) mod fake {
                 data: self.picture(size),
                 width: size.width,
                 height: size.height,
+                mime: crate::computer_use::driver::PNG,
             })
         }
         async fn desktop(&self, query: &DesktopQuery) -> DriverResult<DesktopSnapshot> {
@@ -1484,6 +1762,18 @@ pub(crate) mod fake {
         ) -> DriverResult<Option<String>> {
             Ok(self.value.lock().unwrap().clone())
         }
+        async fn picture(
+            &self,
+            area: Rect,
+            max_width: i64,
+            max_height: i64,
+            covered: Vec<Rect>,
+        ) -> DriverResult<Screenshot> {
+            for r in covered {
+                self.push(format!("cover {},{} {}x{}", r.x, r.y, r.width, r.height));
+            }
+            self.screenshot_area(area, max_width, max_height).await
+        }
         async fn window_picture(
             &self,
             window: &crate::computer_use::desktop::DesktopWindow,
@@ -1499,6 +1789,7 @@ pub(crate) mod fake {
                 data: self.picture(size),
                 width: size.width,
                 height: size.height,
+                mime: crate::computer_use::driver::PNG,
             })
         }
         async fn background(
@@ -1888,6 +2179,75 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn run_steps_runs_in_order_and_looks_once() {
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        let steps = json!([
+            {"tool":"left_click","x":100,"y":100},
+            {"tool":"type","text":"hello"},
+            {"tool":"key","keys":"enter"},
+        ]);
+        let seen = cu
+            .run("run_steps", &args(json!({"steps":steps})))
+            .await
+            .unwrap();
+        assert_eq!(seen[0]["type"], "image");
+        assert!(seen.last().unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("3. key: Pressed."));
+        let log = driver.log().join("|");
+        let at = |what: &str| log.find(what).unwrap_or_else(|| panic!("{what} in {log}"));
+        assert!(at("move 150,150") < at("type hello") && at("type hello") < at("keys enter"));
+    }
+
+    #[tokio::test]
+    async fn run_steps_stops_at_a_failed_step_and_checks_them_all_first() {
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        let seen = cu
+            .run(
+                "run_steps",
+                &args(json!({"then":"nothing","steps":[
+                    {"tool":"scroll","direction":"sideways"},
+                    {"tool":"type","text":"never"},
+                ]})),
+            )
+            .await
+            .unwrap();
+        let said = first_text(&seen);
+        assert!(said.contains("1. scroll failed") && said.contains("were not run"));
+        for steps in [
+            json!([]),
+            json!([{"tool":"type","text":"x"},{"tool":"run_steps","steps":[]}]),
+            json!(["type"]),
+        ] {
+            assert!(cu
+                .run("run_steps", &args(json!({"steps":steps})))
+                .await
+                .is_err());
+        }
+        assert!(!driver.log().join("|").contains("type"));
+    }
+
+    #[tokio::test]
+    async fn zoom_captures_its_own_part_of_the_screen() {
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        cu.run(
+            "zoom",
+            &args(json!({"x":100,"y":100,"width":200,"height":100})),
+        )
+        .await
+        .unwrap();
+        assert!(driver.log().join("|").contains("capture 150,150 300x150"));
+        assert!(cu
+            .run("zoom", &args(json!({"x":100,"y":100,"width":1,"height":1})))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
     async fn waits_between_a_tenth_of_a_second_and_thirty() {
         tokio::time::pause();
         let cu = ComputerUse::new(FakeDriver::new(), false);
@@ -1945,9 +2305,15 @@ mod tests {
             "key",
             "window_layout",
             "wait",
+            "run_steps",
+            "zoom",
         ];
         if cfg!(windows) {
             expected.extend([
+                "draw_on_screen",
+                "clear_drawings",
+                "copy_screenshot",
+                "record_screen",
                 "list_tab_controls",
                 "fill_tab_control",
                 "click_tab_control",

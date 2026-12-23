@@ -19,9 +19,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 use windows::Win32::System::Variant::{InitVariantFromInt32Array, VariantToInt32Array};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowRect, IsHungAppWindow, IsIconic,
-    IsWindow, WindowFromPoint, GA_ROOT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-    SM_YVIRTUALSCREEN,
+    GetAncestor, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW, GetWindowRect,
+    IsHungAppWindow, IsIconic, IsWindow, WindowFromPoint, GA_ROOT, GWL_STYLE, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WS_CAPTION,
 };
 
 use super::controls::with_automation;
@@ -30,7 +30,7 @@ use crate::computer_use::desktop::{
     page_still_empty, DesktopQuery, DesktopSnapshot, DesktopWindow, Element, ElementKind,
     WindowStatus,
 };
-use crate::computer_use::driver::{DriverResult, Located, Rect};
+use crate::computer_use::driver::{DriverResult, Located, PointedAt, Rect};
 
 /// The process names of the app the agent runs in: the installed app and a development build.
 const OWN_APP: [&str; 2] = ["ai-bridge-desktop", "ai bridge"];
@@ -60,7 +60,7 @@ fn rect(r: &RECT) -> Rect {
 }
 
 /// The whole desktop across every display.
-fn virtual_screen() -> Rect {
+pub(in crate::computer_use) fn virtual_screen() -> Rect {
     // SAFETY: plain metrics queries.
     unsafe {
         Rect::new(
@@ -169,6 +169,21 @@ struct Candidate {
     minimized: bool,
 }
 
+/// Whether `popup` is a menu, a list or the like that is open over `main`: a window of the same
+/// program, in front of it, with neither a title nor a title bar.
+fn opened_by(popup: &Candidate, main: &Candidate) -> bool {
+    const SHADOWS: [&str; 2] = ["SysShadow", "tooltips_class32"];
+    // SAFETY: a plain window query; a window that is gone has no style.
+    let style = unsafe { GetWindowLongPtrW(popup.top.hwnd, GWL_STYLE) } as u32;
+    popup.top.pid == main.top.pid
+        && popup.z < main.z
+        && !popup.minimized
+        && !popup.taskbar
+        && popup.top.trimmed_title().is_empty()
+        && style & WS_CAPTION.0 != WS_CAPTION.0
+        && !SHADOWS.contains(&popup.top.class_name.as_str())
+}
+
 fn candidates(screen: &Rect, foreground: HWND) -> Vec<Candidate> {
     let foreground_pid = TopWindow::new(foreground).pid;
     top_windows()
@@ -220,6 +235,9 @@ fn candidates(screen: &Rect, foreground: HWND) -> Vec<Candidate> {
 }
 
 fn matches(top: &TopWindow, query: &DesktopQuery) -> bool {
+    if let Some(handle) = query.handle {
+        return top.hwnd.0 as usize == handle;
+    }
     if let Some(pid) = query.pid {
         return u64::from(top.pid) == pid;
     }
@@ -267,6 +285,16 @@ pub(in crate::computer_use) fn read_desktop(query: &DesktopQuery) -> DriverResul
                 "No window on the screen matches. Windows: {}.",
                 titles.join(", ")
             ));
+        }
+    }
+
+    // A menu or a list that is open is a window of its own over the one that opened it.
+    let mut popups = 0..0;
+    if query.foreground_only || query.handle.is_some() {
+        if let Some(&main) = order.first() {
+            let first = order.len();
+            order.extend((0..all.len()).filter(|&i| i != main && opened_by(&all[i], &all[main])));
+            popups = first..order.len();
         }
     }
 
@@ -352,10 +380,14 @@ pub(in crate::computer_use) fn read_desktop(query: &DesktopQuery) -> DriverResul
                         "the list was full".into()
                     });
                 } else {
+                    // Some programs list an open menu under the window too: it is read once, from
+                    // its own window.
+                    let over = |i: usize| !named || order[popups.clone()].contains(&i);
                     let occluders: Vec<Rect> = all
                         .iter()
-                        .filter(|c| !named && c.z < candidate.z && !c.minimized)
-                        .map(|c| c.visible)
+                        .enumerate()
+                        .filter(|(i, c)| over(*i) && c.z < candidate.z && !c.minimized)
+                        .map(|(_, c)| c.visible)
                         .collect();
                     let deadline = Instant::now() + Duration::from_millis(time);
                     let mut reading = walk_window(
@@ -825,6 +857,7 @@ pub(in crate::computer_use) fn locate(
             && at != hwnd
             && over.pid != window.pid
             && over.class_name != super::super::win_frame::CLASS_NAME
+            && over.class_name != super::super::win_marks::CLASS_NAME
             && over.class_name != "tooltips_class32")
             .then(|| {
                 if over.trimmed_title().is_empty() {
@@ -838,6 +871,99 @@ pub(in crate::computer_use) fn locate(
             covered_by,
         }))
     })
+}
+
+/// The control under a place of the screen.
+pub(in crate::computer_use) fn element_at(x: i64, y: i64) -> DriverResult<Option<PointedAt>> {
+    with_automation(false, |uia| {
+        // SAFETY: COM calls on interfaces this function owns.
+        let found = unsafe {
+            uia.ElementFromPoint(POINT {
+                x: x as i32,
+                y: y as i32,
+            })
+        };
+        Ok(found.ok().map(|element| pointed(uia, &element)))
+    })
+}
+
+/// The control that has the keyboard.
+pub(in crate::computer_use) fn focused_element() -> DriverResult<Option<PointedAt>> {
+    with_automation(false, |uia| {
+        // SAFETY: COM calls on interfaces this function owns.
+        let found = unsafe { uia.GetFocusedElement() };
+        Ok(found.ok().map(|element| pointed(uia, &element)))
+    })
+}
+
+/// What a live element is, and the window it is in. An element without a name of its own, the text
+/// or picture inside a button, is named by the control around it.
+fn pointed(uia: &IUIAutomation, element: &IUIAutomationElement) -> PointedAt {
+    // SAFETY: current property reads on live elements; a failed read counts as empty.
+    unsafe {
+        let role = |e: &IUIAutomationElement| {
+            control_type_name(e.CurrentControlType().map(|t| t.0).unwrap_or(0))
+        };
+        let name = |e: &IUIAutomationElement| {
+            clip_text(e.CurrentName().unwrap_or_default().to_string().trim())
+        };
+        let mut chosen = element.clone();
+        if matches!(role(element), "Text" | "Image" | "Group" | "Pane" | "") {
+            if let Ok(walker) = uia.ControlViewWalker() {
+                let mut around = element.clone();
+                for _ in 0..3 {
+                    let Ok(parent) = walker.GetParentElement(&around) else {
+                        break;
+                    };
+                    if matches!(
+                        role(&parent),
+                        "Button"
+                            | "Hyperlink"
+                            | "MenuItem"
+                            | "ListItem"
+                            | "TabItem"
+                            | "TreeItem"
+                            | "CheckBox"
+                            | "RadioButton"
+                            | "SplitButton"
+                    ) {
+                        chosen = parent;
+                        break;
+                    }
+                    around = parent;
+                }
+            }
+        }
+        let password = flag(chosen.CurrentIsPassword());
+        let pid = chosen.CurrentProcessId().unwrap_or(0) as u32;
+        let foreground = TopWindow::new(foreground_root());
+        let window = if foreground.pid == pid {
+            foreground.trimmed_title().to_string()
+        } else {
+            String::new()
+        };
+        PointedAt {
+            role: role(&chosen).to_string(),
+            name: name(&chosen),
+            automation_id: chosen.CurrentAutomationId().unwrap_or_default().to_string(),
+            password,
+            enabled: flag(chosen.CurrentIsEnabled()),
+            window,
+            process: processes()
+                .get(&pid)
+                .map(|(name, _)| name.clone())
+                .unwrap_or_default(),
+            value: (!password)
+                .then(|| {
+                    chosen
+                        .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                        .and_then(|p| p.CurrentValue())
+                        .ok()
+                        .map(|b| clip_text(&b.to_string()))
+                })
+                .flatten(),
+        }
+    }
 }
 
 /// The value a control of a snapshot shows now.

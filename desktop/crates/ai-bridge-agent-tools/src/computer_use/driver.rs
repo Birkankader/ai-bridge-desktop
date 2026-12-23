@@ -20,11 +20,102 @@ pub enum MouseButton {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Screenshot {
-    /// PNG, base64.
+    /// The image file, base64.
     pub data: String,
     /// Size of the image the model sees.
     pub width: i64,
     pub height: i64,
+    /// Its media type: [`PNG`] or [`JPEG`].
+    pub mime: &'static str,
+}
+
+pub const PNG: &str = "image/png";
+pub const JPEG: &str = "image/jpeg";
+
+/// Something drawn over the screen for the user, in screen coordinates. Clicks go through it and
+/// screenshots leave it out.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mark {
+    pub shape: MarkShape,
+    /// Words beside it, or alone ([`MarkShape::Label`]).
+    pub text: Option<String>,
+    /// How long it stays. `None`: until it is cleared.
+    pub lasts: Option<std::time::Duration>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MarkShape {
+    /// A dot in a ring, on one place.
+    Point {
+        x: i64,
+        y: i64,
+    },
+    Box(Rect),
+    /// An ellipse around a rectangle.
+    Circle(Rect),
+    Arrow {
+        from: (i64, i64),
+        to: (i64, i64),
+    },
+    Line {
+        from: (i64, i64),
+        to: (i64, i64),
+    },
+    /// Words alone.
+    Label {
+        x: i64,
+        y: i64,
+    },
+    /// A numbered badge, for the steps of an explanation.
+    Number {
+        x: i64,
+        y: i64,
+        number: u32,
+    },
+}
+
+/// What a window in front is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowCommand {
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
+}
+
+/// What the user did with the mouse or keyboard themself ([`Driver::watch_user`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserInput {
+    /// A real movement, not a nudge of the desk.
+    Move,
+    Wheel,
+    Click {
+        x: i64,
+        y: i64,
+        button: MouseButton,
+    },
+    /// A key went down: its virtual-key code and, for a key that writes, what it writes.
+    Key {
+        vk: u16,
+        text: Option<String>,
+        modifiers: Vec<&'static str>,
+    },
+    /// Escape twice within a second: stop everything.
+    EscapeTwice,
+}
+
+/// The control at a place, or the one with the keyboard.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PointedAt {
+    pub role: String,
+    pub name: String,
+    pub automation_id: String,
+    pub password: bool,
+    pub enabled: bool,
+    pub window: String,
+    pub process: String,
+    /// The value of a field, never a password's.
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,6 +354,111 @@ pub trait Driver: Send + Sync {
         Err(NO_DESKTOP_READER.to_string())
     }
 
+    /// A picture of `area` (screen coordinates) for the model: a JPEG where the platform makes one.
+    /// `covered` are places it must not show, such as password fields: a program can be set to show
+    /// what they hold.
+    async fn picture(
+        &self,
+        area: Rect,
+        max_width: i64,
+        max_height: i64,
+        _covered: Vec<Rect>,
+    ) -> DriverResult<Screenshot> {
+        self.screenshot_area(area, max_width, max_height).await
+    }
+
+    /// A grey thumbnail of `area`, [`super::changes::THUMB_WIDTH`] x [`super::changes::THUMB_HEIGHT`]
+    /// bytes, to tell whether the screen changed. `Err` where the platform has none.
+    async fn thumbnail(&self, _area: Rect) -> DriverResult<Vec<u8>> {
+        Err("No thumbnails on this platform.".to_string())
+    }
+
+    /// Minimizes, maximizes, restores or closes the window in front. Answers with its title.
+    async fn window_command(&self, _command: WindowCommand) -> DriverResult<String> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Opens a web address or a folder of the user's with the program Windows has for it.
+    /// The first of `names` that is an installed app, without starting it.
+    async fn find_app(&self, _names: Vec<String>) -> Option<String> {
+        None
+    }
+    async fn open_address(&self, _address: &str) -> DriverResult<()> {
+        Err("Opening an address is not supported on this platform.".to_string())
+    }
+
+    /// Draws over the screen. Only Windows does so far.
+    fn show_marks(&self, _marks: Vec<Mark>) {}
+
+    fn clear_marks(&self) {}
+
+    /// How marks look: their size, 1 being the usual one, and their colour by name.
+    fn mark_style(&self, _size: f64, _colour: &str) {}
+
+    /// Whether [`Driver::show_marks`] draws.
+    fn draws_marks(&self) -> bool {
+        cfg!(windows)
+    }
+
+    /// Puts a picture of `area` on the clipboard.
+    async fn copy_picture(&self, _area: Rect) -> DriverResult<()> {
+        Err("Copying a picture is not supported on this platform.".to_string())
+    }
+
+    /// Puts words on the clipboard.
+    async fn copy_text(&self, _text: &str) -> DriverResult<()> {
+        Err("Copying a text is not supported on this platform.".to_string())
+    }
+
+    /// Opens a browser with an empty profile of its own, and says what came up.
+    async fn open_own_browser(&self, _address: Option<&str>) -> DriverResult<String> {
+        Err("A separate browser is not supported on this platform.".to_string())
+    }
+
+    /// Whether the window at a place, or the one in front, is `window` or belongs to it: a dialog or
+    /// a menu of it.
+    fn is_part_of(&self, _window: usize, _place: Option<(i64, i64)>) -> bool {
+        true
+    }
+
+    /// Records `area` for some seconds into an MP4 file.
+    async fn record(
+        &self,
+        _area: Rect,
+        _seconds: f64,
+        _file: &std::path::Path,
+    ) -> DriverResult<()> {
+        Err("Recording the screen is not supported on this platform.".to_string())
+    }
+
+    /// What the user does with the mouse and keyboard from now on, this program's own input left
+    /// out. `None` where the platform cannot tell. One listener at a time.
+    fn watch_user(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<UserInput>> {
+        None
+    }
+
+    /// Whether [`UserInput::Key`] says what a key writes, for teaching a routine.
+    fn watch_text(&self, _on: bool) {}
+
+    /// How many pixels the user's mouse moves before it counts.
+    fn mouse_tolerance(&self, _pixels: i32) {}
+
+    /// The control under a place of the screen.
+    async fn element_at(&self, _x: i64, _y: i64) -> DriverResult<Option<PointedAt>> {
+        Ok(None)
+    }
+
+    /// The control that has the keyboard.
+    async fn focused_element(&self) -> DriverResult<Option<PointedAt>> {
+        Ok(None)
+    }
+
+    /// Stops the typing under way after its current character.
+    fn interrupt(&self) {}
+
+    /// Lets go of every key and button this program may still hold.
+    fn release_everything(&self) {}
+
     /// How long ago someone other than this program last used the mouse or keyboard, when the
     /// platform can tell.
     fn user_input_age(&self) -> Option<std::time::Duration> {
@@ -376,6 +572,14 @@ pub fn virtual_key(name: &str) -> Option<u16> {
         "bracketleft" | "[" => 0xdb,
         "bracketright" | "]" => 0xdd,
         "backslash" | "\\" => 0xdc,
+        "browserback" => 0xa6,
+        "browserforward" => 0xa7,
+        "volumemute" => 0xad,
+        "volumedown" => 0xae,
+        "volumeup" => 0xaf,
+        "medianext" => 0xb0,
+        "mediaprevious" => 0xb1,
+        "mediaplaypause" => 0xb3,
         "grave" | "`" => 0xc0,
         _ => 0,
     };

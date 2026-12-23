@@ -95,6 +95,8 @@ fn the_computer_use_server_lists_its_tools_without_touching_the_computer() {
         "key",
         "window_layout",
         "wait",
+        "run_steps",
+        "zoom",
     ];
     if cfg!(windows) {
         expected.extend([
@@ -108,6 +110,10 @@ fn the_computer_use_server_lists_its_tools_without_touching_the_computer() {
             "window_menu",
             "list_controls",
             "run_control_sequence",
+            "draw_on_screen",
+            "clear_drawings",
+            "copy_screenshot",
+            "record_screen",
             "list_tab_controls",
             "fill_tab_control",
             "click_tab_control",
@@ -224,8 +230,9 @@ fn an_unknown_subcommand_or_none_prints_the_usage() {
         let (_, stderr, code) = talk(subcommand, &[]);
         assert_eq!(code, Some(2));
         assert!(
-            stderr
-                .contains("usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp|run>"),
+            stderr.contains(
+                "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|web-mcp|run>"
+            ),
             "{stderr}"
         );
     }

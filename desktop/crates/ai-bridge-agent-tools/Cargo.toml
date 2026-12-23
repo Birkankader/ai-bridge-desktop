@@ -30,8 +30,8 @@ base64 = "0.22"
 dirs.workspace = true
 # The WebSocket of the DevTools Protocol (src/web/cdp), to the browser's own 127.0.0.1 port: no TLS.
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
-# Scaling a screenshot to the size the model sees and writing it as PNG (src/computer_use).
-image = { version = "0.25", default-features = false, features = ["png"] }
+# Scaling a screenshot to the size the model sees and writing it as JPEG or PNG (src/computer_use).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # The screen of an Android device as `uiautomator dump` writes it (src/computer_use/android), with the
 # quick-xml 0.42 the core already uses.
 quick-xml = "0.42"
@@ -61,14 +61,19 @@ windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
+    # Screen recordings as MP4 (src/computer_use/win_record.rs).
+    "Win32_Media_MediaFoundation",
     "Win32_Security",
     # PrintWindow: a window's own picture, even where others cover it.
     "Win32_Storage_Xps",
     "Win32_System_Com",
     # `aib` leaves Ctrl+C to the helper it runs (src/bin/aib.rs).
     "Win32_System_Console",
+    # A screenshot on the clipboard.
+    "Win32_System_DataExchange",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
     "Win32_System_JobObjects",
     "Win32_System_Registry",
     "Win32_System_StationsAndDesktops",

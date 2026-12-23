@@ -14,7 +14,7 @@
 //! frame lies in the picture it draws of itself - are tested.
 
 use std::mem::size_of;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use base64::Engine;
@@ -22,24 +22,25 @@ use serde_json::Value;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HDC,
-    HGDIOBJ, SRCCOPY,
+    ReleaseDC, SelectObject, SetBrushOrgEx, SetStretchBltMode, StretchBlt, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HALFTONE, HDC, HGDIOBJ, SRCCOPY,
 };
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::HiDpi::{GetWindowDpiAwarenessContext, SetThreadDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-    MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
+    GetAsyncKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+    KEYBD_EVENT_FLAGS, MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, GetWindowRect, IsHungAppWindow, IsIconic, IsWindow,
-    SetCursorPos, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
+    IsHungAppWindow, IsIconic, IsWindow, SetCursorPos, SetProcessDPIAware, SM_CXSCREEN,
+    SM_CYSCREEN,
 };
 
 use super::desktop::{DesktopQuery, DesktopSnapshot, DesktopWindow, Element};
 use super::driver::{
-    fit_inside, virtual_key, Driver, DriverResult, Located, MouseButton, Placement, Rect,
-    ScreenSize, Screenshot, WindowQuery,
+    fit_inside, virtual_key, Driver, DriverResult, Located, Mark, MouseButton, Placement,
+    PointedAt, Rect, ScreenSize, Screenshot, UserInput, WindowCommand, WindowQuery, JPEG, PNG,
 };
 
 /// Virtual keys whose events need the extended-key flag (the arrows, the navigation block).
@@ -51,6 +52,13 @@ const KEYEVENTF_EXTENDEDKEY: u32 = 0x1;
 const KEYEVENTF_KEYUP: u32 = 0x2;
 const KEYEVENTF_UNICODE: u32 = 0x4;
 const VK_RETURN: u16 = 0x0d;
+/// Marks an event as this program's own, for the hooks that watch the user (`win_watch`): "AIBR".
+pub(super) const OWN_INPUT: usize = 0x4149_4252;
+/// The wait after a character, so that a page that works on every key keeps up.
+const TYPING_GAP: Duration = Duration::from_millis(4);
+/// The same in the Notepad of Windows 11, which loses or repeats letters of a faster burst of
+/// Unicode key events.
+const NOTEPAD_GAP: Duration = Duration::from_millis(15);
 /// WHEEL_DELTA, per notch.
 const WHEEL_DELTA: i64 = 120;
 
@@ -120,10 +128,43 @@ fn tap(
     }
 }
 
+/// Where this program last put the pointer for a press that has not come yet.
+static AIM: std::sync::Mutex<Option<(i64, i64, Instant)>> = std::sync::Mutex::new(None);
+/// A press that comes later than this is where the pointer is by then.
+const AIM_HOLDS: Duration = Duration::from_millis(1_000);
+
+/// The place just aimed at, for the press to carry in itself. Something else may move the pointer
+/// between the two: the user's hand, or Remote Desktop, which puts it back where the other computer
+/// has it within some 20 ms. A press that only follows a movement would then land there, even one
+/// sent together with it.
+fn aimed() -> Option<(i32, i32)> {
+    let aim = AIM.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let (x, y, _) = aim.filter(|(_, _, at)| at.elapsed() < AIM_HOLDS)?;
+    let screen = super::win_tree::virtual_screen();
+    Some((
+        absolute(x - screen.x, screen.width),
+        absolute(y - screen.y, screen.height),
+    ))
+}
+
+/// MOUSEEVENTF_MOVE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_ABSOLUTE
+const MOVE_ABSOLUTE: u32 = 0x1 | 0x4000 | 0x8000;
+
+/// A pixel in the 65536 parts Windows divides the desktop into, in the middle of the pixel's own.
+fn absolute(pixel: i64, size: i64) -> i32 {
+    let size = size.max(1);
+    ((pixel.clamp(0, size - 1) * 2 + 1) * 65_536 / (size * 2)) as i32
+}
+
 fn send(input: INPUT) -> DriverResult<()> {
-    // SAFETY: one fully initialized INPUT and its true size.
-    let sent = unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
-    if sent == 1 {
+    send_all(&[input])
+}
+
+fn send_all(inputs: &[INPUT]) -> DriverResult<()> {
+    super::win_marks::make_way();
+    // SAFETY: fully initialized INPUTs and the true size of one.
+    let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    if sent as usize == inputs.len() {
         super::win_apps::sent_input();
         Ok(())
     } else {
@@ -131,19 +172,39 @@ fn send(input: INPUT) -> DriverResult<()> {
     }
 }
 
-fn mouse(flags: u32, data: u32) -> DriverResult<()> {
-    send(INPUT {
+fn mouse_input(flags: u32, data: u32, place: Option<(i32, i32)>) -> INPUT {
+    let (dx, dy) = place.unwrap_or_default();
+    let flags = flags | place.map_or(0, |_| MOVE_ABSOLUTE);
+    INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
             mi: MOUSEINPUT {
-                dx: 0,
-                dy: 0,
+                dx,
+                dy,
                 mouseData: data,
                 dwFlags: MOUSE_EVENT_FLAGS(flags),
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: OWN_INPUT,
             },
         },
+    }
+}
+
+/// A button or the wheel, at the place just aimed at.
+fn mouse(flags: u32, data: u32) -> DriverResult<()> {
+    send(mouse_input(flags, data, aimed()))
+}
+
+/// `count` clicks at the place just aimed at, with nothing in between.
+fn clicks(down: u32, up: u32, count: u32) -> DriverResult<()> {
+    let place = aimed();
+    let inputs: Vec<INPUT> = (0..count)
+        .flat_map(|_| [down, up])
+        .map(|flags| mouse_input(flags, 0, place))
+        .collect();
+    send_all(&inputs).inspect_err(|_| {
+        // Only some of them went in: the button must not stay down.
+        let _ = send(mouse_input(up, 0, place));
     })
 }
 
@@ -158,7 +219,7 @@ fn key(vk: u16, up: bool, extended: bool) -> DriverResult<()> {
                 wScan: 0,
                 dwFlags: KEYBD_EVENT_FLAGS(flags),
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: OWN_INPUT,
             },
         },
     })
@@ -175,14 +236,32 @@ fn unicode_key(unit: u16, up: bool) -> DriverResult<()> {
                 wScan: unit,
                 dwFlags: KEYBD_EVENT_FLAGS(flags),
                 time: 0,
-                dwExtraInfo: 0,
+                dwExtraInfo: OWN_INPUT,
             },
         },
     })
 }
 
+/// Set by [`Driver::interrupt`]: the typing under way stops after the current character.
+static INTERRUPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn type_units(text: &str) -> DriverResult<()> {
-    for unit in text.encode_utf16() {
+    INTERRUPTED.store(false, std::sync::atomic::Ordering::Relaxed);
+    let mut class = [0u16; 32];
+    // SAFETY: plain window queries with a buffer of its stated size.
+    let length = unsafe { GetClassNameW(GetForegroundWindow(), &mut class) };
+    let gap = if String::from_utf16_lossy(&class[..length.max(0) as usize]) == "Notepad" {
+        NOTEPAD_GAP
+    } else {
+        TYPING_GAP
+    };
+    for (typed, unit) in text.encode_utf16().enumerate() {
+        if INTERRUPTED.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(format!(
+                "Typing was stopped after {typed} of {} characters.",
+                text.encode_utf16().count()
+            ));
+        }
         match unit {
             0x0a => tap(
                 || key(VK_RETURN, false, false),
@@ -190,6 +269,10 @@ fn type_units(text: &str) -> DriverResult<()> {
             )?,
             0x0d => {}
             unit => tap(|| unicode_key(unit, false), || unicode_key(unit, true))?,
+        }
+        // The two halves of a surrogate pair are one character.
+        if !(0xd800..0xdc00).contains(&unit) {
+            std::thread::sleep(gap);
         }
     }
     Ok(())
@@ -297,6 +380,22 @@ unsafe fn copy_dc_bgra_at(
         return Err("Could not capture the screen.".to_string());
     }
     Ok(pixels)
+}
+
+/// Paints `place` of the screen black in a picture of `area` that is `size` large.
+fn black_out(bgra: &mut [u8], area: Rect, size: ScreenSize, place: &Rect) {
+    let Some(seen) = place.intersect(&area) else {
+        return;
+    };
+    // Outwards to whole pixels, and one more for what the scaling mixed in.
+    let from = |at: i64, all: i64, shown: i64| (at * shown / all - 1).max(0) as usize;
+    let to = |at: i64, all: i64, shown: i64| ((at * shown + all - 1) / all + 1).min(shown) as usize;
+    let (left, top) = (seen.x - area.x, seen.y - area.y);
+    let x = from(left, area.width, size.width)..to(left + seen.width, area.width, size.width);
+    for y in from(top, area.height, size.height)..to(top + seen.height, area.height, size.height) {
+        let row = y * size.width as usize;
+        bgra[(row + x.start) * 4..(row + x.end) * 4].fill(0);
+    }
 }
 
 /// BGRA (alpha ignored: GDI leaves it at zero) to RGB, then scaled to `target` when it differs.
@@ -514,7 +613,85 @@ fn window_png(handle: usize, max_width: i64, max_height: i64) -> DriverResult<Sc
         data: encode_png(&image)?,
         width: target.width,
         height: target.height,
+        mime: PNG,
     })
+}
+
+/// A part of the desktop scaled by GDI while it is copied, as top-down BGRA: several times faster
+/// than a copy at full size that is scaled here, and still sharp enough to read.
+pub(super) fn capture_scaled(area: Rect, target: ScreenSize) -> DriverResult<Vec<u8>> {
+    if area.is_empty() || target.width <= 0 || target.height <= 0 {
+        return Err("The screen has no size.".to_string());
+    }
+    // SAFETY: every object made here is released on every path.
+    unsafe {
+        let screen_dc = GetDC(None);
+        if screen_dc.is_invalid() {
+            return Err("Could not get the screen to capture.".to_string());
+        }
+        let memory_dc = CreateCompatibleDC(Some(screen_dc));
+        let bitmap = CreateCompatibleBitmap(screen_dc, target.width as i32, target.height as i32);
+        let previous = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
+        SetStretchBltMode(memory_dc, HALFTONE);
+        let _ = SetBrushOrgEx(memory_dc, 0, 0, None);
+        let copied = StretchBlt(
+            memory_dc,
+            0,
+            0,
+            target.width as i32,
+            target.height as i32,
+            Some(screen_dc),
+            area.x as i32,
+            area.y as i32,
+            area.width as i32,
+            area.height as i32,
+            SRCCOPY | CAPTUREBLT,
+        );
+        let pixels = copied
+            .as_bool()
+            .then(|| copy_dc_bgra_at(memory_dc, 0, 0, target.width as i32, target.height as i32));
+        SelectObject(memory_dc, previous);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(memory_dc);
+        ReleaseDC(None, screen_dc);
+        pixels.unwrap_or_else(|| Err("Could not capture the screen.".to_string()))
+    }
+}
+
+/// A small grey picture of a part of the desktop, to tell whether it changed ([`super::live`]).
+fn thumbnail_at(area: Rect) -> DriverResult<Vec<u8>> {
+    let target = ScreenSize {
+        width: super::changes::THUMB_WIDTH as i64,
+        height: super::changes::THUMB_HEIGHT as i64,
+    };
+    Ok(capture_scaled(area, target)?
+        .chunks_exact(4)
+        .map(|p| ((u32::from(p[2]) * 77 + u32::from(p[1]) * 150 + u32::from(p[0]) * 29) >> 8) as u8)
+        .collect())
+}
+
+/// Lets go of every modifier key and mouse button this program may still hold.
+fn release_everything() {
+    let _sequence = one_input_sequence();
+    for vk in [0x10u16, 0x11, 0x12, 0x5b] {
+        // SAFETY: a plain query.
+        if unsafe { GetAsyncKeyState(i32::from(vk)) } < 0 {
+            let _ = key(vk, true, false);
+        }
+    }
+    // SAFETY: a plain query.
+    if unsafe { GetAsyncKeyState(1) } < 0 {
+        let _ = mouse(button_flags(MouseButton::Left).1, 0);
+    }
+}
+
+/// An image as a JPEG, base64: a screenshot is a quarter of its PNG and written in a fraction of the time.
+fn encode_jpeg(image: &image::RgbImage) -> DriverResult<String> {
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85)
+        .encode_image(image)
+        .map_err(|error| error.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(jpeg))
 }
 
 /// An image as a PNG, base64.
@@ -678,6 +855,7 @@ impl Driver for WindowsDriver {
             data,
             width: target.width,
             height: target.height,
+            mime: PNG,
         })
     }
 
@@ -791,6 +969,7 @@ impl Driver for WindowsDriver {
             data,
             width: target.width,
             height: target.height,
+            mime: PNG,
         })
     }
 
@@ -803,8 +982,10 @@ impl Driver for WindowsDriver {
 
     async fn move_mouse(&self, x: i64, y: i64) -> DriverResult<()> {
         // SAFETY: plain call.
+        super::win_watch::moved_to(x, y);
         unsafe { SetCursorPos(x as i32, y as i32) }.map_err(|error| error.message())?;
         super::win_apps::sent_input();
+        *AIM.lock().unwrap_or_else(|e| e.into_inner()) = Some((x, y, Instant::now()));
         Ok(())
     }
 
@@ -822,10 +1003,7 @@ impl Driver for WindowsDriver {
             .collect();
         hold_keys(&held, &mut key, || {
             let (down, up) = button_flags(button);
-            for _ in 0..count {
-                tap(|| mouse(down, 0), || mouse(up, 0))?;
-            }
-            Ok(())
+            clicks(down, up, count)
         })
     }
 
@@ -848,8 +1026,128 @@ impl Driver for WindowsDriver {
     }
 
     async fn type_text(&self, text: &str) -> DriverResult<()> {
-        let _sequence = one_input_sequence();
-        type_units(text)
+        let text = text.to_owned();
+        blocking(move || {
+            let _sequence = one_input_sequence();
+            type_units(&text)
+        })
+        .await
+    }
+
+    async fn thumbnail(&self, area: Rect) -> DriverResult<Vec<u8>> {
+        blocking(move || thumbnail_at(area)).await
+    }
+
+    async fn picture(
+        &self,
+        area: Rect,
+        max_width: i64,
+        max_height: i64,
+        covered: Vec<Rect>,
+    ) -> DriverResult<Screenshot> {
+        let target = fit_inside(area.size(), max_width, max_height);
+        blocking(move || {
+            let mut bgra = capture_scaled(area, target)?;
+            for place in &covered {
+                black_out(&mut bgra, area, target, place);
+            }
+            let size = (target.width as u32, target.height as u32);
+            Ok(Screenshot {
+                data: encode_jpeg(&bgra_to_rgb_image(&bgra, size.0, size.1, size))?,
+                width: target.width,
+                height: target.height,
+                mime: JPEG,
+            })
+        })
+        .await
+    }
+
+    async fn window_command(&self, command: WindowCommand) -> DriverResult<String> {
+        blocking(move || super::win_apps::window_command(command)).await
+    }
+
+    async fn find_app(&self, names: Vec<String>) -> Option<String> {
+        blocking(move || Ok(super::win_apps::find_app(&names)))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    async fn open_address(&self, address: &str) -> DriverResult<()> {
+        let address = address.to_owned();
+        blocking(move || super::win_apps::open_address(&address)).await
+    }
+
+    fn show_marks(&self, marks: Vec<Mark>) {
+        super::win_marks::show(marks);
+    }
+
+    fn clear_marks(&self) {
+        super::win_marks::clear();
+    }
+
+    async fn copy_picture(&self, area: Rect) -> DriverResult<()> {
+        blocking(move || {
+            let bgra = capture_bgra_at(
+                area.x as i32,
+                area.y as i32,
+                area.width as i32,
+                area.height as i32,
+            )?;
+            super::win_record::copy_picture(&bgra, area.width as i32, area.height as i32)
+        })
+        .await
+    }
+
+    fn mark_style(&self, size: f64, colour: &str) {
+        super::win_marks::set_style(size, colour);
+    }
+
+    async fn copy_text(&self, text: &str) -> DriverResult<()> {
+        let text = text.to_owned();
+        blocking(move || super::win_record::copy_text(&text)).await
+    }
+
+    async fn open_own_browser(&self, address: Option<&str>) -> DriverResult<String> {
+        let address = address.map(str::to_owned);
+        blocking(move || super::win_browser::open(address.as_deref())).await
+    }
+
+    fn is_part_of(&self, window: usize, place: Option<(i64, i64)>) -> bool {
+        super::win_apps::is_part_of(window, place)
+    }
+
+    fn mouse_tolerance(&self, pixels: i32) {
+        super::win_watch::set_tolerance(pixels);
+    }
+
+    async fn record(&self, area: Rect, seconds: f64, file: &std::path::Path) -> DriverResult<()> {
+        let file = file.to_owned();
+        blocking(move || super::win_record::record(area, seconds, &file)).await
+    }
+
+    fn watch_user(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<UserInput>> {
+        Some(super::win_watch::start())
+    }
+
+    fn watch_text(&self, on: bool) {
+        super::win_watch::watch_text(on);
+    }
+
+    async fn element_at(&self, x: i64, y: i64) -> DriverResult<Option<PointedAt>> {
+        within(LOCATE_LIMIT, move || super::win_tree::element_at(x, y)).await
+    }
+
+    async fn focused_element(&self) -> DriverResult<Option<PointedAt>> {
+        within(LOCATE_LIMIT, super::win_tree::focused_element).await
+    }
+
+    fn interrupt(&self) {
+        INTERRUPTED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn release_everything(&self) {
+        release_everything();
     }
 
     async fn press_keys(&self, keys: &[String]) -> DriverResult<()> {
@@ -869,6 +1167,16 @@ mod background_test;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pixel_is_aimed_at_exactly_on_any_desktop() {
+        for size in [800, 1920, 3024, 3840, 7680, 11_520] {
+            for pixel in 0..size {
+                let there = i64::from(absolute(pixel, size)) * size / 65_536;
+                assert_eq!(there, pixel, "of {size}");
+            }
+        }
+    }
 
     #[tokio::test]
     async fn a_window_tree_read_that_never_returns_ends_at_the_limit() {
@@ -1004,6 +1312,22 @@ mod tests {
         assert_eq!((small.width(), small.height()), (4, 4));
         // A flat red screen stays flat red when scaled.
         assert!(small.pixels().all(|p| p.0 == [255, 0, 0]));
+    }
+
+    #[test]
+    fn a_covered_place_is_black_and_the_rest_is_kept() {
+        let size = ScreenSize {
+            width: 20,
+            height: 10,
+        };
+        let mut bgra = vec![200u8; 20 * 10 * 4];
+        // Half size: 40,20 to 60,30 of the screen is 10,5 to 20,10 of an area that starts at 20,10.
+        let area = Rect::new(20, 10, 40, 20);
+        black_out(&mut bgra, area, size, &Rect::new(40, 20, 100, 100));
+        black_out(&mut bgra, area, size, &Rect::new(500, 500, 10, 10));
+        let at = |x: usize, y: usize| bgra[(y * 20 + x) * 4];
+        assert_eq!((at(10, 5), at(19, 9)), (0, 0));
+        assert_eq!((at(8, 5), at(10, 3), at(0, 0)), (200, 200, 200));
     }
 
     #[test]

@@ -60,6 +60,10 @@ pub trait ToolServer: Send + Sync + 'static {
     /// Runs one tool. `Ok` is the result's `content`; `Err` is the message of a failure, which the
     /// model reads as the tool's answer (`isError`).
     async fn call(&self, name: &str, arguments: Map<String, Value>) -> Result<Vec<Value>, String>;
+    /// Notifications this server sends on its own while it runs, as whole JSON-RPC messages.
+    fn notifications(&self) -> Option<mpsc::UnboundedReceiver<Value>> {
+        None
+    }
 }
 
 fn response(id: Value, result: Value) -> Value {
@@ -234,6 +238,16 @@ where
             }
         }
     });
+    let telling = server.notifications().map(|mut told| {
+        let tx = tx.clone();
+        tokio::spawn(async move {
+            while let Some(message) = told.recv().await {
+                if tx.send(message).is_err() {
+                    break;
+                }
+            }
+        })
+    });
     let mut tasks: JoinSet<()> = JoinSet::new();
     let mut buffer = Vec::new();
     loop {
@@ -260,6 +274,10 @@ where
     }
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
+    if let Some(telling) = telling {
+        telling.abort();
+        let _ = telling.await;
+    }
     drop(tx);
     let _ = writer.await;
     Ok(())

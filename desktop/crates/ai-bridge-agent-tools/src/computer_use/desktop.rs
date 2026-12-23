@@ -25,6 +25,8 @@ pub struct DesktopQuery {
     pub title: Option<String>,
     /// Only the windows of this process.
     pub pid: Option<u64>,
+    /// Only this window, by the platform's handle.
+    pub handle: Option<usize>,
     /// Only the window in front (wait_for's text conditions).
     pub foreground_only: bool,
     pub max_elements: usize,
@@ -36,6 +38,7 @@ impl DesktopQuery {
         Self {
             title: None,
             pid: None,
+            handle: None,
             foreground_only: false,
             max_elements: DEFAULT_MAX_ELEMENTS,
             budget_ms: DESKTOP_BUDGET_MS,
@@ -44,7 +47,7 @@ impl DesktopQuery {
 
     /// Whether the model named one window.
     pub fn names_a_window(&self) -> bool {
-        self.title.is_some() || self.pid.is_some()
+        self.title.is_some() || self.pid.is_some() || self.handle.is_some()
     }
 }
 
@@ -85,6 +88,7 @@ pub fn desktop_query(args: &Map<String, Value>) -> Result<DesktopQuery, String> 
     Ok(DesktopQuery {
         title,
         pid,
+        handle: None,
         foreground_only: false,
         max_elements: crate::jsfmt::js_round(max) as usize,
         budget_ms: DESKTOP_BUDGET_MS,
@@ -211,6 +215,17 @@ pub struct DesktopSnapshot {
     pub elements: Vec<Element>,
     /// The number of entries ran out before every window was read.
     pub full: bool,
+}
+
+impl DesktopSnapshot {
+    /// Where its password fields are, which no picture for a model shows.
+    pub fn secrets(&self) -> Vec<Rect> {
+        self.elements
+            .iter()
+            .filter(|e| e.password)
+            .map(|e| e.rect)
+            .collect()
+    }
 }
 
 impl DesktopSnapshot {
@@ -683,30 +698,20 @@ pub fn annotate(image: &mut image::RgbImage, boxes: &[(usize, Rect)]) {
     }
 }
 
-/// A base64 PNG with each box drawn on it, again as a base64 PNG.
-pub fn annotate_png(png: &str, boxes: &[(usize, Rect)]) -> Result<String, String> {
+/// A base64 PNG or JPEG with each box drawn on it, as a base64 JPEG.
+pub fn annotate_shot(shot: &str, boxes: &[(usize, Rect)]) -> Result<String, String> {
     use base64::Engine;
-    use image::ImageEncoder;
     let bytes = base64::engine::general_purpose::STANDARD
-        .decode(png)
+        .decode(shot)
         .map_err(|e| e.to_string())?;
-    let mut picture = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+    let mut picture = image::load_from_memory(&bytes)
         .map_err(|e| e.to_string())?
         .to_rgb8();
     annotate(&mut picture, boxes);
     let mut out = Vec::new();
-    image::codecs::png::PngEncoder::new_with_quality(
-        &mut out,
-        image::codecs::png::CompressionType::Fast,
-        image::codecs::png::FilterType::Adaptive,
-    )
-    .write_image(
-        picture.as_raw(),
-        picture.width(),
-        picture.height(),
-        image::ExtendedColorType::Rgb8,
-    )
-    .map_err(|e| e.to_string())?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88)
+        .encode_image(&picture)
+        .map_err(|e| e.to_string())?;
     Ok(base64::engine::general_purpose::STANDARD.encode(out))
 }
 
@@ -1178,13 +1183,18 @@ mod tests {
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
         let encoded = base64::engine::general_purpose::STANDARD.encode(png);
-        let drawn = annotate_png(&encoded, &[(3, Rect::new(5, 20, 20, 10))]).unwrap();
+        let drawn = annotate_shot(&encoded, &[(3, Rect::new(5, 20, 20, 10))]).unwrap();
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(drawn)
             .unwrap();
         let picture = image::load_from_memory(&bytes).unwrap().to_rgb8();
-        assert_eq!(picture.get_pixel(5, 25).0, PALETTE[3]);
-        assert!(annotate_png("PNG", &[]).is_err());
+        // A JPEG keeps the colour, not every value of it.
+        let near = picture.get_pixel(5, 25).0;
+        assert!(
+            near.iter().zip(PALETTE[3]).all(|(a, b)| a.abs_diff(b) < 40),
+            "{near:?}"
+        );
+        assert!(annotate_shot("PNG", &[]).is_err());
     }
 
     fn apps() -> Vec<App> {

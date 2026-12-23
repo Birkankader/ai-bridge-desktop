@@ -197,7 +197,10 @@ fn top_windows() -> Vec<TopWindow> {
         // SAFETY: a plain window query.
         .filter(|hwnd| unsafe { IsWindowVisible(*hwnd) }.as_bool() && !is_cloaked(*hwnd))
         .map(TopWindow::new)
-        .filter(|window| window.class_name != super::win_frame::CLASS_NAME)
+        .filter(|window| {
+            window.class_name != super::win_frame::CLASS_NAME
+                && window.class_name != super::win_marks::CLASS_NAME
+        })
         .collect()
 }
 
@@ -687,7 +690,8 @@ mod desktop;
 pub(super) use controls::list_test_controls;
 pub(super) use controls::{control_step, list_controls};
 pub(super) use desktop::{
-    find_window, foreground, frame, locate, read_desktop, read_value, titled_windows,
+    element_at, find_window, focused_element, foreground, frame, locate, read_desktop, read_value,
+    titled_windows, virtual_screen,
 };
 // press_control, set_control_text and scroll_control. Uses controls' apartment.
 mod background;
