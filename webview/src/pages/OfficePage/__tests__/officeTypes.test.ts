@@ -272,7 +272,10 @@ describe('clothes, the season and the visitor in the view', () => {
 
   it('reads the visitor while one is here with a name', () => {
     expect(readVisitor(view())).toBeNull();
-    expect(readVisitor(view({ visitor: { name: '  Hoca ', since: 1000, until: 5000 } }))).toEqual({ name: 'Hoca', since: 1000, until: 5000 });
+    expect(readVisitor(view({ visitor: { name: '  Hoca ', since: 1000, until: 5000 } }))).toEqual({ name: 'Hoca', since: 1000, until: 5000, talkMinutes: 10 });
+    const often = (talkMinutes: unknown) => readVisitor(view({ visitor: { name: 'Hoca', since: 1, until: 2, talkMinutes } }))!.talkMinutes;
+    expect([0, 1, 45].map(often)).toEqual([0, 1, 45]);
+    expect(['5', -1, null].map(often)).toEqual([10, 10, 10]);
     for (const visitor of [null, 'Hoca', { name: '', since: 1, until: 2 }, { name: 'Hoca', since: 5, until: 5 }, { name: 'Hoca', since: '1', until: 2 }]) {
       expect(readVisitor(view({ visitor })), JSON.stringify(visitor)).toBeNull();
     }

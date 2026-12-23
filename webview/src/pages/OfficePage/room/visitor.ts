@@ -131,6 +131,27 @@ export function visitStop(spots: readonly VisitSpot[], present: ReadonlySet<stri
   return atChair ? halfPick(chairs, since, slot, slot % 2) : halfPick(others, since, slot, 0);
 }
 
+/**
+ * Whether the visitor says something at stop `slot` while `present` people are at their desks, speaking
+ * once in `talkMinutes`: never at 0, at every desk at 1. Otherwise the visit is cut into stretches that
+ * long and they speak at the first stop of each that is behind a chair (see {@link visitStop}). The
+ * stretches take turns between the even and the odd stops, which are behind different people's chairs, so
+ * everyone has their turn. It follows from the stop alone, so every computer hears the same.
+ */
+export function visitTalks(slot: number, talkMinutes: number, present: number): boolean {
+  if (talkMinutes <= 0 || present <= 0) return false;
+  if (talkMinutes <= 1) return true;
+  const stretch = (talkMinutes * 60) / VISIT_SLOT;
+  // The stretch a stop belongs to starts at most three stops before it, so it is this one or the last.
+  for (const index of [Math.floor(slot / stretch), Math.floor(slot / stretch) - 1]) {
+    if (index < 0) continue;
+    let first = Math.ceil(index * stretch);
+    while (present === 1 ? first % 2 !== 0 : first % 3 === 2 || first % 2 !== index % 2) first += 1;
+    if (first === slot) return true;
+  }
+  return false;
+}
+
 /** Which of `count` words of encouragement the visitor says at stop `slot` of the visit that began at `since`. */
 export function visitWord(since: number, slot: number, count: number): number {
   if (count <= 0) return 0;

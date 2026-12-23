@@ -192,7 +192,12 @@ export interface OfficeVisitor {
   /** When the visit began and when it ends, on the office server's clock. */
   since: number;
   until: number;
+  /** They say something once in this many minutes: 0 never, 1 at every desk they stop at. */
+  talkMinutes: number;
 }
+
+/** How often a visitor speaks when the office server is from before it said so. */
+export const VISITOR_TALK_MINUTES = 10;
 
 export type OfficePhase = 'off' | 'noServer' | 'connecting' | 'connected' | 'unreachable' | 'banned';
 
@@ -381,9 +386,9 @@ export function readTheme(view: OfficeView | null): OfficeTheme | null {
 export function readVisitor(view: OfficeView | null): OfficeVisitor | null {
   const value = view?.visitor;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { name, since, until } = value as Record<string, unknown>;
+  const { name, since, until, talkMinutes } = value as Record<string, unknown>;
   if (typeof name !== 'string' || name.trim() === '' || !isNumber(since) || !isNumber(until) || until <= since) return null;
-  return { name: name.trim().slice(0, 40), since, until };
+  return { name: name.trim().slice(0, 40), since, until, talkMinutes: isNumber(talkMinutes) && talkMinutes >= 0 ? Math.floor(talkMinutes) : VISITOR_TALK_MINUTES };
 }
 
 /** The gifts under way as the view has them; null from a server without gifts, or with them turned off. */

@@ -4180,6 +4180,7 @@ mod tests {
                     days: vec![1, 3],
                     from: 10,
                     until: 12,
+                    talk_minutes: 10,
                 },
                 gifts: false,
                 music: true,
@@ -4190,7 +4191,7 @@ mod tests {
         let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(
             text["scene"],
-            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12 }, "gifts": false, "music": true })
+            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12, "talkMinutes": 10 }, "gifts": false, "music": true })
         );
         let mut read = State::from_file(&bytes).unwrap();
         assert_eq!(read.scene(), state.scene());

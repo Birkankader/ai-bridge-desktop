@@ -24,7 +24,7 @@ use crate::campaigns::{
 use crate::catalog::{Area, Catalog, Season};
 use crate::moderation::{AdminDetail, Flag, LogEntry, Rules};
 use crate::music::Song;
-use crate::scene::{day_name, Scene, ThemeChoice};
+use crate::scene::{day_name, Scene, ThemeChoice, MAX_TALK_MINUTES};
 use crate::songs::{length_text, MAX_SONGS, MAX_SONG_TEXT};
 use crate::state::{AdminPerson, AdminView, Ranked, RoomState, State};
 
@@ -933,6 +933,8 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
          <p><label>Geliş saati<br><input type=\"number\" name=\"from\" min=\"0\" max=\"24\" value=\"{}\"></label> \
          <label>Gidiş saati<br><input type=\"number\" name=\"until\" min=\"0\" max=\"24\" value=\"{}\"></label></p>\
          <p class=\"hint\">Saatler sunucunun saatiyle, tam saat olarak: 9 ile 18, 09:00'da gelir ve 18:00'de gider demek; 24 gece yarısıdır.</p>\
+         <p><label>Kaç dakikada bir konuşsun<br><input type=\"number\" name=\"talkMinutes\" min=\"0\" max=\"{}\" value=\"{}\"></label></p>\
+         <p class=\"hint\">Ziyaretçi masaların yanında durmaya devam eder, ama bu süre içinde yalnızca bir kez konuşur. 0 hiç konuşmaz, 1 yanında durduğu herkese konuşur (yaklaşık dakikada bir).</p>\
          <h3>Hediyeler</h3>\
          <p><label><input type=\"checkbox\" name=\"gifts\" value=\"1\"{}> Hediyeler</label></p>\
          <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez. Hediyenin fiyatının yarısı, aşağı yuvarlanarak, alanın cüzdanına geçer.</p>\
@@ -942,6 +944,8 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
          <button>Kaydet</button></form>",
         visitor.from,
         visitor.until,
+        MAX_TALK_MINUTES,
+        visitor.talk_minutes,
         if scene.gifts { " checked" } else { "" },
         if scene.music { " checked" } else { "" },
     );
@@ -1670,6 +1674,7 @@ mod tests {
                 days: vec![1, 5],
                 from: 10,
                 until: 16,
+                talk_minutes: 25,
             },
             gifts: false,
             music: false,
@@ -1742,6 +1747,7 @@ mod tests {
         assert_eq!(page.matches("name=\"day\"").count(), 7);
         assert!(page.contains("name=\"from\" min=\"0\" max=\"24\" value=\"10\""));
         assert!(page.contains("name=\"until\" min=\"0\" max=\"24\" value=\"16\""));
+        assert!(form.contains("name=\"talkMinutes\" min=\"0\" max=\"240\" value=\"25\""));
         assert!(!page.contains("<script"), "no script on any page");
         assert_eq!(
             page.matches("name=\"csrf\" value=\"tok\"").count(),

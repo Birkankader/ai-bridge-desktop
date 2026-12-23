@@ -14,6 +14,10 @@ use crate::state::State;
 
 /// The most characters of the visitor's name.
 pub const MAX_VISITOR_CHARS: usize = 40;
+/// The most minutes between two things the visitor says.
+pub const MAX_TALK_MINUTES: u16 = 240;
+/// The minutes between two things the visitor says until the admin sets their own.
+pub const TALK_MINUTES: u16 = 10;
 /// The theme of the turn of the year, as the presence answer names it.
 pub const NEW_YEAR: &str = "newyear";
 
@@ -106,6 +110,9 @@ pub struct VisitorRule {
     pub from: u8,
     /// The hour the visitor goes, 1 to 24 (24 is midnight at the end of the day).
     pub until: u8,
+    /// The visitor says something once in this many minutes, 0 to [`MAX_TALK_MINUTES`]: 0 for never,
+    /// 1 at every desk they stop at (about once a minute).
+    pub talk_minutes: u16,
 }
 
 impl Default for VisitorRule {
@@ -115,6 +122,7 @@ impl Default for VisitorRule {
             days: vec![2, 4],
             from: 9,
             until: 18,
+            talk_minutes: TALK_MINUTES,
         }
     }
 }
@@ -134,7 +142,8 @@ impl Scene {
 impl VisitorRule {
     /// The rule with what cannot be one left out: a name that is not 1 to [`MAX_VISITOR_CHARS`]
     /// characters without control characters is no visitor; days are 1 to 7, each once, in order;
-    /// hours outside 0 to 24, or a start not before the end, are no hours, so the visitor never comes.
+    /// hours outside 0 to 24, or a start not before the end, are no hours, so the visitor never comes;
+    /// more than [`MAX_TALK_MINUTES`] between two things said is that many.
     pub fn checked(mut self) -> VisitorRule {
         let name = self.name.trim();
         self.name = if name_problem(name).is_none() {
@@ -149,6 +158,7 @@ impl VisitorRule {
             self.from = 0;
             self.until = 0;
         }
+        self.talk_minutes = self.talk_minutes.min(MAX_TALK_MINUTES);
         self
     }
 }
@@ -179,6 +189,9 @@ pub struct VisitorRow {
     pub since: u64,
     /// When they go today, milliseconds since the Unix epoch.
     pub until: u64,
+    /// How often they say something, as [`VisitorRule::talk_minutes`]; each app works out from it
+    /// and `since` at which stops, so every computer hears the same.
+    pub talk_minutes: u16,
 }
 
 /// The theme the room is dressed in on `today` (the server's local calendar): the new year's for
@@ -225,6 +238,7 @@ pub fn visitor_on(rule: &VisitorRule, now: &Zoned) -> Option<VisitorRow> {
         name: rule.name.clone(),
         since: at_hour(now, rule.from)?,
         until: at_hour(now, rule.until)?,
+        talk_minutes: rule.talk_minutes,
     })
 }
 
@@ -254,7 +268,8 @@ pub fn day_name(day: u8) -> &'static str {
     }
 }
 
-/// The visitor in the admin page's Turkish, for the log: `Hoca (Salı, Perşembe 09:00–18:00)`.
+/// The visitor in the admin page's Turkish, for the log:
+/// `Hoca (Salı, Perşembe 09:00–18:00, 10 dakikada bir konuşur)`.
 fn describe_visitor(rule: &VisitorRule) -> String {
     if rule.name.is_empty() {
         return "yok".to_owned();
@@ -273,7 +288,11 @@ fn describe_visitor(rule: &VisitorRule) -> String {
     } else {
         "saat yok".to_owned()
     };
-    format!("{} ({days} {hours})", rule.name)
+    let talk = match rule.talk_minutes {
+        0 => "konuşmaz".to_owned(),
+        minutes => format!("{minutes} dakikada bir konuşur"),
+    };
+    format!("{} ({days} {hours}, {talk})", rule.name)
 }
 
 impl State {
@@ -368,11 +387,12 @@ mod tests {
                 name: "Hoca".into(),
                 since: ms("2026-12-15T06:00:00Z"),
                 until: ms("2026-12-15T15:00:00Z"),
+                talk_minutes: 10,
             }
         );
         assert_eq!(
             serde_json::to_value(&row).unwrap(),
-            serde_json::json!({ "name": "Hoca", "since": ms("2026-12-15T06:00:00Z"), "until": ms("2026-12-15T15:00:00Z") })
+            serde_json::json!({ "name": "Hoca", "since": ms("2026-12-15T06:00:00Z"), "until": ms("2026-12-15T15:00:00Z"), "talkMinutes": 10 })
         );
         // The first minute of the hours counts; the hour they go does not.
         assert!(visitor_on(&rule, &local(2026, 12, 15, 9, 0)).is_some());
@@ -394,10 +414,12 @@ mod tests {
             days: (1..=7).collect(),
             from: 0,
             until: 24,
+            talk_minutes: 0,
         };
         let row = visitor_on(&always, &local(2026, 12, 20, 23, 30)).unwrap();
         assert_eq!(row.since, ms("2026-12-19T21:00:00Z"));
         assert_eq!(row.until, ms("2026-12-20T21:00:00Z"));
+        assert_eq!(row.talk_minutes, 0, "a visitor who only looks");
         // Hours that cannot be are none, not a panic.
         for (from, until) in [(18, 9), (9, 9), (9, 25), (30, 40)] {
             let odd = VisitorRule {
@@ -416,11 +438,13 @@ mod tests {
             days: vec![4, 9, 2, 0, 4, 7],
             from: 9,
             until: 18,
+            talk_minutes: 999,
         }
         .checked();
         assert_eq!(checked.name, "Ada");
         assert_eq!(checked.days, [2, 4, 7]);
         assert_eq!((checked.from, checked.until), (9, 18));
+        assert_eq!(checked.talk_minutes, MAX_TALK_MINUTES);
         let too_long = VisitorRule {
             name: "x".repeat(41),
             ..VisitorRule::default()
@@ -464,6 +488,7 @@ mod tests {
         assert_eq!(read.theme, ThemeChoice::Auto);
         assert_eq!(read.visitor.name, "Ada");
         assert_eq!(read.visitor.days, [2, 4], "the rest from the defaults");
+        assert_eq!(read.visitor.talk_minutes, TALK_MINUTES);
         assert!(read.gifts, "a file from before gifts has them on");
         assert!(read.music, "and one from before the music box has it on");
         let text = serde_json::to_value(Scene {
@@ -477,7 +502,7 @@ mod tests {
             text,
             serde_json::json!({
                 "theme": "newyear",
-                "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 },
+                "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18, "talkMinutes": 10 },
                 "gifts": false,
                 "music": false
             })
@@ -505,6 +530,7 @@ mod tests {
                     days: vec![5, 1],
                     from: 8,
                     until: 24,
+                    talk_minutes: 0,
                 },
                 gifts: true,
                 music: true,
@@ -517,7 +543,7 @@ mod tests {
         assert_eq!(state.log.len(), 1);
         assert_eq!(
             state.log[0].what,
-            "Ofis ayarları değişti: tema yılbaşı, ziyaretçi Ada (Pazartesi, Cuma 08:00–24:00), hediyeler açık, müzik kutusu açık."
+            "Ofis ayarları değişti: tema yılbaşı, ziyaretçi Ada (Pazartesi, Cuma 08:00–24:00, konuşmaz), hediyeler açık, müzik kutusu açık."
         );
         state.set_scene(
             Scene {
@@ -530,7 +556,7 @@ mod tests {
         );
         assert_eq!(
             state.log[1].what,
-            "Ofis ayarları değişti: tema otomatik, ziyaretçi Hoca (Salı, Perşembe 09:00–18:00), hediyeler açık, müzik kutusu açık."
+            "Ofis ayarları değişti: tema otomatik, ziyaretçi Hoca (Salı, Perşembe 09:00–18:00, 10 dakikada bir konuşur), hediyeler açık, müzik kutusu açık."
         );
         state.set_scene(
             Scene {

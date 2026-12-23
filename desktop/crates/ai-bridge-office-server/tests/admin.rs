@@ -726,8 +726,12 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     assert!(since <= before && after < until, "{visitor}");
     assert_eq!(
         visitor.as_object().unwrap().len(),
-        3,
-        "only name, since and until: {visitor}"
+        4,
+        "only name, since, until and talkMinutes: {visitor}"
+    );
+    assert_eq!(
+        visitor["talkMinutes"], 10,
+        "a form without it keeps what is set"
     );
 
     // A day or an hour that cannot be is refused, and the scene stays as it was.
@@ -737,6 +741,8 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         [("from", "9"), ("until", "9"), ("day", "1")],
         [("from", "9"), ("until", "18"), ("day", "8")],
         [("from", "9"), ("until", "18"), ("theme", "spring")],
+        [("from", "9"), ("until", "18"), ("talkMinutes", "241")],
+        [("from", "9"), ("until", "18"), ("talkMinutes", "often")],
     ] {
         let mut fields: Vec<(&str, &str)> = vec![("csrf", &csrf), ("visitor", "Bob")];
         fields.extend(bad);
@@ -751,12 +757,25 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     let admin = get(address, "/admin.json", Some(&session)).await.json();
     assert_eq!(
         admin["scene"],
-        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24 }, "gifts": true, "music": true })
+        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24, "talkMinutes": 10 }, "gifts": true, "music": true })
     );
     let page = get(address, "/admin/settings", Some(&session)).await.text();
     assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
     assert!(page.contains("name=\"visitor\" value=\"Misafir Ada\""));
     assert!(page.contains("name=\"day\" value=\"7\" checked>"));
+
+    // How often the visitor speaks reaches every client with the next presence.
+    let mut seldom = every_day.clone();
+    seldom.push(("talkMinutes", "45"));
+    let saved = form(address, "/admin/scene", Some(&session), &seldom).await;
+    assert!(saved
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let answer = beat(address, "ada", "0.84.0", 0).await.json();
+    assert_eq!(answer["visitor"]["talkMinutes"], 45);
+    let page = get(address, "/admin/settings", Some(&session)).await.text();
+    assert!(page.contains("name=\"talkMinutes\" min=\"0\" max=\"240\" value=\"45\""));
 
     // Off, with nobody to visit and the gifts box left unticked: none of them is in the answer.
     let quiet = form(
@@ -791,7 +810,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(
         saved["scene"],
-        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18 }, "gifts": false, "music": false })
+        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18, "talkMinutes": 45 }, "gifts": false, "music": false })
     );
 }
 

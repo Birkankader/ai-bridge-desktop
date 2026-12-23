@@ -1018,8 +1018,9 @@ fn rules(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: No
 }
 
 /// `POST /admin/scene`: the office's theme, its visitor (a name, the days as several `day` fields,
-/// the hours `from` and `until`) and whether gifts and the music box are on (a box that was not
-/// ticked means off). An empty name means no visitor.
+/// the hours `from` and `until`, and once in how many minutes they say something, `talkMinutes`) and
+/// whether gifts and the music box are on (a box that was not ticked means off). An empty name means
+/// no visitor; a form without `talkMinutes`, from a page opened before it, keeps what is set.
 fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
     let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
     let theme = auth::field(fields, "theme").unwrap_or("auto").trim();
@@ -1054,6 +1055,21 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
     if !scene::has_hours(from, until) {
         return back("err", "Geliş saati gidiş saatinden önce olmalı.");
     }
+    let talk_minutes = match auth::field(fields, "talkMinutes") {
+        None => office.state().scene().visitor.talk_minutes,
+        Some(text) => match text.trim().parse::<u16>() {
+            Ok(minutes) if minutes <= scene::MAX_TALK_MINUTES => minutes,
+            _ => {
+                return back(
+                    "err",
+                    &format!(
+                        "Konuşma sıklığı 0 ile {} dakika arasında bir tam sayı olmalı.",
+                        scene::MAX_TALK_MINUTES
+                    ),
+                )
+            }
+        },
+    };
     let gifts = auth::field(fields, "gifts") == Some("1");
     let music = auth::field(fields, "music") == Some("1");
     let scene = Scene {
@@ -1063,12 +1079,13 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
             days,
             from,
             until,
+            talk_minutes,
         },
         gifts,
         music,
     }
     .checked();
-    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, gifts, music, %peer, "admin set the office's theme, visitor, gifts and music box");
+    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, talk_minutes, gifts, music, %peer, "admin set the office's theme, visitor, gifts and music box");
     office.state().set_scene(scene, now.ms);
     // Music that was turned off stops at once.
     office.chat().room_changed();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layoutFor, SIDE_DEPTH, type Layout } from '../room/layout';
 import { windowsOf } from '../room/lounge';
-import { visitArrival, VISIT_SLOT, visitorLook, visitorPose, visitSpot, visitSpots, visitStop, visitWay, visitWord } from '../room/visitor';
+import { visitArrival, VISIT_SLOT, visitorLook, visitorPose, visitSpot, visitSpots, visitStop, visitTalks, visitWay, visitWord } from '../room/visitor';
 import { floorPlan, homeOf, isClear, WALK_SPEED, type Bounds } from '../room/wander';
 import { SANTA_HAT, SANTA_SUIT } from '../room/wear';
 
@@ -123,6 +123,30 @@ describe('the office’s visitor', () => {
       expect(pose?.walk).toBe(0);
     }
     expect(visitArrival(plan, [], SINCE, 2)).toBeNull();
+  });
+
+  it('speaks as often as the admin set, behind a chair every time, and to everyone in turn', () => {
+    const { spots, ids } = room(6);
+    for (const people of [ids, ids.slice(0, 2), ids.slice(0, 1)]) {
+      const present = new Set(people);
+      for (const minutes of [2, 3, 4, 5, 7, 10, 30, 60]) {
+        const stops = Math.floor((9 * 3600) / VISIT_SLOT);
+        const talks = Array.from({ length: stops }, (_, slot) => slot).filter(slot => visitTalks(slot, minutes, present.size));
+        const name = `${people.length} people, ${minutes} minutes`;
+        // Once a stretch: nine hours of them, give or take the last one.
+        expect(Math.abs(talks.length - (9 * 60) / minutes), name).toBeLessThanOrEqual(1);
+        const heard = new Set(talks.map(slot => visitStop(spots, present, SINCE, slot)?.person));
+        expect(heard.has(undefined), name).toBe(false);
+        if (minutes <= 10) expect(heard.size, name).toBe(people.length);
+      }
+    }
+  });
+
+  it('speaks at every desk at one minute, and never at none or in an empty office', () => {
+    const slots = Array.from({ length: 90 }, (_, slot) => slot);
+    expect(slots.every(slot => visitTalks(slot, 1, 4))).toBe(true);
+    expect(slots.some(slot => visitTalks(slot, 0, 4))).toBe(false);
+    expect(slots.some(slot => visitTalks(slot, 5, 0))).toBe(false);
   });
 
   it('goes from one spot to another along the walkways', () => {

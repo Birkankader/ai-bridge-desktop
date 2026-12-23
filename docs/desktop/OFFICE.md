@@ -285,7 +285,7 @@ Answer `200`:
   nothing bought. Public, like their desk. The caller's own is in `shop.equipped` too.
 - `theme`: the season the room is dressed for, `newyear`, absent while there is none or from a server
   before themes. A theme the app does not know is drawn as none.
-- `visitor`: `{ "name": "Hoca", "since": <ms>, "until": <ms> }` while the office's visitor is there
+- `visitor`: `{ "name": "Hoca", "since": <ms>, "until": <ms>, "talkMinutes": 10 }` while the office's visitor is there
   (today is one of their days and the server's clock is within their hours), absent otherwise. `since` and
   `until` are the visit's start and end on the server's clock; the visitor's walk follows from them.
 - `gifts`: every gift under way, in the order of their ids, each
@@ -745,7 +745,7 @@ runs the office: the room with names, everything of every person, and a way to s
 | `GET` `POST /admin/login`, `POST /admin/logout` | The login form and the way out |
 | `POST /admin/act` | One act on one person (below) |
 | `POST /admin/rules` | The daily ceiling, the oldest app that counts, and whether what is spent at a computer nobody is at counts (`dailyCap`, `minApp`, `countsUnattended` `1` for a ticked box) |
-| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`), and whether people may send each other gifts (`gifts` `1` for a ticked box) and whether there is a music box (`music`, the same) |
+| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`; `talkMinutes`: once in how many minutes they say something, 0 to 240, what is set when it is missing), and whether people may send each other gifts (`gifts` `1` for a ticked box) and whether there is a music box (`music`, the same) |
 | `GET /admin/music` | The songs of the music box, a form that adds one, and what plays and waits. `link`, `title`, `artist` and `length` in the query fill the form (**Düzenle**, or a song that was refused) |
 | `POST /admin/music/song` | Adds a song, or changes the one of the same video: `link` (a YouTube address or a video's id), `title`, `artist` (1 to 80 characters each) and `length` (`3:45`, from `0:10` to `30:00`) |
 | `POST /admin/music/remove` | Takes a song out of the box (`song`: its id) |
@@ -845,15 +845,16 @@ gives something away, or both.
   *with* the tokens returns its full price, also when it was bought cheaper.
 
 **The season, the visitor, the gifts and the music box** are kept in `office.json` as `scene`:
-`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 }, "gifts": true, "music": true }`,
+`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18, "talkMinutes": 10 }, "gifts": true, "music": true }`,
 the defaults while nothing was saved (a `scene` without `gifts` or `music` means on). With gifts off nobody can send
 one and the presence answer has no `gifts`, so the robot and its dock are gone from the room. With the music box off the
 presence answer has no `music`, the box is gone from the room, the song that plays stops everywhere at the
 next presence, and who put on a song that had not started has their coin back. `auto` dresses the room for New Year from 15 December to 6 January of
 the server's calendar, `off` never, `newyear` always. The visitor comes on the listed days between the
 hours, on the server's clock; an empty name means no visitor. The name is shown over the visitor's figure
-to everyone: write the name the office knows them by. A file edited by hand is read leniently (an unknown
-theme is `auto`, impossible hours mean no visitor).
+to everyone: write the name the office knows them by. `talkMinutes` (0 to 240) is once in how many minutes
+the visitor says something: 0 never, 1 at every desk they stop at, 10 while nothing was saved. A file edited
+by hand is read leniently (an unknown theme is `auto`, impossible hours mean no visitor).
 
 **The foosball table** is kept in `office.json` as `foosball`:
 `{ "rules": { "on": true, "share": 25, "keeper": "adeniz" }, "shared": 1500000, "results": [ … ] }`. For every coin
@@ -1490,7 +1491,11 @@ evenness, so he never stops twice in a row at one spot while there is another. W
 hash of `since` and the stop, so every computer shows him at the same place at the same moment, and he is
 drawn only between `since` and `until` on the server's clock.
 
-When he reaches a chair, he says a word of encouragement to the person in it, by their first name: one
+Once in as many minutes as the office's admin set (`talkMinutes` of the presence answer's `visitor`: 0
+never, 1 at every chair, 10 from a server that does not say), when he reaches a chair he says a word of
+encouragement to the person in it, by their first name (`visitTalks`): the visit is cut into stretches that
+long and he speaks at the first chair of each, in turn at an even and an odd stop, so everyone is spoken to
+sooner or later and every computer hears the same. At the other chairs he only looks. It is one
 of twelve lines of the app's own (`office:visitor.words`, in the language of each computer), chosen by
 the same hash, so everyone sees the same line at the same moment. It shows as a speech bubble over his
 head and among the chat's recent lines, marked as the visitor's, for as long as the visit lasts; it is

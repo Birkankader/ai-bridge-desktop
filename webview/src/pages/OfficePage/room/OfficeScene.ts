@@ -63,7 +63,7 @@ import { buildSnow, buildTree, type Season, type Snow, type Tree } from './seaso
 import { SnowField } from './snowField';
 import type { SnowAction, Snowman } from './snowman';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
-import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, type VisitSpot } from './visitor';
+import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, visitTalks, type VisitSpot } from './visitor';
 import {
   buildWalk,
   createFollower,
@@ -1115,8 +1115,9 @@ export class OfficeScene {
   }
 
   /**
-   * Once the visitor has reached the chair of someone at their desk, tells the page, once a stop, so it
-   * shows their word over the visitor and in the chat. Nothing while the page is hidden: a stop reached
+   * Once the visitor has reached the chair of someone at their desk, tells the page, once a stop and as
+   * often as the office's admin set ({@link visitTalks}), so it shows their word over the visitor and in
+   * the chat. Nothing while the page is hidden: a stop reached
    * meanwhile is told when the page shows again before the stop is over.
    */
   private visitorTalks(): void {
@@ -1131,6 +1132,8 @@ export class OfficeScene {
     if (said.slots.has(slot)) return;
     const stop = this.visitorStop(visitor, slot);
     if (!stop?.person) return;
+    const present = [...this.seated.values()].filter(seat => listensToVisitor(seat.person)).length;
+    if (!visitTalks(slot, visitor.info.talkMinutes, present)) return;
     const arrival = visitArrival(this.plan, at => this.visitorStop(visitor, at), since, slot);
     if (arrival === null || now < arrival) return;
     said.slots.add(slot);
