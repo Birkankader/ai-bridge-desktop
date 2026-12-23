@@ -60,6 +60,17 @@ function LogLine({ entry }: { entry: VoiceLogEntry }) {
   return <li data-kind={entry.kind} title={text.length > 70 ? text : undefined}>{text}</li>;
 }
 
+/** The latest lines. The list scrolls, and a new line, which is the last one, comes into view. */
+function Log({ entries }: { entries: VoiceLogEntry[] }) {
+  const listRef = useRef<HTMLOListElement>(null);
+  const newest = entries[entries.length - 1]?.id;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [newest]);
+  return <ol ref={listRef} className="voice-bar__log">{entries.map(entry => <LogLine key={entry.id} entry={entry} />)}</ol>;
+}
+
 /** What a self check found, with this window's own microphone at its start. */
 function CheckLines({ parts, microphone }: { parts: VoiceCheck[]; microphone: VoiceCheck }) {
   const { t } = useTranslation('voice');
@@ -406,7 +417,7 @@ export function VoiceControlPage() {
                 onSelect={mode => void save({ mode }).catch((failure: unknown) => setProblem(String(failure)))} />
             )}
             {session && session.log.length > 0
-              ? <ol className="voice-bar__log">{session.log.slice(-14).map(entry => <LogLine key={entry.id} entry={entry} />)}</ol>
+              ? <Log entries={session.log.slice(-14)} />
               : <ul className="voice-bar__tries">{(['a', 'b', 'c', 'd'] as const).map(id => <li key={id}>{t(`tries.${id}`)}</li>)}</ul>}
             <div className="flex items-center gap-2">
               <Button variant="quiet" size="sm" onClick={() => control('clear')}><ArrowPathIcon className="h-3.5 w-3.5" aria-hidden="true" />{t('bar.clear')}</Button>

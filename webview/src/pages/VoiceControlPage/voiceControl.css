@@ -36,7 +36,8 @@ html.voice-control-window #root { background: transparent !important; overflow: 
 .voice-bar__chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-bar__field { width: 100%; background: transparent; outline: none; font-size: var(--font-body); }
 .voice-bar__more { display: grid; gap: 8px; }
-.voice-bar__log, .voice-bar__tries { display: grid; gap: 3px; max-height: 190px; overflow-y: auto; font-size: var(--font-caption); color: rgb(var(--text-secondary-rgb)); }
+/* Rows keep their height and the list scrolls: a line that cuts its text may otherwise shrink to nothing. */
+.voice-bar__log, .voice-bar__tries { display: grid; grid-auto-rows: max-content; gap: 3px; max-height: 190px; overflow-y: auto; font-size: var(--font-caption); color: rgb(var(--text-secondary-rgb)); }
 .voice-bar__log li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .voice-bar__log li[data-kind='you'] { color: rgb(var(--text-primary-rgb)); font-weight: 600; margin-top: 4px; }
 .voice-bar__log li[data-kind='did'] { padding-inline-start: 12px; }

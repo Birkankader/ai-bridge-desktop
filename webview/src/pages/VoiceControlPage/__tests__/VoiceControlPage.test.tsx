@@ -150,6 +150,21 @@ describe('VoiceControlPage', () => {
     expect(sent(MessageType.CONTROL_VOICE)).toEqual([{ action: 'copy_answer' }]);
   });
 
+  it('keeps the newest line of the log in view', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(345);
+    show();
+    await screen.findByRole('status');
+    push({ log: [{ id: 1, kind: 'you', text: 'scroll down' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    const list = screen.getByRole('list');
+    expect(list.scrollTop).toBe(345);
+    // Read back a little, then something new is said.
+    list.scrollTop = 0;
+    push({ log: [{ id: 1, kind: 'you', text: 'scroll down' }, { id: 2, kind: 'you', text: 'open Notepad' }] });
+    expect(list.scrollTop).toBe(345);
+    height.mockRestore();
+  });
+
   it('says when it stopped working, and starts again on a click', async () => {
     show();
     await screen.findByRole('status');
