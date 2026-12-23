@@ -413,15 +413,19 @@ impl Speech {
     /// The words of a 16 kHz mono WAV recording, in one of the `languages`, or in whichever it is
     /// when there are none. A model told the wrong language does not mishear, it translates; so with
     /// two or more the likeliest is tried and the words are read again when it was another.
+    /// `commands` when a command is expected rather than any text.
     pub async fn transcribe(
         self: &Arc<Self>,
         name: &str,
         audio: &[u8],
         languages: &[String],
+        commands: bool,
     ) -> Result<String, String> {
         let url = self.address(name).await?;
         if languages.len() < 2 {
-            let answer = self.read(&url, audio, languages.first(), false).await?;
+            let answer = self
+                .read(&url, audio, languages.first(), false, commands)
+                .await?;
             return words_of(&answer);
         }
         let last = self.spoken.lock().unwrap().clone();
@@ -429,11 +433,11 @@ impl Speech {
             .iter()
             .find(|language| Some(*language) == last.as_ref())
             .unwrap_or(&languages[0]);
-        let mut answer = self.read(&url, audio, Some(first), true).await?;
+        let mut answer = self.read(&url, audio, Some(first), true, commands).await?;
         let mut language = first;
         if let Some(other) = other_language(&answer, first, languages) {
             language = other;
-            answer = self.read(&url, audio, Some(other), false).await?;
+            answer = self.read(&url, audio, Some(other), false, commands).await?;
         }
         let words = words_of(&answer)?;
         if !words.is_empty() {
@@ -449,9 +453,12 @@ impl Speech {
         audio: &[u8],
         language: Option<&String>,
         detect: bool,
+        commands: bool,
     ) -> Result<Value, String> {
         let boundary = format!("aib-{}", uuid::Uuid::new_v4().simple());
-        let body = form(&boundary, audio, language.map(String::as_str), detect);
+        let language = language.map(String::as_str);
+        let examples = language.filter(|_| commands).and_then(examples);
+        let body = form(&boundary, audio, language, detect, examples);
         // Plain HTTP to this computer, so not the client that insists on HTTPS.
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -522,7 +529,24 @@ fn audio_context(audio: &[u8]) -> u32 {
     }
 }
 
-fn form(boundary: &str, audio: &[u8], language: Option<&str>, detect: bool) -> Vec<u8> {
+/// Commands the model reads before the recording. A few short words give it little to go by, and it
+/// writes `Ne kadar iyi gel` for `Not defterini aç`; with these it knows what kind of words to expect.
+/// It may take other speech for one of them, so none may send, delete or close anything.
+fn examples(language: &str) -> Option<&'static str> {
+    match language {
+        "tr" => Some("Not defterini aç. Chrome'u aç. Hesap makinesini aç. Ayarları aç. Yeni sekme aç. Aşağı kaydır. Pencereyi küçült. Google'da hava durumunu ara. Sesi kıs. Dur."),
+        "en" => Some("Open Notepad. Open Chrome. Open the calculator. Open settings. New tab. Scroll down. Minimize the window. Search Google for the weather. Volume down. Stop."),
+        _ => None,
+    }
+}
+
+fn form(
+    boundary: &str,
+    audio: &[u8],
+    language: Option<&str>,
+    detect: bool,
+    examples: Option<&str>,
+) -> Vec<u8> {
     let mut body = Vec::with_capacity(audio.len() + 1_024);
     for (name, value) in [
         (
@@ -532,6 +556,7 @@ fn form(boundary: &str, audio: &[u8], language: Option<&str>, detect: bool) -> V
         ("temperature", "0"),
         ("language", language.unwrap_or("auto")),
         ("audio_ctx", &audio_context(audio).to_string()),
+        ("prompt", examples.unwrap_or_default()),
     ] {
         body.extend_from_slice(
             format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
@@ -642,6 +667,38 @@ mod tests {
         assert_eq!(audio_context(&[0; 44 + 32_000]), 512);
         assert_eq!(audio_context(&vec![0; 44 + 32_000 * 12]), 768);
         assert_eq!(audio_context(&vec![0; 44 + 32_000 * 28]), 0);
+    }
+
+    #[test]
+    fn the_model_is_told_what_commands_sound_like_and_none_of_them_does_harm() {
+        use super::super::grammar::{read, Command, Local, Moment};
+        for language in ["tr", "en"] {
+            let told = examples(language).unwrap();
+            let body = form("b", b"RIFF", Some(language), false, Some(told));
+            assert!(String::from_utf8(body)
+                .unwrap()
+                .contains(&format!("name=\"prompt\"\r\n\r\n{told}\r\n")));
+            for command in told.split_terminator('.') {
+                match read(command, &Moment::default()) {
+                    Some(Command::Stop) => {}
+                    Some(Command::Do(steps)) => assert!(
+                        steps.iter().all(|step| match step {
+                            Local::Open { .. } => true,
+                            Local::Act(step) => match step["do"].as_str().unwrap() {
+                                "keys" => ["ctrl+t", "volumedown"]
+                                    .contains(&step["keys"].as_str().unwrap()),
+                                "window" => step["command"] == "minimize",
+                                done => ["scroll", "open_url"].contains(&done),
+                            },
+                            _ => false,
+                        }),
+                        "{command}: {steps:?}"
+                    ),
+                    other => panic!("{command}: {other:?}"),
+                }
+            }
+        }
+        assert_eq!(examples("de"), None);
     }
 
     #[test]

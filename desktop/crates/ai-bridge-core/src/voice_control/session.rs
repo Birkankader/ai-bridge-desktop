@@ -316,6 +316,11 @@ impl Session {
         self.state().running.is_some()
     }
 
+    /// Whether what the user says is typed.
+    pub fn dictating(&self) -> bool {
+        self.state().dictating
+    }
+
     // --- what the user says and does ---------------------------------------------------------------
 
     /// The user began to speak: look at the screen now, so the look is there when the words are.

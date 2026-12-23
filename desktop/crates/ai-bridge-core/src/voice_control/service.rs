@@ -159,9 +159,11 @@ impl VoiceControl {
             code => vec![code.to_owned()],
         };
         if self.speech_is_local() {
+            // What is dictated is any text.
+            let commands = !self.session().is_some_and(|session| session.dictating());
             return self
                 .speech
-                .transcribe(&config.local_model, audio, &spoken)
+                .transcribe(&config.local_model, audio, &spoken, commands)
                 .await;
         }
         let profile = self.profile()?;

@@ -1884,7 +1884,10 @@ pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
                     return Err(reason);
                 }
                 let spoken: Vec<String> = language.map(str::to_owned).into_iter().collect();
-                return control.speech.transcribe(&model, &audio, &spoken).await;
+                return control
+                    .speech
+                    .transcribe(&model, &audio, &spoken, false)
+                    .await;
             }
         };
         let started = std::time::Instant::now();

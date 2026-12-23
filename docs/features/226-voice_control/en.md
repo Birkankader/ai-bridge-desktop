@@ -85,6 +85,10 @@ once as before, and only the rest waits for the live model.
 It listens for the language of your computer's region and the language of the app, so you can speak Turkish while the
 app is in English. Pick one language in Settings if it mixes them up.
 
+The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
+words alone are easily heard wrong. While you dictate it is not. If it still hears you wrong, choose a larger model in
+Settings.
+
 ## Teach it
 
 - "Learn: open the report", then do it yourself and say "done". From then on "open the report" repeats it. When a
