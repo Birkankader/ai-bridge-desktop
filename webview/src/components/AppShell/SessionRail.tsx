@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, MagnifyingGlassIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, MagnifyingGlassIcon, MicrophoneIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -19,6 +19,7 @@ import { useTranslation } from '@/i18n';
 import { otherAgentLabel } from '@/hooks/useChatHarness';
 import { chatMentionsOf, chatUnreadOf, mentionLabel, unreadLabel } from '@/pages/OfficePage/officeTypes';
 import { useOffice } from '@/pages/OfficePage/useOffice';
+import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
 import type { SessionMetaDto } from '@/dto';
 import { useAppShell, useSessionActivity } from './AppShellContext';
 import { OtherEnvironmentChats } from './OtherEnvironmentChats';
@@ -91,7 +92,7 @@ const ENVIRONMENTS_SHOWN = 12;
  * visible here.
  */
 export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number) => void } = {}) {
-  const { t } = useTranslation(['shell', 'office']);
+  const { t } = useTranslation(['shell', 'office', 'voice']);
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
   // The office chat's lines said while no Office page was in view, on the Office row.
@@ -766,6 +767,22 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             )}
           </button>
         ))}
+
+        {/* Not a page: a small window over every program, where the user talks and the app works. */}
+        {hasVoiceControl() && (
+          <button
+            type="button"
+            data-rail-voice-control
+            onClick={() => { openVoiceControl(); closeIfDrawer(); }}
+            title={t('voice:settings.about')}
+            className="flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-body text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+          >
+            <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
+              <MicrophoneIcon width={16} height={16} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{t('voice:rail')}</span>
+          </button>
+        )}
 
         <div className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
           {/* A label holds one control; the view button sits beside it, not inside. */}

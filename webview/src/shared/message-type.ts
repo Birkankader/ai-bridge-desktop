@@ -1022,12 +1022,38 @@ export enum MessageType {
   DELETE_NATIVE_PROFILE = 'DELETE_NATIVE_PROFILE',
   /** Inbound webview→core: list one profile's models from its documented list endpoint, cached in memory. */
   GET_NATIVE_MODELS = 'GET_NATIVE_MODELS',
-  /** Inbound webview→core: turn one recording (`audio` base64, `mimeType`, optional `language`, `profileId`) into text with the profile's speech-to-text model; answers `status` and `text` or `message`. Nothing is kept. */
+  /** Inbound webview→core: turn one recording (`audio` base64, `mimeType`, optional `language`, `profileId`) into text with the profile's speech-to-text model, or the local speech engine when the profile has none and it is installed; with `voiceControl` by the engine chosen for voice control, and `complete` says whether the words are a whole command; answers `status` and `text` or `message`. Nothing is kept. */
   TRANSCRIBE_AUDIO = 'TRANSCRIBE_AUDIO',
   /** Inbound webview→core, from the dictation window only: type `text` into the program that has the keyboard focus (`Host::type_text`). Refused from a paired device. */
   TYPE_DICTATED_TEXT = 'TYPE_DICTATED_TEXT',
   /** Outbound core→webview, to the dictation window: the dictation shortcut was pressed again, so stop listening and close once the last words are typed. No payload. */
   STOP_SYSTEM_DICTATION = 'STOP_SYSTEM_DICTATION',
+  /** Inbound webview→core: show the voice control bar, a small window over every program (`Host::open_voice_control`). Refused from a paired device, like every message of voice control but GET_VOICE_CONTROL. */
+  OPEN_VOICE_CONTROL = 'OPEN_VOICE_CONTROL',
+  /** Inbound webview→core: end what voice control does and close its bar. */
+  CLOSE_VOICE_CONTROL = 'CLOSE_VOICE_CONTROL',
+  /** Inbound webview→core, from the bar only: make the bar's window `width` × `height` logical pixels, as large as what it shows. */
+  RESIZE_VOICE_CONTROL = 'RESIZE_VOICE_CONTROL',
+  /** Inbound webview→core, from the bar only: `focused` gives its text box the keyboard; false gives it back to the program that had it. */
+  FOCUS_VOICE_CONTROL = 'FOCUS_VOICE_CONTROL',
+  /** Inbound webview→core, from the bar only: start the helper that sees and moves the desktop; answers the state VOICE_CONTROL_EVENT carries. */
+  START_VOICE_CONTROL = 'START_VOICE_CONTROL',
+  /** Inbound webview→core: what the user said or typed (`text`, `spoken`, `beganAgoMs`: how long ago they began to speak); answers `taken`, false when a wake word is set and was not said. */
+  SEND_VOICE_COMMAND = 'SEND_VOICE_COMMAND',
+  /** Inbound webview→core: a button of the bar: `action` `stop`, `pause`, `resume`, `listening` (the user began to speak, so look at the screen now), `clear` (the conversation), or `yes` / `no` with the question's `id`. */
+  CONTROL_VOICE = 'CONTROL_VOICE',
+  /** Inbound webview→core: voice control's `config` (choices, memories, routines), `notice`, `state`, `history` and the local `speech` engine. */
+  GET_VOICE_CONTROL = 'GET_VOICE_CONTROL',
+  /** Inbound webview→core: change the choices `patch` names, or empty the history (`clearHistory`); answers like GET_VOICE_CONTROL, with `shortcutError` when another program holds the shortcut. */
+  SAVE_VOICE_CONTROL = 'SAVE_VOICE_CONTROL',
+  /** Inbound webview→core: download the local speech engine and one `model` (`base`, `small`, `turbo`), each checked by its SHA-256; the progress comes as SPEECH_ENGINE_STATUS. */
+  INSTALL_SPEECH_ENGINE = 'INSTALL_SPEECH_ENGINE',
+  /** Inbound webview→core: delete one local speech `model`, or without it the engine and every model. */
+  REMOVE_SPEECH_ENGINE = 'REMOVE_SPEECH_ENGINE',
+  /** Outbound core→webview: the state of voice control: `open`, `session` (phase, step, question, log, queue), `speechReady`, `speechLocal`. To the bar alone also `talk`: `down` while its shortcut is held, `up` when it is let go. */
+  VOICE_CONTROL_EVENT = 'VOICE_CONTROL_EVENT',
+  /** Outbound core→webview: the local speech engine: `available`, `engine`, `models`, `installing` with its progress, `error`. */
+  SPEECH_ENGINE_STATUS = 'SPEECH_ENGINE_STATUS',
   /** Inbound webview→core: list the indexes the built-in agent's `search_code` keeps under `~/.ai-bridge/code-index`, with their size. */
   GET_CODE_INDEXES = 'GET_CODE_INDEXES',
   /** Inbound webview→core: delete every `search_code` index; a chat's next search makes its project's again. Answers the list, now empty. */
@@ -1592,6 +1618,16 @@ export enum MessageType {
    * it: history for the chat list, not news for bubbles.
    */
   OFFICE_CHAT = 'OFFICE_CHAT',
+
+  // -- Starting with the computer --
+  /**
+   * inbound webview→backend. Whether the app starts when the user signs in to the computer: ACK
+   * `{ available, enabled }`; `available` is false where this build cannot. Refused from a paired
+   * device, like the one below.
+   */
+  GET_START_WITH_SYSTEM = 'GET_START_WITH_SYSTEM',
+  /** inbound webview→backend. Turn that on or off (`enabled`); ACK is the new state, ERROR why not. */
+  SET_START_WITH_SYSTEM = 'SET_START_WITH_SYSTEM',
 
   // -- The aib command (the built-in agent from a console) --
   /**

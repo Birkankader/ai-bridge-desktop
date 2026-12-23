@@ -33,6 +33,20 @@ pub fn push_stop_system_dictation(sink: &dyn Sink, connection: &str) -> bool {
     }
 }
 
+/// Tell the voice control bar that its shortcut is held down (the user talks) or was let go.
+pub fn push_voice_control_talk(sink: &dyn Sink, connection: &str, down: bool) -> bool {
+    let talk = if down { "down" } else { "up" };
+    let payload = Map::from_iter([("talk".to_owned(), json!(talk))]);
+    let envelope = Envelope::to_connection(MessageType::VOICE_CONTROL_EVENT, payload, None);
+    match sink.send_to(connection, envelope) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::debug!(%connection, %error, "could not tell the voice control bar");
+            false
+        }
+    }
+}
+
 /// Tell the window `connection` whether it is maximized. Returns whether it was delivered.
 pub fn push_window_state(sink: &dyn Sink, connection: &str, maximized: bool) -> bool {
     match sink.send_to(connection, window_state_envelope(maximized)) {

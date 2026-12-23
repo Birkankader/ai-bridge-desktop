@@ -561,6 +561,51 @@ pub trait Host: Send + Sync {
         ))
     }
 
+    /// Show the voice control bar, a small window over every program, at the place the user chose
+    /// (`Config::place`); an open one goes back there.
+    async fn open_voice_control(&self) -> HostResult<()> {
+        Err(HostError::Rejected(
+            "Voice control needs the Windows build.".into(),
+        ))
+    }
+
+    /// Take the voice control bar away.
+    async fn close_voice_control(&self) -> HostResult<()> {
+        Ok(())
+    }
+
+    /// Make the bar this large, in logical pixels, keeping its middle and top where they are.
+    async fn resize_voice_control(&self, _width: f64, _height: f64) -> HostResult<()> {
+        Ok(())
+    }
+
+    /// Give the keyboard to the bar's text box, or back to the program that had it.
+    async fn focus_voice_control(&self, _wanted: bool) -> HostResult<()> {
+        Ok(())
+    }
+
+    /// The keys that open and close voice control in any program; `None` is none. An error says why
+    /// they cannot be had, such as another program holding them.
+    async fn set_voice_control_shortcut(
+        &self,
+        _shortcut: Option<crate::voice_control::store::Shortcut>,
+    ) -> HostResult<()> {
+        Ok(())
+    }
+
+    /// Whether the app starts by itself, minimized, when the user signs in; `None` where this build
+    /// cannot.
+    async fn starts_with_system(&self) -> HostResult<Option<bool>> {
+        Ok(None)
+    }
+
+    /// Turn that on or off for this user.
+    async fn set_starts_with_system(&self, _on: bool) -> HostResult<()> {
+        Err(HostError::Rejected(
+            "Starting with the computer needs the Windows build.".into(),
+        ))
+    }
+
     /// Genuine no-op on desktop: there are no editor buffers to reload.
     async fn refresh_files(&self, _paths: &[String]) -> HostResult<()> {
         Ok(())

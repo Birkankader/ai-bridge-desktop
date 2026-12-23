@@ -13,6 +13,7 @@ use crate::services::{AppInfo, Services};
 use async_trait::async_trait;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Everything the core pushed, in order.
@@ -117,6 +118,8 @@ pub(crate) struct RecordingHost {
     /// The `aib` command, once [`RecordingHost::set_aib_command`] gives this host one; until then it
     /// answers as a host with none.
     aib_command: Mutex<Option<AibCommand>>,
+    /// Whether the app starts with the computer.
+    pub(crate) starts_with_system: AtomicBool,
 }
 
 /// What a recording host's updater answers.
@@ -462,6 +465,15 @@ impl Host for RecordingHost {
 
     async fn aib_command(&self) -> HostResult<AibCommand> {
         Ok(self.aib_command.lock().unwrap().clone().unwrap_or_default())
+    }
+
+    async fn starts_with_system(&self) -> HostResult<Option<bool>> {
+        Ok(Some(self.starts_with_system.load(Ordering::Relaxed)))
+    }
+
+    async fn set_starts_with_system(&self, on: bool) -> HostResult<()> {
+        self.starts_with_system.store(on, Ordering::Relaxed);
+        Ok(())
     }
 
     async fn install_aib_command(&self) -> HostResult<AibCommand> {

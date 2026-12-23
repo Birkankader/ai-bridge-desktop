@@ -42,9 +42,11 @@ mod rewind;
 mod scheduled;
 mod sessions;
 mod settings;
+mod start_with_system;
 mod tasks;
 mod terminal;
 mod version;
+mod voice_control;
 mod window;
 mod workspaces;
 
@@ -944,6 +946,26 @@ pub fn register_all(router: &mut Router) {
             MessageType::TYPE_DICTATED_TEXT,
             host_actions::type_dictated_text,
         )
+        // voice control: the user talks and the app uses their computer
+        .register(MessageType::OPEN_VOICE_CONTROL, voice_control::open)
+        .register(MessageType::CLOSE_VOICE_CONTROL, voice_control::close)
+        .register(MessageType::RESIZE_VOICE_CONTROL, voice_control::resize)
+        .register(MessageType::FOCUS_VOICE_CONTROL, voice_control::focus)
+        .register(MessageType::START_VOICE_CONTROL, voice_control::start)
+        .register(MessageType::SEND_VOICE_COMMAND, voice_control::command)
+        .register(MessageType::CONTROL_VOICE, voice_control::control)
+        .register(MessageType::GET_VOICE_CONTROL, voice_control::get)
+        .register(MessageType::SAVE_VOICE_CONTROL, voice_control::save)
+        .register(
+            MessageType::INSTALL_SPEECH_ENGINE,
+            voice_control::install_speech,
+        )
+        .register(
+            MessageType::REMOVE_SPEECH_ENGINE,
+            voice_control::remove_speech,
+        )
+        .register(MessageType::GET_START_WITH_SYSTEM, start_with_system::get)
+        .register(MessageType::SET_START_WITH_SYSTEM, start_with_system::set)
         .register(MessageType::GET_AIB_COMMAND, aib_command::get_aib_command)
         .register(
             MessageType::INSTALL_AIB_COMMAND,

@@ -78,6 +78,7 @@ pub mod terminal;
 pub mod time;
 pub mod user_env;
 pub mod vcs;
+pub mod voice_control;
 pub mod window_chrome;
 pub mod workspaces;
 

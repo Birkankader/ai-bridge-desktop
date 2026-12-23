@@ -1,0 +1,685 @@
+//! Speech to words on this computer: whisper.cpp's own server and one model, downloaded when the user
+//! asks for them and kept in `~/.ai-bridge/speech/`.
+//!
+//! * Every file is pinned by address, size and SHA-256; one that differs is never kept.
+//! * The server listens on `127.0.0.1` only, on a free port, under a random path that every request
+//!   must name. It ends after some minutes without speech, and with the app.
+//! * The recording goes to that server in memory and is written nowhere.
+
+use crate::protocol::{Envelope, MessageType};
+use crate::router::Sink;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::io::AsyncWriteExt;
+
+const FOLDER: &str = "speech";
+const SERVER: &str = "whisper-server.exe";
+const IDLE: Duration = Duration::from_secs(10 * 60);
+const START_WITHIN: Duration = Duration::from_secs(40);
+const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+
+/// One pinned download.
+#[derive(Debug, Clone, Copy)]
+struct Pinned {
+    url: &'static str,
+    file: &'static str,
+    size: u64,
+    sha256: &'static str,
+}
+
+/// The engine for this computer, when there is one.
+const ENGINE: Option<Pinned> = if cfg!(all(windows, target_arch = "x86_64")) {
+    Some(Pinned {
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+        file: "engine-b5907",
+        size: 9_168_428,
+        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+    })
+} else if cfg!(all(windows, target_arch = "aarch64")) {
+    Some(Pinned {
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cpu-arm64.zip",
+        file: "engine-b5907",
+        size: 4_379_517,
+        sha256: "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd",
+    })
+} else {
+    None
+};
+
+const MODELS: [(&str, Pinned); 3] = [
+    ("base", Pinned {
+        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
+        file: "ggml-base-q5_1.bin",
+        size: 59_707_625,
+        sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+    }),
+    ("small", Pinned {
+        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
+        file: "ggml-small-q5_1.bin",
+        size: 190_085_487,
+        sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+    }),
+    ("turbo", Pinned {
+        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+        file: "ggml-large-v3-turbo-q5_0.bin",
+        size: 574_041_195,
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+    }),
+];
+
+fn model(name: &str) -> Result<Pinned, String> {
+    MODELS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, pinned)| *pinned)
+        .ok_or_else(|| format!("There is no speech model {name:?}."))
+}
+
+struct Server {
+    model: String,
+    url: String,
+    used: Instant,
+    _child: tokio::process::Child,
+    /// Ends the engine with the app, also when the app crashes or is ended.
+    #[cfg(windows)]
+    _job: Option<crate::cli::win_job::Job>,
+}
+
+/// A job that ends the engine when this app's last handle to it closes. The engine works without
+/// one, so a failure is only logged.
+#[cfg(windows)]
+fn held_by_this_app(child: &tokio::process::Child) -> Option<crate::cli::win_job::Job> {
+    use std::os::windows::io::BorrowedHandle;
+    let handle = child.raw_handle()?;
+    // SAFETY: the child is alive for the whole call, and so is its handle.
+    let handle = unsafe { BorrowedHandle::borrow_raw(handle) };
+    crate::cli::win_job::Job::create_kill_on_close()
+        .and_then(|job| job.assign(handle).map(|()| job))
+        .inspect_err(|error| tracing::warn!(%error, "the speech engine is not in a job"))
+        .ok()
+}
+
+#[derive(Default)]
+struct Progress {
+    model: Option<String>,
+    done: u64,
+    total: u64,
+    error: Option<String>,
+}
+
+pub struct Speech {
+    dir: PathBuf,
+    sink: Arc<dyn Sink>,
+    client: reqwest::Client,
+    server: Arc<tokio::sync::Mutex<Option<Server>>>,
+    progress: Mutex<Progress>,
+    /// The language of the last words, tried first when the user may speak two.
+    spoken: Mutex<Option<String>>,
+}
+
+impl Speech {
+    pub fn new(data_dir: &Path, sink: Arc<dyn Sink>) -> Arc<Self> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        Arc::new(Self {
+            dir: data_dir.join(FOLDER),
+            sink,
+            client: reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(60))
+                .https_only(true)
+                .build()
+                .unwrap_or_default(),
+            server: Arc::default(),
+            progress: Mutex::default(),
+            spoken: Mutex::default(),
+        })
+    }
+
+    fn progress(&self) -> std::sync::MutexGuard<'_, Progress> {
+        self.progress.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn engine(&self) -> Option<PathBuf> {
+        let program = self.dir.join(ENGINE?.file).join(SERVER);
+        program.is_file().then_some(program)
+    }
+
+    fn model_file(&self, name: &str) -> Option<PathBuf> {
+        let pinned = model(name).ok()?;
+        let file = self.dir.join(pinned.file);
+        // Whole files only have this name; the size catches one the user cut short.
+        (std::fs::metadata(&file).ok()?.len() == pinned.size).then_some(file)
+    }
+
+    pub fn installed(&self, name: &str) -> bool {
+        self.engine().is_some() && self.model_file(name).is_some()
+    }
+
+    pub fn view(&self) -> Value {
+        let progress = self.progress();
+        json!({
+            "available": ENGINE.is_some(),
+            "engine": self.engine().is_some(),
+            "models": MODELS.iter().map(|(name, pinned)| json!({
+                "name": name,
+                "size": pinned.size,
+                "installed": self.model_file(name).is_some(),
+            })).collect::<Vec<_>>(),
+            "installing": progress.model.as_ref().map(|name| json!({
+                "model": name, "done": progress.done, "total": progress.total,
+            })),
+            "error": progress.error,
+        })
+    }
+
+    fn push(&self) {
+        let payload = self.view().as_object().cloned().unwrap_or_else(Map::new);
+        let _ = self.sink.broadcast(Envelope::broadcast(
+            MessageType::SPEECH_ENGINE_STATUS,
+            payload,
+        ));
+    }
+
+    /// Downloads what is missing for `name`. One at a time.
+    pub async fn install(&self, name: &str) -> Result<(), String> {
+        let engine = ENGINE.ok_or("There is no local speech engine for this computer.")?;
+        let wanted = model(name)?;
+        {
+            let mut progress = self.progress();
+            if progress.model.is_some() {
+                return Err("A speech model is being downloaded already.".into());
+            }
+            *progress = Progress {
+                model: Some(name.to_owned()),
+                total: wanted.size + engine.size,
+                ..Progress::default()
+            };
+        }
+        self.push();
+        let result = async {
+            if self.engine().is_none() {
+                let archive = self.download(engine, "engine.zip").await?;
+                let folder = self.dir.join(engine.file);
+                let unpacked = tokio::task::spawn_blocking(move || unpack(&archive, &folder)).await;
+                unpacked.map_err(|e| e.to_string())??;
+            } else {
+                self.progress().done += engine.size;
+            }
+            if self.model_file(name).is_none() {
+                self.download(wanted, wanted.file).await?;
+            }
+            Ok(())
+        }
+        .await;
+        {
+            let mut progress = self.progress();
+            *progress = Progress {
+                error: result.as_ref().err().cloned(),
+                ..Progress::default()
+            };
+        }
+        self.push();
+        result
+    }
+
+    /// Downloads one pinned file beside its final name, checks it, and moves it there.
+    async fn download(&self, pinned: Pinned, name: &str) -> Result<PathBuf, String> {
+        let failed =
+            |e: &dyn std::fmt::Display| format!("The speech engine could not be saved: {e}");
+        tokio::fs::create_dir_all(&self.dir)
+            .await
+            .map_err(|e| failed(&e))?;
+        let part = self.dir.join(format!("{name}.part"));
+        let result = async {
+            let mut response = self
+                .client
+                .get(pinned.url)
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|e| {
+                    format!(
+                        "The speech engine could not be downloaded: {}",
+                        e.without_url()
+                    )
+                })?;
+            let mut file = tokio::fs::File::create(&part)
+                .await
+                .map_err(|e| failed(&e))?;
+            let (mut hash, mut size, mut told) = (Sha256::new(), 0u64, Instant::now());
+            while let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| "The download was interrupted. Try again.".to_owned())?
+            {
+                size += chunk.len() as u64;
+                if size > pinned.size {
+                    break;
+                }
+                hash.update(&chunk);
+                file.write_all(&chunk).await.map_err(|e| failed(&e))?;
+                self.progress().done += chunk.len() as u64;
+                if told.elapsed() > Duration::from_millis(300) {
+                    told = Instant::now();
+                    self.push();
+                }
+            }
+            file.flush().await.map_err(|e| failed(&e))?;
+            file.sync_all().await.map_err(|e| failed(&e))?;
+            let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            if size != pinned.size || digest != pinned.sha256 {
+                return Err(
+                    "The download was not the expected file, so it was not kept.".to_owned(),
+                );
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = result {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(error);
+        }
+        let file = self.dir.join(name);
+        tokio::fs::rename(&part, &file)
+            .await
+            .map_err(|e| failed(&e))?;
+        Ok(file)
+    }
+
+    /// Deletes one model, or everything.
+    pub async fn remove(&self, name: Option<&str>) -> Result<(), String> {
+        if self.progress().model.is_some() {
+            return Err("A speech model is being downloaded. Wait for it to end.".into());
+        }
+        self.stop().await;
+        let result = match name {
+            Some(name) => tokio::fs::remove_file(self.dir.join(model(name)?.file)).await,
+            None => tokio::fs::remove_dir_all(&self.dir).await,
+        };
+        self.push();
+        match result {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("The files could not be deleted: {error}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub async fn stop(&self) {
+        if let Some(mut server) = self.server.lock().await.take() {
+            let _ = server._child.kill().await;
+        }
+    }
+
+    /// Has the engine ready before the first words come.
+    pub async fn warm(self: &Arc<Self>, name: &str) -> Result<(), String> {
+        self.address(name).await.map(|_| ())
+    }
+
+    /// The address of the running server for `name`, started when it is not running.
+    async fn address(self: &Arc<Self>, name: &str) -> Result<String, String> {
+        let mut slot = self.server.lock().await;
+        if let Some(server) = slot.as_mut() {
+            if server.model == name && matches!(server._child.try_wait(), Ok(None)) {
+                server.used = Instant::now();
+                return Ok(server.url.clone());
+            }
+        }
+        *slot = None;
+        let (Some(program), Some(file)) = (self.engine(), self.model_file(name)) else {
+            return Err(
+                "The speech model is not on this computer. Download it in Settings › Voice control."
+                    .into(),
+            );
+        };
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .map_err(|e| format!("The speech engine has no port: {e}"))?
+            .port();
+        let path = format!("/{}", uuid::Uuid::new_v4().simple());
+        let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() / 2).clamp(2, 8));
+        let mut command = tokio::process::Command::new(&program);
+        command
+            .arg("-m")
+            .arg(&file)
+            .args(["--host", "127.0.0.1", "--port", &port.to_string()])
+            .args([
+                "--inference-path",
+                &path,
+                "-t",
+                &threads.to_string(),
+                "-sns",
+            ])
+            .current_dir(program.parent().unwrap_or(&self.dir))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let mut child = command
+            .spawn()
+            .map_err(|e| format!("The speech engine could not be started: {e}"))?;
+        #[cfg(windows)]
+        let job = held_by_this_app(&child);
+        let until = Instant::now() + START_WITHIN;
+        while tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_err()
+        {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(format!("The speech engine ended at its start ({status})."));
+            }
+            if Instant::now() > until {
+                return Err("The speech engine did not start in time.".into());
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        let url = format!("http://127.0.0.1:{port}{path}");
+        *slot = Some(Server {
+            model: name.to_owned(),
+            url: url.clone(),
+            used: Instant::now(),
+            _child: child,
+            #[cfg(windows)]
+            _job: job,
+        });
+        let server = Arc::downgrade(&self.server);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                let Some(server) = server.upgrade() else {
+                    return;
+                };
+                let mut slot = server.lock().await;
+                match slot.as_ref() {
+                    Some(running) if running.used.elapsed() < IDLE => {}
+                    Some(_) => {
+                        *slot = None;
+                        return;
+                    }
+                    None => return,
+                }
+            }
+        });
+        Ok(url)
+    }
+
+    /// The words of a 16 kHz mono WAV recording, in one of the `languages`, or in whichever it is
+    /// when there are none. A model told the wrong language does not mishear, it translates; so with
+    /// two or more the likeliest is tried and the words are read again when it was another.
+    pub async fn transcribe(
+        self: &Arc<Self>,
+        name: &str,
+        audio: &[u8],
+        languages: &[String],
+    ) -> Result<String, String> {
+        let url = self.address(name).await?;
+        if languages.len() < 2 {
+            let answer = self.read(&url, audio, languages.first(), false).await?;
+            return words_of(&answer);
+        }
+        let last = self.spoken.lock().unwrap().clone();
+        let first = languages
+            .iter()
+            .find(|language| Some(*language) == last.as_ref())
+            .unwrap_or(&languages[0]);
+        let mut answer = self.read(&url, audio, Some(first), true).await?;
+        let mut language = first;
+        if let Some(other) = other_language(&answer, first, languages) {
+            language = other;
+            answer = self.read(&url, audio, Some(other), false).await?;
+        }
+        let words = words_of(&answer)?;
+        if !words.is_empty() {
+            *self.spoken.lock().unwrap() = Some(language.clone());
+        }
+        Ok(words)
+    }
+
+    /// One reading; `detect` also asks how likely each language is.
+    async fn read(
+        &self,
+        url: &str,
+        audio: &[u8],
+        language: Option<&String>,
+        detect: bool,
+    ) -> Result<Value, String> {
+        let boundary = format!("aib-{}", uuid::Uuid::new_v4().simple());
+        let body = form(&boundary, audio, language.map(String::as_str), detect);
+        // Plain HTTP to this computer, so not the client that insists on HTTPS.
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(ANSWER_WITHIN)
+            .build()
+            .map_err(|e| e.to_string())?;
+        let response = client
+            .post(url)
+            .header(
+                "Content-Type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(body)
+            .send()
+            .await
+            .map_err(|_| "The speech engine did not answer.".to_owned())?;
+        response
+            .bytes()
+            .await
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .ok_or_else(|| "The speech engine's answer could not be read.".to_owned())
+    }
+}
+
+fn words_of(answer: &Value) -> Result<String, String> {
+    match answer["text"].as_str() {
+        Some(text) => Ok(clean(text)),
+        None => Err(format!(
+            "The speech engine could not read the recording: {}",
+            answer["error"].as_str().unwrap_or("no reason given")
+        )),
+    }
+}
+
+/// The language the recording is in rather than `first`, when that is clear. A short word is often
+/// taken for English, so leaving the user's own language, the first of `languages`, takes much more
+/// than coming back to it.
+fn other_language<'a>(
+    answer: &Value,
+    first: &String,
+    languages: &'a [String],
+) -> Option<&'a String> {
+    let likely = |language: &String| {
+        answer["language_probabilities"][language.as_str()]
+            .as_f64()
+            .unwrap_or(0.0)
+    };
+    languages
+        .iter()
+        .filter(|language| *language != first)
+        .max_by(|a, b| likely(a).total_cmp(&likely(b)))
+        .filter(|other| {
+            let enough = if **other == languages[0] { 0.4 } else { 0.9 };
+            likely(other) > enough
+        })
+}
+
+/// How much of the 30 seconds the model hears at once it has to look at: short commands are read in
+/// a third of the time. 50 frames are a second.
+fn audio_context(audio: &[u8]) -> u32 {
+    let seconds = audio.len().saturating_sub(44) as f64 / 32_000.0;
+    let frames = (seconds * 50.0).ceil() as u32 + 128;
+    if frames >= 1_400 {
+        0
+    } else {
+        frames.max(512).next_multiple_of(64)
+    }
+}
+
+fn form(boundary: &str, audio: &[u8], language: Option<&str>, detect: bool) -> Vec<u8> {
+    let mut body = Vec::with_capacity(audio.len() + 1_024);
+    for (name, value) in [
+        (
+            "response_format",
+            if detect { "verbose_json" } else { "json" },
+        ),
+        ("temperature", "0"),
+        ("language", language.unwrap_or("auto")),
+        ("audio_ctx", &audio_context(audio).to_string()),
+    ] {
+        body.extend_from_slice(
+            format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n")
+                .as_bytes(),
+        );
+    }
+    body.extend_from_slice(
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\n")
+            .as_bytes(),
+    );
+    body.extend_from_slice(audio);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
+}
+
+/// The words without what a speech model writes for silence and music.
+pub fn clean(text: &str) -> String {
+    const INVENTED: &[&str] = &[
+        "altyazi m.k",
+        "izlediginiz icin tesekkur ederim",
+        "izlediginiz icin tesekkurler",
+        "abone olmayi unutmayin",
+        "abone olmayi, yorum yapmayi ve begen butonuna tiklamayi unutmayin",
+        "thank you for watching",
+        "thanks for watching",
+        "thank you",
+        "please subscribe",
+        "subtitles by the amara.org community",
+        "you",
+    ];
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Dots at the start are the model's sign for speech it heard from the middle.
+    let text = match text.trim_start_matches(['…', '.']) {
+        rest if text.starts_with("..") || text.starts_with('…') => rest.trim_start().to_owned(),
+        _ => text,
+    };
+    let folded = super::grammar::fold(&text);
+    let core = folded.trim_matches(|c: char| !c.is_alphanumeric());
+    let bracketed = (text.starts_with('[') && text.ends_with(']'))
+        || (text.starts_with('(') && text.ends_with(')'))
+        || (text.starts_with('*') && text.ends_with('*'));
+    if core.is_empty() || bracketed || INVENTED.contains(&core) {
+        String::new()
+    } else {
+        text
+    }
+}
+
+/// Unpacks the server and the libraries beside it, by their file names alone.
+fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
+    let failed = |e: String| format!("The speech engine could not be unpacked: {e}");
+    let file = std::fs::File::open(archive).map_err(|e| failed(e.to_string()))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| failed(e.to_string()))?;
+    let part = folder.with_extension("part");
+    let _ = std::fs::remove_dir_all(&part);
+    std::fs::create_dir_all(&part).map_err(|e| failed(e.to_string()))?;
+    for at in 0..zip.len() {
+        let entry = zip.by_index(at).map_err(|e| failed(e.to_string()))?;
+        let Some(name) = entry
+            .enclosed_name()
+            .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        else {
+            continue;
+        };
+        let wanted = name == SERVER
+            || (name.ends_with(".dll")
+                && ["ggml", "whisper"]
+                    .iter()
+                    .any(|start| name.starts_with(start)));
+        if entry.is_file() && wanted {
+            let mut out =
+                std::fs::File::create(part.join(&name)).map_err(|e| failed(e.to_string()))?;
+            std::io::copy(&mut entry.take(200 << 20), &mut out)
+                .map_err(|e| failed(e.to_string()))?;
+        }
+    }
+    if !part.join(SERVER).is_file() {
+        return Err(failed("it holds no server".into()));
+    }
+    let _ = std::fs::remove_dir_all(folder);
+    std::fs::rename(&part, folder).map_err(|e| failed(e.to_string()))?;
+    let _ = std::fs::remove_file(archive);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn silence_is_no_words() {
+        for text in [
+            " [BLANK_AUDIO]\n",
+            "(müzik)",
+            "Altyazı M.K.",
+            "İzlediğiniz için teşekkür ederim.",
+            " ... ",
+        ] {
+            assert_eq!(clean(text), "", "{text}");
+        }
+        assert_eq!(clean(" Not Defteri'ni aç.\n"), "Not Defteri'ni aç.");
+        assert_eq!(clean("...yaramaz çocuklar"), "yaramaz çocuklar");
+        assert_eq!(clean(".NET belgesini aç"), ".NET belgesini aç");
+    }
+
+    #[test]
+    fn short_speech_is_read_with_a_short_context_and_long_speech_whole() {
+        assert_eq!(audio_context(&[0; 44 + 32_000]), 512);
+        assert_eq!(audio_context(&vec![0; 44 + 32_000 * 12]), 768);
+        assert_eq!(audio_context(&vec![0; 44 + 32_000 * 28]), 0);
+    }
+
+    #[test]
+    fn the_engine_unpacks_only_itself() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("a.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for name in [
+            "Release/whisper-server.exe",
+            "Release/ggml.dll",
+            "Release/SDL2.dll",
+            "../evil.dll",
+        ] {
+            zip.start_file(name, options).unwrap();
+            zip.write_all(b"x").unwrap();
+        }
+        zip.finish().unwrap();
+        let folder = dir.path().join("engine");
+        unpack(&archive, &folder).unwrap();
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["ggml.dll", SERVER]);
+        assert!(!archive.exists());
+    }
+
+    #[test]
+    fn the_users_own_language_is_left_only_when_it_is_clear() {
+        let both = ["tr".to_owned(), "en".to_owned()];
+        let heard = |tr: f64, en: f64| json!({"language_probabilities": {"tr": tr, "en": en}});
+        let (own, page) = (&both[0], &both[1]);
+        assert_eq!(other_language(&heard(0.001, 0.87), own, &both), None);
+        assert_eq!(other_language(&heard(0.0, 0.98), own, &both), Some(page));
+        assert_eq!(other_language(&heard(0.58, 0.04), page, &both), Some(own));
+        assert_eq!(other_language(&json!({}), page, &both), None);
+    }
+}

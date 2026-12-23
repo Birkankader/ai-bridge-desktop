@@ -21,6 +21,7 @@ import { openTeams } from '@/utils/openTeams';
 import { openBoard } from '@/utils/openBoard';
 import { openGuide } from '@/utils/openGuide';
 import { openOffice } from '@/utils/openOffice';
+import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
 import { openBugReport } from '@/components/BugReport/bugReport';
 import { isRemotePage } from '@/config/environment';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
@@ -42,7 +43,7 @@ interface PaletteItem extends Searchable {
 
 /** The items, built from what the app can already do. Nothing here is an action of its own. */
 function usePaletteItems(): PaletteItem[] {
-  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams', 'office']);
+  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams', 'office', 'voice']);
   const { keyboardRegistry, sections } = useCommandPaletteRegistry();
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
   // Only a chat on the built-in agent has a task board.
@@ -84,6 +85,10 @@ function usePaletteItems(): PaletteItem[] {
     if (!isRemotePage()) {
       list.push({ id: 'report-bug', group: actions, label: t('shell:palette.reportBug'), keywords: 'bug report issue problem error mail outlook hata bildir böcek sorun posta', run: () => openBugReport() });
     }
+    // It uses the computer the app runs on, in front of whoever sits there.
+    if (hasVoiceControl()) {
+      list.push({ id: 'voice-control', group: actions, label: t('voice:palette'), keywords: 'voice control talk speak microphone computer use ses sesli kontrol konuş mikrofon bilgisayar', run: () => openVoiceControl() });
+    }
     // Only while the running version has notes to show: an entry that opens nothing is worse than none.
     if (hasWhatsNew) {
       list.push({ id: 'whats-new', group: actions, label: t('shell:palette.whatsNew'), keywords: 'whats new release notes changes changelog yenilikler sürüm notları değişiklikler', run: () => openWhatsNew() });
@@ -118,6 +123,7 @@ function usePaletteItems(): PaletteItem[] {
       ['editor', Route.SETTINGS_EDITOR, 'nav.editor'],
       ['integrations', Route.SETTINGS_INTEGRATIONS, 'nav.integrations'],
       ['usage', Route.SETTINGS_USAGE, 'nav.usage'],
+      ['voice', Route.SETTINGS_VOICE, 'nav.voice'],
       ['system', Route.SETTINGS_SYSTEM, 'nav.system'],
       ['about', Route.SETTINGS_ABOUT, 'nav.about'],
     ] as const) {

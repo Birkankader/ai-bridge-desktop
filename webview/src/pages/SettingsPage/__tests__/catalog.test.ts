@@ -33,7 +33,7 @@ describe('settings catalog', () => {
   it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
       'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',
-      'shortcuts', 'appearance', 'editor', 'integrations', 'usage', 'system', 'about',
+      'shortcuts', 'appearance', 'editor', 'integrations', 'usage', 'voice', 'system', 'about',
     ]);
     // Two headings in the navigation: what the agent does first, then the app.
     expect(SETTINGS_CATEGORIES.filter((c) => c.section === 'agent').map((c) => c.id)).toEqual([
@@ -160,7 +160,7 @@ describe('settings catalog', () => {
   it('gives the tools, the memory and this computer a page each', () => {
     expect(ids(entriesOf('tools'))).toEqual(['defer-tools', 'web-search', 'native-formatter']);
     expect(ids(entriesOf('memory'))).toEqual(['memory']);
-    expect(ids(entriesOf('system'))).toEqual(['keep-awake', 'keep-screen-awake', 'remote-access', 'aib-command', 'office', 'office-status', 'office-server']);
+    expect(ids(entriesOf('system'))).toEqual(['start-with-system', 'keep-awake', 'keep-screen-awake', 'remote-access', 'aib-command', 'office', 'office-status', 'office-server']);
     // One box of rows each, so none takes a group of its own.
     expect(entriesOf('system').filter((entry) => entry.group)).toEqual([]);
     expect(ids(entriesOf('about'))).toEqual([

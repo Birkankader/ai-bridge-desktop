@@ -178,7 +178,7 @@ describe('WorkingDirProvider - routing guard', () => {
     expect(text('location')).toBe('/');
   });
 
-  it.each(['/settings/general', '/settings/mcp'])('leaves the settings page %s alone without a working directory: settings need no project', (path) => {
+  it.each(['/settings/general', '/settings/mcp', '/voice-control', '/dictation'])('leaves %s alone without a working directory: it needs no project', (path) => {
     renderAt(path);
 
     expect(text('location')).toBe(path);

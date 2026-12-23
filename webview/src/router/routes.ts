@@ -19,6 +19,7 @@ import {
   WrenchScrewdriverIcon,
   LightBulbIcon,
   ComputerDesktopIcon,
+  MicrophoneIcon,
 } from '@heroicons/react/24/outline';
 import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
@@ -51,6 +52,7 @@ export enum IconName {
   WRENCH = 'WrenchScrewdriverIcon',
   LIGHT_BULB = 'LightBulbIcon',
   COMPUTER_DESKTOP = 'ComputerDesktopIcon',
+  MICROPHONE = 'MicrophoneIcon',
 }
 
 /**
@@ -104,6 +106,7 @@ export enum Route {
   SETTINGS_EDITOR = 'settings/editor',
   SETTINGS_INTEGRATIONS = 'settings/integrations',
   SETTINGS_USAGE = 'settings/usage',
+  SETTINGS_VOICE = 'settings/voice-control',
   SETTINGS_SYSTEM = 'settings/system',
   SETTINGS_ABOUT = 'settings/about',
   // Retired category routes. A window restored from desktop-state.json can
@@ -323,6 +326,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     label: 'Memory',
     icon: IconName.LIGHT_BULB,
   },
+  [Route.SETTINGS_VOICE]: {
+    path: '/settings/voice-control',
+    label: 'Voice control',
+    icon: IconName.MICROPHONE,
+  },
   [Route.SETTINGS_SYSTEM]: {
     path: '/settings/system',
     label: 'Devices & system',
@@ -359,6 +367,7 @@ export const ICON_COMPONENTS: Record<IconName, ComponentType<SVGProps<SVGSVGElem
   [IconName.WRENCH]: WrenchScrewdriverIcon,
   [IconName.LIGHT_BULB]: LightBulbIcon,
   [IconName.COMPUTER_DESKTOP]: ComputerDesktopIcon,
+  [IconName.MICROPHONE]: MicrophoneIcon,
 };
 
 /**
@@ -597,6 +606,14 @@ export function isSettingsRoute(route: Route): boolean {
  */
 export function isBoardRoute(route: Route): boolean {
   return route === Route.BOARD || route === Route.SCHEDULED_TASKS || route === Route.GUIDE || route === Route.OFFICE;
+}
+
+/** The paths of the small windows over other programs: they show one page and need no project. */
+const SMALL_WINDOW_PATHS: ReadonlySet<string> = new Set(['/dictation', '/voice-control']);
+
+/** Whether [pathname] is the dictation window's or the voice control bar's. */
+export function isSmallWindowPath(pathname: string): boolean {
+  return SMALL_WINDOW_PATHS.has(pathname.replace(/\/+$/, ''));
 }
 
 /**

@@ -26,7 +26,7 @@
 
 use crate::keep_awake::KeepAwake;
 use crate::remote::RemoteListener;
-use crate::{aib_command, ipc, opener, preview, window_state, windows};
+use crate::{aib_command, ipc, opener, preview, start_with_system, window_state, windows};
 use ai_bridge_core::app_update::newest_of_channels;
 use ai_bridge_core::apps::open::AppOpener;
 use ai_bridge_core::desktop_state::WindowTracker;
@@ -374,6 +374,10 @@ impl Host for DesktopHost {
         // background colour is what stops the white flash and works everywhere.
         if let Err(error) = window.set_theme(Some(theme)) {
             tracing::debug!(%error, "the window frame theme was not set");
+        }
+        // The voice control bar is clear around its rounded card; a colour would fill its corners.
+        if panel_id == crate::voice_control::LABEL {
+            return Ok(());
         }
         window
             .set_background_color(Some(background))
@@ -731,6 +735,42 @@ impl Host for DesktopHost {
             .await
     }
 
+    #[cfg(windows)]
+    async fn open_voice_control(&self) -> HostResult<()> {
+        crate::voice_control::open(&self.app).map_err(failed)
+    }
+
+    async fn close_voice_control(&self) -> HostResult<()> {
+        crate::voice_control::close(&self.app).map_err(failed)
+    }
+
+    async fn resize_voice_control(&self, width: f64, height: f64) -> HostResult<()> {
+        crate::voice_control::resize(&self.app, width, height).map_err(failed)
+    }
+
+    async fn focus_voice_control(&self, wanted: bool) -> HostResult<()> {
+        crate::voice_control::focus(&self.app, wanted).map_err(failed)
+    }
+
+    async fn set_voice_control_shortcut(
+        &self,
+        shortcut: Option<ai_bridge_core::voice_control::store::Shortcut>,
+    ) -> HostResult<()> {
+        let app = self.app.clone();
+        blocking(move || {
+            crate::voice_control::set_shortcut(app, shortcut).map_err(HostError::Rejected)
+        })
+        .await
+    }
+
+    async fn starts_with_system(&self) -> HostResult<Option<bool>> {
+        blocking(start_with_system::state).await
+    }
+
+    async fn set_starts_with_system(&self, on: bool) -> HostResult<()> {
+        blocking(move || start_with_system::set(on)).await
+    }
+
     async fn aib_command(&self) -> HostResult<AibCommand> {
         let folder = aib_command::app_folder(&self.app)?;
         blocking(move || aib_command::state(&folder)).await
@@ -883,6 +923,8 @@ mod tests {
             "self.remote\n            .start(address, router)",
             "self.remote.stop().await",
             // The aib command defaults to "this build has none": these must be the real ones.
+            "blocking(start_with_system::state)",
+            "start_with_system::set(on)",
             "aib_command::state(&folder)",
             "aib_command::install(&folder)",
             "aib_command::uninstall(&folder)",

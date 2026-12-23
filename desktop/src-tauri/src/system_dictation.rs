@@ -77,7 +77,7 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
 }
 
 #[cfg(windows)]
-fn show_without_focus(window: &tauri::WebviewWindow) {
+pub fn show_without_focus(window: &tauri::WebviewWindow) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetWindowLongPtrW, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_SHOWNOACTIVATE,
         WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
@@ -100,7 +100,7 @@ fn show_without_focus(window: &tauri::WebviewWindow) {
 }
 
 #[cfg(not(windows))]
-fn show_without_focus(window: &tauri::WebviewWindow) {
+pub fn show_without_focus(window: &tauri::WebviewWindow) {
     let _ = window.show();
 }
 

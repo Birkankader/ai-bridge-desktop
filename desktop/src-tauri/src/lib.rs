@@ -24,7 +24,9 @@ mod native_drop;
 mod opener;
 mod preview;
 mod remote;
+mod start_with_system;
 mod system_dictation;
+mod voice_control;
 mod window_state;
 mod windows;
 
@@ -181,7 +183,12 @@ pub fn run() {
             services.user_env.refresh_at_startup();
             // `start` also spawns the once-per-run tidy of the workspaces file (the core's tests
             // cover it there).
-            tauri::async_runtime::spawn(async move { services.start().await });
+            tauri::async_runtime::spawn(async move {
+                services.start().await;
+                if let Err(error) = services.apply_voice_shortcut().await {
+                    tracing::warn!(%error, "voice control has no shortcut");
+                }
+            });
             // The windows that were open when the app last quit; a start with nothing to restore
             // (no file, an empty or unreadable one, nothing that could be opened) is the usual
             // single main window. Nothing here can fail the start.
@@ -189,6 +196,9 @@ pub fn run() {
                 &setup_paths.desktop_state_file(),
             ));
             if window_state::restore(&handle, &window_state, saved) == 0 {
+                if start_with_system::is_quiet() {
+                    windows::minimize_when_shown(windows::MAIN_LABEL);
+                }
                 windows::open_main(&handle)?;
             }
             // What the log needs to tell a freeze apart afterwards (see `hang_watch`).
@@ -221,6 +231,9 @@ pub fn run() {
             if matches!(event, WindowEvent::Destroyed) {
                 let label = window.label().to_owned();
                 tracing::info!(window = %label, "window closed");
+                if voice_control::is_bar_label(&label) {
+                    voice_control::closed(window.app_handle());
+                }
                 if let Some(last) = window.app_handle().try_state::<windows::LastMaximized>() {
                     windows::forget_maximize(&label, &last);
                 }

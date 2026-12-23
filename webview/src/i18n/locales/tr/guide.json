@@ -143,6 +143,12 @@
       "how": "Ayarlar › Cihazlar ve sistem'de Başka bir cihazdan erişim'in yanındaki Yönet'e basın. Diğer cihazları dinle'yi açın, sonra Eşleştirme kodu oluştur'a basın ve gösterilen adresi diğer cihazda açın.",
       "try": "Cihazlar ve sistem'i aç"
     },
+    "voiceControl": {
+      "title": "Bilgisayarı konuşarak kullanın",
+      "body": "Ne istediğinizi söyleyin, AI Bridge onu Windows bilgisayarınızda, herhangi bir programda yapsın: uygulama açar, tıklar, yazar, ekranda bir şey bulur ya da önünüzdekini açıklar.",
+      "how": "Kenar çubuğunda Sesle kontrol'e tıklayın ya da herhangi bir programda Ctrl+Alt+J'ye basın; tuşları basılı tutarsanız yalnızca o sürece dinler. İlk seferde konuşma modelini indirin. Hemen durdurmak için “dur” deyin ya da iki kez Esc'ye basın. Göndermeden, ödemeden ve silmeden önce sorar.",
+      "try": "Sesle kontrol ayarlarını aç"
+    },
     "dictation": {
       "title": "Her programa sesle yaz",
       "body": "Windows'ta AI Bridge söylediklerinizi yalnızca kendi mesaj kutusuna değil, herhangi bir programa yazabilir: bir e-postaya, bir belgeye ya da başka bir uygulamanın sohbetine.",

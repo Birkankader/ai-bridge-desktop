@@ -772,6 +772,16 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::GET_BROWSER_BRIDGE_SETUP,
             MessageType::OPEN_BROWSER_BRIDGE_SETUP,
             MessageType::TYPE_DICTATED_TEXT,
+            MessageType::OPEN_VOICE_CONTROL,
+            MessageType::CLOSE_VOICE_CONTROL,
+            MessageType::RESIZE_VOICE_CONTROL,
+            MessageType::FOCUS_VOICE_CONTROL,
+            MessageType::START_VOICE_CONTROL,
+            MessageType::SEND_VOICE_COMMAND,
+            MessageType::CONTROL_VOICE,
+            MessageType::SAVE_VOICE_CONTROL,
+            MessageType::INSTALL_SPEECH_ENGINE,
+            MessageType::REMOVE_SPEECH_ENGINE,
             MessageType::SHOW_NOTIFICATION,
             MessageType::OPEN_NATIVE_TASK_FOLDER,
             MessageType::OPEN_NATIVE_COMMANDS_FOLDER,
@@ -800,6 +810,14 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
         ],
         "manage",
         "Access from other devices is managed on the computer running AI Bridge.",
+    ),
+    (
+        &[
+            MessageType::GET_START_WITH_SYSTEM,
+            MessageType::SET_START_WITH_SYSTEM,
+        ],
+        "command",
+        "Whether AI Bridge starts with the computer is chosen on that computer.",
     ),
     (
         &[

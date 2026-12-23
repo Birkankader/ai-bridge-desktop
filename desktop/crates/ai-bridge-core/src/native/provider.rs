@@ -890,6 +890,30 @@ pub async fn stream_chat(
     stream_with(profile, messages, tools, cancel, "chat", options, emit).await
 }
 
+/// One piece of a tool call in a frame that `stream_chat` gave its `emit` (the second value): the
+/// call's place in the reply and what this frame adds. For a caller that starts work before the
+/// reply has ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolPiece {
+    pub index: Option<u64>,
+    pub name: Option<String>,
+    pub arguments: String,
+}
+pub fn tool_pieces(profile: &Profile, frame: &Value) -> Vec<ToolPiece> {
+    let Ok(wire) = wire(profile) else {
+        return Vec::new();
+    };
+    wire.frame(&frame["raw"])
+        .tool_use
+        .into_iter()
+        .map(|part| ToolPiece {
+            index: part.index,
+            name: part.name.filter(|name| !name.is_empty()),
+            arguments: part.arguments.unwrap_or_default(),
+        })
+        .collect()
+}
+
 /// A summary that repeats the chat's own request up to its cut, so it reads what that request cached:
 /// the same key and, on a wire that has them, the same markers. It stays strict like any summary, so a
 /// tool call in its reply fails the request and runs nothing.

@@ -68,10 +68,11 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_SystemInformation",
+    "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
-    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging",
 ] }
 # WebView2's process failure event (src/hang_watch.rs): the same versions Tauri's WebView2 already uses,
 # so the controller Tauri hands out is this crate's type.

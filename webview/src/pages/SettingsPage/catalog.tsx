@@ -93,10 +93,15 @@ import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
+import { VoiceControlPanel } from './Voice/VoiceControlPanel';
+import { VoiceSpeechPanel } from './Voice/VoiceSpeechPanel';
+import { VoiceModelPanel } from './Voice/VoiceModelPanel';
+import { VoiceMemoryPanel } from './Voice/VoiceMemoryPanel';
 import { OfficeRow } from './Advanced/OfficeRow';
 import { OfficeServerRow } from './Advanced/OfficeServerRow';
 import { OfficeStatusRow } from './Advanced/OfficeStatusRow';
 import { AibCommandRow } from './Advanced/AibCommandRow';
+import { StartWithSystemRow } from './Voice/StartWithSystemRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
@@ -118,7 +123,7 @@ import { PrivacySection } from './About/PrivacySection';
 
 export type CategoryId =
   | 'model' | 'tools' | 'chat' | 'permissions' | 'commands' | 'memory' | 'plugins' | 'mcp'
-  | 'shortcuts' | 'appearance' | 'editor' | 'integrations' | 'usage' | 'system' | 'about';
+  | 'shortcuts' | 'appearance' | 'editor' | 'integrations' | 'usage' | 'voice' | 'system' | 'about';
 
 /** The heading a page sits under in the settings navigation: what the agent does, or the app. */
 export type CategorySection = 'agent' | 'app';
@@ -205,6 +210,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', section: 'app', scoped: true },
   { id: 'integrations', route: Route.SETTINGS_INTEGRATIONS, label: 'nav.integrations', section: 'app', scoped: false },
   { id: 'usage', route: Route.SETTINGS_USAGE, label: 'nav.usage', section: 'app', scoped: false },
+  { id: 'voice', route: Route.SETTINGS_VOICE, label: 'nav.voice', section: 'app', scoped: false },
   { id: 'system', route: Route.SETTINGS_SYSTEM, label: 'nav.system', section: 'app', scoped: false },
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', section: 'app', scoped: false },
 ];
@@ -502,6 +508,22 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
 
   // Devices & system: this computer while the app runs, other devices, and the console command.
+  // Voice control: the bar over every program that listens and uses the computer.
+  { id: 'voice-control', category: 'voice', kind: 'panel', component: VoiceControlPanel,
+    label: 'voice:title', description: 'voice:settings.about',
+    keywords: 'voice control ses sesli kontrol alkış clap çubuk bar görünüm skin köşe place renk colour çizim marks fare mouse bilgisayar computer use mikrofon microphone konuş talk speak hands free skydive kısayol shortcut hotkey uyandırma wake word onay confirm ekran screen display monitör monitor' },
+  { id: 'voice-speech', category: 'voice', kind: 'panel', component: VoiceSpeechPanel,
+    label: 'voice:settings.speechTitle', description: 'voice:settings.speechAbout',
+    keywords: 'whisper speech to text konuşma tanıma dikte dictation offline çevrimdışı yerel local model indir download dil language' },
+  { id: 'voice-model', category: 'voice', kind: 'panel', component: VoiceModelPanel,
+    label: 'voice:settings.modelTitle', description: 'voice:settings.modelAbout',
+    keywords: 'model profil profile provider sağlayıcı talimat instructions hız speed token sınır limit harcama cost' },
+  { id: 'voice-memory', category: 'voice', kind: 'panel', component: VoiceMemoryPanel,
+    label: 'voice:settings.routines', description: 'voice:settings.routinesHint',
+    keywords: 'routine rutin memory hafıza geçmiş history unut forget öğren learn' },
+  { id: 'start-with-system', category: 'system', kind: 'row', component: StartWithSystemRow,
+    label: 'voice:settings.startWithSystem', description: 'voice:settings.startWithSystemHint',
+    keywords: 'startup autostart sign in login boot windows ile başlat açılış başlangıç oturum otomatik' },
   { id: 'keep-awake', category: 'system', kind: 'row', component: KeepAwakeRow, settingKey: SettingKey.KEEP_AWAKE,
     label: 'general.keepAwake.label', description: 'general.keepAwake.description',
     keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },

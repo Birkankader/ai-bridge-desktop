@@ -1866,12 +1866,27 @@ pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
         let language = request.payload_non_empty_str("language").filter(|code| {
             (2..=3).contains(&code.len()) && code.bytes().all(|byte| byte.is_ascii_lowercase())
         });
+        let control = &ctx.services.voice_control;
+        if request.payload_value("voiceControl") == Some(&Value::Bool(true)) {
+            return control.transcribe(&audio, mime, language).await;
+        }
         let profile = ctx
             .services
             .native
             .config
-            .load_profile(request.payload_non_empty_str("profileId"))?;
-        let transcriber = Transcriber::for_profile(&profile)?;
+            .load_profile(request.payload_non_empty_str("profileId"));
+        let transcriber = match profile.and_then(|profile| Transcriber::for_profile(&profile)) {
+            Ok(transcriber) => transcriber,
+            Err(reason) => {
+                // No provider hears, but this computer can.
+                let model = control.store.config().local_model;
+                if !control.speech.installed(&model) {
+                    return Err(reason);
+                }
+                let spoken: Vec<String> = language.map(str::to_owned).into_iter().collect();
+                return control.speech.transcribe(&model, &audio, &spoken).await;
+            }
+        };
         let started = std::time::Instant::now();
         let text = transcriber.transcribe(&audio, mime, language).await;
         tracing::info!(
@@ -1885,7 +1900,16 @@ pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
     }
     .await;
     let value = match result {
-        Ok(text) => json!({"status":"ok","text":text}),
+        Ok(text) => {
+            // Voice control takes a whole command after a shorter pause.
+            let complete = request.payload_value("voiceControl") == Some(&Value::Bool(true))
+                && ctx
+                    .services
+                    .voice_control
+                    .session()
+                    .is_some_and(|session| session.complete(&text));
+            json!({"status":"ok","text":text,"complete":complete})
+        }
         Err(error) => json!({"status":"error","message":error}),
     };
     ctx.ack(&request, value.as_object().unwrap().clone());

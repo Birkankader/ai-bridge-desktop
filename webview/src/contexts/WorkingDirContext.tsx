@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, ReactNode } from 're
 import {NavigateOptions, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useApi } from '@/contexts/ApiContext';
-import { Route, isBoardRoute, isSettingsRoute, isTeamsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
+import { Route, isBoardRoute, isSettingsRoute, isSmallWindowPath, isTeamsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
 import { WORKING_DIR_PARAM_KEY } from './workingDirParam';
 import { ascend, readAscentFromUrl } from './rootUpParam';
 import { readWorkspaceFromSearch } from './workspaceParam';
@@ -54,11 +54,12 @@ export function WorkingDirProvider(props: Props) {
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
   const screen = pathToRoute(pathname);
-  const loadsChatData = screen !== Route.PROJECT_SELECTOR && screen !== Route.DIFF;
+  const smallWindow = isSmallWindowPath(pathname);
+  const loadsChatData = !smallWindow && screen !== Route.PROJECT_SELECTOR && screen !== Route.DIFF;
   // Settings belong to the app, not to a project: they open with none (the user
   // menu offers them on the project selector too), so the guard below leaves them be.
   // The Teams page and the Jira board are global too.
-  const onSettingsPage = isSettingsRoute(screen) || isTeamsRoute(screen) || isBoardRoute(screen);
+  const onSettingsPage = smallWindow || isSettingsRoute(screen) || isTeamsRoute(screen) || isBoardRoute(screen);
   // Strip trailing slashes so a path coming in via the URL (e.g. from the
   // native folder dialog, which on macOS appends "/") matches the
   // sessions-index `projectPath` values (which never have one). Without this,

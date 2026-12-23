@@ -105,6 +105,8 @@ pub struct Services {
     /// The app's reviews of Bitbucket pull requests (`~/.ai-bridge/atlassian-reviews.json`) and
     /// which of them are waiting or running.
     pub atlassian_reviews: Arc<crate::atlassian::reviews::Reviews>,
+    /// Voice control: the open session, the user's choices and the local speech engine.
+    pub voice_control: Arc<crate::voice_control::VoiceControl>,
     /// Updating AI Bridge itself: the check, the announcement to the windows and the install.
     pub app_updates: Arc<AppUpdates>,
     /// Up from the last look for running work of an app update until the installer takes over (or
@@ -325,6 +327,13 @@ impl Services {
             crate::native::NativeRuntime::new(&paths, Arc::clone(&sessions), Arc::clone(&tasks));
         // Where a provider key can live is the host's answer, never a guess in the core.
         native.set_host(Arc::clone(&host));
+        let voice_control = crate::voice_control::VoiceControl::new(
+            &paths,
+            Arc::clone(&host),
+            Arc::clone(&sink),
+            Arc::clone(&native),
+            Arc::clone(&scheduled),
+        );
         // A message whose turn's record waits for the disk stays in its queue file until it is saved.
         native.set_queue_keeper(&native_queue);
         native.config.set_credential_store(host.credential_store());
@@ -390,6 +399,7 @@ impl Services {
             atlassian,
             atlassian_work,
             atlassian_reviews,
+            voice_control,
             app_updates,
             install_gate,
             rewinds,
@@ -457,6 +467,17 @@ impl Services {
         if first {
             self.watcher.register_project(project_path);
         }
+    }
+
+    /// Asks the host for the keys that open voice control, as the user set them. The app calls it
+    /// once at its start.
+    pub async fn apply_voice_shortcut(&self) -> Result<(), String> {
+        let text = self.voice_control.store.config().shortcut;
+        let shortcut = crate::voice_control::store::parse_shortcut(&text).ok();
+        self.host
+            .set_voice_control_shortcut(shortcut)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     /// `connections.broadcastToAll(type, payload)`

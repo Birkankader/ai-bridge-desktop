@@ -64,10 +64,12 @@ pub fn all_facts(app: &AppHandle) -> Vec<(String, WindowFacts)> {
     let mut facts: Vec<_> = app
         .webview_windows()
         .into_iter()
-        // A preview shows someone else's page and is never brought back, nor is the dictation window.
+        // A preview shows someone else's page and is never brought back, nor are the dictation window
+        // and the voice control bar.
         .filter(|(label, _)| {
             !crate::preview::is_preview_label(label)
                 && !crate::system_dictation::is_dictation_label(label)
+                && !crate::voice_control::is_bar_label(label)
         })
         .filter_map(|(label, window)| {
             let facts = facts_of(&window)?;
@@ -125,9 +127,11 @@ pub fn monitors(app: &AppHandle) -> (Vec<MonitorArea>, Option<MonitorArea>) {
 ///
 /// After an update's install the windows come back as they were, the minimized ones minimized: the
 /// person may have been away, and the update should not put windows in front of them that they had
-/// put away. Any other start shows every window, because the person opened the app to see it.
+/// put away. A start of Windows' own minimizes them all. Any other start shows every window, because
+/// the person opened the app to see it.
 pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usize {
     let after_update = loaded.after_update;
+    let quiet = crate::start_with_system::is_quiet();
     let planned = desktop_state::plan(loaded.windows, windows::new_panel_id);
     // Listed before the first opens: an event of an early window must not leave the others out of
     // the file.
@@ -137,7 +141,7 @@ pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usiz
     let (monitors, primary) = monitors(app);
     let mut opened = 0;
     for planned in planned {
-        if after_update && planned.window.minimized {
+        if quiet || after_update && planned.window.minimized {
             windows::minimize_when_shown(&planned.label);
         }
         match windows::open_restored(
@@ -175,6 +179,7 @@ pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usiz
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if crate::preview::is_preview_label(window.label())
         || crate::system_dictation::is_dictation_label(window.label())
+        || crate::voice_control::is_bar_label(window.label())
     {
         return;
     }

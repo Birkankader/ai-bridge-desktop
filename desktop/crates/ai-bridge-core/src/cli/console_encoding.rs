@@ -110,7 +110,7 @@ fn system_code_pages() -> Vec<u32> {
 }
 
 /// The user's locale name (`tr-TR`), `en-US` when it cannot be read.
-fn system_locale() -> String {
+pub(crate) fn system_locale() -> String {
     #[cfg(windows)]
     {
         let mut buffer = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH

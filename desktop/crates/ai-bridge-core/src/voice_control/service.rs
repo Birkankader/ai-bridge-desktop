@@ -1,0 +1,386 @@
+//! Opening and closing voice control, and what the windows see of it.
+
+use super::hands::{Hands, HelperHands};
+use super::mind::{Mind, ProfileMind};
+use super::session::{Outside, Session};
+use super::speech::Speech;
+use super::store::Store;
+use crate::cli::console_encoding::system_locale;
+use crate::cli::Env;
+use crate::harness::launch::{agent_tools_program, missing_helper, AgentMcpChoice};
+use crate::host::Host;
+use crate::native::NativeRuntime;
+use crate::paths::Paths;
+use crate::protocol::{Envelope, MessageType};
+use crate::router::Sink;
+use crate::scheduled::{ScheduledMessage, Scheduler};
+use async_trait::async_trait;
+use serde_json::{json, Map, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// A helper that ends by itself is started again, but not one that ends as soon as it starts.
+const RESTART_AFTER: Duration = Duration::from_secs(15);
+
+struct Open {
+    session: Arc<Session>,
+    hands: Arc<HelperHands>,
+    since: Instant,
+}
+
+pub struct VoiceControl {
+    pub store: Arc<Store>,
+    pub speech: Arc<Speech>,
+    paths: Paths,
+    host: Arc<dyn Host>,
+    sink: Arc<dyn Sink>,
+    native: Arc<NativeRuntime>,
+    scheduled: Arc<Scheduler>,
+    sees: AtomicBool,
+    open: Mutex<Option<Open>>,
+}
+
+/// The languages the user may speak when they chose none: the one of the computer's region, and the
+/// one the app's pages are in. Many use programs in English and speak their own language.
+fn spoken_languages(locale: &str, page: Option<&str>) -> Vec<String> {
+    let code = |name: &str| {
+        name.split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_lowercase()
+    };
+    let mut all = vec![code(locale)];
+    all.extend(page.map(code));
+    all.retain(|language| (2..=3).contains(&language.len()));
+    all.dedup();
+    all
+}
+
+impl VoiceControl {
+    pub fn new(
+        paths: &Paths,
+        host: Arc<dyn Host>,
+        sink: Arc<dyn Sink>,
+        native: Arc<NativeRuntime>,
+        scheduled: Arc<Scheduler>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            store: Arc::new(Store::new(&paths.data_dir())),
+            speech: Speech::new(&paths.data_dir(), Arc::clone(&sink)),
+            paths: paths.clone(),
+            host,
+            sink,
+            native,
+            scheduled,
+            sees: AtomicBool::new(true),
+            open: Mutex::new(None),
+        })
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<Open>> {
+        self.open.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn session(&self) -> Option<Arc<Session>> {
+        self.slot()
+            .as_ref()
+            .filter(|open| open.hands.alive())
+            .map(|open| Arc::clone(&open.session))
+    }
+
+    /// Whether speech is turned into words here rather than by a provider, by the user's choice.
+    pub fn speech_is_local(&self) -> bool {
+        let config = self.store.config();
+        match config.speech.as_str() {
+            "local" => true,
+            "provider" => false,
+            _ => !self.provider_hears(),
+        }
+    }
+
+    fn profile(&self) -> Result<crate::native::config::Profile, String> {
+        let id = self.store.config().profile_id;
+        self.native.config.load_profile(id.as_deref())
+    }
+
+    fn provider_hears(&self) -> bool {
+        self.profile().is_ok_and(|profile| {
+            crate::native::transcription::Transcriber::for_profile(&profile).is_ok()
+        })
+    }
+
+    /// The words of a recording, by whichever engine the user's choice comes to.
+    pub async fn transcribe(
+        &self,
+        audio: &[u8],
+        mime: &str,
+        language: Option<&str>,
+    ) -> Result<String, String> {
+        let config = self.store.config();
+        let spoken = match config.language.as_str() {
+            "app" => spoken_languages(&system_locale(), language),
+            "auto" => Vec::new(),
+            code => vec![code.to_owned()],
+        };
+        if self.speech_is_local() {
+            return self
+                .speech
+                .transcribe(&config.local_model, audio, &spoken)
+                .await;
+        }
+        let profile = self.profile()?;
+        // One language can be named; which of two it was is the model's to work out.
+        let only = match spoken.as_slice() {
+            [only] => Some(only.as_str()),
+            _ => None,
+        };
+        crate::native::transcription::Transcriber::for_profile(&profile)?
+            .transcribe(audio, mime, only)
+            .await
+            .map(|text| super::speech::clean(&text))
+    }
+
+    pub fn view(&self) -> Value {
+        let session = self.session();
+        let local = self.speech_is_local();
+        let config = self.store.config();
+        json!({
+            "open": session.is_some(),
+            "session": session.map(|session| session.view()),
+            "speechReady": if local { self.speech.installed(&config.local_model) } else { self.provider_hears() },
+            "speechLocal": local,
+        })
+    }
+
+    fn push(&self) {
+        let payload = self.view().as_object().cloned().unwrap_or_else(Map::new);
+        let _ = self.sink.broadcast(Envelope::broadcast(
+            MessageType::VOICE_CONTROL_EVENT,
+            payload,
+        ));
+    }
+
+    /// Starts the helper and a session, or gives the open one.
+    pub fn start(self: &Arc<Self>) -> Result<(), String> {
+        if self.session().is_some() {
+            return Ok(());
+        }
+        let program = agent_tools_program(&Env::from_process());
+        let choice = AgentMcpChoice {
+            computer_use: true,
+            web_tools: false,
+            text_only: false,
+        };
+        if let Some(reason) = missing_helper(&program, None, choice) {
+            return Err(reason);
+        }
+        let (hands, mut inputs) = HelperHands::start(&program)?;
+        let hands = Arc::new(hands);
+        let outside = Arc::new(Around {
+            control: Arc::downgrade(self),
+        });
+        let session = Session::new(hands.clone(), outside, Arc::clone(&self.store));
+        if let Ok(profile) = self.profile() {
+            self.sees
+                .store(profile.public["imageInput"] == true, Ordering::Relaxed);
+        }
+        *self.slot() = Some(Open {
+            session: Arc::clone(&session),
+            hands: hands.clone(),
+            since: Instant::now(),
+        });
+        let control = Arc::downgrade(self);
+        let choices = self.store.config().for_helper();
+        tokio::spawn(async move {
+            let _ = hands.call("setup", choices).await;
+            let _ = hands.call("watch", json!({})).await;
+            drop(hands);
+            while let Some(input) = inputs.recv().await {
+                session.user_did(&input);
+            }
+            // The helper ended: by `close`, or by itself.
+            session.end();
+            if let Some(control) = control.upgrade() {
+                control.ended(&session);
+            }
+        });
+        if self.speech_is_local() {
+            let (speech, model) = (Arc::clone(&self.speech), self.store.config().local_model);
+            tokio::spawn(async move {
+                let _ = speech.warm(&model).await;
+            });
+        }
+        self.push();
+        Ok(())
+    }
+
+    /// The helper of [session] is gone. Closed on purpose, that was that; otherwise it starts again.
+    fn ended(self: &Arc<Self>, session: &Arc<Session>) {
+        let ran = self
+            .slot()
+            .as_ref()
+            .filter(|open| Arc::ptr_eq(&open.session, session))
+            .map(|open| open.since.elapsed());
+        if let Some(ran) = ran {
+            tracing::warn!(
+                ran = ran.as_secs(),
+                "the voice control helper ended by itself"
+            );
+            if ran >= RESTART_AFTER && self.start().is_ok() {
+                if let Some(session) = self.session() {
+                    session.restarted();
+                }
+                return;
+            }
+        }
+        self.push();
+    }
+
+    /// Gives the open helper the choices as they are now.
+    pub fn set_up(&self) {
+        let hands = self.slot().as_ref().map(|open| open.hands.clone());
+        if let Some(hands) = hands {
+            let choices = self.store.config().for_helper();
+            tokio::spawn(async move {
+                let _ = hands.call("setup", choices).await;
+            });
+        }
+    }
+
+    /// Ends the session and its helper.
+    pub fn close(&self) {
+        let open = self.slot().take();
+        if let Some(open) = open {
+            open.session.end();
+            open.hands.close();
+            self.push();
+        }
+    }
+
+    pub fn hear(&self, text: &str, spoken: bool, began: Instant) -> Result<bool, String> {
+        let session = self
+            .session()
+            .ok_or("Voice control is not open any more. Open it again.")?;
+        Ok(session.hear(text, spoken, began))
+    }
+}
+
+/// The app, as a session sees it.
+struct Around {
+    control: std::sync::Weak<VoiceControl>,
+}
+
+impl Around {
+    fn control(&self) -> Result<Arc<VoiceControl>, String> {
+        self.control
+            .upgrade()
+            .ok_or_else(|| "The app is closing.".into())
+    }
+}
+
+#[async_trait]
+impl Outside for Around {
+    fn mind(&self) -> Result<Arc<dyn Mind>, String> {
+        let control = self.control()?;
+        let profile = control
+            .profile()
+            .map_err(|reason| format!("{} {reason}", super::session::NO_MODEL))?;
+        let mind = ProfileMind::new(profile, control.store.config().model.as_deref());
+        control.sees.store(mind.sees(), Ordering::Relaxed);
+        Ok(Arc::new(mind))
+    }
+
+    fn sees(&self) -> bool {
+        self.control()
+            .is_ok_and(|control| control.sees.load(Ordering::Relaxed))
+    }
+
+    fn changed(&self, _view: Value) {
+        if let Ok(control) = self.control() {
+            control.push();
+        }
+    }
+
+    /// A chat of its own that starts now, as a task of the Scheduled tasks page does.
+    async fn hand_off(&self, task: &str) -> Result<(), String> {
+        let task = task.trim();
+        if task.is_empty() {
+            return Err("There is no task to hand over.".into());
+        }
+        let control = self.control()?;
+        let folder = control.paths.chat_dir();
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let mut message = ScheduledMessage {
+            id: uuid::Uuid::new_v4().to_string(),
+            session_id: uuid::Uuid::new_v4().to_string(),
+            send_at: crate::time::iso_now(),
+            message: task.to_owned(),
+            kind: crate::scheduled::kind::USER_SCHEDULED.to_owned(),
+            created_at: crate::time::iso_now(),
+            working_dir: Some(folder.to_string_lossy().into_owned()),
+            ..ScheduledMessage::default()
+        };
+        let title: String = task.chars().take(80).collect();
+        message.extra.insert("title".into(), json!(title));
+        control
+            .scheduled
+            .schedule_message(message)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    fn recording_file(&self) -> Result<PathBuf, String> {
+        super::recording_file()
+    }
+
+    fn hearing(&self) -> Result<String, String> {
+        let control = self.control()?;
+        if control.speech_is_local() {
+            let model = control.store.config().local_model;
+            return match control.speech.installed(&model) {
+                true => Ok(format!("whisper {model}")),
+                false => Err("The speech engine is not downloaded yet.".into()),
+            };
+        }
+        let profile = control.profile()?;
+        crate::native::transcription::Transcriber::for_profile(&profile)?;
+        Ok(profile.public["transcriptionModel"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    }
+
+    fn notify(&self, text: &str) {
+        if let Ok(control) = self.control() {
+            let (host, text) = (Arc::clone(&control.host), text.to_owned());
+            tokio::spawn(async move {
+                let _ = host.show_notification("AI Bridge", &text, None).await;
+            });
+        }
+    }
+
+    fn close(&self) {
+        if let Ok(control) = self.control() {
+            let host = Arc::clone(&control.host);
+            control.close();
+            tokio::spawn(async move {
+                let _ = host.close_voice_control().await;
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::spoken_languages;
+
+    #[test]
+    fn the_regions_language_and_the_pages_language_are_both_listened_for() {
+        assert_eq!(spoken_languages("tr-TR", Some("en")), ["tr", "en"]);
+        assert_eq!(spoken_languages("en-US", Some("en")), ["en"]);
+        assert_eq!(spoken_languages("de_DE", None), ["de"]);
+        assert_eq!(spoken_languages("", Some("tr")), ["tr"]);
+    }
+}

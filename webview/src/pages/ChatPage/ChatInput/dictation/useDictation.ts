@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type NativeProviderFile, type NativeProviderProfile } from '@/shared';
 import { openMicrophone, type OpenMicrophone } from './microphone';
+import type { VoiceSettings } from '@/pages/VoiceControlPage/types';
 import { encodeWav, toBase64 } from './wav';
 
 /**
@@ -51,7 +52,8 @@ function canListen(): boolean {
  * microphone and it stays open: every pause after speech sends what was said to the profile's
  * speech-to-text model while listening goes on. The next tap (or [stop]) closes it; what was being
  * said then still goes. [level] (0…1) follows the microphone, so a muted or wrong input shows at once.
- * A failed request stops listening, so one broken setting does not fail every phrase after it.
+ * With no profile that has one, the speech engine on this computer reads them, once the user
+ * downloaded it for voice control. A failed request stops listening, so one broken setting does not fail every phrase after it.
  */
 export function useDictation(onText: (text: string) => void, chatProfileId?: string) {
   const { send, isConnected } = useBridgeContext();
@@ -62,7 +64,16 @@ export function useDictation(onText: (text: string) => void, chatProfileId?: str
     staleTime: 30_000,
   });
   const profile = speechProfile(providers.data?.profiles ?? [], chatProfileId, providers.data?.activeProfileId);
-  const available = profile !== undefined && canListen();
+  // With no provider's model, the speech engine voice control downloaded reads the phrases.
+  const local = useQuery({
+    queryKey: [MessageType.GET_VOICE_CONTROL],
+    enabled: isConnected && providers.isSuccess && profile === undefined,
+    queryFn: () => send<VoiceSettings>(MessageType.GET_VOICE_CONTROL, {}),
+    staleTime: 30_000,
+  }).data;
+  const localModel = profile || !local?.speech?.engine ? undefined
+    : local.speech.models.find(model => model.name === local.config.localModel && model.installed)?.name;
+  const available = (profile !== undefined || localModel !== undefined) && canListen();
 
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState(0);
@@ -177,6 +188,6 @@ export function useDictation(onText: (text: string) => void, chatProfileId?: str
     toggle,
     start,
     stop,
-    model: profile?.transcriptionModel,
+    model: profile?.transcriptionModel ?? (localModel ? `Whisper ${localModel}` : undefined),
   };
 }

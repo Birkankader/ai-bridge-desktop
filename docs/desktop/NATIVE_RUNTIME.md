@@ -1534,6 +1534,40 @@ What changed:
   - once unlocked, the keyboard works again.
 - **`desktop-test` and `desktop-lint`.**
 
+## Voice control, and steps in one call — 2026-12-23
+
+[226](../features/226-voice_control/en.md). The user asked for what ChatGPT's Skydive and four open source tools (opensky, freefall, deskdive, localdive) do: their good sides in Computer use, and a button that starts controlling the computer by voice. The repositories were read, none was run, and no code was copied.
+
+**Computer use for every agent.** `run_steps` runs several of the server's own tools in one call, checks all of them before the first, stops at the first that fails and looks once at the end. `zoom`, `draw_on_screen`, `clear_drawings`, `copy_screenshot` and `record_screen` are new. Fixed waits are gone: after an action the helper waits until the picture is still, for a stated time at most (`changes.rs`). A read of the screen no longer unloads UI Automation when it ends (`CoIncrementMTAUsage`). `with_automation` used to let go of its `IUIAutomation` after `CoUninitialize`, as a temporary of its last expression, and a helper whose last apartment that was ended with an access violation; the first run of voice control on a real desktop found it.
+
+**Voice control** is the core's (`voice_control/`), not a chat of the built-in agent, because a chat's turn (journal, approvals, MCP discovery) is made for minutes and a spoken command is made for a second:
+
+- `grammar.rs` reads everyday Turkish and English commands with no model. It answers only when it understands the whole sentence.
+- `mind.rs` asks the model of the chosen profile for the rest, over the runtime's own `ModelClient`, with one picture of the window in front and its controls as a numbered list. The reply is one step a line (`steps.rs`), and each step runs as soon as its line is complete, before the reply has ended.
+- `policy.rs` judges every step before it runs, by what it presses and where. What the model says about a step can only make it ask, never let it pass. Text on the screen is data: the system message says so, and a step it caused still goes through the policy.
+- `session.rs` runs one command at a time, keeps the next ones, and gives way to the user: the helper's low-level hooks (`win_watch.rs`) tell of real input and of Escape twice, and leave out the helper's own.
+- `hands.rs` speaks to the helper's `voice-control` mode over stdio. A helper that ends by itself after 15 seconds or more is started again; one that ends sooner is told, with a button to try again.
+- `speech.rs` is whisper.cpp's server on this computer, downloaded when the user asks (pinned size and SHA-256), on `127.0.0.1` at a random port under a random path. With the language `app` it listens for two languages, the one of the computer's region and the one of the app's pages, and takes the one the engine finds more likely, leaning to the region's.
+
+- **Looking out.** "Tell me when …" keeps a `Lookout` in the session: the helper's `glance` reads the window without changing the ids of the last look, every 3 seconds at first and every 10 later, and the model is asked only when the picture changed (or after a minute). It ends when it was seen, on "stop watching", with the bar, or after two hours.
+- **One window.** The helper itself refuses a step that would leave the window (`live.rs`, `stay_home`), so neither the model nor a routine can.
+- **A separate browser** (`win_browser.rs`) is the installed Edge or Chrome with a profile of its own in the temp folder, `ai-bridge-browser-<uuid>`. It is separate from the user's sign-ins, not a sandbox. Closing voice control leaves it open; profiles nobody uses are removed at the next one.
+- **Three claps** are found in the page (`clapDetector.ts`) from the running sound, and only stop what runs.
+- **Routines** can be written in Settings, with a blank `{…}` for the words said after the name.
+- **Commands about one control** (`grammar/fields.rs`, `session/fields.rs`): writing into a field, switching a box, choosing from a menu or list, dragging, and scrolling or waiting until words show. The control is looked up by name in a fresh look; none or several of the name go to the model.
+- **A press carries its own place** (`aimed` in `win_driver.rs`). Remote Desktop puts the pointer back where the other computer has it, measured at 16 to 52 ms, and a press that only follows a movement then lands there, even one sent in the same `SendInput`. With the place in the press itself 80 of 80 test clicks arrived.
+- **Open menus and lists** are windows of their own. A look at the window in front, or at one by its handle, reads the ones open over it too (`opened_by`), once each. Agents' `window_layout` read them before; `wait_for` does now.
+- **Done means seen.** Typing into a field checks that its window is in front before the first letter and that the field's value changed after; a box that stays as it was after the click goes to the model instead of being called done.
+- **Passwords.** A password field is painted black in every picture of `look`, `glance` and Computer use's `snapshot` (`DesktopSnapshot::secrets`), nothing is typed into one, and a key pressed in one while a routine is taught is told without its letter or its key code (`of_a_secret`), until the field is left.
+- **The X of a drawing** (`Cross` in `win_marks.rs`) is the one window of the drawings that takes a click. It shows once the pointer has rested on a drawing for 350 ms. Every input the helper sends first takes it away and keeps it away for a second (`make_way`), so a click of the agent never lands on it, and `win_watch.rs` does not count a click on it as the user taking over.
+- **Notes for one program** (`Memory::app`, a process name) go with each look (`mind::show`) and not into the system message, so the cached prefix stays the same and an old look takes its notes with it.
+- **The screen** the user chose is `Config::display`, sent to the helper with `setup`. A look then reads the uppermost window on that screen. One that is not connected does not count.
+- **The token limit** (`Config::token_limit`) is checked before every request, the lookout's too. `Mind::used` adds up the usage the provider reports, or an estimate when it reports none. The built-in commands go on past it.
+- **Starting with Windows** is `Host::set_starts_with_system`: the value `AI Bridge` of the user's `Run` key, with `--minimized`. The system keeps the choice, an entry turned off in the Task Manager reads as off, and a paired device can neither read nor change it.
+- **A self check** tries the helper, the speech engine and the model, and the bar adds its microphone.
+
+macOS and Linux have no bar.
+
 ## Bypass mode — 2026-11-02
 
 `Run::bypass()` is true for `mode == "bypass"` on the root or the parent, unless plan mode holds. It takes the place of a session grant, so it goes through `policy::may_skip_approval`, and `force_card`, `.git` paths and hard-linked files still bring a card. `permission_granted` carries `scope:"mode"`, and for a command on Windows `network:true`, because the card's checkbox is otherwise the only way to get network; the sandbox itself stays. **Network in full access** (Settings › Permissions, `fullAccessNetwork` in the global settings file, read by `sandbox::full_access_network` for every command) turns that off: the command then runs in the sandbox without the network, `network:false`, and the mode line says so and names the setting. A missing key means on; a missing file, one that cannot be parsed or a value that is not a boolean means off, so a broken file never gives a command the network. With the sandbox off the setting changes nothing. MCP tool and resource calls skip their card the same way; MCP sampling keeps its own. The system message states the mode, and hooks read `permission_mode: "bypassPermissions"`.

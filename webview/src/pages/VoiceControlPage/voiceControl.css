@@ -1,0 +1,126 @@
+/* The voice control bar: a clear window as large as this card. */
+html.voice-control-window,
+html.voice-control-window body,
+html.voice-control-window #root { background: transparent !important; overflow: hidden; }
+
+.voice-bar { width: 460px; padding: 6px 10px 14px; color: rgb(var(--text-primary-rgb)); user-select: none; }
+.voice-bar__card {
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 18px;
+  background: rgb(var(--surface-overlay-rgb));
+  box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.45);
+}
+.voice-bar__row { display: flex; align-items: center; gap: 2px; padding: 7px 8px 7px 8px; cursor: default; }
+.voice-bar__words { display: flex; flex: 1; flex-direction: column; min-width: 0; margin-inline: 8px 4px; }
+.voice-bar__headline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-body); font-weight: 600; line-height: 1.35; }
+.voice-bar__command { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-caption); line-height: 1.35; color: rgb(var(--text-secondary-rgb)); }
+.voice-bar__part { padding: 9px 14px; border-top: 1px solid rgb(var(--border-default-rgb) / 0.6); font-size: var(--font-body); line-height: 1.5; }
+.voice-bar__trouble { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--state-error-fg); }
+.voice-bar__setup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.voice-bar__setup > span:first-child { flex: 1; min-width: 200px; }
+.voice-bar__setup progress { width: 100%; height: 5px; accent-color: rgb(var(--accent-primary-rgb)); }
+.voice-bar__question { display: grid; gap: 8px; background: rgb(var(--accent-primary-rgb) / 0.08); }
+.voice-bar__answer { max-height: 168px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.voice-bar__said { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.voice-bar__check { display: grid; gap: 5px; }
+.voice-bar__check li { display: flex; align-items: flex-start; gap: 7px; overflow-wrap: anywhere; }
+.voice-bar__check svg { flex: none; width: 16px; height: 16px; margin-top: 3px; color: var(--state-error-fg); }
+.voice-bar__check li[data-ok='true'] svg { color: #3fae6c; }
+.voice-bar__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.voice-bar__chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 4px 2px 10px;
+  border-radius: 999px; background: rgb(var(--accent-primary-rgb) / 0.12); font-size: var(--font-caption);
+}
+.voice-bar__chip > svg { flex: none; width: 14px; height: 14px; }
+.voice-bar__chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-bar__field { width: 100%; background: transparent; outline: none; font-size: var(--font-body); }
+.voice-bar__more { display: grid; gap: 8px; }
+.voice-bar__log, .voice-bar__tries { display: grid; gap: 3px; max-height: 190px; overflow-y: auto; font-size: var(--font-caption); color: rgb(var(--text-secondary-rgb)); }
+.voice-bar__log li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-bar__log li[data-kind='you'] { color: rgb(var(--text-primary-rgb)); font-weight: 600; margin-top: 4px; }
+.voice-bar__log li[data-kind='did'] { padding-inline-start: 12px; }
+.voice-bar__log li[data-kind='said'] { color: rgb(var(--text-primary-rgb)); white-space: normal; }
+.voice-bar__log li[data-kind='error'] { color: var(--state-error-fg); white-space: normal; }
+.voice-bar__log li[data-kind='note'] { font-style: italic; }
+
+/* The bar's own looks. Each sets the theme's colours again, so everything inside follows. */
+.voice-bar:is([data-skin='dark'], [data-skin='colour']) {
+  --surface-overlay-rgb: 24 25 30;
+  --surface-hover-rgb: 46 48 56;
+  --text-primary-rgb: 243 244 247;
+  --text-secondary-rgb: 183 187 197;
+  --text-tertiary-rgb: 146 151 163;
+  --border-default-rgb: 62 65 75;
+  --border-control-rgb: 82 86 98;
+  --state-error-fg: #ff8f8f;
+}
+.voice-bar[data-skin='light'] {
+  --surface-overlay-rgb: 255 255 255;
+  --surface-hover-rgb: 235 237 241;
+  --text-primary-rgb: 27 29 35;
+  --text-secondary-rgb: 83 88 99;
+  --text-tertiary-rgb: 108 113 125;
+  --border-default-rgb: 213 217 224;
+  --border-control-rgb: 176 182 193;
+  --state-error-fg: #b3261e;
+}
+.voice-bar[data-skin='colour'] {
+  --text-secondary-rgb: 226 228 240;
+  --text-tertiary-rgb: 205 208 226;
+  --surface-hover-rgb: 88 82 150;
+  --border-default-rgb: 132 126 196;
+  --accent-primary-rgb: 255 255 255;
+}
+.voice-bar[data-skin='colour'] .voice-bar__card { background: linear-gradient(120deg, #3b3a8f, #6a3f97 60%, #8a3f7f); }
+
+/* The orb: the microphone, and at a glance what the app is doing. */
+.voice-orb {
+  --voice-level: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: #fff;
+  background-image: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+  transition: filter 0.2s, opacity 0.2s;
+}
+.voice-orb svg { width: 17px; height: 17px; }
+.voice-orb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: inherit;
+  opacity: 0.35;
+  transform: scale(calc(1 + var(--voice-level) * 0.22));
+  transition: transform 0.08s linear;
+}
+.voice-bar__card { isolation: isolate; }
+.voice-orb:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
+.voice-orb[data-orb='muted'] { background-image: none; background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-tertiary-rgb)); }
+.voice-orb[data-orb='muted']::after {
+  content: ''; position: absolute; width: 22px; height: 2px; border-radius: 2px; background: currentcolor; rotate: 45deg;
+}
+.voice-orb[data-orb='hearing'] { filter: brightness(1.15) saturate(1.2); }
+.voice-orb[data-orb='asking'] { background-image: linear-gradient(135deg, #f0a43a, #e0731d); }
+.voice-orb[data-orb='recording'] { background-image: linear-gradient(135deg, #f05a5a, #c92f3d); }
+.voice-orb:is([data-orb='thinking'], [data-orb='acting'], [data-orb='waiting'])::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 2px solid rgb(255 255 255 / 0.25);
+  border-top-color: #fff;
+  border-radius: inherit;
+  animation: voice-orb-turn 0.9s linear infinite;
+}
+@keyframes voice-orb-turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb::before { transform: none; }
+  .voice-orb::after { animation: none !important; }
+}
+.low-resource .voice-orb::after { animation: none; }
