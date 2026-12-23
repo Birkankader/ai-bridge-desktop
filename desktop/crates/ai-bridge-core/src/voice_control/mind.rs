@@ -8,8 +8,8 @@ use crate::native::provider;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// A step on its way to the hands: which `act` call of the reply it is of, and the step.
@@ -22,6 +22,8 @@ pub struct Reply {
     pub text: String,
     /// The calls in order: id, name, arguments.
     pub calls: Vec<(String, String, Value)>,
+    /// The user heard the text already, in the model's own voice.
+    pub spoken: bool,
 }
 
 #[async_trait]
@@ -44,14 +46,59 @@ pub trait Mind: Send + Sync {
     ) -> Result<String, String>;
     /// The model's name.
     fn name(&self) -> String;
-    /// The tokens its answers used so far, what was read and what was written.
-    fn used(&self) -> u64 {
-        0
+    /// The tokens its answers used so far.
+    fn used(&self) -> Used {
+        Used::default()
+    }
+    /// Whether it hears the user itself ([`super::live`]). The rest is for such a mind alone.
+    fn hears(&self) -> bool {
+        false
+    }
+    /// More of the user's voice, as they speak: 16-bit samples, 16,000 a second.
+    fn hear(&self, _pcm: &[u8]) {}
+    /// The screen while the user still speaks.
+    fn watch(&self, _text: &str, _picture: Option<&str>) {}
+    /// The user's words, when it says what it heard.
+    fn heard(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Tokens a model read and wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Used {
+    pub read: u64,
+    pub written: u64,
+}
+
+impl Used {
+    pub fn total(self) -> u64 {
+        self.read + self.written
+    }
+
+    /// What they cost, by the prices the user gave for a million tokens. What came from the
+    /// provider's cache counts as read in full, so the sum is rather too high than too low.
+    pub fn cost(self, price_read: f64, price_written: f64) -> f64 {
+        (self.read as f64 * price_read + self.written as f64 * price_written) / 1_000_000.0
+    }
+
+    pub fn add(&mut self, more: Used) {
+        self.read += more.read;
+        self.written += more.written;
+    }
+
+    /// What came after `before`.
+    pub fn since(self, before: Used) -> Used {
+        Used {
+            read: self.read.saturating_sub(before.read),
+            written: self.written.saturating_sub(before.written),
+        }
     }
 }
 
 /// About how many tokens a request is, for a server that does not say: a limit must hold there too.
-fn guess(messages: &[Value]) -> u64 {
+/// The answer is measured the same way, by [`guess_written`].
+pub(super) fn guess(messages: &[Value]) -> u64 {
     let part = |part: &Value| match part["text"].as_str() {
         Some(text) => text.chars().count() as u64 / 4,
         // A picture.
@@ -67,25 +114,32 @@ fn guess(messages: &[Value]) -> u64 {
         .sum()
 }
 
+pub(super) fn guess_written(answer: &Value) -> u64 {
+    let mut answer = answer.clone();
+    if let Some(answer) = answer.as_object_mut() {
+        answer.retain(|key, _| ["content", "tool_calls"].contains(&key.as_str()));
+    }
+    answer.to_string().chars().count() as u64 / 4
+}
+
 /// The model of a provider profile.
 pub struct ProfileMind {
     profile: Profile,
-    used: AtomicU64,
+    used: Mutex<Used>,
 }
 
 /// The tokens of one request, by the names of either protocol; a server uses one's.
-fn tokens_of(usage: &Value) -> u64 {
-    [
-        "input_tokens",
-        "cache_read_input_tokens",
-        "cache_creation_input_tokens",
-        "output_tokens",
-        "prompt_tokens",
-        "completion_tokens",
-    ]
-    .iter()
-    .filter_map(|name| usage[name].as_u64())
-    .sum()
+pub(super) fn tokens_of(usage: &Value) -> Used {
+    let sum = |names: &[&str]| names.iter().filter_map(|name| usage[name].as_u64()).sum();
+    Used {
+        read: sum(&[
+            "input_tokens",
+            "cache_read_input_tokens",
+            "cache_creation_input_tokens",
+            "prompt_tokens",
+        ]),
+        written: sum(&["output_tokens", "completion_tokens"]),
+    }
 }
 
 impl ProfileMind {
@@ -100,8 +154,20 @@ impl ProfileMind {
         }
         Self {
             profile,
-            used: AtomicU64::new(0),
+            used: Mutex::default(),
         }
+    }
+
+    /// Counts one request: what the server `reported`, or a guess when it said nothing.
+    fn count(&self, reported: Option<Used>, asked: u64, answer: &Result<Value, String>) {
+        let used = reported.unwrap_or_else(|| Used {
+            read: asked,
+            written: answer.as_ref().map_or(0, guess_written),
+        });
+        self.used
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .add(used);
     }
 }
 
@@ -123,7 +189,7 @@ impl Mind for ProfileMind {
         let mut acts = 0;
         let mut given = 0usize;
         // Each report of a request holds all of it so far.
-        let mut used = guess(&messages);
+        let (asked, mut used) = (guess(&messages), None);
         let message = provider::stream_chat(
             &self.profile,
             session,
@@ -133,7 +199,7 @@ impl Mind for ProfileMind {
             cancel,
             |event, frame| {
                 if event["type"] == "usage" {
-                    used = tokens_of(&event["usage"]);
+                    used = Some(tokens_of(&event["usage"]));
                 }
                 // A second try would write its steps again, after the first ones ran.
                 if event["type"] == "provider_retry" && given > 0 {
@@ -165,7 +231,7 @@ impl Mind for ProfileMind {
             },
         )
         .await;
-        self.used.fetch_add(used, Ordering::Relaxed);
+        self.count(used, asked, &message);
         message.map(read_reply)
     }
 
@@ -175,7 +241,7 @@ impl Mind for ProfileMind {
         messages: Vec<Value>,
         cancel: Arc<AtomicBool>,
     ) -> Result<String, String> {
-        let mut used = guess(&messages);
+        let (asked, mut used) = (guess(&messages), None);
         let message = provider::stream_chat(
             &self.profile,
             session,
@@ -185,18 +251,18 @@ impl Mind for ProfileMind {
             cancel,
             |event, _| {
                 if event["type"] == "usage" {
-                    used = tokens_of(&event["usage"]);
+                    used = Some(tokens_of(&event["usage"]));
                 }
                 Ok(())
             },
         )
         .await;
-        self.used.fetch_add(used, Ordering::Relaxed);
+        self.count(used, asked, &message);
         message.map(|message| read_reply(message).text)
     }
 
-    fn used(&self) -> u64 {
-        self.used.load(Ordering::Relaxed)
+    fn used(&self) -> Used {
+        *self.used.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn name(&self) -> String {
@@ -232,6 +298,7 @@ pub fn read_reply(message: Value) -> Reply {
             .to_owned(),
         calls,
         message,
+        spoken: false,
     }
 }
 
@@ -356,6 +423,47 @@ Your text and `finish` are read out: plain spoken words in the user's language, 
         "\n\nNow: {now}. The computer runs {}.",
         std::env::consts::OS
     ));
+    text
+}
+
+/// What a model that hears the user is told besides.
+pub fn live_note(config: &Config) -> String {
+    let mut text = String::from(
+        "\n\nYou hear the user yourself, and see their screen while they speak: go by the sound, and by what they point at with the pointer when they say `this` or `here`.",
+    );
+    if config.speak {
+        text.push_str(" Your own voice is what answers. Before an `act` call say one very short sentence about it, then make the call in the same reply. When nothing needs checking set `finish` to an empty text: what you said is the answer. Never say the same twice, and never read out what is on the screen unless asked.");
+    }
+    let wake = config.wake_word.trim();
+    if !wake.is_empty() {
+        text.push_str(&format!(" The user says {wake:?} first when they speak to you: unless the words begin with it, or clearly go on with what you two just talked about, call ignore_speech."));
+    }
+    text
+}
+
+/// A user message whose words are in its sound; `read` is what speech recognition made of it.
+pub fn in_sound(read: &str) -> String {
+    match read.is_empty() {
+        true => "(The user's words are in the sound.)".into(),
+        false => format!(
+            "(The user's words are in the sound. Speech recognition read: \"{}\")",
+            plain(read, 1_000)
+        ),
+    }
+}
+
+/// The screen while the user speaks: the controls come with the look after it.
+pub fn glimpse(look: &Value) -> String {
+    let window = &look["window"];
+    let mut text = format!(
+        "(The screen while the user speaks. Front window: \"{}\" ({}).",
+        plain(window["title"].as_str().unwrap_or("none"), 160),
+        plain(window["process"].as_str().unwrap_or("unknown"), 60),
+    );
+    if let (Some(x), Some(y)) = (look["cursor"]["x"].as_i64(), look["cursor"]["y"].as_i64()) {
+        text.push_str(&format!(" Pointer now at ({x},{y})."));
+    }
+    text.push(')');
     text
 }
 
@@ -553,9 +661,22 @@ mod tests {
             json!({ "input_tokens": 100, "cache_read_input_tokens": 900, "output_tokens": 20 });
         let chat = json!({ "prompt_tokens": 1000, "completion_tokens": 20, "total_tokens": 1020,
             "prompt_tokens_details": { "cached_tokens": 900 } });
-        assert_eq!(tokens_of(&messages), 1020);
-        assert_eq!(tokens_of(&chat), 1020);
-        assert_eq!(tokens_of(&Value::Null), 0);
+        let used = Used {
+            read: 1000,
+            written: 20,
+        };
+        assert_eq!(tokens_of(&messages), used);
+        assert_eq!(tokens_of(&chat), used);
+        assert_eq!(tokens_of(&Value::Null), Used::default());
+        assert_eq!(used.total(), 1020);
+        assert!((used.cost(3.0, 15.0) - 0.0033).abs() < 1e-12);
+    }
+
+    #[test]
+    fn an_answer_whose_server_reports_nothing_is_guessed_by_its_words() {
+        let answer =
+            json!({ "role": "assistant", "content": "a".repeat(400), "other": "b".repeat(4_000) });
+        assert!((100..110).contains(&guess_written(&answer)));
     }
 
     #[test]

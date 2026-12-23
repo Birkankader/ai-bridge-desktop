@@ -778,6 +778,7 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::FOCUS_VOICE_CONTROL,
             MessageType::START_VOICE_CONTROL,
             MessageType::SEND_VOICE_COMMAND,
+            MessageType::SEND_VOICE_AUDIO,
             MessageType::CONTROL_VOICE,
             MessageType::SAVE_VOICE_CONTROL,
             MessageType::INSTALL_SPEECH_ENGINE,

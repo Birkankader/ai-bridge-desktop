@@ -78,6 +78,7 @@ pub(super) async fn focus(ctx: Ctx, request: Envelope) -> HandlerResult {
 /// `START_VOICE_CONTROL`: the bar is there; start the helper that sees and moves the desktop.
 pub(super) async fn start(ctx: Ctx, request: Envelope) -> HandlerResult {
     let control = &ctx.services.voice_control;
+    control.attend(&ctx.connection);
     done(
         &ctx,
         &request,
@@ -93,19 +94,62 @@ pub(super) async fn command(ctx: Ctx, request: Envelope) -> HandlerResult {
     };
     let text: String = text.chars().take(4_000).collect();
     let spoken = request.payload_value("spoken") == Some(&Value::Bool(true));
-    let ago = request
-        .payload_value("beganAgoMs")
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
-        .min(120_000);
-    let now = Instant::now();
-    let began = now.checked_sub(Duration::from_millis(ago)).unwrap_or(now);
+    let began = began(&request);
     let result = ctx.services.voice_control.hear(&text, spoken, began);
     done(
         &ctx,
         &request,
         result.map(|taken| object(json!({ "taken": taken }))),
     )
+}
+
+/// When the user began to say what `request` carries.
+fn began(request: &Envelope) -> Instant {
+    let ago = request
+        .payload_value("beganAgoMs")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(120_000);
+    let now = Instant::now();
+    now.checked_sub(Duration::from_millis(ago)).unwrap_or(now)
+}
+
+/// `SEND_VOICE_AUDIO`: speech for a live model. The bar sends one after another, each once the one
+/// before was answered.
+pub(super) async fn audio(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(session) = ctx.services.voice_control.session() else {
+        ctx.error(
+            &request,
+            "Voice control is not open any more. Open it again.",
+        );
+        return Ok(());
+    };
+    if let Some(audio) = request.payload_non_empty_str("audio") {
+        use base64::Engine;
+        let Ok(pcm) = base64::engine::general_purpose::STANDARD.decode(audio) else {
+            ctx.error(&request, "The sound is not valid.");
+            return Ok(());
+        };
+        if request.payload_str("state") == Some("begin") {
+            session.voice_begins();
+        }
+        session.voice_goes_on(&pcm);
+    }
+    let text = request.payload_non_empty_str("text");
+    let taken = match request.payload_str("state").unwrap_or_default() {
+        "end" => session.voice_ends(text, began(&request)),
+        "drop" => {
+            session.voice_drops();
+            false
+        }
+        "words" => {
+            session.voice_words(text.unwrap_or_default());
+            true
+        }
+        _ => true,
+    };
+    ctx.ack(&request, object(json!({ "taken": taken })));
+    Ok(())
 }
 
 /// `CONTROL_VOICE`: the bar's buttons.

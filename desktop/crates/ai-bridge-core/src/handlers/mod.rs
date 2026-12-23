@@ -953,6 +953,7 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::FOCUS_VOICE_CONTROL, voice_control::focus)
         .register(MessageType::START_VOICE_CONTROL, voice_control::start)
         .register(MessageType::SEND_VOICE_COMMAND, voice_control::command)
+        .register(MessageType::SEND_VOICE_AUDIO, voice_control::audio)
         .register(MessageType::CONTROL_VOICE, voice_control::control)
         .register(MessageType::GET_VOICE_CONTROL, voice_control::get)
         .register(MessageType::SAVE_VOICE_CONTROL, voice_control::save)

@@ -4,6 +4,7 @@ import { MessageType } from '@/shared';
 import { resample } from '../ChatPage/ChatInput/dictation/phrases';
 import { encodeWav, SPEECH_SAMPLE_RATE, toBase64 } from '../ChatPage/ChatInput/dictation/wav';
 import { ClapDetector } from './clapDetector';
+import { LiveVoice } from './liveVoice';
 import { openMicrophone } from './microphones';
 import { rmsOf, VoiceCutter } from './voiceCutter';
 
@@ -17,24 +18,43 @@ export type MicrophoneProblem = '' | 'denied' | 'no-microphone' | (string & {});
 interface Transcript { status: 'ok' | 'error'; text?: string; message?: string; complete?: boolean }
 
 export interface VoiceEvents {
-  /** The user began to speak. */
-  onBegin(): void;
+  /** The user began to speak; `live` when it goes to a model that hears it. */
+  onBegin(live: boolean): void;
+  /** That speech is over, whatever became of it. */
+  onOver(): void;
   /** Their words, and when they began to say them (`Date.now()`). */
   onWords(text: string, beganAt: number): void;
   onProblem(message: string): void;
   /** Three claps. `true` when they were for us, so they are not read as words. */
   onClaps(): boolean;
+  /** Whether what begins now goes to the live model. */
+  toLive(): boolean;
+  /** Whether its words must be known before that model answers, because a wake word is set. */
+  needsWords(): boolean;
+  /** Whether the words are the app's own answer, back from the speakers. */
+  isEcho(text: string): boolean;
+  /** The live model has all of it; `taken` is false when it was not said to the app. */
+  onLive(taken: boolean): void;
 }
 
 /** One utterance under way: every try to read it carries its number, so a late answer is known. */
-interface Utterance { id: number; beganAt: number; taken: boolean; early: Promise<Transcript> | null }
+interface Utterance {
+  id: number;
+  beganAt: number;
+  taken: boolean;
+  early: Promise<Transcript> | null;
+  /** What `early` came to, once it is there. */
+  words: Transcript | null;
+  live: boolean;
+}
 
 /**
  * Listens all the time while [on], and hands over what was said. At a short pause the words are read
- * already: a whole command goes at once; anything else waits for the longer pause, with its words
- * ready by then.
+ * already, when speech-to-text is there ([reads]): a whole command goes at once; anything else waits
+ * for the longer pause, with its words ready by then. For a live model the sound itself goes to the
+ * core as it is spoken.
  */
-export function useVoice(on: boolean, language: string, microphone: string, events: VoiceEvents) {
+export function useVoice(on: boolean, reads: boolean, language: string, microphone: string, events: VoiceEvents) {
   const { send } = useBridgeContext();
   const [level, setLevel] = useState(0);
   const [speaking, setSpeaking] = useState(false);
@@ -49,6 +69,9 @@ export function useVoice(on: boolean, language: string, microphone: string, even
   eventsRef.current = events;
   const languageRef = useRef(language);
   languageRef.current = language;
+  const readsRef = useRef(reads);
+  readsRef.current = reads;
+  const guardedRef = useRef(false);
   const nextId = useRef(0);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -77,15 +100,52 @@ export function useVoice(on: boolean, language: string, microphone: string, even
     if (!listening) return undefined;
     let over = false;
     let close = () => { over = true; };
-    let utterance: Utterance = { id: 0, beganAt: 0, taken: true, early: null };
+    let utterance: Utterance = { id: 0, beganAt: 0, taken: true, early: null, words: null, live: false };
+    /** The live utterance that ended last: late words are only ever its. */
+    let ended = 0;
+    const live = new LiveVoice(
+      audio => send<{ taken: boolean }>(MessageType.SEND_VOICE_AUDIO, { ...audio }),
+      failure => { if (mountedRef.current) eventsRef.current.onProblem(failure instanceof Error ? failure.message : String(failure)); },
+    );
     /** Words are handed over in the order they were said. */
     let order = Promise.resolve();
+
+    /** Nothing is said any more, unless the user speaks again already: then that one tells its end. */
+    const isOver = (from: Utterance) => {
+      if (mountedRef.current && utterance === from) eventsRef.current.onOver();
+    };
 
     const take = (from: Utterance, transcript: Transcript) => {
       if (from.taken || !mountedRef.current) return;
       from.taken = true;
       if (transcript.status === 'error') eventsRef.current.onProblem(transcript.message ?? '');
       else if (transcript.text?.trim()) eventsRef.current.onWords(transcript.text.trim(), from.beganAt);
+      isOver(from);
+    };
+
+    /** The live model may answer now. It is told the words too, when they are known. */
+    const finish = async (from: Utterance, reading: Promise<Transcript> | null) => {
+      const known = from.words ?? (reading && eventsRef.current.needsWords() ? await reading : null);
+      if (utterance !== from && utterance.live) {
+        // The core has the sound of the next speech by now, so only the words of this one are left.
+        const late = known ?? await reading;
+        const words = late?.status === 'ok' ? late.text?.trim() : '';
+        if (words && mountedRef.current) eventsRef.current.onWords(words, from.beganAt);
+        return;
+      }
+      const text = known?.status === 'ok' ? known.text?.trim() ?? '' : undefined;
+      if (text === '' || (text && eventsRef.current.isEcho(text))) live.drop();
+      else {
+        if (text === undefined) {
+          void reading?.then(late => {
+            const words = late.status === 'ok' ? late.text?.trim() : '';
+            if (words && ended === from.id) live.words(words);
+          });
+        }
+        const taken = await live.end(text, from.beganAt);
+        if (mountedRef.current) eventsRef.current.onLive(taken);
+      }
+      isOver(from);
     };
 
     const open = async (rate: number) => {
@@ -95,17 +155,24 @@ export function useVoice(on: boolean, language: string, microphone: string, even
         onBegin() {
           lastSpeech = Date.now();
           nextId.current += 1;
-          utterance = { id: nextId.current, beganAt: Date.now(), taken: false, early: null };
+          utterance = { id: nextId.current, beganAt: Date.now(), taken: false, early: null, words: null, live: eventsRef.current.toLive() };
+          if (utterance.live) live.begin();
           setSpeaking(true);
-          eventsRef.current.onBegin();
+          eventsRef.current.onBegin(utterance.live);
+        },
+        onSound(samples) {
+          if (utterance.live && !utterance.taken) live.push(samplesOf(samples));
         },
         onPause(samples) {
+          if (!readsRef.current) return;
           const mine = utterance;
           const early = read(samplesOf(samples));
           mine.early = early;
           void early.then(transcript => {
+            if (mine.early === early) mine.words = transcript;
             // Speech that went on makes these words only a part.
             if (!mountedRef.current || mine.early !== early || mine.taken || !transcript.complete || utterance !== mine) return;
+            if (mine.live) live.drop();
             order = order.then(() => take(mine, transcript));
             cutter.drop();
             setSpeaking(false);
@@ -113,14 +180,24 @@ export function useVoice(on: boolean, language: string, microphone: string, even
         },
         onResume() {
           utterance.early = null;
+          utterance.words = null;
         },
         onEnd(samples) {
           lastSpeech = Date.now();
           setSpeaking(false);
           const mine = utterance;
-          if (mine.taken || !samples) return;
-          const words = mine.early ?? read(samplesOf(samples));
-          order = order.then(async () => take(mine, await words));
+          if (mine.taken) return;
+          if (!samples) {
+            if (mine.live) live.drop();
+            eventsRef.current.onOver();
+            return;
+          }
+          const words = mine.early ?? (readsRef.current ? read(samplesOf(samples)) : null);
+          if (mine.live) {
+            mine.taken = true;
+            ended = mine.id;
+            order = order.then(() => finish(mine, words));
+          } else if (words) order = order.then(async () => take(mine, await words));
         },
       });
       return { cutter, quietFor: () => Date.now() - lastSpeech };
@@ -154,11 +231,14 @@ export function useVoice(on: boolean, language: string, microphone: string, even
       cutterRef.current = cutter;
       const claps = new ClapDetector(context.sampleRate, () => {
         if (!eventsRef.current.onClaps()) return;
+        if (utterance.live && !utterance.taken) live.drop();
         utterance.taken = true;
+        eventsRef.current.onOver();
         cutter.drop();
         setSpeaking(false);
       });
       if (heldRef.current) cutter.hold();
+      cutter.guard(guardedRef.current);
       const source = context.createMediaStreamSource(stream);
       // Deprecated in favour of AudioWorklet, which the page's content policy would have to allow
       // (`dictation/microphone.ts` says the same). It goes on while the window is in the background.
@@ -184,6 +264,8 @@ export function useVoice(on: boolean, language: string, microphone: string, even
       stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!over) setProblem('no-microphone'); });
       close = () => {
         over = true;
+        if (utterance.live && !utterance.taken) live.drop();
+        utterance.taken = true;
         processor.onaudioprocess = null;
         source.disconnect();
         processor.disconnect();
@@ -198,7 +280,7 @@ export function useVoice(on: boolean, language: string, microphone: string, even
       else if (context.state === 'suspended') await context.resume().catch(() => undefined);
     })();
     return () => close();
-  }, [listening, read, microphone]);
+  }, [listening, read, microphone, send]);
 
   /** The key is held: listen now, until it is let go. */
   const hold = useCallback(() => {
@@ -214,5 +296,11 @@ export function useVoice(on: boolean, language: string, microphone: string, even
     setHeld(false);
   }, []);
 
-  return { level, speaking, reading: reading > 0, problem, device, asleep, held, wakeUp: useCallback(() => setAsleep(false), []), hold, release };
+  /** The app speaks, or is done: its own voice must not count as the user's. */
+  const guard = useCallback((speaks: boolean) => {
+    guardedRef.current = speaks;
+    cutterRef.current?.guard(speaks);
+  }, []);
+
+  return { level, speaking, reading: reading > 0, problem, device, asleep, held, wakeUp: useCallback(() => setAsleep(false), []), hold, release, guard };
 }

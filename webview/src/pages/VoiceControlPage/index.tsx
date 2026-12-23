@@ -8,11 +8,12 @@ import { Tabs } from '@/components/Tabs';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
-import { SpokenReply } from './spokenReply';
+import { isEcho, SpokenReply } from './spokenReply';
 import { stepText } from './stepText';
 import { VOICE_MODES, type VoiceCheck, type VoiceLogEntry, type VoicePhase, type VoiceSession, type VoiceState } from './types';
 import { useVoice } from './useVoice';
 import { useVoiceSettings } from './useVoiceSettings';
+import { VoicePlayer } from './voicePlayer';
 import './voiceControl.css';
 
 /** How long a line such as "not said to me" stays. */
@@ -23,7 +24,7 @@ function megabytes(bytes: number): string {
 }
 
 /** What the bar says about the moment, in one line. */
-function useHeadline(session: VoiceSession | null, voice: ReturnType<typeof useVoice>, muted: boolean, speechReady: boolean): string {
+function useHeadline(session: VoiceSession | null, voice: ReturnType<typeof useVoice>, muted: boolean, hears: boolean, aloud: boolean): string {
   const { t } = useTranslation('voice');
   const phase: VoicePhase = session?.phase ?? 'idle';
   if (voice.held) return t('bar.held');
@@ -34,11 +35,12 @@ function useHeadline(session: VoiceSession | null, voice: ReturnType<typeof useV
   if (phase === 'waiting') return stepText(t, session?.step) || t('bar.waiting');
   if (phase === 'acting') return stepText(t, session?.step) || t('bar.acting');
   if (voice.speaking) return t('bar.hearing');
+  if (aloud && ['idle', 'thinking'].includes(phase)) return t('bar.speaking');
   if (voice.reading) return t('bar.reading');
   if (phase === 'thinking') return t('bar.thinking');
   if (session?.learning) return t('bar.learning', { name: session.learning.name, count: session.learning.steps });
   if (session?.dictating) return t('bar.dictating');
-  if (!speechReady) return t('bar.ready');
+  if (!hears) return t('bar.ready');
   if (voice.asleep) return t('bar.asleep');
   return t(muted ? 'bar.muted' : 'bar.listening');
 }
@@ -54,7 +56,7 @@ function LogLine({ entry }: { entry: VoiceLogEntry }) {
     : entry.kind === 'note' ? t(`note.${entry.code as 'stopped'}`, { defaultValue: entry.code ?? '', text: entry.text ?? '' })
     : entry.kind === 'check' ? t('check.title')
     : entry.kind === 'error' ? troubleText(t, entry)
-    : entry.text ?? '';
+    : entry.text || (entry.kind === 'you' ? t('bar.byVoice') : '');
   return <li data-kind={entry.kind} title={text.length > 70 ? text : undefined}>{text}</li>;
 }
 
@@ -98,6 +100,17 @@ export function VoiceControlPage() {
   const config = data?.config;
   const session = state?.session ?? null;
   const reply = useMemo(() => new SpokenReply(), []);
+  /** The live model's voice; when it was last heard, null while it speaks. */
+  const [aloud, setAloud] = useState(false);
+  const aloudAt = useRef<number | null>(0);
+  const player = useMemo(() => new VoicePlayer(speaks => {
+    aloudAt.current = speaks ? null : Date.now();
+    setAloud(speaks);
+  }), []);
+  useEffect(() => {
+    player.hush(false);
+    return () => player.close();
+  }, [player]);
 
   const control = useCallback((action: string, more: Record<string, unknown> = {}) => {
     send(MessageType.CONTROL_VOICE, { action, ...more }).catch((failure: unknown) => {
@@ -120,22 +133,44 @@ export function VoiceControlPage() {
       .catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : String(failure)));
   }, [send, t, config?.wakeWord]);
 
+  const lastSaid = [...session?.log ?? []].reverse().find(entry => entry.kind === 'said');
+  const ownVoice = (text: string) => reply.hears(text)
+    || ((aloudAt.current === null || Date.now() - aloudAt.current < 4_000) && isEcho(text, lastSaid?.text ?? ''));
+
   const speechReady = state?.speechReady ?? false;
-  const voice = useVoice(Boolean(state?.open) && speechReady && !muted, language, config?.microphone ?? '', {
-    onBegin() { control('listening'); },
+  const live = state?.live ?? false;
+  const hears = speechReady || live;
+  const voice = useVoice(Boolean(state?.open) && hears && !muted, speechReady, language, config?.microphone ?? '', {
+    // The core knows of speech for a live model from the speech itself.
+    onBegin(toLive) {
+      player.hush(true);
+      if (!toLive) control('listening');
+    },
+    onOver() { player.hush(false); },
+    // Words answer a question, are typed or are learned; while something runs they are enough too.
+    toLive: () => live && (!speechReady || (session?.phase === 'idle' && !session.question && !session.dictating && !session.learning)),
+    needsWords: () => Boolean(config?.wakeWord),
+    isEcho: ownVoice,
+    onLive(taken) {
+      reply.stop();
+      setProblem('');
+      if (!taken && config?.wakeWord) setNote(t('bar.noWakeWord', { word: config.wakeWord }));
+    },
     onWords(text, beganAt) {
-      if (reply.hears(text)) return;
+      if (ownVoice(text)) return;
       reply.stop();
       say(text, true, beganAt);
     },
     onProblem: setProblem,
     onClaps() {
       if (!config?.clapStop) return false;
+      player.stop();
       if (session && session.phase !== 'idle') control('stop');
       return true;
     },
   });
-  const { hold, release } = voice;
+  const { hold, release, guard } = voice;
+  useEffect(() => guard(aloud), [guard, aloud]);
 
   useEffect(() => subscribe(MessageType.VOICE_CONTROL_EVENT, message => {
     const payload = message.payload as Partial<VoiceState> & { talk?: 'down' | 'up' } | undefined;
@@ -143,14 +178,18 @@ export function VoiceControlPage() {
       if (payload.talk === 'down') { reply.stop(); hold(); } else release();
     } else if (payload && 'open' in payload) setState(payload as VoiceState);
   }), [subscribe, hold, release, reply]);
+  useEffect(() => subscribe(MessageType.PLAY_VOICE_AUDIO, message => {
+    const { audio, stop } = (message.payload ?? {}) as { audio?: string; stop?: boolean };
+    if (stop) player.stop();
+    else if (audio) player.play(audio);
+  }), [subscribe, player]);
 
-  // The app speaks its answers when the user asked for that.
-  const lastSaid = [...session?.log ?? []].reverse().find(entry => entry.kind === 'said');
+  // The app speaks its answers when the user asked for that; a live model did so itself.
   const saidId = useRef<number | null>(null);
   useEffect(() => {
     if (!lastSaid || saidId.current === lastSaid.id) return;
     saidId.current = lastSaid.id;
-    if (config?.speak) reply.say(lastSaid.text ?? '', language);
+    if (config?.speak && !lastSaid.spoken) reply.say(lastSaid.text ?? '', language);
   }, [lastSaid, config?.speak, language, reply]);
   useEffect(() => { if (session?.phase === 'thinking' || !config?.speak) reply.stop(); }, [session?.phase, config?.speak, reply]);
   useEffect(() => () => reply.stop(), [reply]);
@@ -204,7 +243,7 @@ export function VoiceControlPage() {
   };
 
   const close = () => { void send(MessageType.CLOSE_VOICE_CONTROL, {}).catch(() => undefined); };
-  const headline = useHeadline(session, voice, muted, speechReady);
+  const headline = useHeadline(session, voice, muted, hears, aloud);
   const phase = session?.phase ?? 'idle';
   const working = !['idle', 'learning'].includes(phase);
   const question = session?.question ?? null;
@@ -223,7 +262,7 @@ export function VoiceControlPage() {
   // What went wrong is also the command's answer; it is said once, as the trouble.
   const answer = !working && !line && latest?.kind !== 'error' ? session?.answer ?? '' : '';
   const checked = !working && latest?.kind === 'check' ? latest.parts : undefined;
-  const orb = voice.speaking || voice.held ? 'hearing' : working ? phase : muted || voice.asleep || !speechReady ? 'muted' : 'listening';
+  const orb = voice.speaking || voice.held ? 'hearing' : working ? phase : muted || voice.asleep || !hears ? 'muted' : 'listening';
 
   const micLabel = t(muted || voice.asleep ? 'bar.unmute' : 'bar.mute');
   const toggleMicrophone = () => {
@@ -260,7 +299,7 @@ export function VoiceControlPage() {
           {working && phase !== 'asking' && (session?.held
             ? icon(t('bar.resume'), () => control('resume'), <PlayIcon className="h-4 w-4" aria-hidden="true" />)
             : icon(t('bar.pause'), () => control('pause'), <PauseIcon className="h-4 w-4" aria-hidden="true" />))}
-          {(working || (session?.queue.length ?? 0) > 0)
+          {(working || aloud || (session?.queue.length ?? 0) > 0)
             && icon(t('bar.stop'), () => control('stop'), <StopIcon className="h-4 w-4 text-state-error-fg" aria-hidden="true" />)}
           {icon(t('bar.write'), () => (writing ? stopWriting() : write()), <PencilSquareIcon className="h-4 w-4" aria-hidden="true" />, writing)}
           {icon(t(unfolded ? 'bar.fold' : 'bar.unfold'), () => setUnfolded(value => !value),
@@ -275,7 +314,7 @@ export function VoiceControlPage() {
           </div>
         )}
 
-        {state && !speechReady && (
+        {state && !hears && (
           <div className="voice-bar__part voice-bar__setup">
             {installing ? (
               <>
@@ -316,7 +355,7 @@ export function VoiceControlPage() {
 
         {checked && (
           <div className="voice-bar__part">
-            <CheckLines parts={checked} microphone={{ part: 'microphone', ok: !microphoneProblem && Boolean(voice.device), detail: microphoneProblem || voice.device || t(speechReady ? 'bar.muted' : 'check.noSpeech'), ms: 0 }} />
+            <CheckLines parts={checked} microphone={{ part: 'microphone', ok: !microphoneProblem && Boolean(voice.device), detail: microphoneProblem || voice.device || t(hears ? 'bar.muted' : 'check.noSpeech'), ms: 0 }} />
           </div>
         )}
 
@@ -345,7 +384,7 @@ export function VoiceControlPage() {
         )}
 
         {session && session.queue.length > 0 && (
-          <p className="voice-bar__part text-caption text-text-secondary">{t('bar.queued', { text: session.queue.join(' · ') })}</p>
+          <p className="voice-bar__part text-caption text-text-secondary">{t('bar.queued', { text: session.queue.map(text => text || t('bar.byVoice')).join(' · ') })}</p>
         )}
 
         {writing && (

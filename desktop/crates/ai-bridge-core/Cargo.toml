@@ -21,7 +21,11 @@ dirs.workspace = true
 notify.workspace = true
 # `Promise.allSettled` of the server details (src/mcp/manager): `join_all`. Already in Cargo.lock
 # (tokio's and reqwest's dependency graph), so no new version.
-futures-util = { version = "0.3", default-features = false, features = ["alloc", "std"] }
+# `sink` is for the live line below.
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink", "std"] }
+# Voice control's live models (src/voice_control/live): the frames of a WebSocket over a connection
+# reqwest opened. The version the app crate has.
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 # `claude mcp login` needs a pseudo-terminal (src/mcp/login; node-pty in the Node backend). 0.9.0 builds
 # on Rust 1.88 and has a ConPTY backend on Windows.
 portable-pty = "0.9"

@@ -1,5 +1,5 @@
 use super::hands::{Hands, Seen};
-use super::mind::{read_reply, Mind, Reply, StepSender};
+use super::mind::{read_reply, Mind, Reply, StepSender, Used};
 use super::session::{Outside, Session};
 use super::store::Store;
 use async_trait::async_trait;
@@ -83,8 +83,12 @@ impl Mind for Arc<FakeMind> {
     fn name(&self) -> String {
         "fake".into()
     }
-    fn used(&self) -> u64 {
-        self.asked.lock().unwrap().len() as u64 * 1_000
+    fn used(&self) -> Used {
+        let asked = self.asked.lock().unwrap().len() as u64;
+        Used {
+            read: asked * 900,
+            written: asked * 100,
+        }
     }
     async fn reply(
         &self,
@@ -129,10 +133,85 @@ struct App {
     mind: Arc<FakeMind>,
     handed: Mutex<Vec<String>>,
     closed: AtomicBool,
+    /// The live lines that were opened, when there is a live model.
+    live: AtomicBool,
+    lines: Mutex<Vec<Arc<FakeLine>>>,
+    /// What the next lines say they heard.
+    heard: Mutex<Option<String>>,
+    hushed: AtomicBool,
+}
+
+/// A line to a model that hears: the replies are `FakeMind`'s.
+struct FakeLine {
+    mind: Arc<FakeMind>,
+    instructions: String,
+    sound: Mutex<Vec<u8>>,
+    watched: Mutex<Vec<(String, bool)>>,
+    heard: Option<String>,
+}
+
+#[async_trait]
+impl Mind for Arc<FakeLine> {
+    fn sees(&self) -> bool {
+        true
+    }
+    async fn say(&self, _: &str, _: Vec<Value>, _: Arc<AtomicBool>) -> Result<String, String> {
+        Err("not in writing".into())
+    }
+    fn name(&self) -> String {
+        "live".into()
+    }
+    fn used(&self) -> Used {
+        self.mind.used()
+    }
+    async fn reply(
+        &self,
+        session: &str,
+        messages: Vec<Value>,
+        steps: StepSender,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Reply, String> {
+        let mut reply = self.mind.reply(session, messages, steps, cancel).await?;
+        if reply.text == "BROKEN" {
+            return Err("the line broke".into());
+        }
+        reply.spoken = !reply.text.is_empty();
+        Ok(reply)
+    }
+    fn hears(&self) -> bool {
+        true
+    }
+    fn hear(&self, pcm: &[u8]) {
+        self.sound.lock().unwrap().extend_from_slice(pcm);
+    }
+    fn watch(&self, text: &str, picture: Option<&str>) {
+        let seen = (text.to_owned(), picture.is_some());
+        self.watched.lock().unwrap().push(seen);
+    }
+    fn heard(&self) -> Option<String> {
+        self.heard.clone()
+    }
 }
 
 #[async_trait]
 impl Outside for App {
+    fn live(&self) -> bool {
+        self.live.load(Ordering::Relaxed)
+    }
+    fn open_line(&self, instructions: &str) -> Result<Arc<dyn Mind>, String> {
+        let line = Arc::new(FakeLine {
+            mind: self.mind.clone(),
+            instructions: instructions.into(),
+            sound: Mutex::default(),
+            watched: Mutex::default(),
+            heard: self.heard.lock().unwrap().clone(),
+        });
+        self.lines.lock().unwrap().push(line.clone());
+        Ok(Arc::new(line))
+    }
+    fn hush(&self) {
+        self.hushed.store(true, Ordering::Relaxed);
+    }
     fn mind(&self) -> Result<Arc<dyn Mind>, String> {
         Ok(Arc::new(Arc::clone(&self.mind)))
     }
@@ -191,6 +270,10 @@ fn rig(replies: Vec<Value>) -> Rig {
         }),
         handed: Mutex::default(),
         closed: AtomicBool::new(false),
+        live: AtomicBool::new(false),
+        lines: Mutex::default(),
+        heard: Mutex::default(),
+        hushed: AtomicBool::new(false),
     });
     let store = Arc::new(Store::new(dir.path()));
     Rig {
@@ -240,6 +323,24 @@ impl Rig {
 
     fn requests(&self) -> Vec<Vec<Value>> {
         self.app.mind.asked.lock().unwrap().clone()
+    }
+
+    /// Speaks to a model that hears; `words` when speech-to-text was as fast.
+    fn speak(&self, sound: &[u8], words: Option<&str>) -> bool {
+        self.session.voice_begins();
+        self.session.voice_goes_on(sound);
+        self.session.voice_ends(words, Instant::now())
+    }
+
+    fn live(replies: Vec<Value>, heard: Option<&str>) -> Self {
+        let rig = rig(replies);
+        rig.app.live.store(true, Ordering::Relaxed);
+        *rig.app.heard.lock().unwrap() = heard.map(str::to_owned);
+        rig
+    }
+
+    fn lines(&self) -> Vec<Arc<FakeLine>> {
+        self.app.lines.lock().unwrap().clone()
     }
 
     fn mode(&self, mode: &str) {
@@ -316,6 +417,21 @@ async fn the_model_is_not_asked_past_the_users_limit() {
     rig.say("merhaba yaz");
     rig.idle().await;
     assert_eq!(rig.acts().last().unwrap()["text"], "merhaba");
+}
+
+#[tokio::test]
+async fn a_limit_in_money_holds_by_the_users_prices() {
+    let step = json!({"steps":[{"do":"keys","keys":"tab","effect":"none"}]});
+    let rig = rig(vec![step.clone(), step.clone(), step]);
+    assert_eq!(rig.session.view()["cost"], Value::Null);
+    // A request costs 0.9 + 0.5 thousandths, so the second one passes the limit.
+    let limit = json!({ "priceRead": 1, "priceWritten": 5, "costLimit": 0.002 });
+    rig.store.patch(limit.as_object().unwrap()).unwrap();
+    rig.say("bana bir şeyler hazırla");
+    let view = rig.idle().await;
+    assert_eq!(rig.requests().len(), 2);
+    assert!((view["cost"].as_f64().unwrap() - 0.0028).abs() < 1e-9);
+    assert!(view["log"].to_string().contains("token_limit"));
 }
 
 #[tokio::test]
@@ -842,4 +958,179 @@ async fn it_scrolls_until_the_words_show_and_gives_up_at_the_end() {
     rig.say("Kaynakça görünene kadar bekle");
     rig.idle().await;
     assert_eq!(rig.acts().len(), 1);
+}
+
+fn said(view: &Value, kind: &str) -> Vec<Value> {
+    let log = view["log"].as_array().unwrap().iter();
+    log.filter(|e| e["kind"] == kind).cloned().collect()
+}
+
+#[tokio::test]
+async fn an_empty_finish_ends_nothing_unless_the_user_heard_the_answer() {
+    let step = json!({"steps":[{"do":"type","text":"liste","effect":"none"}],"finish":""});
+    let rig = rig(vec![step, json!("Yazdım.")]);
+    rig.say("bana bir alışveriş listesi hazırla");
+    let view = rig.idle().await;
+    assert_eq!(rig.requests().len(), 2);
+    assert_eq!(view["answer"], "Yazdım.");
+}
+
+#[tokio::test]
+async fn speech_goes_to_the_live_model_as_it_is_spoken() {
+    let step = json!({"steps":[{"do":"type","text":"liste","effect":"none"}],"finish":""});
+    let replies = vec![step, json!("Yazdım."), json!("Tamam.")];
+    let rig = Rig::live(replies, Some("liste yaz"));
+    assert!(rig.speak(&[1, 2, 3, 4], None));
+    let view = rig.idle().await;
+    let line = rig.lines()[0].clone();
+    assert_eq!(*line.sound.lock().unwrap(), [1, 2, 3, 4]);
+    assert!(line.instructions.contains("You hear the user yourself"));
+    // The sound is in the conversation too, for a line that has to be opened again.
+    let asked = rig.requests()[0].last().unwrap().clone();
+    assert_eq!(asked["voice"], "AQIDBA==");
+    assert!(asked["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("in the sound"));
+    // What it heard is written where the speech was, and the next command knows of it.
+    assert_eq!(said(&view, "you")[0]["text"], "liste yaz");
+    assert_eq!(rig.acts().last().unwrap()["text"], "liste");
+    rig.speak(&[5, 6], None);
+    let view = rig.idle().await;
+    assert!(rig.lines()[1].instructions.contains("User: liste yaz"));
+    // An answer that was heard is marked, so it is not read out again.
+    let answer = said(&view, "said").pop().unwrap();
+    assert_eq!(
+        (&answer["text"], &answer["spoken"]),
+        (&json!("Tamam."), &json!(true))
+    );
+}
+
+#[tokio::test]
+async fn a_live_model_sees_what_the_user_points_at_while_they_speak() {
+    let rig = Rig::live(vec![json!("Bu bir düğme.")], None);
+    rig.hands.look.lock().unwrap()["cursor"] = json!({"x": 100, "y": 100});
+    rig.hands.look.lock().unwrap()["unchanged"] = json!(true);
+    rig.session.voice_begins();
+    rig.session.voice_goes_on(&[0, 0]);
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    let line = rig.lines()[0].clone();
+    assert!(line.watched.lock().unwrap().is_empty(), "nothing changed");
+    rig.hands.look.lock().unwrap()["cursor"] = json!({"x": 400, "y": 120});
+    for _ in 0..200 {
+        if !line.watched.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let seen = line.watched.lock().unwrap()[0].clone();
+    assert!(
+        seen.0.contains("Pointer now at (400,120)") && seen.1,
+        "{seen:?}"
+    );
+    assert!(rig.session.voice_ends(None, Instant::now()));
+    rig.idle().await;
+    let shown = line.watched.lock().unwrap().len();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    assert_eq!(line.watched.lock().unwrap().len(), shown, "and only while");
+}
+
+#[tokio::test]
+async fn words_the_app_knows_need_no_live_model() {
+    let rig = Rig::live(vec![], None);
+    assert!(rig.speak(&[0, 0], Some("Ayarlar düğmesine tıkla")));
+    rig.idle().await;
+    assert_eq!(rig.acts(), [json!({"do":"click","element":2})]);
+    assert!(rig.requests().is_empty());
+    // Speech that was none leaves nothing behind.
+    rig.session.voice_begins();
+    rig.session.voice_goes_on(&[0, 0]);
+    rig.session.voice_drops();
+    assert!(!rig.session.voice_ends(None, Instant::now()));
+    assert_eq!(rig.session.view()["phase"], "idle");
+}
+
+#[tokio::test]
+async fn what_cannot_be_undone_is_asked_of_a_live_model_too() {
+    let delete = json!({"steps":[{"do":"click","element":1}],"finish":"Silindi."});
+    let rig = Rig::live(vec![delete], None);
+    rig.speak(&[0, 0], None);
+    let question = rig.asked().await["question"].clone();
+    assert_eq!(question["clickOnly"], true);
+    assert!(rig.acts().is_empty());
+    // A sound nobody can read is no yes.
+    assert!(rig.speak(&[0, 0], None));
+    let view = rig.session.view();
+    assert!(notes(&view).contains(&"needs_click".to_owned()));
+    assert!(rig.acts().is_empty() && view["question"].is_object());
+    rig.session.answer(question["id"].as_u64(), true);
+    rig.idle().await;
+    assert_eq!(rig.acts().len(), 1);
+}
+
+#[tokio::test]
+async fn speech_while_it_works_steers_the_live_model() {
+    let rig = Rig::live(vec![json!("Bitti.")], None);
+    rig.app.mind.slow.store(true, Ordering::Relaxed);
+    rig.speak(&[1, 1], None);
+    rig.until("a request", |_| rig.requests().len() == 1).await;
+    rig.speak(&[2, 2], None);
+    rig.until("the second request", |_| rig.requests().len() == 2)
+        .await;
+    rig.app.mind.slow.store(false, Ordering::Relaxed);
+    rig.idle().await;
+    let voices: Vec<Value> = rig.requests()[1]
+        .iter()
+        .filter(|m| m["voice"].is_string())
+        .map(|m| m["voice"].clone())
+        .collect();
+    assert_eq!(voices, [json!("AQE="), json!("AgI=")]);
+    assert_eq!(rig.lines().len(), 1, "on the line that is open");
+}
+
+#[tokio::test]
+async fn the_other_model_goes_on_when_the_live_one_fails_and_the_words_are_known() {
+    let rig = Rig::live(vec![json!("BROKEN"), json!("Hallettim.")], None);
+    rig.speak(&[1, 1], Some("bana bir şeyler hazırla"));
+    let view = rig.idle().await;
+    assert_eq!(view["answer"], "Hallettim.");
+    assert!(notes(&view).contains(&"live_failed".to_owned()));
+    let asked = rig.requests()[1].clone();
+    assert!(asked.iter().all(|m| m["voice"].is_null()));
+    assert!(asked
+        .last()
+        .unwrap()
+        .to_string()
+        .contains("bana bir şeyler hazırla"));
+    // With no words there is nothing to read to it.
+    let rig = Rig::live(vec![json!("BROKEN")], None);
+    rig.speak(&[1, 1], None);
+    let view = rig.idle().await;
+    assert_eq!(rig.requests().len(), 1);
+    assert!(view["log"].to_string().contains("the line broke"));
+}
+
+#[tokio::test]
+async fn stop_ends_the_live_voice_as_well() {
+    let rig = Rig::live(vec![json!("Uzun bir cevap.")], None);
+    rig.app.mind.slow.store(true, Ordering::Relaxed);
+    rig.speak(&[1, 1], None);
+    rig.until("a request", |_| rig.requests().len() == 1).await;
+    rig.session.stop();
+    let view = rig.idle().await;
+    assert!(rig.app.hushed.load(Ordering::Relaxed));
+    assert!(said(&view, "said").is_empty());
+}
+
+#[tokio::test]
+async fn a_live_model_costs_what_it_costs() {
+    let rig = Rig::live(vec![json!("Bir."), json!("İki.")], None);
+    let limit = json!({ "tokenLimit": 1_000 });
+    rig.store.patch(limit.as_object().unwrap()).unwrap();
+    rig.speak(&[1, 1], None);
+    assert_eq!(rig.idle().await["tokens"], 1_000);
+    rig.speak(&[1, 1], None);
+    let view = rig.idle().await;
+    assert_eq!(rig.requests().len(), 1);
+    assert!(view["log"].to_string().contains("token_limit"));
 }

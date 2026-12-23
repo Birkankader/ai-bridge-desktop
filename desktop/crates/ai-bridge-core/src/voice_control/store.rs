@@ -17,6 +17,7 @@ const MAX_ROUTINE_COMMANDS: usize = 40;
 const MAX_ROUTINE_COMMAND: usize = 1_000;
 const MAX_HISTORY: usize = 200;
 const MAX_TEXT: usize = 4_000;
+const MAX_MONEY: f64 = 1_000_000.0;
 const NOTICE: &str = "voice-control.json could not be read, so voice control uses its defaults. The file is left as it is until you change something here, which first keeps it as voice-control.json.bad.";
 
 /// One thing the user asked to be remembered.
@@ -55,6 +56,10 @@ pub struct Config {
     /// `None` is the active profile and its own model.
     pub profile_id: Option<String>,
     pub model: Option<String>,
+    /// The model that hears the user and sees the screen itself, over one live line; empty is none.
+    /// `None` is the profile above.
+    pub live_profile_id: Option<String>,
+    pub live_model: String,
     /// `app` (the computer's region's language or that of the app's pages), `auto` (worked out from the speech, which takes
     /// longer), or an ISO 639-1 code.
     pub language: String,
@@ -95,6 +100,12 @@ pub struct Config {
     pub display: u32,
     /// How many tokens the model may use while the bar is open; 0 is no limit.
     pub token_limit: u64,
+    /// What a million tokens cost, read and written, as the user typed it in the currency of their
+    /// provider; 0 is not known.
+    pub price_read: f64,
+    pub price_written: f64,
+    /// How much the model may cost while the bar is open, in the same currency; 0 is no limit.
+    pub cost_limit: f64,
     pub memories: Vec<Memory>,
     pub routines: Vec<Routine>,
     /// Fields a newer version wrote.
@@ -109,6 +120,8 @@ impl Default for Config {
             mode: "act".into(),
             profile_id: None,
             model: None,
+            live_profile_id: None,
+            live_model: String::new(),
             language: "app".into(),
             speech: "auto".into(),
             local_model: "small".into(),
@@ -128,6 +141,9 @@ impl Default for Config {
             mouse_sensitivity: "normal".into(),
             display: 0,
             token_limit: 0,
+            price_read: 0.0,
+            price_written: 0.0,
+            cost_limit: 0.0,
             memories: Vec::new(),
             routines: Vec::new(),
             rest: Map::new(),
@@ -165,6 +181,7 @@ impl Config {
             ("instructions", &self.instructions),
             ("wakeWord", &self.wake_word),
             ("microphone", &self.microphone),
+            ("liveModel", &self.live_model),
         ] {
             if text.chars().count() > MAX_TEXT {
                 return Err(format!("{what} is too long."));
@@ -172,6 +189,18 @@ impl Config {
         }
         if self.display > 9 {
             return Err("display must be 0 to 9.".into());
+        }
+        for (amount, what) in [
+            (self.price_read, "priceRead"),
+            (self.price_written, "priceWritten"),
+            (self.cost_limit, "costLimit"),
+        ] {
+            if !(0.0..=MAX_MONEY).contains(&amount) {
+                return Err(format!("{what} must be 0 to {MAX_MONEY}."));
+            }
+        }
+        if self.cost_limit > 0.0 && !self.priced() {
+            return Err("A limit in money needs the price of the tokens.".into());
         }
         if !self.shortcut.is_empty() {
             parse_shortcut(&self.shortcut)?;
@@ -183,6 +212,11 @@ impl Config {
             routine.check()?;
         }
         Ok(())
+    }
+
+    /// Whether the user said what the tokens cost.
+    pub fn priced(&self) -> bool {
+        self.price_read > 0.0 || self.price_written > 0.0
     }
 
     /// What the helper needs to know of the choices.
@@ -549,9 +583,13 @@ mod tests {
             json!({"shortcut":"J"}),
             json!({"unknown":1}),
             json!({"language":"turkish"}),
+            json!({"priceRead":-1}),
+            // A limit nothing could be measured against.
+            json!({"costLimit":2}),
         ] {
             assert!(patch(bad).is_err());
         }
+        patch(json!({"priceRead":0.5,"priceWritten":2,"costLimit":1.5})).unwrap();
         store.remember("tarayıcım Edge", None).unwrap();
         store.remember("tarayıcım Edge", None).unwrap();
         store
@@ -562,6 +600,7 @@ mod tests {
             .unwrap();
         let again = Store::new(dir.path()).config();
         assert_eq!(again.mode, "confirm");
+        assert_eq!((again.price_written, again.cost_limit), (2.0, 1.5));
         assert_eq!(again.memories.len(), 1);
         assert_eq!(again.routines.len(), 1);
         assert_eq!(store.forget("EDGE").unwrap(), 1);

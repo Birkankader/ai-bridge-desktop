@@ -4,6 +4,8 @@
 //! * [`grammar`] understands the everyday commands (Turkish and English) with no model asked.
 //! * [`mind`] is the model for everything else; its steps run while it is still writing them
 //!   ([`steps`]).
+//! * [`live`] is a model that hears the user and sees the screen itself, and answers aloud; [`wire`]
+//!   holds the protocols it speaks.
 //! * [`hands`] is the helper program that sees and moves the desktop.
 //! * [`policy`] decides what needs the user's yes.
 //! * [`session`] ties them together while voice control is open; [`service`] opens and closes it.
@@ -12,6 +14,7 @@
 
 pub mod grammar;
 pub mod hands;
+pub mod live;
 pub mod mind;
 pub mod policy;
 pub mod service;
@@ -21,6 +24,7 @@ mod session_tests;
 pub mod speech;
 pub mod steps;
 pub mod store;
+mod wire;
 
 pub use service::VoiceControl;
 

@@ -19,7 +19,7 @@ import { VoiceControlPage } from '..';
 
 const idle: VoiceSession = {
   phase: 'idle', command: '', step: null, answer: '', log: [], question: null, queue: [], held: false,
-  dictating: false, learning: null, numbered: false, watching: null, oneWindow: null, tokens: 0,
+  dictating: false, learning: null, numbered: false, watching: null, oneWindow: null, tokens: 0, cost: null,
 };
 const settings = {
   config: { mode: 'act', localModel: 'small', confirmByVoice: true, speak: false, wakeWord: '' },
@@ -27,6 +27,7 @@ const settings = {
   speech: { available: true, engine: false, models: [{ name: 'small', size: 190_000_000, installed: false }], installing: null, error: null },
 } as unknown as VoiceSettings;
 let state: VoiceState;
+let spoken = false;
 
 function show() {
   return render(
@@ -45,10 +46,11 @@ const sent = (type: MessageType) => send.mock.calls.filter(call => call[0] === t
 beforeEach(() => {
   send.mockReset();
   listeners.clear();
-  state = { open: true, session: idle, speechReady: false, speechLocal: true };
+  spoken = false;
+  state = { open: true, session: idle, speechReady: false, speechLocal: true, live: false };
   send.mockImplementation((type: MessageType) => Promise.resolve(
     type === MessageType.START_VOICE_CONTROL ? state
-      : type === MessageType.GET_VOICE_CONTROL ? settings
+      : type === MessageType.GET_VOICE_CONTROL ? { ...settings, config: { ...settings.config, speak: spoken } }
       : type === MessageType.SEND_VOICE_COMMAND ? { taken: true } : {},
   ));
 });
@@ -113,6 +115,31 @@ describe('VoiceControlPage', () => {
     expect(lines[0]).toContain('Microphone does not work');
     expect(lines[1]).toBe('Screen, mouse and keyboard works · Mail · 40 ms');
     expect(lines[2]).toBe('Model does not work · No key.');
+  });
+
+  it('needs no speech-to-text with a live model, and names speech it has no words of', async () => {
+    state = { ...state, live: true };
+    show();
+    await screen.findByRole('status');
+    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull();
+    push({ queue: [''], log: [{ id: 1, kind: 'you', text: '' }] });
+    expect(screen.getByText('Next: (by voice)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('(by voice)')).toBeInTheDocument();
+  });
+
+  it('reads out an answer only when the user did not hear it already', async () => {
+    const speak = vi.fn();
+    vi.stubGlobal('speechSynthesis', { cancel: vi.fn(), getVoices: () => [], speak });
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} });
+    spoken = true;
+    show();
+    await screen.findByRole('status');
+    push({ log: [{ id: 1, kind: 'said', text: 'Opened.', spoken: true }] });
+    expect(speak).not.toHaveBeenCalled();
+    push({ log: [{ id: 2, kind: 'said', text: 'It is 14:30.' }] });
+    await waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+    vi.unstubAllGlobals();
   });
 
   it('copies the answer', async () => {

@@ -69,4 +69,34 @@ describe('VoiceCutter', () => {
     cutter.release();
     expect(heard).toEqual(['begin', 'end']);
   });
+
+  it('gives the sound as it comes, from before the first word', () => {
+    let streamed = 0;
+    let whole = 0;
+    const cutter = new VoiceCutter(RATE, {
+      onSound: samples => { streamed += samples.length; },
+      onEnd: samples => { whole = samples?.length ?? 0; },
+    });
+    play(cutter, 1_000, 0.002);
+    expect(streamed).toBe(0);
+    play(cutter, 500, 0.1);
+    play(cutter, 1_200, 0.002);
+    expect(whole).toBeGreaterThan(0);
+    expect(streamed).toBe(whole);
+  });
+
+  it('takes only a clearly louder voice while the app speaks', () => {
+    const { cutter, heard } = rig();
+    cutter.guard(true);
+    play(cutter, 600, 0.012);
+    // A click is loud but short.
+    play(cutter, 60, 0.1);
+    play(cutter, 300, 0.002);
+    expect(heard).toEqual([]);
+    // "Stop": two short sounds with a gap between them.
+    play(cutter, 60, 0.1);
+    play(cutter, 30, 0.004);
+    play(cutter, 90, 0.1);
+    expect(heard).toEqual(['begin']);
+  });
 });

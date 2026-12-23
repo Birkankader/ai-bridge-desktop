@@ -8,7 +8,8 @@
 
 use super::grammar::{self, fold, Command, Local, Moment};
 use super::hands::{Hands, Seen};
-use super::mind::{self, Mind, Reply};
+use super::live::VOICE;
+use super::mind::{self, Mind, Reply, Used};
 use super::policy::{self, Judged, Risk};
 use super::store::{parse_shortcut, Config, Routine, Store};
 use async_trait::async_trait;
@@ -22,6 +23,9 @@ use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
 mod fields;
+mod voice;
+
+use voice::{next_of, Utterance, Words};
 
 /// The most replies one command may take, and how long it may last.
 const MAX_ROUNDS: usize = 40;
@@ -63,6 +67,16 @@ pub trait Outside: Send + Sync {
     fn notify(&self, text: &str);
     /// The user asked to close voice control.
     fn close(&self);
+    /// Whether speech goes to a model that hears it.
+    fn live(&self) -> bool {
+        false
+    }
+    /// Opens a line to that model.
+    fn open_line(&self, _instructions: &str) -> Result<Arc<dyn Mind>, String> {
+        Err("There is no live model.".into())
+    }
+    /// Ends what the app says aloud.
+    fn hush(&self) {}
 }
 
 struct Question {
@@ -90,6 +104,8 @@ struct Running {
     cancel: Arc<AtomicBool>,
     /// Ends only the request the model is answering.
     request: Arc<AtomicBool>,
+    /// The model that works on it hears the user.
+    hears: bool,
 }
 
 #[derive(Default)]
@@ -101,10 +117,16 @@ struct State {
     log: VecDeque<Value>,
     log_id: u64,
     question: Option<Question>,
-    queue: VecDeque<String>,
+    queue: VecDeque<Words>,
     running: Option<Running>,
     /// Said while a command runs, for the model to read next.
-    said: Vec<String>,
+    said: Vec<Words>,
+    /// What the user says now, for a model that hears.
+    utterance: Option<Utterance>,
+    /// The latest speech's line in the log.
+    voice_entry: u64,
+    /// The answer was heard already, in the model's own voice.
+    spoke: bool,
     held: bool,
     user_at: Option<Instant>,
     /// The latest input was more than a move.
@@ -125,7 +147,7 @@ struct State {
     /// The title of the only window that may be used.
     one_window: Option<String>,
     /// The tokens the model used since the bar opened.
-    used: u64,
+    used: Used,
 }
 
 pub struct Session {
@@ -187,7 +209,11 @@ impl Session {
     }
 
     pub fn view(&self) -> Value {
+        let config = self.store.config();
         let state = self.state();
+        let cost = config
+            .priced()
+            .then(|| state.used.cost(config.price_read, config.price_written));
         json!({
             "phase": state.phase,
             "command": state.command,
@@ -195,14 +221,16 @@ impl Session {
             "answer": state.answer,
             "log": state.log,
             "question": state.question.as_ref().map(|q| q.view.clone()),
-            "queue": state.queue,
+            "queue": state.queue.iter().map(|words| &words.text).collect::<Vec<_>>(),
             "held": state.held,
             "dictating": state.dictating,
             "learning": state.learning.as_ref().map(|(name, steps)| json!({ "name": name, "steps": steps.len() })),
             "numbered": !state.numbers.is_empty(),
             "watching": state.lookout.as_ref().map(|lookout| lookout.what.clone()),
             "oneWindow": state.one_window,
-            "tokens": state.used,
+            "tokens": state.used.total(),
+            // In the user's currency; `null` while they gave no price.
+            "cost": cost,
         })
     }
 
@@ -220,8 +248,9 @@ impl Session {
     }
 
     /// Adds a line to the log: `you`, `did`, `said`, `error`, or a `note` the window translates.
-    fn log(&self, entry: Value) {
-        {
+    /// Gives its number.
+    fn log(&self, entry: Value) -> u64 {
+        let id = {
             let mut state = self.state();
             state.log_id += 1;
             let mut entry = entry;
@@ -230,8 +259,19 @@ impl Session {
             while state.log.len() > MAX_LOG {
                 state.log.pop_front();
             }
-        }
+            state.log_id
+        };
         self.push();
+        id
+    }
+
+    /// An answer; `spoken` when the user heard it already.
+    fn say(&self, text: &str, spoken: bool) {
+        let mut entry = json!({ "kind": "said", "text": text });
+        if spoken {
+            entry["spoken"] = json!(true);
+        }
+        self.log(entry);
     }
 
     /// Tells that the helper ended by itself and this session took over.
@@ -308,7 +348,14 @@ impl Session {
         if text.is_empty() {
             return true;
         }
-        self.state().heard_at = Some(Instant::now());
+        {
+            let mut state = self.state();
+            state.heard_at = Some(Instant::now());
+            if spoken {
+                // These are its words.
+                state.utterance = None;
+            }
+        }
         let moment = self.moment(&config);
         let command = grammar::read(&text, &moment);
         if !matches!(command, Some(Command::Stop)) {
@@ -339,32 +386,32 @@ impl Session {
             Some(Command::Do(steps)) if steps == [Local::StopWatching] => self.stop_watching(),
             Some(Command::Later(later)) => {
                 if self.running() {
-                    self.state().queue.push_back(later);
+                    self.state().queue.push_back(later.into());
                     self.push();
                 } else {
                     let steps = match grammar::read(&later, &moment) {
                         Some(Command::Do(steps)) => Some(steps),
                         _ => None,
                     };
-                    self.begin(later, steps);
+                    self.begin(later.into(), steps);
                 }
             }
             _ if moment.dictating => {
                 let typed = json!({ "do": "type", "text": format!("{text} ") });
-                self.begin(text, Some(vec![Local::Act(typed)]));
+                self.begin(text.into(), Some(vec![Local::Act(typed)]));
             }
             command => {
                 if asking {
                     self.answer(None, false);
                 }
                 if self.running() {
-                    self.steer(text);
+                    self.steer(text.into());
                 } else {
                     let steps = match command {
                         Some(Command::Do(steps)) => Some(steps),
                         _ => None,
                     };
-                    self.begin(text, steps);
+                    self.begin(text.into(), steps);
                 }
             }
         }
@@ -469,6 +516,7 @@ impl Session {
             let mut state = self.state();
             state.queue.clear();
             state.said.clear();
+            state.utterance = None;
             state.held = false;
             state.question = None;
             state.dictating = false;
@@ -487,6 +535,7 @@ impl Session {
             }
         };
         self.hands.release();
+        self.outside.hush();
         self.wake.notify_waiters();
         let hands = self.hands.clone();
         tokio::spawn(async move {
@@ -541,10 +590,10 @@ impl Session {
         self.push();
     }
 
-    fn steer(&self, text: String) {
+    fn steer(&self, words: Words) {
         {
             let mut state = self.state();
-            state.said.push(text);
+            state.said.push(words);
             if let Some(running) = &state.running {
                 running.request.store(true, Ordering::Release);
             }
@@ -598,41 +647,46 @@ impl Session {
             return;
         }
         match self.store.save_routine(&name, Vec::new(), steps) {
-            Ok(()) => self.log(json!({ "kind": "note", "code": "learned", "text": name })),
+            Ok(()) => {
+                self.log(json!({ "kind": "note", "code": "learned", "text": name }));
+            }
             Err(error) => self.trouble(&error),
         }
     }
 
     // --- one command -----------------------------------------------------------------------------
 
-    fn begin(self: &Arc<Self>, text: String, steps: Option<Vec<Local>>) {
+    fn begin(self: &Arc<Self>, words: Words, steps: Option<Vec<Local>>) {
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut state = self.state();
             state.running = Some(Running {
                 cancel: cancel.clone(),
                 request: Arc::default(),
+                hears: false,
             });
             state.phase = "acting";
-            state.command = text.clone();
+            state.command = words.text.clone();
             state.answer.clear();
             state.step = Value::Null;
             state.held = false;
             state.said.clear();
         }
         let session = Arc::clone(self);
-        tokio::spawn(async move { session.work(text, steps, cancel).await });
+        tokio::spawn(async move { session.work(words, steps, cancel).await });
     }
 
     async fn work(
         self: Arc<Self>,
-        mut text: String,
+        mut words: Words,
         mut steps: Option<Vec<Local>>,
         mut cancel: Arc<AtomicBool>,
     ) {
         loop {
             let started = Instant::now();
-            let end = self.command(&text, steps.take(), &cancel, 0).await;
+            let end = self.command(&words, steps.take(), &cancel, 0).await;
+            let text = self.words_of(&words);
+            let spoke = std::mem::take(&mut self.state().spoke);
             tracing::info!(
                 ms = started.elapsed().as_millis() as u64,
                 ok = matches!(end, End::Done(_)),
@@ -645,9 +699,7 @@ impl Session {
                 End::Ignored => ("ignored", String::new()),
             };
             match &end {
-                End::Done(answer) if !answer.is_empty() => {
-                    self.log(json!({ "kind": "said", "text": answer }));
-                }
+                End::Done(answer) if !answer.is_empty() => self.say(answer, spoke),
                 End::Failed(reason) => self.trouble(reason),
                 End::Ignored => self.note("not_for_me"),
                 _ => {}
@@ -668,18 +720,17 @@ impl Session {
                 }
                 state.heard_at = Some(Instant::now());
                 // Words that came as the work ended are a command of their own.
-                let next = match state.said.is_empty() {
-                    true => state.queue.pop_front(),
-                    false => Some(std::mem::take(&mut state.said).join(". ")),
-                };
+                let said = std::mem::take(&mut state.said);
+                let next = next_of(said, &mut state.queue);
                 match &next {
                     Some(next) => {
                         cancel = Arc::new(AtomicBool::new(false));
                         state.running = Some(Running {
                             cancel: cancel.clone(),
                             request: Arc::default(),
+                            hears: false,
                         });
-                        state.command = next.clone();
+                        state.command = next.text.clone();
                     }
                     None => {
                         state.running = None;
@@ -694,8 +745,8 @@ impl Session {
             };
             self.push();
             let Some(next) = next else { return };
-            steps = self.understood(&next);
-            text = next;
+            steps = self.understood(&next.text);
+            words = next;
         }
     }
 
@@ -715,7 +766,7 @@ impl Session {
     /// Runs one command here when it was understood, else with the model.
     async fn command(
         self: &Arc<Self>,
-        text: &str,
+        words: &Words,
         steps: Option<Vec<Local>>,
         cancel: &Arc<AtomicBool>,
         depth: usize,
@@ -747,7 +798,7 @@ impl Session {
                 return End::Done(String::new());
             }
         }
-        self.think(text, &told, cancel).await
+        self.think(words, &told, cancel).await
     }
 
     fn cancelled(cancel: &AtomicBool) -> bool {
@@ -1178,17 +1229,21 @@ impl Session {
     }
 
     fn within_limit(&self) -> Result<(), String> {
-        let limit = self.store.config().token_limit;
-        if limit > 0 && self.state().used >= limit {
+        let config = self.store.config();
+        let used = self.state().used;
+        let cost = used.cost(config.price_read, config.price_written);
+        if config.token_limit > 0 && used.total() >= config.token_limit
+            || config.cost_limit > 0.0 && cost >= config.cost_limit
+        {
             return Err(TOKEN_LIMIT.into());
         }
         Ok(())
     }
 
     /// Adds what `mind` used since it was last `counted`.
-    fn count(&self, mind: &dyn Mind, counted: &mut u64) {
+    fn count(&self, mind: &dyn Mind, counted: &mut Used) {
         let used = mind.used();
-        self.state().used += used.saturating_sub(*counted);
+        self.state().used.add(used.since(*counted));
         *counted = used;
         self.push();
     }
@@ -1234,13 +1289,29 @@ impl Session {
             Ok(mind) => {
                 let ask = json!({ "role": "user", "content": "Answer with the one word OK." });
                 let answer = mind.say(&self.id, vec![ask], cancel.clone()).await;
-                self.count(mind.as_ref(), &mut 0);
+                self.count(mind.as_ref(), &mut Used::default());
                 answer.map(|_| mind.name())
             }
             Err(reason) => Err(reason),
         };
-        let model = line("model", model, ms(at));
-        self.log(json!({ "kind": "check", "parts": [hands, hearing, model] }));
+        let mut parts = vec![hands, hearing, line("model", model, ms(at))];
+        if self.outside.live() {
+            let at = Instant::now();
+            parts.push(line("live", self.check_live(cancel).await, ms(at)));
+        }
+        self.log(json!({ "kind": "check", "parts": parts }));
+    }
+
+    /// Opens a line and has the live model answer on it.
+    async fn check_live(&self, cancel: &Arc<AtomicBool>) -> Result<String, String> {
+        self.within_limit()?;
+        let mind = self.outside.open_line("You are being tested.")?;
+        let ask = json!({ "role": "user", "content": "Answer with the one word OK." });
+        let messages = vec![json!({ "role": "system", "content": "" }), ask];
+        let (steps, _none) = tokio::sync::mpsc::unbounded_channel();
+        let answer = mind.reply(&self.id, messages, steps, cancel.clone()).await;
+        self.count(mind.as_ref(), &mut Used::default());
+        answer.map(|_| mind.name())
     }
 
     // --- looking out -----------------------------------------------------------------------------------
@@ -1345,7 +1416,7 @@ impl Session {
             mind::user_message(mind::tell(&seen.data), seen.picture.as_deref()),
         ];
         let answer = mind.say(&self.id, messages, cancel.clone()).await;
-        self.count(mind.as_ref(), &mut 0);
+        self.count(mind.as_ref(), &mut Used::default());
         let answer = answer?;
         Ok(match mind::seen_by_lookout(&answer) {
             Some(text) => Glance::Seen(text),
@@ -1363,10 +1434,11 @@ impl Session {
         let steps = self
             .understood(text)
             .filter(|steps| !steps.contains(&Local::Repeat));
-        match Box::pin(self.command(text, steps, cancel, depth + 1)).await {
+        let words = text.to_owned().into();
+        match Box::pin(self.command(&words, steps, cancel, depth + 1)).await {
             End::Done(answer) => {
                 if !answer.is_empty() {
-                    self.log(json!({ "kind": "said", "text": answer }));
+                    self.say(&answer, false);
                 }
                 LocalEnd::Done
             }
@@ -1575,18 +1647,39 @@ impl Session {
 
     // --- with the model ------------------------------------------------------------------------------
 
-    async fn think(self: &Arc<Self>, text: &str, told: &str, cancel: &Arc<AtomicBool>) -> End {
+    fn instructions(&self, config: &Config) -> String {
+        let routines: Vec<String> = config.routines.iter().map(|r| r.name.clone()).collect();
+        let now = jiff::Zoned::now().strftime("%A %Y-%m-%d %H:%M").to_string();
+        mind::prompt(config, &routines, &now)
+    }
+
+    /// The model for these words: the one that heard them, or could hear them, else the one asked in
+    /// writing, which needs to know the words.
+    fn mind_for(&self, words: &Words) -> Result<Arc<dyn Mind>, String> {
+        let Some(voice) = &words.voice else {
+            return self.mind();
+        };
+        let opened = match &voice.mind {
+            Some(mind) => Ok(mind.clone()),
+            None => self.open_line(),
+        };
+        match opened {
+            Err(reason) if self.words_of(words).is_empty() => Err(reason),
+            Err(_) => self.mind(),
+            mind => mind,
+        }
+    }
+
+    async fn think(self: &Arc<Self>, words: &Words, told: &str, cancel: &Arc<AtomicBool>) -> End {
         self.set_phase("thinking");
-        let mind = match self.mind() {
+        let mut mind = match self.mind_for(words) {
             Ok(mind) => mind,
             Err(reason) => return End::Failed(reason),
         };
-        let mut counted = 0;
+        let mut counted = Used::default();
         let config = self.store.config();
-        let routines: Vec<String> = config.routines.iter().map(|r| r.name.clone()).collect();
-        let now = jiff::Zoned::now().strftime("%A %Y-%m-%d %H:%M").to_string();
         let mut messages = vec![json!({
-            "role": "system", "content": mind::prompt(&config, &routines, &now),
+            "role": "system", "content": self.instructions(&config),
         })];
         for (said, answered) in self.state().past.clone() {
             messages.push(json!({ "role": "user", "content": said }));
@@ -1601,11 +1694,22 @@ impl Session {
             Ok(seen) => seen,
             Err(reason) => return End::Failed(reason),
         };
-        let mut look = seen.data;
-        messages.push(mind::user_message(
-            format!("{text}\n{told}\n{}", mind::show(&look, &config)),
-            seen.picture.as_deref(),
-        ));
+        let mut look = seen.data.clone();
+        let ask = |text: &str| {
+            mind::user_message(
+                format!("{text}\n{told}\n{}", mind::show(&seen.data, &config)),
+                seen.picture.as_deref(),
+            )
+        };
+        messages.push(match words.voice.as_ref().filter(|_| mind.hears()) {
+            Some(voice) => {
+                let mut message = ask(&mind::in_sound(&self.words_of(words)));
+                message[VOICE] = json!(voice.sound);
+                message
+            }
+            None => ask(&self.words_of(words)),
+        });
+        let first = messages.len();
         let started = Instant::now();
         let (mut cuts, mut same, mut last) = (0, 0, String::new());
         for _ in 0..MAX_ROUNDS {
@@ -1618,12 +1722,22 @@ impl Session {
             let request = {
                 let mut state = self.state();
                 let said = std::mem::take(&mut state.said);
-                if !said.is_empty() {
-                    messages.push(json!({ "role": "user", "content": format!("The user says now: {}", said.join(". ")) }));
+                let mut written = Vec::new();
+                for words in said {
+                    match words.voice.filter(|_| mind.hears()) {
+                        Some(voice) => messages.push(json!({ "role": "user", "content": mind::in_sound(&words.text), VOICE: voice.sound })),
+                        None => written.push(words.text),
+                    }
+                }
+                if !written.is_empty() {
+                    messages.push(json!({ "role": "user", "content": format!("The user says now: {}", written.join(". ")) }));
                 }
                 let request: Arc<AtomicBool> = Arc::default();
                 match &mut state.running {
-                    Some(running) => running.request = request.clone(),
+                    Some(running) => {
+                        running.request = request.clone();
+                        running.hears = mind.hears();
+                    }
                     None => return End::Stopped,
                 }
                 request
@@ -1638,6 +1752,9 @@ impl Session {
                 self.execute(coming, &look, &config, cancel),
             );
             self.count(mind.as_ref(), &mut counted);
+            if let (Some(heard), Some(voice)) = (mind.heard(), &words.voice) {
+                self.write_down(voice.entry, &heard);
+            }
             if Self::cancelled(cancel) || ran.halt == Some(Halt::Stopped) {
                 return End::Stopped;
             }
@@ -1645,6 +1762,20 @@ impl Session {
                 Ok(reply) => reply,
                 Err(error) => {
                     let steered = !self.state().said.is_empty();
+                    let known = self.words_of(words);
+                    let nothing_yet = messages.len() == first && ran.lines.is_empty();
+                    if !steered && mind.hears() && nothing_yet && !known.is_empty() {
+                        // The other model can read what this one did not hear.
+                        mind = match self.mind() {
+                            Ok(mind) => mind,
+                            Err(_) => return End::Failed(error),
+                        };
+                        self.log(json!({ "kind": "note", "code": "live_failed", "text": error }));
+                        counted = Used::default();
+                        messages.truncate(first - 1);
+                        messages.push(ask(&known));
+                        continue;
+                    }
                     if !steered {
                         cuts += 1;
                         if cuts > 2 || ran.lines.is_empty() {
@@ -1662,8 +1793,9 @@ impl Session {
             match self.settle_calls(&mut messages, &reply, &ran).await {
                 Some(End::Done(answer)) if !self.state().said.is_empty() => {
                     // Words arrived as it ended: they go on in the same task.
+                    let spoke = std::mem::take(&mut self.state().spoke);
                     if !answer.is_empty() {
-                        self.log(json!({ "kind": "said", "text": answer }));
+                        self.say(&answer, spoke);
                     }
                 }
                 Some(end) => return end,
@@ -1730,6 +1862,7 @@ impl Session {
     ) -> Option<End> {
         if reply.calls.is_empty() {
             messages.push(reply.message.clone());
+            self.state().spoke = reply.spoken;
             return Some(End::Done(reply.text.clone()));
         }
         if reply.calls.iter().all(|(_, name, _)| name == mind::IGNORE) {
@@ -1781,8 +1914,25 @@ impl Session {
             };
             messages.push(json!({ "role": "tool", "tool_call_id": id, "content": result }));
         }
-        let finish = finish.filter(|_| ran.halt.is_none() && !ran.failed && acts > 0);
-        finish.map(|text| End::Done(text.trim().to_owned()))
+        // Only a voice may leave it empty: what the user heard is the answer then. From any other an
+        // empty one is a field that was filled in for nothing, and the task goes on.
+        let spoken = reply.spoken && !reply.text.is_empty();
+        let finish = finish
+            .filter(|text| spoken || !text.trim().is_empty())
+            .filter(|_| ran.halt.is_none() && !ran.failed && acts > 0);
+        let Some(finish) = finish else {
+            // What it said aloud on the way is written down too.
+            if spoken {
+                self.say(&reply.text, true);
+            }
+            return None;
+        };
+        // What the user heard is the answer; saying the same again in other words is not.
+        self.state().spoke = spoken;
+        Some(End::Done(match spoken {
+            true => reply.text.clone(),
+            false => finish.trim().to_owned(),
+        }))
     }
 
     /// Runs steps as they arrive. After one that failed or was refused the rest are left out.

@@ -61,6 +61,25 @@ can go on talking while it works, to correct it or to add the next thing.
 - The bar is not in screenshots. The computer is only used while the bar is open, and only from this computer,
   never from a paired device.
 
+## A model that hears you itself
+
+Name a **Live model** in **Settings › Voice control › Model** and your voice goes straight to it. It hears how you say
+it and sees the window and your mouse pointer while you are still speaking. With **Say the answers aloud** on it
+answers in its own voice; begin to speak and it is silent.
+
+It works without a speech model too. But then the live model is the only one that hears you: "stop" takes as long as it
+needs to hear it (Esc twice, the mouse or three claps still stop at once), and a question needs a click instead of a
+spoken yes. With the speech model of this computer or your provider's, everyday commands, "stop" and "yes" are read at
+once as before, and only the rest waits for the live model.
+
+- It is off until you name a model, for example `gpt-realtime`, and your provider must offer a live connection: OpenAI's
+  Realtime API or a gateway that has the same (`/v1/realtime`), Gemini Live, or Qwen Omni. It may be another provider
+  profile than the one for the normal model.
+- **Check** in the unfolded bar tries whether it answers. When it does not, the bar says so, and the normal model goes on
+  if your words were read on this computer or by a speech-to-text model.
+- The rules are the same: it asks before what cannot be taken back, your mouse stops it, and the limits count it too.
+  Live models often cost more for sound than for text, and the prices you type are one for both.
+
 ## The language you speak
 
 It listens for the language of your computer's region and the language of the app, so you can speak Turkish while the
@@ -79,15 +98,21 @@ All of it is in **Settings › Voice control**, with the shortcut, the microphon
 model that thinks, a wake word, answers said aloud, the look and place of the bar, the size and colour of the
 drawings, and the history of what you asked for.
 
-- **Limit while it is open** ends what the model may use, in tokens, for one opening of the bar. The page also says
-  how many were used so far. The built-in commands use none and go on. When your server does not say how much a
-  request used, the app estimates it.
+- **Token limit** ends what the model may use for one opening of the bar. The page also says how many were used so far.
+  The built-in commands use none and go on. When your server does not say how much a request used, the app estimates it.
+- **Limit in money**: type what your provider asks for a million tokens read and written, in its own currency, and a
+  limit in that currency appears, with what was spent so far. The app does not know prices, so without yours there is
+  no such limit. Tokens from your provider's cache count at the full price, so the sum is rather too high than too low.
+  Speech sent to a provider's speech model is not counted. Whichever limit is reached first ends it; both are checked
+  before a request, so one already on its way still finishes.
 - **Start with Windows** (Settings › Devices & system, off at first) opens the app minimized when you sign in, so the
   shortcut always works. The microphone stays off until you open the bar.
 
 ## What goes where
 
-With the model on this computer your voice never leaves it; no sound is kept. What the built-in commands do not
+With the model on this computer your voice never leaves it; no sound is kept. With a live model the sound of everything
+you say while the microphone is on goes to its provider as you speak, and pictures of the window with it: built-in
+commands too, and also when the wake word turns out to be missing. The app keeps none of it. What the built-in commands do not
 know goes to the model of your provider profile, with a picture of the window in front and the names of its
 controls. Password fields are black in that picture, and what you type into one is not learned. While it looks out for something, such a picture goes to the model each time the window changed, for two
 hours at most. The history of commands is a file on your computer that you can empty.

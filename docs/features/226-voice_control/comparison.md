@@ -17,6 +17,7 @@ what they do is as their source and documents say.
 | Choose the microphone and the language; speech read on this computer | O F D L | Settings; whisper.cpp on this computer, or the profile's speech model |
 | Everyday commands with no model | O F D L | `grammar.rs`, in Turkish and English |
 | A command ends the pause early; speech is read before the pause is over | O F L | both |
+| One model that hears your voice and sees the screen itself while you speak, and answers aloud | S D | the live model, when your provider has one; off at first |
 | Steps run while the model still writes its answer | S F | each step as its line is complete |
 | Several steps in one answer, and an answer that ends the task itself | O F D | up to 12 steps, `finish` |
 | Correct it or add to it while it works; "then …" waits | S O L | both |
@@ -43,7 +44,7 @@ what they do is as their source and documents say.
 | Close a drawing by its X | S | rest the mouse on it, then its X |
 | Notes for one program, told only while it is in front | F | "in this app remember that …" |
 | Choose the screen to look at | O D | "look at screen 2", or Settings |
-| A limit on what the model may use | D, in money | in tokens, for one opening of the bar |
+| A limit on what the model may use | D, in money | in tokens, or in money by the prices you type, for one opening of the bar |
 | Start with the computer, the microphone off | O L | Settings, off at first |
 | Tools for other agents | F D L over MCP | Computer Use, with the same engine |
 
@@ -81,18 +82,23 @@ On 2026-12-23, in a small test window that was kept on top, over Remote Desktop:
 | The token limit reached | the model was not asked again, the built-in commands went on |
 | A drawing, the mouse resting on it, a click on its X | the X came at once, the drawing went, and the button under it was not pressed |
 | Three claps, one window, a separate browser, "tell me when", the self check | as described |
+| The live model, with recorded English speech: a question, a step and what follows it, pictures of the window, the user's own mouse, "stop" while it was speaking, a server that refuses | answered aloud 0.4 seconds after the pause; the step was done and its result went back; a picture went while the words were still spoken and after the step; it waited for the mouse and went on; silent at once and the new words arrived whole; the reason was shown |
 
 Apart from the recorded speech and the claps, the commands were given to the app as words already heard. The rows with a
 model used a stand-in on the same computer that answers over the same protocol with fixed replies. So they show that the
 app does its part, not how well a certain model understands a request. A person's own voice in a real room was not tried.
+The live model was not tried with a real provider either, and the protocols of Gemini and Qwen are covered by automatic
+tests alone.
 
 ## Different on purpose
 
-- **Voice and screen are not one live stream.** Skydive's model hears the sound and watches the screen as video.
-  Here speech becomes text first and the model gets a picture when something changed. It works with any model of your
-  gateway; it does not start before you pause.
+- **The live model is a choice, not the only way.** Skydive's model hears the sound and watches the screen as video. Here
+  such a model must be at your own provider (OpenAI Realtime, Gemini Live or Qwen Omni). It gets the sound as you speak
+  and pictures of the window when something changed or the mouse moved elsewhere, about one a second at most, not
+  video. It answers once you pause. Without one, speech becomes text first, and any model of your gateway does.
 - **Undo is the program's own** (Ctrl+Z), as in all five.
-- **The limit is in tokens, not in money** as in DeskDive: prices of your gateway are not known to the app.
+- **You type the prices** a limit in money needs. DeskDive knows those of its own models; the app does not know your
+  gateway's.
 
 ## What only this one has
 

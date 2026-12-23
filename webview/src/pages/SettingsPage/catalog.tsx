@@ -517,7 +517,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'whisper speech to text konuşma tanıma dikte dictation offline çevrimdışı yerel local model indir download dil language' },
   { id: 'voice-model', category: 'voice', kind: 'panel', component: VoiceModelPanel,
     label: 'voice:settings.modelTitle', description: 'voice:settings.modelAbout',
-    keywords: 'model profil profile provider sağlayıcı talimat instructions hız speed token sınır limit harcama cost' },
+    keywords: 'model profil profile provider sağlayıcı talimat instructions hız speed token sınır limit harcama cost money para fiyat price costLimit live canlı realtime gerçek zamanlı gemini omni sesli cevap liveModel' },
   { id: 'voice-memory', category: 'voice', kind: 'panel', component: VoiceMemoryPanel,
     label: 'voice:settings.routines', description: 'voice:settings.routinesHint',
     keywords: 'routine rutin memory hafıza geçmiş history unut forget öğren learn' },

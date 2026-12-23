@@ -20,12 +20,14 @@ export interface VoiceLogEntry {
   text?: string;
   code?: string;
   step?: VoiceStep;
+  /** The user heard this already, in the live model's own voice. */
+  spoken?: boolean;
   /** What a self check found. */
   parts?: VoiceCheck[];
 }
 
 /** One part of a self check; `detail` is what was found, or what is wrong. */
-export interface VoiceCheck { part: 'hands' | 'hearing' | 'model' | 'microphone'; ok: boolean; detail: string; ms: number }
+export interface VoiceCheck { part: 'hands' | 'hearing' | 'model' | 'live' | 'microphone'; ok: boolean; detail: string; ms: number }
 
 export interface VoiceQuestion {
   id: number;
@@ -55,6 +57,8 @@ export interface VoiceSession {
   oneWindow: string | null;
   /** The tokens the model used since the bar opened. */
   tokens: number;
+  /** What they cost by the user's prices; null while they gave none. */
+  cost: number | null;
 }
 
 export interface VoiceState {
@@ -62,6 +66,8 @@ export interface VoiceState {
   session: VoiceSession | null;
   speechReady: boolean;
   speechLocal: boolean;
+  /** Speech goes to a model that hears it. */
+  live: boolean;
 }
 
 export type VoiceMode = 'act' | 'confirm' | 'show' | 'dry';
@@ -81,6 +87,10 @@ export interface VoiceConfig {
   mode: VoiceMode;
   profileId: string | null;
   model: string | null;
+  /** The profile of the live model; null is `profileId`'s. */
+  liveProfileId: string | null;
+  /** The model that hears the user and sees the screen itself; empty is none. */
+  liveModel: string;
   language: string;
   speech: 'auto' | 'provider' | 'local';
   localModel: SpeechModelName;
@@ -104,6 +114,11 @@ export interface VoiceConfig {
   display: number;
   /** How many tokens the model may use while the bar is open; 0 is no limit. */
   tokenLimit: number;
+  /** What a million tokens cost, read and written, in the currency of the user's provider; 0 is not known. */
+  priceRead: number;
+  priceWritten: number;
+  /** How much the model may cost while the bar is open, in the same currency; 0 is no limit. */
+  costLimit: number;
   memories: VoiceMemory[];
   routines: VoiceRoutine[];
 }

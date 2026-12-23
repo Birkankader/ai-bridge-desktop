@@ -333,7 +333,11 @@ impl LiveControl {
             }
             *glanced = thumb;
         }
-        let mut shown = self.describe(&snapshot, &view, None, unchanged);
+        let cursor = match yes(args, "pointer") {
+            true => self.driver.cursor_position().await.ok(),
+            false => None,
+        };
+        let mut shown = self.describe(&snapshot, &view, cursor, unchanged);
         shown["handle"] = json!(window.map(|w| w.handle));
         content.insert(0, answer(shown).remove(0));
         Ok(content)

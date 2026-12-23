@@ -6,6 +6,8 @@ import { MessageType, type NativeModelList, type NativeProviderFile } from '@/sh
 import { SettingRow, SettingSection } from '../common';
 import { SavedField } from './SavedField';
 import { useVoicePanel } from './useVoicePanel';
+import { VoiceCostFields } from './VoiceCostFields';
+import { VoiceLiveFields } from './VoiceLiveFields';
 
 /** Tokens the model may use while the bar is open; 0 is no limit. */
 const TOKEN_LIMITS = [0, 50_000, 200_000, 500_000, 1_000_000, 5_000_000];
@@ -44,11 +46,13 @@ export function VoiceModelPanel() {
             <Select ariaLabel={t('settings.model')} value={config.model ?? ''} onChange={model => set({ model: model || null })}
               options={[{ value: '', label: t('settings.modelOwn', { model: own ?? '—' }) }, ...ids.map(id => ({ value: id, label: id }))]} />
           </SettingRow>
+          <VoiceLiveFields config={config} works={data?.state.live ?? false} profiles={providers?.profiles ?? []} set={set} />
           <SettingRow label={t('settings.tokenLimit')}
             description={`${t('settings.tokenLimitHint')}${used > 0 ? ` ${t('settings.tokenUsed', { tokens: used.toLocaleString(i18n.language) })}` : ''}`}>
             <Select ariaLabel={t('settings.tokenLimit')} value={String(config.tokenLimit)} onChange={limit => set({ tokenLimit: Number(limit) })}
               options={limits.map(limit => ({ value: String(limit), label: limit === 0 ? t('settings.tokenLimitNone') : t('settings.tokens', { tokens: limit.toLocaleString(i18n.language) }) }))} />
           </SettingRow>
+          <VoiceCostFields config={config} cost={data?.state.session?.cost ?? null} set={set} />
           <SettingRow label={t('settings.instructions')} description={t('settings.instructionsHint')} stacked>
             <SavedField lines={3} value={config.instructions} ariaLabel={t('settings.instructions')} placeholder={t('settings.instructionsExample')} onSave={instructions => set({ instructions })} />
           </SettingRow>

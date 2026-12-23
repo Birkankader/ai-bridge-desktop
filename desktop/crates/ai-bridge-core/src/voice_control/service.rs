@@ -1,6 +1,7 @@
 //! Opening and closing voice control, and what the windows see of it.
 
 use super::hands::{Hands, HelperHands};
+use super::live::{self, LiveMind, Sound, Speaker};
 use super::mind::{Mind, ProfileMind};
 use super::session::{Outside, Session};
 use super::speech::Speech;
@@ -9,6 +10,7 @@ use crate::cli::console_encoding::system_locale;
 use crate::cli::Env;
 use crate::harness::launch::{agent_tools_program, missing_helper, AgentMcpChoice};
 use crate::host::Host;
+use crate::native::config::Profile;
 use crate::native::NativeRuntime;
 use crate::paths::Paths;
 use crate::protocol::{Envelope, MessageType};
@@ -40,6 +42,8 @@ pub struct VoiceControl {
     scheduled: Arc<Scheduler>,
     sees: AtomicBool,
     open: Mutex<Option<Open>>,
+    /// The bar's window, which plays what a live model says.
+    bar: Mutex<String>,
 }
 
 /// The languages the user may speak when they chose none: the one of the computer's region, and the
@@ -76,6 +80,7 @@ impl VoiceControl {
             scheduled,
             sees: AtomicBool::new(true),
             open: Mutex::new(None),
+            bar: Mutex::default(),
         })
     }
 
@@ -100,9 +105,38 @@ impl VoiceControl {
         }
     }
 
-    fn profile(&self) -> Result<crate::native::config::Profile, String> {
+    fn profile(&self) -> Result<Profile, String> {
         let id = self.store.config().profile_id;
         self.native.config.load_profile(id.as_deref())
+    }
+
+    /// The model that hears the user itself and its profile, when the user chose one.
+    fn live(&self) -> Option<(Profile, String)> {
+        let config = self.store.config();
+        let model = config.live_model.trim().to_owned();
+        if model.is_empty() {
+            return None;
+        }
+        let id = config.live_profile_id.or(config.profile_id);
+        let profile = self.native.config.load_profile(id.as_deref()).ok()?;
+        live::possible(&profile, &model).ok()?;
+        Some((profile, model))
+    }
+
+    /// The bar is this window.
+    pub fn attend(&self, connection: &str) {
+        *self.bar.lock().unwrap_or_else(|e| e.into_inner()) = connection.to_owned();
+    }
+
+    fn play(&self, sound: Sound) {
+        let payload = match sound {
+            Sound::Play(audio) => json!({ "audio": audio }),
+            Sound::Hush => json!({ "stop": true }),
+        };
+        let bar = self.bar.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let payload = payload.as_object().cloned().unwrap_or_default();
+        let sound = Envelope::to_connection(MessageType::PLAY_VOICE_AUDIO, payload, None);
+        let _ = self.sink.send_to(&bar, sound);
     }
 
     fn provider_hears(&self) -> bool {
@@ -151,6 +185,7 @@ impl VoiceControl {
             "session": session.map(|session| session.view()),
             "speechReady": if local { self.speech.installed(&config.local_model) } else { self.provider_hears() },
             "speechLocal": local,
+            "live": self.live().is_some(),
         })
     }
 
@@ -295,6 +330,32 @@ impl Outside for Around {
     fn sees(&self) -> bool {
         self.control()
             .is_ok_and(|control| control.sees.load(Ordering::Relaxed))
+    }
+
+    fn live(&self) -> bool {
+        self.control().is_ok_and(|control| control.live().is_some())
+    }
+
+    fn open_line(&self, instructions: &str) -> Result<Arc<dyn Mind>, String> {
+        let control = self.control()?;
+        let (profile, model) = control
+            .live()
+            .ok_or_else(|| format!("{} There is no live model.", super::session::NO_MODEL))?;
+        let speaker = control.store.config().speak.then(|| {
+            let control = self.control.clone();
+            Arc::new(move |sound| {
+                if let Some(control) = control.upgrade() {
+                    control.play(sound);
+                }
+            }) as Speaker
+        });
+        Ok(LiveMind::open(&profile, &model, instructions, speaker)?)
+    }
+
+    fn hush(&self) {
+        if let Ok(control) = self.control() {
+            control.play(Sound::Hush);
+        }
     }
 
     fn changed(&self, _view: Value) {

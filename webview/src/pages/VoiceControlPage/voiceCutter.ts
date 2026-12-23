@@ -8,12 +8,20 @@ const PRE_ROLL_MS = 350;
 const LEAST_SPEECH_MS = 160;
 /** Loud this long in a row begins speech. */
 const ONSET_MS = 60;
+/**
+ * While the app itself speaks, what the browser's echo cancelling leaves of its voice must not count as
+ * the user's. A short "stop" must, and it has a gap inside: the gap takes from what was loud so far
+ * instead of starting over.
+ */
+const GUARDED = { louder: 2.5, onsetMs: 100 };
 /** Whisper hears 30 seconds at once. */
 const MAX_SPEECH_MS = 28_000;
 
 export interface CutterEvents {
   /** Speech began. */
   onBegin?(): void;
+  /** The sound of the utterance as it comes, from just before its first word. */
+  onSound?(samples: Float32Array): void;
   /** A short pause: what was said so far. More may follow. */
   onPause?(samples: Float32Array): void;
   /** Speech went on after a short pause. */
@@ -45,6 +53,7 @@ export class VoiceCutter {
   private paused = false;
   /** Held open by a key: only `release` ends the utterance. */
   private held = false;
+  private guarded = false;
 
   constructor(private readonly sampleRate: number, private readonly events: CutterEvents) {}
 
@@ -55,23 +64,26 @@ export class VoiceCutter {
     const rise = this.speaking ? 0.0004 : 0.003;
     this.noise = level < this.noise ? this.noise * 0.7 + level * 0.3 : this.noise + (level - this.noise) * rise * (ms / 10);
     this.noise = Math.max(0.0008, Math.min(0.03, this.noise));
-    const loud = level > Math.max(0.0065, this.noise * (this.speaking ? 2 : 3));
+    const loud = level > Math.max(0.0065, this.noise * (this.speaking ? 2 : 3)) * (this.guarded && !this.speaking ? GUARDED.louder : 1);
 
     this.parts.push(chunk);
     this.lengthMs += ms;
     if (!this.speaking) {
-      this.onsetMs = loud ? this.onsetMs + ms : 0;
+      if (loud) this.onsetMs += ms;
+      else this.onsetMs = this.guarded ? Math.max(0, this.onsetMs - ms) : 0;
       while (this.parts.length > 1 && this.lengthMs - this.msOf(this.parts[0]) >= PRE_ROLL_MS + this.onsetMs) {
         this.lengthMs -= this.msOf(this.parts.shift()!);
       }
-      if (this.onsetMs < ONSET_MS && !this.held) return;
+      if (this.onsetMs < (this.guarded ? GUARDED.onsetMs : ONSET_MS) && !this.held) return;
       this.speaking = true;
       this.paused = false;
       this.speechMs = this.onsetMs;
       this.quietMs = 0;
       this.events.onBegin?.();
+      this.events.onSound?.(this.joined());
       return;
     }
+    this.events.onSound?.(chunk);
     if (loud) {
       this.speechMs += ms;
       this.quietMs = 0;
@@ -100,6 +112,11 @@ export class VoiceCutter {
   release(): void {
     this.held = false;
     if (this.speaking) this.end();
+  }
+
+  /** The app speaks, so only a clearly louder voice begins speech. */
+  guard(on: boolean): void {
+    this.guarded = on;
   }
 
   /** Forgets what is being said, because it was taken already or is not wanted. */

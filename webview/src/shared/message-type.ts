@@ -1040,6 +1040,10 @@ export enum MessageType {
   START_VOICE_CONTROL = 'START_VOICE_CONTROL',
   /** Inbound webview→core: what the user said or typed (`text`, `spoken`, `beganAgoMs`: how long ago they began to speak); answers `taken`, false when a wake word is set and was not said. */
   SEND_VOICE_COMMAND = 'SEND_VOICE_COMMAND',
+  /** Inbound webview→core, from the bar only: the user's voice for a live model, as they speak: `state` `begin`, `more`, `end`, `drop` (it was no speech) or `words` (`text`: speech-to-text knew them only after the end), `audio` (16-bit samples, 16,000 a second, base64), and with `end` the `text` when it is known already and `beganAgoMs`; answers `taken`. Each goes once the one before was answered. */
+  SEND_VOICE_AUDIO = 'SEND_VOICE_AUDIO',
+  /** Outbound core→webview, to the bar alone: play the next of the live model's voice (`audio`: 16-bit samples, 24,000 a second, base64), or be silent now (`stop`). */
+  PLAY_VOICE_AUDIO = 'PLAY_VOICE_AUDIO',
   /** Inbound webview→core: a button of the bar: `action` `stop`, `pause`, `resume`, `listening` (the user began to speak, so look at the screen now), `clear` (the conversation), or `yes` / `no` with the question's `id`. */
   CONTROL_VOICE = 'CONTROL_VOICE',
   /** Inbound webview→core: voice control's `config` (choices, memories, routines), `notice`, `state`, `history` and the local `speech` engine. */
@@ -1050,7 +1054,7 @@ export enum MessageType {
   INSTALL_SPEECH_ENGINE = 'INSTALL_SPEECH_ENGINE',
   /** Inbound webview→core: delete one local speech `model`, or without it the engine and every model. */
   REMOVE_SPEECH_ENGINE = 'REMOVE_SPEECH_ENGINE',
-  /** Outbound core→webview: the state of voice control: `open`, `session` (phase, step, question, log, queue), `speechReady`, `speechLocal`. To the bar alone also `talk`: `down` while its shortcut is held, `up` when it is let go. */
+  /** Outbound core→webview: the state of voice control: `open`, `session` (phase, step, question, log, queue), `speechReady`, `speechLocal`, `live` (speech goes to a model that hears it). To the bar alone also `talk`: `down` while its shortcut is held, `up` when it is let go. */
   VOICE_CONTROL_EVENT = 'VOICE_CONTROL_EVENT',
   /** Outbound core→webview: the local speech engine: `available`, `engine`, `models`, `installing` with its progress, `error`. */
   SPEECH_ENGINE_STATUS = 'SPEECH_ENGINE_STATUS',
