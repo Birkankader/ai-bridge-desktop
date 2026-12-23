@@ -412,7 +412,8 @@ impl Speech {
 
     /// The words of a 16 kHz mono WAV recording, in one of the `languages`, or in whichever it is
     /// when there are none. A model told the wrong language does not mishear, it translates; so with
-    /// two or more the likeliest is tried and the words are read again when it was another.
+    /// two or more the likeliest is tried and the words are read again when it was another. Telling
+    /// the language takes as long as the reading, so words that `settle` it are taken as they are.
     /// `commands` when a command is expected rather than any text.
     pub async fn transcribe(
         self: &Arc<Self>,
@@ -420,33 +421,45 @@ impl Speech {
         audio: &[u8],
         languages: &[String],
         commands: bool,
+        settle: &(dyn Fn(&str) -> bool + Send + Sync),
     ) -> Result<String, String> {
         let url = self.address(name).await?;
         if languages.len() < 2 {
             let answer = self
                 .read(&url, audio, languages.first(), false, commands)
                 .await?;
-            return words_of(&answer);
+            return words_of(&answer, commands);
         }
         let last = self.spoken.lock().unwrap().clone();
         let first = languages
             .iter()
             .find(|language| Some(*language) == last.as_ref())
             .unwrap_or(&languages[0]);
-        let mut answer = self.read(&url, audio, Some(first), true, commands).await?;
-        let mut language = first;
-        if let Some(other) = other_language(&answer, first, languages) {
-            language = other;
-            answer = self.read(&url, audio, Some(other), false, commands).await?;
+        let mut words = words_of(
+            &self.read(&url, audio, Some(first), false, commands).await?,
+            commands,
+        )?;
+        if words.is_empty() || settle(&words) {
+            return Ok(words);
         }
-        let words = words_of(&answer)?;
+        let likely = self
+            .read(&url, &opening(audio), Some(first), true, commands)
+            .await?;
+        let mut language = first;
+        if let Some(other) = other_language(&likely, first, languages) {
+            language = other;
+            words = words_of(
+                &self.read(&url, audio, Some(other), false, commands).await?,
+                commands,
+            )?;
+        }
         if !words.is_empty() {
             *self.spoken.lock().unwrap() = Some(language.clone());
         }
         Ok(words)
     }
 
-    /// One reading; `detect` also asks how likely each language is.
+    /// One reading; with `detect` only for how likely each language is.
     async fn read(
         &self,
         url: &str,
@@ -484,13 +497,40 @@ impl Speech {
     }
 }
 
-fn words_of(answer: &Value) -> Result<String, String> {
+fn words_of(answer: &Value, commands: bool) -> Result<String, String> {
     match answer["text"].as_str() {
+        Some(text) if commands => Ok(once(&clean(text))),
         Some(text) => Ok(clean(text)),
         None => Err(format!(
             "The speech engine could not read the recording: {}",
             answer["error"].as_str().unwrap_or("no reason given")
         )),
+    }
+}
+
+/// A command without its echoes: a model that is unsure of a few words writes them again and again,
+/// the last time perhaps not to the end. One or two words said twice or three times may be meant.
+fn once(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let plain: Vec<String> = words
+        .iter()
+        .map(|word| {
+            super::grammar::fold(word)
+                .trim_matches(|c: char| !c.is_alphanumeric())
+                .to_owned()
+        })
+        .collect();
+    let last = words.len().saturating_sub(1);
+    let repeats = |length: &usize| {
+        words.len() >= length * if *length < 3 { 4 } else { 2 }
+            && (*length..words.len()).all(|at| {
+                let before = &plain[at - length];
+                plain[at] == *before || (at == last && before.starts_with(&plain[at]))
+            })
+    };
+    match (1..=words.len() / 2).find(repeats) {
+        Some(length) => words[..length].join(" "),
+        None => text.to_owned(),
     }
 }
 
@@ -515,6 +555,19 @@ fn other_language<'a>(
             let enough = if **other == languages[0] { 0.4 } else { 0.9 };
             likely(other) > enough
         })
+}
+
+/// The first seconds of a recording: enough to tell its language.
+fn opening(audio: &[u8]) -> Vec<u8> {
+    const HEADER: usize = 44;
+    const BYTES: usize = 4 * 32_000;
+    if audio.len() <= HEADER + BYTES || &audio[36..40] != b"data" {
+        return audio.to_vec();
+    }
+    let mut opening = audio[..HEADER + BYTES].to_vec();
+    opening[4..8].copy_from_slice(&((HEADER - 8 + BYTES) as u32).to_le_bytes());
+    opening[40..44].copy_from_slice(&(BYTES as u32).to_le_bytes());
+    opening
 }
 
 /// How much of the 30 seconds the model hears at once it has to look at: short commands are read in
@@ -548,14 +601,25 @@ fn form(
     examples: Option<&str>,
 ) -> Vec<u8> {
     let mut body = Vec::with_capacity(audio.len() + 1_024);
+    // A shorter look tells the language as well, in half the time, though not the words.
+    let context = if detect { 256 } else { audio_context(audio) };
     for (name, value) in [
         (
             "response_format",
             if detect { "verbose_json" } else { "json" },
         ),
         ("temperature", "0"),
+        // A few words are not read up to five more times when the model is unsure of them.
+        (
+            "temperature_inc",
+            if detect || examples.is_some() {
+                "0"
+            } else {
+                "0.2"
+            },
+        ),
         ("language", language.unwrap_or("auto")),
-        ("audio_ctx", &audio_context(audio).to_string()),
+        ("audio_ctx", &context.to_string()),
         ("prompt", examples.unwrap_or_default()),
     ] {
         body.extend_from_slice(
@@ -663,10 +727,53 @@ mod tests {
     }
 
     #[test]
+    fn a_command_the_model_wrote_again_and_again_is_one() {
+        for (heard, said) in [
+            (
+                "Open notepad. Open notepad. Open notepad. Open notepad. Open not",
+                "Open notepad.",
+            ),
+            ("Not defteri aç. Not defteri aç.", "Not defteri aç."),
+            (
+                "Type hello, I am Sam. Type hello, I am Sam. Type",
+                "Type hello, I am Sam.",
+            ),
+            // These may be meant.
+            ("Aşağı kaydır. Aşağı kaydır.", "Aşağı kaydır. Aşağı kaydır."),
+            ("tab tab tab", "tab tab tab"),
+            (
+                "Not defterini aç. Merhaba yaz.",
+                "Not defterini aç. Merhaba yaz.",
+            ),
+            ("dur", "dur"),
+            ("", ""),
+        ] {
+            assert_eq!(once(heard), said);
+        }
+    }
+
+    #[test]
     fn short_speech_is_read_with_a_short_context_and_long_speech_whole() {
         assert_eq!(audio_context(&[0; 44 + 32_000]), 512);
         assert_eq!(audio_context(&vec![0; 44 + 32_000 * 12]), 768);
         assert_eq!(audio_context(&vec![0; 44 + 32_000 * 28]), 0);
+    }
+
+    #[test]
+    fn the_language_is_told_from_the_first_seconds() {
+        let mut long = vec![7; 44 + 32_000 * 9];
+        long[36..40].copy_from_slice(b"data");
+        let start = opening(&long);
+        assert_eq!(start.len(), 44 + 32_000 * 4);
+        assert_eq!(start[4..8], (36 + 32_000 * 4_u32).to_le_bytes());
+        assert_eq!(start[40..44], (32_000 * 4_u32).to_le_bytes());
+        let short = &long[..44 + 32_000];
+        assert_eq!(opening(short), short);
+        let body = |detect| {
+            String::from_utf8_lossy(&form("b", short, Some("tr"), detect, None)).into_owned()
+        };
+        assert!(body(true).contains("verbose_json") && body(true).contains("\r\n\r\n256\r\n"));
+        assert!(!body(false).contains("verbose_json") && body(false).contains("\r\n\r\n512\r\n"));
     }
 
     #[test]

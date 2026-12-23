@@ -123,7 +123,7 @@ impl Session {
         let asking = self.state().question.is_some();
         let Some(utterance) = utterance.filter(|u| !u.sound.is_empty() && !asking) else {
             return match words {
-                Some(words) => self.hear(words, true, began),
+                Some(words) => self.hear(words, true, began, Instant::now()),
                 None => {
                     if asking {
                         self.note("needs_click");
@@ -139,7 +139,7 @@ impl Session {
                 return false;
             };
             if said.is_empty() || grammar::read(&said, &self.moment(&config)).is_some() {
-                return self.hear(words, true, began);
+                return self.hear(words, true, began, Instant::now());
             }
             text = said;
         }

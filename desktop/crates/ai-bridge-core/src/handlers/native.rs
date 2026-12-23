@@ -1886,7 +1886,7 @@ pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
                 let spoken: Vec<String> = language.map(str::to_owned).into_iter().collect();
                 return control
                     .speech
-                    .transcribe(&model, &audio, &spoken, false)
+                    .transcribe(&model, &audio, &spoken, false, &|_| false)
                     .await;
             }
         };

@@ -1,5 +1,10 @@
 //! Single-call authority is never inferred from launch grants or server annotations.
-use super::super::{provider, store, tools::ToolContext, NativeRuntime, Pending, Run};
+use super::super::{
+    early_steps::{EarlySteps, MAX_STEPS},
+    provider, store,
+    tools::ToolContext,
+    NativeRuntime, Pending, Run,
+};
 use super::{lock, response, TurnClients};
 const UNKNOWN_OUTCOME: &str = "has an unknown outcome.";
 /// The error of a call whose outcome is on record as unknown, as opposed to one that could not be
@@ -11,6 +16,7 @@ use super::results::Origin;
 use serde_json::{json, Value};
 use std::{
     future::Future,
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Mutex,
@@ -141,7 +147,7 @@ impl NativeRuntime {
         &self,
         clients: &mut TurnClients,
         run: &Run,
-        context: &ToolContext,
+        roots: &[PathBuf],
         server: &str,
         request: McpRequest<'_>,
         what: &str,
@@ -161,7 +167,7 @@ impl NativeRuntime {
             let changed = async {
                 loop {
                     tokio::time::sleep(Duration::from_millis(25)).await;
-                    if mcp.check(&s, &resolved, &context.roots).is_err() {
+                    if mcp.check(&s, &resolved, roots).is_err() {
                         break;
                     }
                 }
@@ -206,7 +212,7 @@ impl NativeRuntime {
                 }
                 reconnected = true;
                 match mcp
-                    .reconnect(clients, server, &context.roots, &run.cancel, emit)
+                    .reconnect(clients, server, roots, &run.cancel, emit)
                     .await
                 {
                     Ok(()) => continue,
@@ -237,7 +243,178 @@ impl NativeRuntime {
         name: &str,
         args: &Value,
     ) -> Result<(), String> {
-        self.mcp_step(clients, run, journal, context, name, args, None)
+        self.mcp_step(clients, run, journal, context, name, args, None, None)
+            .await
+    }
+
+    /// Runs the steps of a computer-use call while the model still writes the rest of it
+    /// (`native::early_steps`), one after another, until `ended` says the reply is over. A step that
+    /// is under way then is waited for; one that has not begun is left to the call itself, and so is
+    /// everything from the first thing that speaks against going on: the call then says what it is.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::native) async fn early_steps(
+        &self,
+        clients: &mut TurnClients,
+        run: &Run,
+        journal: &Mutex<store::Journal>,
+        roots: &[PathBuf],
+        tool: Option<&str>,
+        mut steps: tokio::sync::mpsc::UnboundedReceiver<Value>,
+        ended: &tokio::sync::Notify,
+    ) -> Result<EarlySteps, String> {
+        let Some(tool) = tool else {
+            return Ok(EarlySteps::default());
+        };
+        let emit = |event| self.emit(journal, &run.id, event, None);
+        let mut early = EarlySteps::new(tool);
+        let mut lease = None;
+        let ended = ended.notified();
+        tokio::pin!(ended);
+        loop {
+            let step = tokio::select! {
+                biased;
+                _ = &mut ended => break,
+                step = steps.recv() => match step {
+                    Some(step) => step,
+                    None => break,
+                },
+            };
+            // The folders as they were before the turn, and nothing else changing them, as for the
+            // call itself.
+            if lease.is_none() {
+                if run.opening.taken(&run.cancel).await.is_err() {
+                    break;
+                }
+                lease = tokio::select! {
+                    biased;
+                    _ = &mut ended => None,
+                    lease = self.effects.acquire(roots, &[], &run.cancel) => lease.ok(),
+                };
+                if lease.is_none() {
+                    break;
+                }
+            }
+            let Some(route) = clients.snapshot.routes.get(tool).cloned() else {
+                break;
+            };
+            let mut arguments = json!({"steps":[step],"then":"nothing"});
+            let refused = early.steps.len() >= MAX_STEPS
+                || !route.validator.is_valid(&arguments)
+                || run.cancel.load(Ordering::SeqCst)
+                || run.gives_way()
+                || !self.steps_need_no_card(run)
+                || crate::native::stale_approval(false, roots).is_some()
+                || self
+                    .mcp
+                    .valid_server(clients, &route.server.id, roots)
+                    .is_err()
+                || clients
+                    .connections
+                    .get(&route.server.id)
+                    .is_none_or(|connection| connection.generation != route.client_id)
+                || self
+                    .mcp
+                    .ensure_connected(
+                        clients,
+                        &route.server.id,
+                        roots,
+                        &run.cancel,
+                        &mut |event| emit(event),
+                    )
+                    .await
+                    .is_err();
+            // The reply may have ended meanwhile, and then the step is the call's own.
+            let over = tokio::select! {
+                biased;
+                _ = &mut ended => true,
+                _ = std::future::ready(()) => false,
+            };
+            if refused || over {
+                break;
+            }
+            let number = early.steps.len() + 1;
+            if number > 1 {
+                arguments["ran"] = json!(number - 1);
+            }
+            let record = |phase: &str| json!({"type":"early_step","phase":phase,"toolCallId":early.id,"name":tool,"number":number,"step":step});
+            let mut not_run = record("not_run");
+            let mut finished = record("finished");
+            let mut lost = record("lost");
+            emit(record("started"))?;
+            if !crate::native::journal_saved(run, journal).await {
+                not_run["reason"] =
+                    json!("The turn was stopped while the journal waited for the disk.");
+                emit(not_run)?;
+                break;
+            }
+            let sent = std::time::Instant::now();
+            let dispatched = self
+                .dispatch(
+                    clients,
+                    run,
+                    roots,
+                    &route.server.id,
+                    McpRequest::Tool {
+                        name: &route.original,
+                        arguments: &arguments,
+                    },
+                    "call",
+                    "its answer was lost, malformed, oversized or timed out",
+                    &mut |event| emit(event),
+                )
+                .await?;
+            match dispatched {
+                Dispatched::Answered(raw) => {
+                    early.steps.push(step);
+                    finished["text"] = json!(early.answered(&raw));
+                    finished["roundTripMs"] = json!(sent.elapsed().as_millis());
+                    finished["raw"] = raw;
+                    emit(finished)?;
+                    if early.failed {
+                        break;
+                    }
+                }
+                Dispatched::NotStarted => {
+                    not_run["reason"] = json!("The turn was stopped before it was sent.");
+                    emit(not_run)?;
+                    break;
+                }
+                Dispatched::NotRun(message) => {
+                    not_run["reason"] = json!(message);
+                    emit(not_run)?;
+                    break;
+                }
+                Dispatched::Lost(reason) => {
+                    lost["reason"] = json!(reason);
+                    emit(lost)?;
+                    early.steps.push(step);
+                    early.lost = Some(reason);
+                    if let Some(connection) = clients.connections.get_mut(&route.server.id) {
+                        connection.unsettled = true;
+                        connection.client.cancel_request().await;
+                    }
+                    break;
+                }
+            }
+        }
+        Ok(early)
+    }
+
+    /// The finished call whose first steps ran early: only what is left of it is sent, and its
+    /// result tells of all of it.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::native) async fn mcp_call_after(
+        &self,
+        clients: &mut TurnClients,
+        run: &Run,
+        journal: &Mutex<store::Journal>,
+        context: &ToolContext,
+        name: &str,
+        args: &Value,
+        early: &EarlySteps,
+    ) -> Result<(), String> {
+        let early = Some(early).filter(|early| early.any());
+        self.mcp_step(clients, run, journal, context, name, args, None, early)
             .await
     }
 
@@ -254,6 +431,7 @@ impl NativeRuntime {
         name: &str,
         args: &Value,
         step: Option<&ScriptStep>,
+        early: Option<&EarlySteps>,
     ) -> Result<(), String> {
         let started = std::time::Instant::now();
         let route = clients
@@ -264,7 +442,11 @@ impl NativeRuntime {
             .clone();
         let emit = |e| self.emit(journal, &run.id, e, None);
         let id = &context.tool_call_id;
-        let metadata = json!({"serverId":route.server.id,"serverName":route.server.name,"originalToolName":route.original,"configRevision":route.server.revision,"catalogueRevision":route.catalogue});
+        let mut metadata = json!({"serverId":route.server.id,"serverName":route.server.name,"originalToolName":route.original,"configRevision":route.server.revision,"catalogueRevision":route.catalogue});
+        if let Some(early) = early {
+            metadata["earlySteps"] = json!(early.steps.len());
+        }
+        let metadata = metadata;
         let finish = |mut event: Value| {
             if let Some(step) = step {
                 *lock(&step.event) = event.clone();
@@ -273,6 +455,12 @@ impl NativeRuntime {
             emit(event)
         };
         let rejected = |message: &str| {
+            // Its first steps ran while it was being written, so "not started" would not be true.
+            if let Some(early) = early {
+                return finish(
+                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":early.only(&format!("The rest of this call did not run: {message}")),"isError":true,"outcome":"error","mcp":metadata}),
+                );
+            }
             finish(
                 json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":message},"isError":true,"outcome":"not_started","mcp":metadata}),
             )
@@ -528,15 +716,16 @@ impl NativeRuntime {
             return Err("Cancelled".into());
         }
         let sent = std::time::Instant::now();
+        let rest = early.map(|early| early.rest(args));
         let dispatched = self
             .dispatch(
                 clients,
                 run,
-                context,
+                &context.roots,
                 &route.server.id,
                 McpRequest::Tool {
                     name: &route.original,
-                    arguments: args,
+                    arguments: rest.as_ref().unwrap_or(args),
                 },
                 "call",
                 "MCP response was lost, malformed, oversized or timed out; complete capture unavailable",
@@ -587,6 +776,16 @@ impl NativeRuntime {
                     .map(|()| images)
                     .map_err(|_| "MCP response could not be durably recorded; external effects may have occurred".to_owned())
                 });
+                // The response is on record as it came; what the model reads tells of the whole call.
+                if let Some(early) = early {
+                    if images.is_ok() && raw.get("error").is_some() {
+                        return rejected(&format!(
+                            "the computer-use server answered with an error: {}",
+                            raw["error"]
+                        ));
+                    }
+                    early.join(args, &mut raw);
+                }
                 match images {
                     Err(error) => Err(error),
                     Ok(images) => match super::results::project_with_images(
@@ -622,7 +821,13 @@ impl NativeRuntime {
         let error = result.unwrap_err();
         c.unsettled = true;
         c.client.cancel_request().await;
-        let notice=format!("MCP server {} / {} (call {}) {UNKNOWN_OUTCOME} External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.original,id,error);
+        let mut notice=format!("MCP server {} / {} (call {}) {UNKNOWN_OUTCOME} External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.original,id,error);
+        if let Some(early) = early {
+            notice.push_str(&format!(
+                "\nThese steps of it had run before:\n{}",
+                early.lines.join("\n")
+            ));
+        }
         let uncertain = emit(
             json!({"type":"mcp_uncertain","toolCallId":id,"serverId":route.server.id,"serverName":route.server.name,"originalToolName":route.original,"configRevision":route.server.revision,"message":notice}),
         );
@@ -891,7 +1096,7 @@ impl NativeRuntime {
             .dispatch(
                 clients,
                 run,
-                context,
+                &context.roots,
                 &route.server.id,
                 McpRequest::Resource { uri: &route.uri },
                 "resource read",

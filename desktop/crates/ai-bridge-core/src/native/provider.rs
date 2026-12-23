@@ -60,6 +60,8 @@ static REFUSES_LATE_SYSTEM: Refusals = Mutex::new(BTreeMap::new());
 static REFUSES_CACHE_KEY: Refusals = Mutex::new(BTreeMap::new());
 /// The model's earlier thinking (`reasoning_content`) sent back with its messages.
 static REFUSES_REASONING: Refusals = Mutex::new(BTreeMap::new());
+/// A lower effort, by endpoint and model: whether it may be set is the model's.
+static REFUSES_LOW_EFFORT: Refusals = Mutex::new(BTreeMap::new());
 fn refuses(refusals: &Refusals, endpoint: &str) -> bool {
     super::lock(refusals)
         .get(endpoint)
@@ -708,6 +710,8 @@ trait Wire: Sync {
     fn cache_key_field(&self) -> Option<&'static str> {
         None
     }
+    /// The body field that asks for low effort, with its value, when the profile asks for more.
+    fn low_effort(&self, profile: &Profile) -> Option<(&'static str, Value)>;
     /// A system message behind the conversation's start may be refused, and moved to a user message.
     fn moves_late_system(&self) -> bool {
         false
@@ -872,19 +876,23 @@ pub fn chat_max_tokens(profile: &Profile, max_output: Option<i64>) -> Option<u64
 }
 
 /// One request of a chat's model loop, under that chat's cache key and with the chat's bound on the
-/// reply.
+/// reply. With `low_effort` the model is asked to think less than the profile says, where the wire has
+/// a field for it.
+#[allow(clippy::too_many_arguments)]
 pub async fn stream_chat(
     profile: &Profile,
     session: &str,
     messages: Vec<Value>,
     tools: Vec<Value>,
     max_tokens: Option<u64>,
+    low_effort: bool,
     cancel: Arc<AtomicBool>,
     emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
     let options = RequestOptions {
         max_tokens,
         cache_key: cache_key(profile, session),
+        low_effort,
         ..RequestOptions::default()
     };
     stream_with(profile, messages, tools, cancel, "chat", options, emit).await
@@ -963,6 +971,8 @@ struct RequestOptions {
     cache_key: Option<String>,
     /// The request repeats a chat request's prefix, so it reads a cache, whatever its purpose.
     shares_prefix: bool,
+    /// The model is asked to think less than the profile says ([`Wire::low_effort`]).
+    low_effort: bool,
 }
 
 async fn stream_with(
@@ -992,11 +1002,21 @@ async fn stream_with(
         return Err("Cancelled before provider dispatch".into());
     }
     let request_identity = uuid::Uuid::new_v4().to_string();
-    emit(
-        json!({"type":"provider_request","requestId":request_identity,"purpose":purpose,"protocol":profile.public["protocol"],"model":profile.public["model"],"messageCount":messages.len(),"contextJsonBytes":context_bytes(&messages,&tools),"toolsetId":super::mcp::hash(&json!({"definitions":tools,"mcp":[]}))}),
-        None,
-    )?;
     let endpoint = profile.public["endpoint"].as_str().unwrap_or("");
+    let effort_key = format!(
+        "{endpoint}\n{}",
+        profile.public["model"].as_str().unwrap_or("")
+    );
+    let mut low_effort = options
+        .low_effort
+        .then(|| wire.low_effort(profile))
+        .flatten()
+        .filter(|_| !refuses(&REFUSES_LOW_EFFORT, &effort_key));
+    let mut announced = json!({"type":"provider_request","requestId":request_identity,"purpose":purpose,"protocol":profile.public["protocol"],"model":profile.public["model"],"messageCount":messages.len(),"contextJsonBytes":context_bytes(&messages,&tools),"toolsetId":super::mcp::hash(&json!({"definitions":tools,"mcp":[]}))});
+    if low_effort.is_some() {
+        announced["lowEffort"] = json!(true);
+    }
+    emit(announced, None)?;
     // A 429 to any request to this gateway holds this one too (see `rate_gate`). A script keeps its own clock.
     let gate = profile
         .simulation
@@ -1022,9 +1042,15 @@ async fn stream_with(
     let mut reasoning_dropped = false;
     // The feature whose removal is being tried. Only the one that turned a refusal into an answer is
     // remembered: one dropped before it was followed by another refusal, so it did not settle it.
-    let mut last_dropped: Option<&Refusals> = None;
-    let request_text = |messages: &[Value], cache_markers: bool, chat_key: Option<&str>| {
+    let mut last_dropped: Option<(&Refusals, &str)> = None;
+    let request_text = |messages: &[Value],
+                        cache_markers: bool,
+                        chat_key: Option<&str>,
+                        low_effort: Option<&(&'static str, Value)>| {
         let mut request = body(wire, profile, messages, &tools, max_tokens, cache_markers);
+        if let Some((field, value)) = low_effort {
+            request[*field] = value.clone();
+        }
         // A value the user put in the profile's extra body is theirs.
         if let (Some(field), Some(key)) = (wire.cache_key_field(), chat_key) {
             if request.get(field).is_none() {
@@ -1033,7 +1059,12 @@ async fn stream_with(
         }
         request.to_string()
     };
-    let mut request_body = request_text(&messages, cache_markers, chat_key.as_deref());
+    let mut request_body = request_text(
+        &messages,
+        cache_markers,
+        chat_key.as_deref(),
+        low_effort.as_ref(),
+    );
     let mut response = None;
     let mut api_key = profile.api_key.clone();
     // An access token the provider refused: the next attempt asks for a newer one.
@@ -1105,8 +1136,8 @@ async fn stream_with(
                 if let Some(gate) = &gate {
                     super::rate_gate::answered(gate);
                 }
-                if let Some(refusals) = last_dropped {
-                    super::lock(refusals).insert(endpoint.to_owned(), std::time::Instant::now());
+                if let Some((refusals, key)) = last_dropped {
+                    super::lock(refusals).insert(key.to_owned(), std::time::Instant::now());
                 }
                 response = Some(candidate);
                 break;
@@ -1168,21 +1199,30 @@ async fn stream_with(
                         detail,
                     ));
                 }
+                // The newest thing about this request, so the first to go: not every model has an
+                // effort to set, and the profile's own is what it had before.
+                if matches!(status, 400 | 422) && low_effort.is_some() && attempt < max_attempts {
+                    low_effort = None;
+                    last_dropped = Some((&REFUSES_LOW_EFFORT, &effort_key));
+                    request_body =
+                        request_text(&messages, cache_markers, chat_key.as_deref(), None);
+                    continue;
+                }
                 // A gateway may implement the Messages API without `cache_control` and say so in
                 // words of its own. A refusal costs nothing, so the same request goes once without
                 // the markers, and the chat keeps working with no cache instead of failing.
                 if matches!(status, 400 | 422) && cache_markers && attempt < max_attempts {
                     cache_markers = false;
-                    last_dropped = Some(&REFUSES_CACHE_MARKERS);
-                    request_body = request_text(&messages, false, chat_key.as_deref());
+                    last_dropped = Some((&REFUSES_CACHE_MARKERS, endpoint));
+                    request_body = request_text(&messages, false, chat_key.as_deref(), None);
                     continue;
                 }
                 // A gateway that refuses a field it does not know must not cost the chat: the same
                 // request goes once without the key, which is worth nothing to such a gateway anyway.
                 if matches!(status, 400 | 422) && chat_key.is_some() && attempt < max_attempts {
                     chat_key = None;
-                    last_dropped = Some(&REFUSES_CACHE_KEY);
-                    request_body = request_text(&messages, cache_markers, None);
+                    last_dropped = Some((&REFUSES_CACHE_KEY, endpoint));
+                    request_body = request_text(&messages, cache_markers, None, None);
                     continue;
                 }
                 // The prompt's changing part sits behind the history so the provider's cache stays
@@ -1197,8 +1237,9 @@ async fn stream_with(
                 {
                     messages = without_late_system(&messages);
                     late_system_dropped = true;
-                    last_dropped = Some(&REFUSES_LATE_SYSTEM);
-                    request_body = request_text(&messages, cache_markers, chat_key.as_deref());
+                    last_dropped = Some((&REFUSES_LATE_SYSTEM, endpoint));
+                    request_body =
+                        request_text(&messages, cache_markers, chat_key.as_deref(), None);
                     continue;
                 }
                 // The model's earlier thinking goes back with its messages, which the gateways that
@@ -1210,8 +1251,9 @@ async fn stream_with(
                 {
                     messages = without_reasoning(&messages);
                     reasoning_dropped = true;
-                    last_dropped = Some(&REFUSES_REASONING);
-                    request_body = request_text(&messages, cache_markers, chat_key.as_deref());
+                    last_dropped = Some((&REFUSES_REASONING, endpoint));
+                    request_body =
+                        request_text(&messages, cache_markers, chat_key.as_deref(), None);
                     continue;
                 }
                 if retryable(status) {
@@ -1782,6 +1824,48 @@ mod tests {
             simulation: None,
             oauth: None,
         }
+    }
+
+    #[test]
+    fn a_low_effort_only_ever_lowers_what_the_profile_asks_for() {
+        let eased = |protocol: &str, extra: Value| {
+            let mut profile = profile(protocol);
+            for (key, value) in extra.as_object().unwrap() {
+                profile.public[key.as_str()] = value.clone();
+            }
+            wire(&profile).unwrap().low_effort(&profile)
+        };
+        let chat = "openai_chat_completions";
+        assert_eq!(eased(chat, json!({})), None);
+        for effort in ["low", "minimal", "none"] {
+            assert_eq!(eased(chat, json!({"reasoningEffort":effort})), None);
+        }
+        let low = Some(("reasoning_effort", json!("low")));
+        assert_eq!(eased(chat, json!({"reasoningEffort":"medium"})), low);
+        assert_eq!(
+            eased(chat, json!({"extraBody":{"reasoning_effort":"high"}})),
+            low
+        );
+        // The Messages API has a default of its own, and the user's other choices there stay.
+        let messages = "anthropic_messages";
+        assert_eq!(
+            eased(messages, json!({})),
+            Some(("output_config", json!({"effort":"low"})))
+        );
+        assert_eq!(
+            eased(
+                messages,
+                json!({"extraBody":{"output_config":{"effort":"high","task_budget":7}}})
+            ),
+            Some(("output_config", json!({"effort":"low","task_budget":7})))
+        );
+        assert_eq!(
+            eased(
+                messages,
+                json!({"extraBody":{"output_config":{"effort":"low"}}})
+            ),
+            None
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub mod config;
 pub mod context_parts;
 pub mod delegation;
 pub mod draft;
+mod early_steps;
 mod early_stop;
 mod folder_notice;
 mod fork;
@@ -104,6 +105,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 const JOURNAL_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long a stopped turn still gives a refusing disk to take its last records.
 const JOURNAL_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+/// The replies in a row that only worked the screen before the next one is asked for at low effort.
+const SCREEN_REPLIES_BEFORE_LOW_EFFORT: u32 = 2;
+
 /// How long a restart of the core waits for the turns it interrupted to end before turns may start
 /// again. Stop ends a turn at its next boundary; its journal gets [`JOURNAL_GRACE`] on top.
 const RESTART_RUNS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -2519,6 +2523,7 @@ impl NativeRuntime {
                 .map(str::to_owned)
         };
         if let Some(old_run) = interrupted {
+            self.settle_interrupted(journal, &old_run)?;
             self.emit(journal,&old_run,json!({"type":"error","code":"previous_run_interrupted","message":"The previous run was interrupted. Tool outcomes may be unknown; mutations will not be replayed."}),None)?;
             self.emit(
                 journal,
@@ -2984,6 +2989,8 @@ impl NativeRuntime {
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         // Set when a reply broke off again and the next request is to say so: the tool it was calling.
         let mut cut_note: Option<Option<String>> = None;
+        // The replies in a row that did nothing but work the screen.
+        let mut screen_replies = 0u32;
         let mut last_context_bytes: Option<usize> = None;
         // How far the turn's view cuts long tool results, once a summary cannot make the context fit.
         let mut trimmed_results: Option<usize> = None;
@@ -3373,23 +3380,41 @@ impl NativeRuntime {
             let streamed_request = streamed.clone();
             let usage_seen = Arc::new(Mutex::new(Value::Null));
             let usage_seen_request = usage_seen.clone();
+            // While the model only works the screen it is asked to think less. A changed effort can cost
+            // the provider's cache of the messages, so one look at the screen changes nothing, and the
+            // request that plans the work after the first look is thought out as the profile says.
+            let low_effort =
+                screen_replies >= SCREEN_REPLIES_BEFORE_LOW_EFFORT && self.mcp.computer_use_low_effort();
+            let early_tool = if computer_use {
+                self.early_tool(run, &clients.snapshot, &hookset)
+            } else {
+                None
+            };
+            let toolset_id = clients.snapshot.id.clone();
+            let mut early = early_steps::EarlySteps::default();
+            // A reply broke off after some of its steps ran: the next request is built again, with them.
+            let mut begin_again = false;
             let attempted = loop {
                 streamed.store(false, Ordering::SeqCst);
                 let started = std::time::Instant::now();
                 let mut first_frame = None;
                 let mut request_id = Value::Null;
+                let (step_sender, step_receiver) = tokio::sync::mpsc::unbounded_channel();
+                let mut reader = early_steps::Reader::new(early_tool.as_deref(), step_sender);
+                let reply_ended = tokio::sync::Notify::new();
                 let request = provider::stream_chat(
                     profile,
                     &turn.session_id,
                     messages.clone(),
                     clients.snapshot.definitions.clone(),
                     provider::chat_max_tokens(profile, limits.max_output),
+                    low_effort,
                     Arc::clone(&run.cancel),
                     |mut event, raw| {
                         if computer_use && event["type"] == "provider_frame" && first_frame.is_none() {
                             first_frame = Some(started.elapsed().as_millis());
                         }
-                        if event["type"] == "provider_request" {request_id = event["requestId"].clone();event["toolsetId"]=json!(clients.snapshot.id);event["viewThroughSeq"]=json!(view_through_seq);}
+                        if event["type"] == "provider_request" {request_id = event["requestId"].clone();event["toolsetId"]=json!(toolset_id);event["viewThroughSeq"]=json!(view_through_seq);}
                         if event["type"] == "usage" {
                             *lock(&usage_seen_request) = event["usage"].clone();
                         }
@@ -3399,19 +3424,60 @@ impl NativeRuntime {
                         if matches!(event["type"].as_str(), Some("text_delta" | "reasoning_delta")) {
                             event["messageId"] = json!(message_id);
                         }
-                        emit(event, raw)
+                        let steps = if event["type"] == "provider_frame" {
+                            reader.read(profile, raw.as_ref())
+                        } else {
+                            Vec::new()
+                        };
+                        emit(event, raw)?;
+                        reader.send(steps);
+                        Ok(())
                     },
                 );
                 // An MCP server that changes meanwhile is closed at the next step; the request is not
                 // the server's, so it is not cut off for it.
-                let attempted=tokio::select!{r=request=>r,_=run.given_way()=>return Ok(())};
+                let reply = async {
+                    let reply = tokio::select!{r=request=>Some(r),_=run.given_way()=>None};
+                    reply_ended.notify_one();
+                    (reply, started.elapsed())
+                };
+                let ((reply, model_time), ran) = tokio::join!(
+                    reply,
+                    Box::pin(self.early_steps(
+                        &mut clients,
+                        run,
+                        journal,
+                        &turn.roots,
+                        early_tool.as_deref(),
+                        step_receiver,
+                        &reply_ended,
+                    ))
+                );
+                let ran = match ran {
+                    Ok(ran) => ran,
+                    Err(error) => {
+                        self.settle_interrupted(journal, &run.id)?;
+                        return Err(error);
+                    }
+                };
+                let Some(attempted) = reply else {
+                    self.settle_early(journal, &run.id, &ran, early_steps::STOPPED)?;
+                    return Ok(());
+                };
                 if computer_use {
-                    emit(json!({"type":"computer_use_timing","requestId":request_id,"modelMs":started.elapsed().as_millis(),"firstFrameMs":first_frame,"ok":attempted.is_ok()}),None)?;
+                    emit(json!({"type":"computer_use_timing","requestId":request_id,"modelMs":model_time.as_millis(),"firstFrameMs":first_frame,"ok":attempted.is_ok()}),None)?;
                 }
                 let Err(error) = &attempted else {
                     recovery.completed();
+                    early = ran;
                     break attempted;
                 };
+                let why = if run.cancel.load(Ordering::SeqCst) {
+                    early_steps::STOPPED
+                } else {
+                    early_steps::BROKE_OFF
+                };
+                self.settle_early(journal, &run.id, &ran, why)?;
                 if turn_recovery::goal_waits(journal, run, error) {
                     break attempted;
                 }
@@ -3428,6 +3494,11 @@ impl NativeRuntime {
                             cut_note = Some(provider::broken_call(error).map(str::to_owned));
                             break attempted;
                         }
+                        // The same request would have the same steps run again.
+                        if ran.any() {
+                            begin_again = true;
+                            break attempted;
+                        }
                         if let Some((group,child))=&run.child {
                             group.safe()?;
                             group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;
@@ -3440,6 +3511,9 @@ impl NativeRuntime {
                     json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":cut_continue_prompt(call.as_deref()),"reason":"cut","attempt":1}),
                     None,
                 )?;
+                continue;
+            }
+            if begin_again {
                 continue;
             }
             let message = match attempted {
@@ -3597,6 +3671,12 @@ impl NativeRuntime {
                     }
                 }
             }
+            // A reply that came out without the call its steps belong to, as one the provider's filter
+            // stopped: they get a call of their own.
+            if early.any() && message["tool_calls"][0]["function"]["name"] != early.tool.as_str() {
+                self.settle_early(journal, &run.id, &early, early_steps::BROKE_OFF)?;
+                early = early_steps::EarlySteps::default();
+            }
             let mut shown = json!({"type":"assistant_message","messageId":message_id,"text":message["content"]});
             if let Some(reasoning) = message.get("reasoning_content") {
                 shown["reasoning"] = reasoning.clone();
@@ -3609,6 +3689,10 @@ impl NativeRuntime {
             // The provider's own filter stopped the reply. What it had said stays, and the model is asked
             // to go on another way; a request the filter keeps stopping ends the turn, not the chat.
             if filtered {
+                if early.any() {
+                    let id = message["tool_calls"][0]["id"].as_str().unwrap_or("filtered");
+                    self.early_result(journal, &run.id, id, &early, early_steps::BROKE_OFF)?;
+                }
                 let attempt = recovery.filtered_attempt();
                 if attempt > MAX_FILTERED_RETRIES {
                     return Err("Provider's content filter stopped this reply several times in a row. Rephrase the request to continue.".into());
@@ -3626,6 +3710,11 @@ impl NativeRuntime {
                         let id = call["id"].as_str().unwrap_or("truncated");
                         let name = call["function"]["name"].as_str().unwrap_or("unknown");
                         seen.insert(id.to_owned());
+                        if early.any() {
+                            let early = std::mem::take(&mut early);
+                            self.early_result(journal, &run.id, id, &early, early_steps::CUT_OFF)?;
+                            continue;
+                        }
                         emit(
                             json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":"The provider response was cut off by its output limit. This call was not executed; retry it with smaller arguments or split the change."},"isError":true,"outcome":"not_started"}),
                             None,
@@ -3823,11 +3912,57 @@ impl NativeRuntime {
             // The calls run one after another, in the order the model sent them. Only a run of
             // read-only calls is read together, when the loop reaches its first one (`read_batch`).
             let mut read_ahead = read_batch::ReadBatch::default();
+            screen_replies = if calls.iter().all(|call| {
+                call["function"]["name"]
+                    .as_str()
+                    .and_then(|name| clients.snapshot.routes.get(name))
+                    .is_some_and(|route| mcp::computer_use::owned(&route.server))
+            }) {
+                screen_replies.saturating_add(1)
+            } else {
+                0
+            };
             for (call_index, call) in calls.iter().enumerate() {
                 let id = call["id"].as_str().unwrap();
                 let name = call["function"]["name"].as_str().unwrap();
                 seen.insert(id.to_owned());
                 let raw_args = call["function"]["arguments"].as_str().unwrap_or("");
+                // Only the reply's first call can have had steps run while it was written.
+                let early = std::mem::take(&mut early);
+                if early.any() {
+                    let whole = serde_json::from_str::<Value>(raw_args).is_ok_and(|args| {
+                        early.fits(&args)
+                            && clients
+                                .snapshot
+                                .routes
+                                .get(name)
+                                .is_some_and(|route| route.validator.is_valid(&args))
+                    });
+                    let stopped = run.cancel.load(Ordering::SeqCst);
+                    if stopped || early.lost.is_some() || !whole {
+                        let why = if stopped {
+                            early_steps::STOPPED
+                        } else if early.lost.is_some() {
+                            early_steps::UNANSWERED
+                        } else {
+                            early_steps::UNREADABLE
+                        };
+                        if let Ok(args) = serde_json::from_str::<Value>(raw_args) {
+                            emit(
+                                json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                                None,
+                            )?;
+                        }
+                        self.early_result(journal, &run.id, id, &early, why)?;
+                        cancelled(run)?;
+                        // As after any call whose outcome is unknown, the reply's other calls do not
+                        // run: they were decided before.
+                        if early.lost.is_some() {
+                            break;
+                        }
+                        continue;
+                    }
+                }
                 let args: Value = match serde_json::from_str(raw_args) {
                     Ok(args) => args,
                     Err(_) => {
@@ -4700,7 +4835,7 @@ impl NativeRuntime {
                         )?;
                         continue;
                     }
-                    if let Err(error) = self.mcp_call(&mut clients,run,journal,&context,name,&args).await {
+                    if let Err(error) = self.mcp_call_after(&mut clients,run,journal,&context,name,&args,&early).await {
                         // The outcome is on record and the model is told not to assume it, so only a
                         // run other work depends on has to stop. This reply's other calls do not run:
                         // they were decided before this one's outcome was unknown.

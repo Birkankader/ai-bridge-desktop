@@ -287,7 +287,13 @@ fn rig(replies: Vec<Value>) -> Rig {
 
 impl Rig {
     fn say(&self, text: &str) -> bool {
-        self.session.hear(text, true, Instant::now())
+        self.said_ago(text, Duration::ZERO)
+    }
+
+    /// Words of the user, who spoke them so long ago.
+    fn said_ago(&self, text: &str, ago: Duration) -> bool {
+        let then = Instant::now() - ago;
+        self.session.hear(text, true, then, then)
     }
 
     async fn until(&self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
@@ -401,6 +407,53 @@ async fn the_rest_goes_to_the_model_and_ends_with_its_words() {
 }
 
 #[tokio::test]
+async fn a_text_said_with_a_pause_in_it_is_typed_whole() {
+    let typed = json!([{"do":"type","text":"Merhaba, adım Serkan. Nasılsınız"}]);
+    // The model still thinks about the first half: it is asked no more and says nothing.
+    let rig = rig(vec![json!("Memnun oldum.")]);
+    rig.app.mind.slow.store(true, Ordering::Relaxed);
+    rig.say("Merhaba, adım Serkan.");
+    while rig.requests().is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    rig.say("Nasılsınız yaz?");
+    let view = rig.idle().await;
+    assert_eq!(json!(rig.acts()), typed);
+    assert!(!view["log"].to_string().contains("Memnun"));
+    assert_eq!(rig.requests().len(), 1);
+
+    // It answered already.
+    let rig = self::rig(vec![json!("Memnun oldum.")]);
+    rig.say("Merhaba, adım Serkan.");
+    rig.idle().await;
+    rig.say("Nasılsınız yaz?");
+    rig.idle().await;
+    assert_eq!(json!(rig.acts()), typed);
+}
+
+#[tokio::test]
+async fn words_of_their_own_are_not_taken_into_a_text() {
+    let typed = json!({"do":"type","text":"nasılsınız"});
+    // Said long before.
+    let rig = rig(vec![json!("Memnun oldum.")]);
+    rig.said_ago("Merhaba, adım Serkan.", Duration::from_secs(10));
+    rig.idle().await;
+    rig.say("nasılsınız yaz");
+    rig.idle().await;
+    assert_eq!(rig.acts(), [typed.clone()]);
+
+    // Something was done for them.
+    let step = json!({"do":"open_app","name":"Notepad","effect":"none"});
+    let rig = self::rig(vec![json!({"steps":[step],"finish":"Açtım."})]);
+    rig.say("bana yazı yazacak bir yer bul");
+    rig.idle().await;
+    rig.say("nasılsınız yaz");
+    rig.idle().await;
+    assert_eq!(rig.acts().len(), 2);
+    assert_eq!(rig.acts()[1], typed);
+}
+
+#[tokio::test]
 async fn the_model_is_not_asked_past_the_users_limit() {
     let step = json!({"steps":[{"do":"keys","keys":"tab","effect":"none"}]});
     let rig = rig(vec![step.clone(), step.clone(), step]);
@@ -410,7 +463,7 @@ async fn the_model_is_not_asked_past_the_users_limit() {
     let view = rig.idle().await;
     assert_eq!((rig.requests().len(), &view["tokens"]), (2, &json!(2_000)));
     assert!(view["log"].to_string().contains("token_limit"));
-    rig.say("bana başka bir şey hazırla");
+    rig.said_ago("bana başka bir şey hazırla", Duration::from_secs(10));
     rig.idle().await;
     assert_eq!(rig.requests().len(), 2);
     // What needs no model still works.
@@ -487,8 +540,12 @@ async fn sending_asks_and_a_spoken_yes_is_enough_but_not_for_deleting() {
     let question = rig.asked().await["question"].clone();
     assert_eq!(question["effect"], "sends");
     // Words that began before the question do not answer it.
-    rig.session
-        .hear("evet", true, Instant::now() - Duration::from_secs(5));
+    rig.session.hear(
+        "evet",
+        true,
+        Instant::now() - Duration::from_secs(5),
+        Instant::now(),
+    );
     assert!(rig.acts().is_empty());
     rig.say("evet");
     rig.idle().await;

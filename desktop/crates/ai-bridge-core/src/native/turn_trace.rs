@@ -107,6 +107,7 @@ struct Event {
     cancelled: Option<bool>,
     task: Option<Task>,
     mode: Option<String>,
+    early: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -475,6 +476,8 @@ impl Fold {
                     step.usage_seqs.push(line.seq);
                 }
             }
+            // Made by the app for steps that ran before their reply broke off; it answers no request.
+            "provider_message" if event.early == Some(true) => {}
             "provider_message" => {
                 let index = self.open.remove("chat");
                 let message = event.message.as_ref();

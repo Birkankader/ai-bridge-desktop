@@ -588,6 +588,10 @@
       "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri sizin adınıza yapar ve geri yükleme bunları geri alamaz.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
+    "computerUseLowEffort": {
+      "label": "Ekranda daha hızlı adımlar",
+      "description": "Art arda iki yanıt yalnızca ekranda işlem yaptıysa modelden daha az düşünmesi istenir; zor ekranlarda hata yapıyorsa kapatın."
+    },
     "commandSandbox": {
       "label": "Komut sandbox'ı (Windows)",
       "description": "Komutlar bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",

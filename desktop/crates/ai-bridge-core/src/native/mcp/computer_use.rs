@@ -28,6 +28,9 @@ use std::{
 /// stored server can take this id because this path never reads the file.
 pub const SERVER_ID: &str = "00000000-0000-4000-8000-0000c0a70001";
 
+/// What its calls are called on their cards and in the journal.
+pub const NAME: &str = "Computer use";
+
 pub fn owned(server: &Server) -> bool {
     server.id == SERVER_ID
 }
@@ -77,6 +80,12 @@ impl NativeMcp {
         self.settings()
             .is_some_and(|settings| on_by_default(&settings, "computerUseFullControl"))
     }
+    /// Whether the model is asked to think less while it only works the screen
+    /// (`native::NativeRuntime::run_loop`). On by default.
+    pub(in crate::native) fn computer_use_low_effort(&self) -> bool {
+        self.settings()
+            .is_some_and(|settings| on_by_default(&settings, "computerUseLowEffort"))
+    }
     /// Whether the model reads images, as the `textOnlyModels` setting says. Its screenshots then
     /// come back as a text description, as on the CLI path.
     pub(in crate::native) fn text_only_model(&self, model: &str) -> bool {
@@ -110,7 +119,7 @@ impl NativeMcp {
             .into_owned();
         Ok(Server {
             id: SERVER_ID.to_owned(),
-            name: "Computer use".to_owned(),
+            name: NAME.to_owned(),
             // Stable between turns while the launch is the same, so "Allow this tool for this
             // chat" outlives one turn as it does for a stored server.
             revision: super::digest(format!("{command}\0{}", args.join("\0")).as_bytes()),

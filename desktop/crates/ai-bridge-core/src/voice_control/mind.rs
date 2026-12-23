@@ -196,6 +196,7 @@ impl Mind for ProfileMind {
             messages,
             tools(),
             None,
+            false,
             cancel,
             |event, frame| {
                 if event["type"] == "usage" {
@@ -248,6 +249,7 @@ impl Mind for ProfileMind {
             messages,
             Vec::new(),
             None,
+            false,
             cancel,
             |event, _| {
                 if event["type"] == "usage" {

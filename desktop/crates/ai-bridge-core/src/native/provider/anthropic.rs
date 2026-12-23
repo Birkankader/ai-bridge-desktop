@@ -65,6 +65,20 @@ impl Wire for Anthropic {
     fn mark_cache(&self, body: &mut Value) {
         mark_cache(body);
     }
+    /// The model has a default of its own here, which the profile cannot name, so the field is set
+    /// whether the user set it or not; a model without it refuses, and is asked again without.
+    fn low_effort(&self, profile: &Profile) -> Option<(&'static str, Value)> {
+        const FIELD: &str = "output_config";
+        let mut config = profile.public["extraBody"][FIELD].clone();
+        if !config.is_object() {
+            config = json!({});
+        }
+        if config["effort"] == "low" {
+            return None;
+        }
+        config["effort"] = json!("low");
+        Some((FIELD, config))
+    }
     fn frame(&self, raw: &Value) -> Frame {
         anthropic_frame(raw)
     }

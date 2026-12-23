@@ -1063,15 +1063,24 @@ impl ComputerUse {
 
     /// The run_steps tool. A step that fails ends it, and the look still comes, so the model sees
     /// where it stands.
+    ///
+    /// The built-in agent sends the first steps of a list one by one while the model still writes the
+    /// rest of it (`native/early_steps.rs`), and then what is left. `ran` is its own, not in the
+    /// schema: how many steps of the list came before this call. The numbers go on from there, and
+    /// with no step left the call is only the look.
     async fn run_steps(
         &self,
         current: &mut ControlState,
         args: &Args,
     ) -> Result<Vec<Value>, String> {
+        let ran = args
+            .get("ran")
+            .and_then(Value::as_u64)
+            .map_or(0, |ran| usize::try_from(ran).unwrap_or(usize::MAX));
         let steps = args
             .get("steps")
             .and_then(Value::as_array)
-            .filter(|steps| (1..=MAX_STEPS).contains(&steps.len()))
+            .filter(|steps| (1..=MAX_STEPS).contains(&steps.len().saturating_add(ran)))
             .ok_or_else(|| format!("steps must be a list of 1 to {MAX_STEPS} steps"))?;
         let then = match args.get("then").and_then(Value::as_str) {
             None => "screenshot",
@@ -1084,7 +1093,7 @@ impl ComputerUse {
             let mut own = step
                 .as_object()
                 .cloned()
-                .ok_or_else(|| format!("step {} must be an object", at + 1))?;
+                .ok_or_else(|| format!("step {} must be an object", ran + at + 1))?;
             let tool = own
                 .remove("tool")
                 .and_then(|tool| tool.as_str().map(str::to_owned))
@@ -1092,15 +1101,20 @@ impl ComputerUse {
                 .ok_or_else(|| {
                     format!(
                         "step {}: tool must be one of {}",
-                        at + 1,
+                        ran + at + 1,
                         STEP_TOOLS.join(", ")
                     )
                 })?;
             checked.push((tool, own));
         }
+        // The step before these was a call of its own, and it may still be showing.
+        if ran > 0 && !checked.is_empty() {
+            self.screen_settled().await;
+        }
         let mut lines = Vec::new();
         for (at, (tool, own)) in checked.iter().enumerate() {
             let last = at + 1 == checked.len();
+            let number = ran + at + 1;
             match self.run_step(current, tool, own).await {
                 Ok(said) => {
                     let said = said
@@ -1108,10 +1122,10 @@ impl ComputerUse {
                         .filter_map(|part| part["text"].as_str())
                         .collect::<Vec<_>>()
                         .join(" ");
-                    lines.push(format!("{}. {tool}: {said}", at + 1));
+                    lines.push(format!("{number}. {tool}: {said}"));
                 }
                 Err(reason) => {
-                    lines.push(format!("{}. {tool} failed: {reason}", at + 1));
+                    lines.push(format!("{number}. {tool} failed: {reason}"));
                     if !last {
                         lines.push(format!(
                             "The {} steps after it were not run.",
@@ -1658,6 +1672,11 @@ pub(crate) mod fake {
         fn show_agent_in_control(&self) {
             *self.in_control.lock().unwrap() += 1;
         }
+        fn show_pointer(&self, at: Option<(i64, i64)>) {
+            if let Some((x, y)) = at {
+                self.push(format!("pointer {x},{y}"));
+            }
+        }
         fn has_window_tree(&self) -> bool {
             self.tree.is_some()
         }
@@ -2199,6 +2218,44 @@ mod tests {
         let log = driver.log().join("|");
         let at = |what: &str| log.find(what).unwrap_or_else(|| panic!("{what} in {log}"));
         assert!(at("move 150,150") < at("type hello") && at("type hello") < at("keys enter"));
+    }
+
+    #[tokio::test]
+    async fn a_list_sent_in_parts_reads_like_one_and_ends_with_one_look() {
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        let first = cu
+            .run(
+                "run_steps",
+                &args(json!({"then":"nothing","steps":[{"tool":"type","text":"one"}]})),
+            )
+            .await
+            .unwrap();
+        assert!(first_text(&first).starts_with("1. type: "));
+        let second = cu
+            .run(
+                "run_steps",
+                &args(json!({"ran":1,"then":"nothing","steps":[{"tool":"scroll","direction":"sideways"}]})),
+            )
+            .await
+            .unwrap();
+        assert!(first_text(&second).starts_with("2. scroll failed: "));
+        // Nothing left to do: only the look.
+        let look = cu
+            .run("run_steps", &args(json!({"ran":2,"steps":[]})))
+            .await
+            .unwrap();
+        assert_eq!(look[0]["type"], "image");
+        assert_eq!(look.last().unwrap()["text"], "");
+        // The parts together are no longer than one list may be.
+        assert!(cu
+            .run(
+                "run_steps",
+                &args(json!({"ran":20,"steps":[{"tool":"type","text":"over"}]})),
+            )
+            .await
+            .is_err());
+        assert!(!driver.log().join("|").contains("over"));
     }
 
     #[tokio::test]

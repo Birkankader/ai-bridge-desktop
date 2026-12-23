@@ -30,7 +30,7 @@ export type EngineEvent =
   | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   /** Elapsed time of one native chat request while computer use was available. */
   | { type: 'computer_use_timing'; requestId: string | null; modelMs: number; firstFrameMs: number | null; ok: boolean }
-  | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
+  | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string; lowEffort?: true }
   /** `cause` says why a connection failed, when the core could tell: `dns`, `refused`, `timeout`, `certificate`, `tls`, `closed` or `unreachable`. */
   /** `shared`: the request has not gone yet; another request to the gateway got HTTP 429, and `attempt` is the one about to go. */
   | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' | 'shared'; cause?: string | null }
@@ -65,7 +65,13 @@ export type EngineEvent =
   | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
   | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
   | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
-  | { type: 'provider_message'; message: unknown }
+  /** `early`: made by the app for steps that ran before their reply broke off (`early_step`); no reply holds it. */
+  | { type: 'provider_message'; message: unknown; early?: true }
+  /**
+   * One step of a computer-use `run_steps` call that ran while the model still wrote the rest of the call.
+   * `toolCallId` names the steps of one reply and is the app's own; `raw` is the server's answer.
+   */
+  | { type: 'early_step'; phase: 'started' | 'finished' | 'not_run' | 'lost'; toolCallId: string; name: string; number: number; step: unknown; text?: string; roundTripMs?: number; raw?: unknown; reason?: string }
   | { type: 'delegation_started'; group: import('./native-delegation').NativeTaskGroup }
   | { type: 'delegation_group_updated'; group: import('./native-delegation').NativeTaskGroup }
   | { type: 'delegation_task_accepted'; task: import('./native-delegation').NativeTask; prompt: string; context: string; provider: NativeProviderProfile; roots: string[]; delegation: import('./native-delegation').NativeDelegationMetadata }

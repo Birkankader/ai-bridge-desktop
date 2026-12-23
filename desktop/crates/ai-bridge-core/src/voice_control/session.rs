@@ -42,6 +42,8 @@ const STILL_AFTER_MOVE: Duration = Duration::from_millis(600);
 const LOOK_AHEAD: Duration = Duration::from_secs(8);
 /// How long after an answer speech still counts without the wake word.
 const STILL_TALKING: Duration = Duration::from_secs(12);
+/// Speech that begins this soon after the last one may be the rest of its sentence.
+const GOES_ON: Duration = Duration::from_millis(2_500);
 const MAX_LOG: usize = 40;
 const MAX_PAST: usize = 12;
 const MAX_NUMBERS: usize = 99;
@@ -121,6 +123,9 @@ struct State {
     running: Option<Running>,
     /// Said while a command runs, for the model to read next.
     said: Vec<Words>,
+    /// The latest speech, when it was no command and nothing was done for it yet, and when it ended:
+    /// the start of a text whose `yaz` comes after a pause.
+    loose: Option<(String, Instant)>,
     /// What the user says now, for a model that hears.
     utterance: Option<Utterance>,
     /// The latest speech's line in the log.
@@ -344,8 +349,15 @@ impl Session {
     }
 
     /// Words of the user. `began` is when they began to speak, for an answer to a question that was
-    /// not there yet. `false` when the words were not taken (no wake word).
-    pub fn hear(self: &Arc<Self>, text: &str, spoken: bool, began: Instant) -> bool {
+    /// not there yet, and `ended` when they were silent again. `false` when the words were not taken
+    /// (no wake word).
+    pub fn hear(
+        self: &Arc<Self>,
+        text: &str,
+        spoken: bool,
+        began: Instant,
+        ended: Instant,
+    ) -> bool {
         let config = self.store.config();
         let Some(text) = self.addressed(text.trim(), spoken, &config) else {
             return false;
@@ -366,7 +378,15 @@ impl Session {
         if !matches!(command, Some(Command::Stop)) {
             self.log(json!({ "kind": "you", "text": text }));
         }
-        let asking = self.state().question.is_some();
+        let (asking, loose) = {
+            let mut state = self.state();
+            (state.question.is_some(), state.loose.take())
+        };
+        let before = loose
+            .filter(|(_, ended)| {
+                spoken && !asking && !moment.dictating && began <= *ended + GOES_ON
+            })
+            .map(|(before, _)| before);
         match command {
             Some(Command::Stop) => self.stop(),
             Some(Command::Yes) if asking => self.answer_by_voice(true, spoken, began, &config),
@@ -405,11 +425,20 @@ impl Session {
                 let typed = json!({ "do": "type", "text": format!("{text} ") });
                 self.begin(text.into(), Some(vec![Local::Act(typed)]));
             }
+            Some(Command::Do(_)) if before.is_some() && grammar::ends_in_type(&text) => {
+                // The user paused inside the text: all of it is what they want typed.
+                self.instead(&before.unwrap_or_default(), &text, &moment);
+            }
             command => {
                 if asking {
                     self.answer(None, false);
                 }
-                if self.running() {
+                let running = self.running();
+                if spoken && command.is_none() && (!running || before.is_some()) {
+                    let whole = before.map_or_else(|| text.clone(), |b| format!("{b} {text}"));
+                    self.state().loose = Some((whole, ended));
+                }
+                if running {
                     self.steer(text.into());
                 } else {
                     let steps = match command {
@@ -423,37 +452,75 @@ impl Session {
         true
     }
 
+    /// Runs the command that `before` and `text` are together, in place of what `before` alone began.
+    fn instead(self: &Arc<Self>, before: &str, text: &str, moment: &Moment) {
+        let whole = format!("{before} {text}");
+        let running = {
+            let mut state = self.state();
+            if state
+                .past
+                .last()
+                .is_some_and(|(said, _)| before.starts_with(said.as_str()))
+            {
+                state.past.pop();
+            }
+            match &state.running {
+                Some(running) => {
+                    running.cancel.store(true, Ordering::Release);
+                    running.request.store(true, Ordering::Release);
+                    state.said.clear();
+                    state.queue.push_front(whole.clone().into());
+                    true
+                }
+                None => false,
+            }
+        };
+        if running {
+            self.wake.notify_waiters();
+            return;
+        }
+        let steps = match grammar::read(&whole, moment) {
+            Some(Command::Do(steps)) => Some(steps),
+            _ => None,
+        };
+        self.begin(whole.into(), steps);
+    }
+
     /// Whether these words are a whole command by themselves, so nobody has to wait for more. Text
     /// to be typed may always go on.
     pub fn complete(&self, text: &str) -> bool {
+        self.whole(text).is_some()
+    }
+
+    /// Whether they are, and the same one in whichever language they were said.
+    pub fn settled(&self, text: &str) -> bool {
+        self.whole(text)
+            .is_some_and(|command| command.holds_no_text())
+    }
+
+    fn whole(&self, text: &str) -> Option<Command> {
         let config = self.store.config();
         if self.state().dictating {
-            return matches!(
-                grammar::read(
-                    text,
-                    &Moment {
-                        dictating: true,
-                        ..Moment::default()
-                    }
-                ),
-                Some(Command::StopDictation | Command::Stop)
-            );
+            let moment = Moment {
+                dictating: true,
+                ..Moment::default()
+            };
+            return grammar::read(text, &moment)
+                .filter(|c| matches!(c, Command::StopDictation | Command::Stop));
         }
-        let Some(text) = self.addressed(text.trim(), true, &config) else {
-            return false;
-        };
+        let text = self.addressed(text.trim(), true, &config)?;
         let moment = self.moment(&config);
-        match grammar::read(&text, &moment) {
-            None | Some(Command::Later(_)) => false,
-            Some(Command::Do(steps)) => match steps.last() {
+        grammar::read(&text, &moment).filter(|command| match command {
+            Command::Later(_) => false,
+            Command::Do(steps) => match steps.last() {
                 Some(Local::Act(step)) => step["do"] != "type",
                 Some(Local::Watch(_)) => false,
                 // More words may belong in its blanks.
                 Some(Local::RunRoutine(name, _)) => !moment.open_routines.contains(name),
                 _ => true,
             },
-            Some(_) => true,
-        }
+            _ => true,
+        })
     }
 
     /// The words without the wake word; `None` when one is set and was not said.
@@ -521,6 +588,7 @@ impl Session {
             let mut state = self.state();
             state.queue.clear();
             state.said.clear();
+            state.loose = None;
             state.utterance = None;
             state.held = false;
             state.question = None;
@@ -1990,6 +2058,8 @@ impl Session {
                     | "window"
                     | "wait_for"
             );
+            // Something is done for the latest words, so they were a command.
+            self.state().loose = None;
             match self.one(&step, look, config, cancel).await {
                 Ok(said) => ran.lines.push((act, format!("{kind}: {said}"))),
                 Err(reason) => {

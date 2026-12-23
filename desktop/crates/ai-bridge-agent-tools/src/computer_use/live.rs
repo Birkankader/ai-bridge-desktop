@@ -625,6 +625,12 @@ impl LiveControl {
             .map(|_| ())
     }
 
+    /// Moves the mouse, with the app's own pointer beside it for the user to follow.
+    async fn point_to(&self, (x, y): (i64, i64)) -> Result<(), String> {
+        self.driver.show_pointer(Some((x, y)));
+        self.driver.move_mouse(x, y).await
+    }
+
     fn mark_click(&self, x: i64, y: i64) {
         if self.driver.draws_marks() {
             self.driver.show_marks(vec![Mark {
@@ -640,7 +646,8 @@ impl LiveControl {
             return Err("The screen is locked.".into());
         }
         let mut state = self.state.lock().await;
-        self.driver.show_agent_in_control();
+        // Not the frame an agent puts around the screens: the bar tells what runs, and the pointer where.
+        self.driver.show_pointer(None);
         if let Some(view) = &state.view {
             state.before = self.driver.thumbnail(view.area()).await.ok();
         }
@@ -666,9 +673,10 @@ impl LiveControl {
                 return Err(format!("{other} is not a key to hold during a click."));
             }
             if let Some((x, y)) = self.place(state, args, "element", "x", "y").await? {
-                self.driver.move_mouse(x, y).await?;
+                self.point_to((x, y)).await?;
                 self.mark_click(x, y);
             } else if let Ok((x, y)) = self.driver.cursor_position().await {
+                self.driver.show_pointer(Some((x, y)));
                 self.mark_click(x, y);
             }
             self.driver.click(button, count, &modifiers).await?;
@@ -676,11 +684,11 @@ impl LiveControl {
         }
         match kind.as_str() {
             "move" => {
-                let (x, y) = self
+                let to = self
                     .place(state, args, "element", "x", "y")
                     .await?
                     .ok_or("move needs an element, or x and y")?;
-                self.driver.move_mouse(x, y).await?;
+                self.point_to(to).await?;
                 Ok("Moved.".into())
             }
             "drag" => {
@@ -696,8 +704,8 @@ impl LiveControl {
                 Ok("Dragged.".into())
             }
             "scroll" => {
-                if let Some((x, y)) = self.place(state, args, "element", "x", "y").await? {
-                    self.driver.move_mouse(x, y).await?;
+                if let Some(to) = self.place(state, args, "element", "x", "y").await? {
+                    self.point_to(to).await?;
                 }
                 let amount = number(args, "amount")
                     .unwrap_or(5.0)
@@ -798,8 +806,9 @@ impl LiveControl {
     }
 
     async fn drag(&self, from: (i64, i64), to: (i64, i64)) -> Result<(), String> {
-        self.driver.move_mouse(from.0, from.1).await?;
+        self.point_to(from).await?;
         self.driver.mouse_button(MouseButton::Left, true).await?;
+        self.driver.show_pointer(Some(to));
         // In small steps: many programs start a drag only once they have seen the pointer move.
         let moved = async {
             for step in 1..=10 {
@@ -835,7 +844,7 @@ impl LiveControl {
         }
         match self.place(state, args, "element", "x", "y").await? {
             Some((x, y)) => {
-                self.driver.move_mouse(x, y).await?;
+                self.point_to((x, y)).await?;
                 self.mark_click(x, y);
                 self.driver.click(MouseButton::Left, 1, &[]).await?;
                 tokio::time::sleep(Duration::from_millis(40)).await;
@@ -1191,6 +1200,9 @@ mod tests {
         let log = driver.log().join("|");
         assert!(log.contains("move 180,165"), "{log}");
         assert!(log.contains("move 15,30"), "{log}");
+        // The user follows its own pointer there, and no frame blinks around the screens.
+        assert!(log.contains("pointer 180,165"), "{log}");
+        assert_eq!(*driver.in_control.lock().unwrap(), 0);
     }
 
     #[test]

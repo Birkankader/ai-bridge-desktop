@@ -120,6 +120,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("nativeChildConcurrency", "3", "How many child agents of one built-in chat's run work at the same time (1\u{2013}8); the rest wait in the queue. A run keeps the number it started with. The global task limit is for the turns of chats and does not bound children. Read from this file only, never from a project."),
     ("commandSandbox", "false", "Windows only. true runs the built-in agent's commands in an AppContainer: no network, read/write only in the workspace. false runs them with your own file and network access, as on Linux and macOS; each one still needs its approval unless the chat skips approvals. Off by default. Read from this file only, never from a project."),
     ("computerUseFullControl", "true", "true lets the built-in agent use computer use without an approval for each action. It acts as you, and a checkpoint cannot undo it. Read from this file only, never from a project. On by default."),
+    ("computerUseLowEffort", "true", "true asks the model to think less while the built-in agent only works the screen: from the third request of such a run on, at low effort, until it does something else. false always keeps the effort of the model's settings. Read from this file only, never from a project. On by default."),
     ("fullAccessNetwork", "true", "true gives the network to the sandboxed commands the built-in agent runs without a card in full access (bypass permissions); false keeps them offline. Read from this file only, never from a project. On by default."),
     ("nativeReadDeny", "[]", r#"Files the built-in agent never reads, as .gitignore lines, e.g. [".env", "*.pem", "config/prod/*.json", "~/.ssh"]. A name without / matches anywhere in a workspace folder. Read from this file only, never from a project."#),
     ("generateChatTitles", "true", "true lets the built-in agent name a new chat with one short request to its provider, after the first reply. false keeps the first words of the first message. Read from this file only, never from a project."),
@@ -203,6 +204,7 @@ mod tests {
         assert_eq!(defaults["commandSandbox"], json!(false));
         assert_eq!(defaults["computerUse"], json!(true));
         assert_eq!(defaults["computerUseFullControl"], json!(true));
+        assert_eq!(defaults["computerUseLowEffort"], json!(true));
         assert_eq!(defaults["chatPagination"], json!(true));
         assert_eq!(defaults["generateChatTitles"], json!(true));
         assert_eq!(defaults["promptSuggestionEnabled"], json!(true));

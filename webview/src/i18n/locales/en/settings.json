@@ -588,6 +588,10 @@
       "description": "Computer use runs without asking before each action; it acts as you and a restore cannot undo it.",
       "builtInOnly": "Only the built-in agent can use this."
     },
+    "computerUseLowEffort": {
+      "label": "Quicker screen steps",
+      "description": "After two replies in a row that only work the screen, the model is asked to think less; turn it off if it misses things on hard screens."
+    },
     "commandSandbox": {
       "label": "Command sandbox (Windows)",
       "description": "Commands run in an AppContainer: no network, and writes only in the project.",

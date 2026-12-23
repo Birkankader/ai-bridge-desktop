@@ -8,7 +8,8 @@
 //! * `win_driver` / `win_tree` - Windows: user32 and gdi32 called directly, UI Automation for the tree.
 //! * `win_frame` - Windows: the frame around the screens while the agent has the computer.
 //! * [`changes`] - whether the screen changed, from small grey pictures; [`marks`] and `win_marks` -
-//!   what is drawn over the screen for the user; `win_record` - recordings and the clipboard.
+//!   what is drawn over the screen for the user; `win_pointer` - voice control's own pointer;
+//!   `win_record` - recordings and the clipboard.
 //! * [`live`] - the same computer for voice control: structured looks, single steps and what the user
 //!   does meanwhile (`win_watch`).
 //! * [`posix_driver`] - macOS and Linux: the external commands of the Node code.
@@ -38,6 +39,8 @@ mod win_frame;
 pub mod win_jab;
 #[cfg(windows)]
 mod win_marks;
+#[cfg(windows)]
+mod win_pointer;
 #[cfg(windows)]
 mod win_record;
 #[cfg(windows)]

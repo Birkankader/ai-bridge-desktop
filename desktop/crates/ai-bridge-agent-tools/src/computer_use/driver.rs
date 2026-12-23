@@ -392,6 +392,10 @@ pub trait Driver: Send + Sync {
 
     fn clear_marks(&self) {}
 
+    /// Shows voice control's own pointer on its way to a step's place, or keeps it where it is for a
+    /// step at no place. Only Windows does so far.
+    fn show_pointer(&self, _at: Option<(i64, i64)>) {}
+
     /// How marks look: their size, 1 being the usual one, and their colour by name.
     fn mark_style(&self, _size: f64, _colour: &str) {}
 

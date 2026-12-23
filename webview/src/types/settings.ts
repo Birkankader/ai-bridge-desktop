@@ -47,6 +47,7 @@ export enum SettingKey {
   COMPUTER_USE = 'computerUse',
   // The built-in agent uses computer use without an approval for each action. Global only.
   COMPUTER_USE_FULL_CONTROL = 'computerUseFullControl',
+  COMPUTER_USE_LOW_EFFORT = 'computerUseLowEffort',
   // Windows: false runs the built-in agent's commands outside the AppContainer, with the user's
   // own access. Global only.
   COMMAND_SANDBOX = 'commandSandbox',
@@ -219,6 +220,7 @@ export interface SettingsState {
   [SettingKey.DEFER_TOOLS]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
+  [SettingKey.COMPUTER_USE_LOW_EFFORT]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
   [SettingKey.FULL_ACCESS_NETWORK]: boolean;
   [SettingKey.NATIVE_READ_DENY]: string[];
@@ -278,6 +280,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.DEFER_TOOLS]: true,
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,
+  [SettingKey.COMPUTER_USE_LOW_EFFORT]: true,
   [SettingKey.COMMAND_SANDBOX]: false,
   [SettingKey.FULL_ACCESS_NETWORK]: true,
   [SettingKey.NATIVE_READ_DENY]: [],

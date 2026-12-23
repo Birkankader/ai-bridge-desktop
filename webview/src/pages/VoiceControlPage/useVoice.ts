@@ -6,10 +6,12 @@ import { encodeWav, SPEECH_SAMPLE_RATE, toBase64 } from '../ChatPage/ChatInput/d
 import { ClapDetector } from './clapDetector';
 import { LiveVoice } from './liveVoice';
 import { openMicrophone } from './microphones';
-import { rmsOf, VoiceCutter } from './voiceCutter';
+import { LONG_PAUSE_MS, rmsOf, SHORT_PAUSE_MS, VoiceCutter } from './voiceCutter';
 
 /** 32 ms at 16 kHz: a pause is noticed this fast. */
 const CHUNK = 512;
+/** Speech that begins this soon after the last may be the rest of its sentence. */
+const GOES_ON_MS = 2_000;
 /** The microphone closes after this long with nobody speaking, so a forgotten one does not stay open. */
 export const SILENT_FOR_MS = 20 * 60 * 1000;
 
@@ -22,8 +24,8 @@ export interface VoiceEvents {
   onBegin(live: boolean): void;
   /** That speech is over, whatever became of it. */
   onOver(): void;
-  /** Their words, and when they began to say them (`Date.now()`). */
-  onWords(text: string, beganAt: number): void;
+  /** Their words, and when they began to say them and were silent again (`Date.now()`). */
+  onWords(text: string, beganAt: number, endedAt: number): void;
   onProblem(message: string): void;
   /** Three claps. `true` when they were for us, so they are not read as words. */
   onClaps(): boolean;
@@ -31,6 +33,8 @@ export interface VoiceEvents {
   toLive(): boolean;
   /** Whether its words must be known before that model answers, because a wake word is set. */
   needsWords(): boolean;
+  /** Whether words that are no command may wait for what the user is already saying after them. */
+  mayGoOn(): boolean;
   /** Whether the words are the app's own answer, back from the speakers. */
   isEcho(text: string): boolean;
   /** The live model has all of it; `taken` is false when it was not said to the app. */
@@ -41,6 +45,8 @@ export interface VoiceEvents {
 interface Utterance {
   id: number;
   beganAt: number;
+  /** When its last word was over, once a pause told so. */
+  endedAt: number;
   taken: boolean;
   early: Promise<Transcript> | null;
   /** What `early` came to, once it is there. */
@@ -51,8 +57,9 @@ interface Utterance {
 /**
  * Listens all the time while [on], and hands over what was said. At a short pause the words are read
  * already, when speech-to-text is there ([reads]): a whole command goes at once; anything else waits
- * for the longer pause, with its words ready by then. For a live model the sound itself goes to the
- * core as it is spoken.
+ * for the longer pause, with its words ready by then. Words that are no command, when the user speaks on
+ * already, are kept to go with the next ones: they paused inside a sentence. For a live model the sound
+ * itself goes to the core as it is spoken.
  */
 export function useVoice(on: boolean, reads: boolean, language: string, microphone: string, events: VoiceEvents) {
   const { send } = useBridgeContext();
@@ -100,7 +107,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
     if (!listening) return undefined;
     let over = false;
     let close = () => { over = true; };
-    let utterance: Utterance = { id: 0, beganAt: 0, taken: true, early: null, words: null, live: false };
+    let utterance: Utterance = { id: 0, beganAt: 0, endedAt: 0, taken: true, early: null, words: null, live: false };
     /** The live utterance that ended last: late words are only ever its. */
     let ended = 0;
     const live = new LiveVoice(
@@ -115,11 +122,31 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
       if (mountedRef.current && utterance === from) eventsRef.current.onOver();
     };
 
+    /** The start of a sentence, waiting for the words the user is saying now. */
+    let start: { text: string; beganAt: number; endedAt: number } | null = null;
+    /** Nothing came after it: it goes alone. */
+    const letGo = () => {
+      const words = start;
+      start = null;
+      if (words && mountedRef.current) eventsRef.current.onWords(words.text, words.beganAt, words.endedAt);
+    };
+
     const take = (from: Utterance, transcript: Transcript) => {
       if (from.taken || !mountedRef.current) return;
       from.taken = true;
+      const text = transcript.status === 'ok' ? transcript.text?.trim() ?? '' : '';
+      const { mayGoOn, isEcho } = eventsRef.current;
+      const goesOn = Boolean(text) && !transcript.complete && !isEcho(text);
+      const speaksOn = utterance !== from && !utterance.taken && !utterance.live && utterance.beganAt - from.endedAt < GOES_ON_MS;
+      if (goesOn && !start && speaksOn && mayGoOn()) {
+        start = { text, beganAt: from.beganAt, endedAt: from.endedAt };
+        return;
+      }
+      const before = goesOn ? start : null;
+      if (before) start = null;
+      else letGo();
       if (transcript.status === 'error') eventsRef.current.onProblem(transcript.message ?? '');
-      else if (transcript.text?.trim()) eventsRef.current.onWords(transcript.text.trim(), from.beganAt);
+      else if (text) eventsRef.current.onWords(before ? `${before.text} ${text}` : text, before?.beganAt ?? from.beganAt, from.endedAt);
       isOver(from);
     };
 
@@ -130,7 +157,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
         // The core has the sound of the next speech by now, so only the words of this one are left.
         const late = known ?? await reading;
         const words = late?.status === 'ok' ? late.text?.trim() : '';
-        if (words && mountedRef.current) eventsRef.current.onWords(words, from.beganAt);
+        if (words && mountedRef.current) eventsRef.current.onWords(words, from.beganAt, from.endedAt);
         return;
       }
       const text = known?.status === 'ok' ? known.text?.trim() ?? '' : undefined;
@@ -155,7 +182,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
         onBegin() {
           lastSpeech = Date.now();
           nextId.current += 1;
-          utterance = { id: nextId.current, beganAt: Date.now(), taken: false, early: null, words: null, live: eventsRef.current.toLive() };
+          utterance = { id: nextId.current, beganAt: Date.now(), endedAt: 0, taken: false, early: null, words: null, live: eventsRef.current.toLive() };
           if (utterance.live) live.begin();
           setSpeaking(true);
           eventsRef.current.onBegin(utterance.live);
@@ -164,6 +191,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
           if (utterance.live && !utterance.taken) live.push(samplesOf(samples));
         },
         onPause(samples) {
+          utterance.endedAt = Date.now() - SHORT_PAUSE_MS;
           if (!readsRef.current) return;
           const mine = utterance;
           const early = read(samplesOf(samples));
@@ -181,13 +209,18 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
         onResume() {
           utterance.early = null;
           utterance.words = null;
+          utterance.endedAt = 0;
         },
         onEnd(samples) {
           lastSpeech = Date.now();
           setSpeaking(false);
           const mine = utterance;
           if (mine.taken) return;
+          // No pause came first when the key was let go or the speech was too long.
+          mine.endedAt ||= Date.now() - (heldRef.current ? 0 : LONG_PAUSE_MS);
           if (!samples) {
+            mine.taken = true;
+            letGo();
             if (mine.live) live.drop();
             eventsRef.current.onOver();
             return;
@@ -233,6 +266,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
         if (!eventsRef.current.onClaps()) return;
         if (utterance.live && !utterance.taken) live.drop();
         utterance.taken = true;
+        start = null;
         eventsRef.current.onOver();
         cutter.drop();
         setSpeaking(false);
@@ -266,6 +300,7 @@ export function useVoice(on: boolean, reads: boolean, language: string, micropho
         over = true;
         if (utterance.live && !utterance.taken) live.drop();
         utterance.taken = true;
+        letGo();
         processor.onaudioprocess = null;
         source.disconnect();
         processor.disconnect();

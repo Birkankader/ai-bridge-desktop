@@ -159,11 +159,13 @@ impl VoiceControl {
             code => vec![code.to_owned()],
         };
         if self.speech_is_local() {
+            let session = self.session();
             // What is dictated is any text.
-            let commands = !self.session().is_some_and(|session| session.dictating());
+            let commands = !session.as_ref().is_some_and(|session| session.dictating());
+            let settle = |words: &str| session.as_ref().is_some_and(|s| s.settled(words));
             return self
                 .speech
-                .transcribe(&config.local_model, audio, &spoken, commands)
+                .transcribe(&config.local_model, audio, &spoken, commands, &settle)
                 .await;
         }
         let profile = self.profile()?;
@@ -296,11 +298,17 @@ impl VoiceControl {
         }
     }
 
-    pub fn hear(&self, text: &str, spoken: bool, began: Instant) -> Result<bool, String> {
+    pub fn hear(
+        &self,
+        text: &str,
+        spoken: bool,
+        began: Instant,
+        ended: Instant,
+    ) -> Result<bool, String> {
         let session = self
             .session()
             .ok_or("Voice control is not open any more. Open it again.")?;
-        Ok(session.hear(text, spoken, began))
+        Ok(session.hear(text, spoken, began, ended))
     }
 }
 

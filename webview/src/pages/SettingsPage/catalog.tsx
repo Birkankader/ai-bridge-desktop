@@ -50,6 +50,7 @@ import { CommandSandboxRow } from './Chat/CommandSandboxRow';
 import { FullAccessNetworkRow } from './Permissions/FullAccessNetworkRow';
 import { ReadDenyRow } from './Permissions/ReadDenyRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
+import { ComputerUseLowEffortRow } from './Chat/ComputerUseLowEffortRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
 import { PromptSuggestionsRow } from './Chat/PromptSuggestionsRow';
 import { IdleCompactionRow } from './Chat/IdleCompactionRow';
@@ -391,6 +392,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'computer-use-full-control', category: 'permissions', kind: 'row', component: ComputerUseFullControlRow, settingKey: SettingKey.COMPUTER_USE_FULL_CONTROL,
     group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
     keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },
+  { id: 'computer-use-low-effort', category: 'permissions', kind: 'row', component: ComputerUseLowEffortRow, settingKey: SettingKey.COMPUTER_USE_LOW_EFFORT,
+    group: 'groups.agentTools', label: 'general.computerUseLowEffort.label', description: 'general.computerUseLowEffort.description',
+    keywords: 'computer use bilgisayar ekran screen hız hızlı fast speed düşünme effort reasoning thinking computerUseLowEffort' },
   { id: 'web-tools', category: 'permissions', kind: 'row', component: WebToolsRow, settingKey: SettingKey.WEB_TOOLS, scoped: true,
     group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
     keywords: 'web search fetch arama internet' },

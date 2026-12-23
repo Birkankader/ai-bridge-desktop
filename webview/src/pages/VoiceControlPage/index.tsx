@@ -137,9 +137,10 @@ export function VoiceControlPage() {
   }, [send]);
   useEffect(() => { if (isConnected) start(); }, [isConnected, start]);
 
-  const say = useCallback((text: string, spoken: boolean, beganAt = Date.now()) => {
+  const say = useCallback((text: string, spoken: boolean, beganAt = Date.now(), endedAt = Date.now()) => {
     setProblem('');
-    send<{ taken: boolean }>(MessageType.SEND_VOICE_COMMAND, { text, spoken, beganAgoMs: Math.max(0, Date.now() - beganAt) })
+    const ago = (at: number) => Math.max(0, Date.now() - at);
+    send<{ taken: boolean }>(MessageType.SEND_VOICE_COMMAND, { text, spoken, beganAgoMs: ago(beganAt), endedAgoMs: ago(endedAt) })
       .then(answer => { if (!answer.taken) setNote(t('bar.noWakeWord', { word: config?.wakeWord ?? '' })); })
       .catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : String(failure)));
   }, [send, t, config?.wakeWord]);
@@ -161,16 +162,18 @@ export function VoiceControlPage() {
     // Words answer a question, are typed or are learned; while something runs they are enough too.
     toLive: () => live && (!speechReady || (session?.phase === 'idle' && !session.question && !session.dictating && !session.learning)),
     needsWords: () => Boolean(config?.wakeWord),
+    // An answer is awaited, and what is typed or learned is taken as it comes.
+    mayGoOn: () => !session?.question && !session?.dictating && !session?.learning,
     isEcho: ownVoice,
     onLive(taken) {
       reply.stop();
       setProblem('');
       if (!taken && config?.wakeWord) setNote(t('bar.noWakeWord', { word: config.wakeWord }));
     },
-    onWords(text, beganAt) {
+    onWords(text, beganAt, endedAt) {
       if (ownVoice(text)) return;
       reply.stop();
-      say(text, true, beganAt);
+      say(text, true, beganAt, endedAt);
     },
     onProblem: setProblem,
     onClaps() {

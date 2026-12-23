@@ -1568,6 +1568,21 @@ What changed:
 
 macOS and Linux have no bar.
 
+## Screen steps start before the reply ends — 2026-12-23
+
+[228](../features/228-quicker_screen_steps/en.md). Voice control runs each step as its line comes; the built-in agent waited for the whole `run_steps` call. Two changes, both for the built-in agent only.
+
+**Early steps (`early_steps.rs`).** While a reply streams, `Reader` takes the finished steps out of its first tool call's arguments, and `NativeRuntime::early_steps` (`mcp/execution.rs`) sends them one at a time beside the request (`tokio::join!`), holding the effects lease as the call itself does.
+
+- Only where the finished call would run without a card and nobody could refuse it: handed over or in bypass, not in plan mode, no matching `PreToolUse` hook, not a child, no task group, and the reply's first call. Read again before every step.
+- `early_step` records say what was sent before the server hears of it (`started`, then `finished`, `not_run` or `lost`), with the server's whole answer in `raw`.
+- The finished call sends what is left with the helper's own argument `ran` (outside its schema), so the numbers go on and there is one look. Its result tells of the whole list; `mcp.earlySteps` says how many ran early. Arguments that do not start with the steps that ran, or are no valid call, run nothing more.
+- A reply that breaks off after a step ran is the one failure `turn_recovery` may not answer with the same request: the steps go into the history as a call of their own (`provider_message` with `early: true`) with its result, and the request is built again. The same settles a stopped turn, and at the next turn one the app ended in the middle of (`unsettled`). A step that was sent and never answered has the outcome `unknown`.
+
+**Low effort on screen steps.** After two replies in a row whose calls are all the computer-use server's, `stream_chat` gets `low_effort` (`computerUseLowEffort`, global, on by default). `Wire::low_effort` names the field: `reasoning_effort` on Chat Completions, only when the profile sets one above low, and `output_config.effort` on the Messages API, whose models have a default the profile does not name. The first two replies keep the profile's effort because a changed effort can cost the provider's cache of the messages, which one look at the screen would not earn back. A 400 or 422 drops the field first and is remembered for an hour by endpoint and model. `provider_request.lowEffort` says when it was asked for.
+
+Not measured against a live model yet: the turn inspector and the timings under the event records (`computer_use_timing`, `roundTripMs`) show both.
+
 ## Bypass mode — 2026-11-02
 
 `Run::bypass()` is true for `mode == "bypass"` on the root or the parent, unless plan mode holds. It takes the place of a session grant, so it goes through `policy::may_skip_approval`, and `force_card`, `.git` paths and hard-linked files still bring a card. `permission_granted` carries `scope:"mode"`, and for a command on Windows `network:true`, because the card's checkbox is otherwise the only way to get network; the sandbox itself stays. **Network in full access** (Settings › Permissions, `fullAccessNetwork` in the global settings file, read by `sandbox::full_access_network` for every command) turns that off: the command then runs in the sandbox without the network, `network:false`, and the mode line says so and names the setting. A missing key means on; a missing file, one that cannot be parsed or a value that is not a boolean means off, so a broken file never gives a command the network. With the sandbox off the setting changes nothing. MCP tool and resource calls skip their card the same way; MCP sampling keeps its own. The system message states the mode, and hooks read `permission_mode: "bypassPermissions"`.
