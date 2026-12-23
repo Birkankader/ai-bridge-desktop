@@ -6,6 +6,10 @@ use serde_json::{json, Value};
 /// The Messages API requires a bound on the answer; a chat request without one uses this.
 pub(super) const ANTHROPIC_DEFAULT_MAX_TOKENS: u64 = 8192;
 
+/// The most a chat reply may use when the gateway said what the model allows: room for long
+/// thinking. A reply cut off while thinking is asked again from the start, so 8,192 could loop.
+pub(super) const ANTHROPIC_CHAT_MAX_TOKENS: u64 = 32_000;
+
 pub(super) struct Anthropic;
 
 impl Wire for Anthropic {
@@ -21,7 +25,7 @@ impl Wire for Anthropic {
     fn fill_body(
         &self,
         body: &mut Value,
-        _profile: &Profile,
+        profile: &Profile,
         messages: &[Value],
         tools: &[Value],
         max_tokens: Option<u64>,
@@ -36,6 +40,24 @@ impl Wire for Anthropic {
             body["tools"] = json!(anthropic_tools(tools));
         }
         body["max_tokens"] = json!(max_tokens.unwrap_or(ANTHROPIC_DEFAULT_MAX_TOKENS));
+        // What the user added for this endpoint beyond the protocol, such as `output_config.effort`.
+        // The conversation, its tools, the model and the bound on the answer are the app's to send.
+        if let Some(extra) = profile.public["extraBody"].as_object() {
+            for (key, value) in extra {
+                if ![
+                    "messages",
+                    "tools",
+                    "model",
+                    "stream",
+                    "system",
+                    "max_tokens",
+                ]
+                .contains(&key.as_str())
+                {
+                    body[key.as_str()] = value.clone();
+                }
+            }
+        }
     }
     fn marks_cache(&self, _profile: &Profile) -> bool {
         true

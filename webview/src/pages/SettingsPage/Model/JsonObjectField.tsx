@@ -49,9 +49,6 @@ export function JsonObjectField({ field, label, placeholder }: JsonObjectFieldPr
       onChange={event => { setDraft(event.target.value); setInvalid(false); }}
       onBlur={commit} />
     {invalid && <p role="alert" className="text-xs text-state-error-fg">{t('native.jsonObjectError')}</p>}
-    {data?.protocol === 'anthropic_messages' && field === 'extraBody' && <p className="mt-1 text-xs text-text-tertiary">
-      {t('native.requestOptionOpenAiOnly')}
-    </p>}
     <SettingSaveStatus state={save.state} detail={save.detail} label={label} onRetry={save.retry} />
   </div>;
 }

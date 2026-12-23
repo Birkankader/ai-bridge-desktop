@@ -346,6 +346,7 @@ async fn ask(profile: &Profile, session: &str) -> Result<Value, String> {
             json!({"role":"user","content":"hi"}),
         ],
         vec![],
+        None,
         Arc::new(AtomicBool::new(false)),
         |_, _| Ok(()),
     )
@@ -518,6 +519,7 @@ async fn a_gateway_that_refuses_earlier_thinking_gets_the_request_without_it_fro
                 json!({"role":"user","content":"more"}),
             ],
             vec![],
+            None,
             Arc::new(AtomicBool::new(false)),
             |_, _| Ok(()),
         )

@@ -280,19 +280,20 @@ describe('native provider settings IPC', () => {
     });
     const client = createTestQueryClient();
     render(<><NativeHeadersRow /><NativeExtraBodyRow /></>, { wrapper: makeQueryWrapper(client) });
-    expect(screen.getByText(/tool_stream or thinking\.clear_thinking/)).toBeInTheDocument();
+    expect(screen.getByText(/tool_stream, thinking\.clear_thinking or, on the Anthropic protocol, output_config\.effort/)).toBeInTheDocument();
     const input = screen.getByLabelText('Request headers');
     fireEvent.change(input, { target: { value: '{"authorization":"Bearer x"}' } });
     fireEvent.blur(input);
     expect(await screen.findByRole('alert')).toHaveTextContent('headers may not set authorization');
   });
 
-  it('saves the extra body and says when the protocol does not use it', async () => {
-    send.mockImplementation(async () => ({ ...profile, protocol: 'anthropic_messages' }));
+  it('saves the extra body on the Messages API without the OpenAI-only note', async () => {
+    send.mockImplementation(async () => ({ ...profile, protocol: 'anthropic_messages', extraBody: { output_config: { effort: 'low' } } }));
     const client = createTestQueryClient();
     render(<NativeExtraBodyRow />, { wrapper: makeQueryWrapper(client) });
-    expect(await screen.findByText('Used only with the OpenAI-compatible protocol.')).toBeInTheDocument();
     const input = screen.getByLabelText('Extra request body');
+    await waitFor(() => expect(input).toHaveValue(JSON.stringify({ output_config: { effort: 'low' } }, null, 2)));
+    expect(screen.queryByText('Used only with the OpenAI-compatible protocol.')).toBeNull();
     fireEvent.change(input, { target: { value: '{"tool_stream":true,"thinking":{"clear_thinking":false}}' } });
     fireEvent.blur(input);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER,

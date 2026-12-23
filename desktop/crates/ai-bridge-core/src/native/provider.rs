@@ -860,16 +860,30 @@ pub async fn stream_for(
     stream_with(profile, messages, tools, cancel, purpose, options, emit).await
 }
 
-/// One request of a chat's model loop, under that chat's cache key.
+/// The bound on one chat reply. The Messages API needs one: there it is the model's own output
+/// limit as the gateway's model list gave it, at most `ANTHROPIC_CHAT_MAX_TOKENS`. With no known
+/// limit, and on the other protocols, `None`: the request is sent as before.
+pub fn chat_max_tokens(profile: &Profile, max_output: Option<i64>) -> Option<u64> {
+    if profile.public["protocol"].as_str() != Some("anthropic_messages") {
+        return None;
+    }
+    let known = u64::try_from(max_output?).ok().filter(|limit| *limit > 0)?;
+    Some(known.min(anthropic::ANTHROPIC_CHAT_MAX_TOKENS))
+}
+
+/// One request of a chat's model loop, under that chat's cache key and with the chat's bound on the
+/// reply.
 pub async fn stream_chat(
     profile: &Profile,
     session: &str,
     messages: Vec<Value>,
     tools: Vec<Value>,
+    max_tokens: Option<u64>,
     cancel: Arc<AtomicBool>,
     emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
     let options = RequestOptions {
+        max_tokens,
         cache_key: cache_key(profile, session),
         ..RequestOptions::default()
     };
@@ -2301,6 +2315,76 @@ mod tests {
         assert_eq!(openai["stream_options"]["include_usage"], true);
         assert_eq!(openai["tools"][0]["function"]["name"], "read_file");
         assert!(openai.get("system").is_none());
+    }
+
+    #[test]
+    fn the_anthropic_request_carries_the_users_extra_body_but_never_the_apps_own_fields() {
+        let messages = vec![
+            json!({"role":"system","content":"Be exact."}),
+            json!({"role":"user","content":"hello"}),
+        ];
+        let mut anthropic = profile("anthropic_messages");
+        anthropic.public["extraBody"] = json!({
+            "output_config":{"effort":"low"},
+            "model":"other",
+            "system":"other",
+            "max_tokens":1,
+            "messages":[],
+            "stream":false
+        });
+        let request = body(&Anthropic, &anthropic, &messages, &[], None, false);
+        assert_eq!(request["output_config"]["effort"], "low");
+        assert_eq!(
+            request["model"],
+            profile("anthropic_messages").public["model"]
+        );
+        assert_eq!(request["system"], "Be exact.");
+        assert_eq!(request["max_tokens"], ANTHROPIC_DEFAULT_MAX_TOKENS);
+        assert_eq!(request["stream"], true);
+        assert_eq!(request["messages"][0]["role"], "user");
+        // Without the option the request is what it was.
+        let plain = body(
+            &Anthropic,
+            &profile("anthropic_messages"),
+            &messages,
+            &[],
+            None,
+            false,
+        );
+        assert!(plain.get("output_config").is_none());
+    }
+
+    #[test]
+    fn a_chat_reply_on_the_messages_api_may_use_the_models_own_limit_up_to_a_ceiling() {
+        let anthropic = profile("anthropic_messages");
+        assert_eq!(chat_max_tokens(&anthropic, Some(128_000)), Some(32_000));
+        assert_eq!(chat_max_tokens(&anthropic, Some(4_096)), Some(4_096));
+        assert_eq!(chat_max_tokens(&anthropic, None), None);
+        assert_eq!(chat_max_tokens(&anthropic, Some(0)), None);
+        assert_eq!(chat_max_tokens(&anthropic, Some(-1)), None);
+        assert_eq!(
+            chat_max_tokens(&profile("openai_chat_completions"), Some(128_000)),
+            None
+        );
+        let messages = vec![json!({"role":"user","content":"hello"})];
+        let request = body(
+            &Anthropic,
+            &anthropic,
+            &messages,
+            &[],
+            chat_max_tokens(&anthropic, Some(128_000)),
+            false,
+        );
+        assert_eq!(request["max_tokens"], 32_000);
+        let unknown = body(
+            &Anthropic,
+            &anthropic,
+            &messages,
+            &[],
+            chat_max_tokens(&anthropic, None),
+            false,
+        );
+        assert_eq!(unknown["max_tokens"], ANTHROPIC_DEFAULT_MAX_TOKENS);
     }
 
     /// The bytes each wire sends. A change of structure in this file must leave them as they are.

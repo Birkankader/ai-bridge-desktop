@@ -613,7 +613,11 @@ struct ServerRecord {
 }
 
 /// One plugin's hooks for a turn.
-pub(crate) type PluginHooks = hook_config::Parsed;
+pub(crate) struct PluginHooks {
+    pub(crate) parsed: hook_config::Parsed,
+    /// Of one of the app's own plugins, not of one the user installed.
+    pub(crate) app: bool,
+}
 
 pub struct Plugins {
     dir: PathBuf,
@@ -771,7 +775,8 @@ impl Plugins {
             .into_iter()
             .filter_map(|(plugin, enabled)| {
                 if plugin.app.is_some() {
-                    return self.app_hooks(&plugin);
+                    let parsed = self.app_hooks(&plugin)?;
+                    return Some(PluginHooks { parsed, app: true });
                 }
                 let (bytes, sha256) = plugin.hooks?;
                 if enabled.hooks.as_deref() != Some(sha256.as_str()) {
@@ -785,13 +790,13 @@ impl Plugins {
                         entry.hook.command = entry.hook.command.replace(ROOT, &root);
                     }
                 }
-                Some(parsed)
+                Some(PluginHooks { parsed, app: false })
             })
             .collect()
     }
     /// One app plugin's hooks, with its folder, its data folder and Node.js filled in, or none while
     /// it cannot run here.
-    fn app_hooks(&self, plugin: &Plugin) -> Option<PluginHooks> {
+    fn app_hooks(&self, plugin: &Plugin) -> Option<hook_config::Parsed> {
         let app = plugin.app.as_ref()?;
         let (bytes, _) = plugin.hooks.as_ref()?;
         if !pack::readiness(self.data_dir(), &plugin.name, &app.runtime).usable() {

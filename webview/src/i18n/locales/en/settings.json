@@ -314,7 +314,7 @@
     "headers": "Request headers",
     "headersDescription": "JSON object sent as HTTP headers on each request; never the API key.",
     "extraBody": "Extra request body",
-    "extraBodyDescription": "JSON object merged into each request, for example tool_stream or thinking.clear_thinking.",
+    "extraBodyDescription": "JSON object merged into each request, for example tool_stream, thinking.clear_thinking or, on the Anthropic protocol, output_config.effort.",
     "jsonObjectError": "Enter a JSON object, or leave it empty.",
     "sideModel": "Side model",
     "sideModelDescription": "A cheaper model for chat titles and commit messages.",

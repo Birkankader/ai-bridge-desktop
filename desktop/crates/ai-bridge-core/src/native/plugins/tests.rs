@@ -182,6 +182,7 @@ fn hooks_run_only_under_their_own_grant_and_with_the_plugins_folder() {
     assert_eq!(rig.row()["hooksEnabled"], true);
     let turn = Hooks::new(&rig.paths).for_turn();
     assert!(turn.enabled);
+    assert!(turn.users, "a plugin the user installed");
     let groups = turn.groups("UserPromptSubmit", None);
     assert_eq!(groups.len(), 1);
     assert!(groups[0].hooks[0]
@@ -866,5 +867,22 @@ fn a_choices_file_nobody_can_read_turns_the_apps_own_plugins_off_too() {
     assert_eq!(
         std::fs::read(paths.data_dir().join(STATE)).unwrap(),
         b"not json"
+    );
+}
+
+/// The app's own reads, searches and command output are bounded by the app. Context Mode's hooks
+/// replaced every such result over 4 KiB with a pointer, which cost a model request each time, and a
+/// matching hook keeps reads from running together (`read_batch`).
+#[test]
+fn context_modes_hooks_leave_the_apps_own_reads_searches_and_command_output_alone() {
+    let hooks: Value =
+        serde_json::from_str(include_str!("../bundled/plugins/context-mode/hooks.json")).unwrap();
+    assert_eq!(
+        hooks["hooks"]["PreToolUse"][0]["matcher"],
+        "^(Bash|PowerShell|WebFetch|Write|Edit|NotebookEdit|mcp__plugin_context-mode_context-mode__ctx_.*)$"
+    );
+    assert_eq!(
+        hooks["hooks"]["PostToolUse"][0]["matcher"],
+        "^(WebFetch|Write|Edit|NotebookEdit|mcp__plugin_context-mode_context-mode__ctx_.*|mcp__.*)$"
     );
 }

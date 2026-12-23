@@ -314,7 +314,7 @@
     "headers": "İstek başlıkları",
     "headersDescription": "Her istekte HTTP başlığı olarak gönderilen JSON nesnesi; API anahtarı buraya yazılmaz.",
     "extraBody": "Ek istek gövdesi",
-    "extraBodyDescription": "Her isteğe eklenen JSON nesnesi, örneğin tool_stream veya thinking.clear_thinking.",
+    "extraBodyDescription": "Her isteğe eklenen JSON nesnesi, örneğin tool_stream, thinking.clear_thinking veya Anthropic protokolünde output_config.effort.",
     "jsonObjectError": "Bir JSON nesnesi girin veya boş bırakın.",
     "sideModel": "Yan model",
     "sideModelDescription": "Sohbet başlıkları ve commit mesajları için daha ucuz bir model.",

@@ -1,12 +1,14 @@
 //! A turn owns its native MCP clients while it runs and binds its authority when it starts. Between
 //! turns a chat's connections wait in [`pool`], and the next turn checks them again before it takes
-//! them. A catalogue is never cached: each turn lists it again.
+//! them. Each turn lists a catalogue again; only what the app plugins' online servers offer is kept
+//! for a while ([`online`]).
 mod app_servers;
 pub mod code_mode;
 pub mod computer_use;
 pub mod config;
 mod execution;
 pub(crate) mod oauth;
+mod online;
 mod pool;
 mod results;
 pub(super) mod sampling;
@@ -49,6 +51,19 @@ pub const MAX_RETAINED_CACHE: usize = 32 * 1024 * 1024;
 pub const MAX_DISCOVERY_ORIGINALS: usize = 32 * 1024 * 1024;
 pub const ROUND_TRIP: Duration = Duration::from_secs(15);
 pub const DISCOVERY: Duration = Duration::from_secs(60);
+/// One discovery step of an online server that one of the app's own plugins adds. Such a server
+/// answers in under a second; one that does not must not hold every message for `ROUND_TRIP`.
+pub const APP_ONLINE_STEP: Duration = Duration::from_secs(5);
+
+/// How long one discovery step may take: `APP_ONLINE_STEP` for an app plugin's server over HTTP,
+/// `ROUND_TRIP` for a server the user added and for every program the app starts.
+fn step_limit(http: bool, app: bool) -> Duration {
+    if http && app {
+        APP_ONLINE_STEP
+    } else {
+        ROUND_TRIP
+    }
+}
 /// How many times one server may be started again during one turn. A turn can run for days, so this
 /// is not one; it only stops a server that dies at every call from costing a discovery each time.
 const MAX_RECONNECTS: u32 = 8;
@@ -335,6 +350,8 @@ pub struct Connection {
     sign_in: Option<String>,
     /// A request on it never got its answer. The turn may go on with it; the next turn does not.
     unsettled: bool,
+    /// Not started yet (`online`): it is `dead` until the first call starts it, which is no reconnect.
+    waiting: bool,
     /// Counts an app plugin's server as active for Settings while this connection exists.
     _running: pack::Running,
 }
@@ -403,6 +420,8 @@ pub struct NativeMcp {
     cache_budget: usize,
     pub operations: GatedRuns,
     pool: Arc<pool::Pool>,
+    /// What the online servers of the app's plugins offered, for every chat.
+    online: online::Online,
 }
 pub struct Registration<'a> {
     service: &'a NativeMcp,
@@ -431,6 +450,7 @@ impl NativeMcp {
             cache_budget: MAX_RETAINED_CACHE,
             operations: GatedRuns::new(),
             pool: Arc::default(),
+            online: online::Online::default(),
         }
     }
     /// Opaque public generation; resolved secret values and their hashes stay in process memory.
@@ -678,9 +698,10 @@ impl NativeMcp {
     async fn await_step<T>(
         &self,
         cancel: &AtomicBool,
+        limit: Duration,
         f: impl std::future::Future<Output = Result<T, crate::mcp::client::McpError>>,
     ) -> Result<T, String> {
-        tokio::select! {_ = provider::cancelled(cancel)=>Err("Native MCP operation cancelled".into()),r=tokio::time::timeout(ROUND_TRIP,f)=>r.map_err(|_|"Native MCP deadline exceeded".to_owned())?.map_err(|e|sanitize(&e))}
+        tokio::select! {_ = provider::cancelled(cancel)=>Err("Native MCP operation cancelled".into()),r=tokio::time::timeout(limit,f)=>r.map_err(|_|"Native MCP deadline exceeded".to_owned())?.map_err(|e|sanitize(&e))}
     }
     async fn discover_connected(
         &self,
@@ -731,6 +752,7 @@ impl NativeMcp {
             dead: false,
             sign_in: authorization.map(|value| digest(value.as_bytes())),
             unsettled: false,
+            waiting: false,
             _running: pack::Running::new(&s.id),
         }
     }
@@ -747,9 +769,13 @@ impl NativeMcp {
         deadline: tokio::time::Instant,
         emit: &mut impl FnMut(Value) -> Result<(), String>,
     ) -> Result<Discovered, String> {
+        let limit = step_limit(
+            matches!(c.resolved, Resolved::Http { .. }),
+            pack::is_app_server(&s.id),
+        );
         c.client.clear_catalogue_changed();
         let result=tokio::time::timeout_at(deadline,async {
-            let connected=if fresh {self.await_step(cancel,c.client.connect()).await} else {Ok(())};
+            let connected=if fresh {self.await_step(cancel,limit,c.client.connect()).await} else {Ok(())};
             let mut original=json!({"initialize":c.client.initialize_response,"list":[],"resourcesList":[],"resourceTemplatesList":[],"promptsList":[]});
             let mut original_bytes=original.to_string().len();
             if fresh {if let Some(raw)=&c.client.initialize_response {emit(response(s,None,None,"initialize",raw))?;}}
@@ -758,7 +784,7 @@ impl NativeMcp {
             self.check(s,&c.resolved,roots)?;
             let mut tools=vec![];let mut cursors=HashSet::new();let mut cursor:Option<String>=None;let mut complete=false;
             for _ in 0..MAX_PAGES {
-                let raw=self.await_step(cancel,c.client.list_tools_page(cursor.as_deref())).await?;
+                let raw=self.await_step(cancel,limit,c.client.list_tools_page(cursor.as_deref())).await?;
                 emit(response(s,None,None,"tools/list",&raw))?;
                 original_bytes=original_bytes.saturating_add(raw.to_string().len());
                 if original_bytes>MAX_DISCOVERY_ORIGINALS {
@@ -795,7 +821,7 @@ impl NativeMcp {
                 let mut complete = false;
                 for _ in 0..MAX_PAGES {
                     let raw = match self
-                        .await_step(cancel, c.client.list_resources_page(cursor.as_deref()))
+                        .await_step(cancel, limit, c.client.list_resources_page(cursor.as_deref()))
                         .await
                     {
                         Ok(raw) => raw,
@@ -884,7 +910,7 @@ impl NativeMcp {
                 let mut complete = false;
                 for _ in 0..MAX_PAGES {
                     let raw = match self
-                        .await_step(cancel, c.client.list_resource_templates_page(cursor.as_deref()))
+                        .await_step(cancel, limit, c.client.list_resource_templates_page(cursor.as_deref()))
                         .await
                     {
                         Ok(raw) => raw,
@@ -968,7 +994,7 @@ impl NativeMcp {
                 let mut complete = false;
                 for _ in 0..MAX_PAGES {
                     let raw = match self
-                        .await_step(cancel, c.client.list_prompts_page(cursor.as_deref()))
+                        .await_step(cancel, limit, c.client.list_prompts_page(cursor.as_deref()))
                         .await
                     {
                         Ok(raw) => raw,
@@ -1091,12 +1117,14 @@ impl NativeMcp {
                 pack::record_ready(&s.id);
                 c.catalogue = catalogue;
                 c.resource_catalogue = resource_catalogue.clone();
-                Ok(Discovered {
+                let discovered = Discovered {
                     connection: c,
                     routes,
                     resources,
                     resource_catalogue,
-                })
+                };
+                self.remember_offer(&discovered);
+                Ok(discovered)
             }
             Err(e) => {
                 c.client.close().await;
@@ -1249,8 +1277,9 @@ impl NativeMcp {
         }
         // A failed record is not a failed server: it is told apart from one here, and ends the turn.
         let not_recorded = AtomicBool::new(false);
-        let mut recording =
-            |event: Value| emit(event).inspect_err(|_| not_recorded.store(true, Ordering::SeqCst));
+        let recording = Mutex::new(|event: Value| {
+            emit(event).inspect_err(|_| not_recorded.store(true, Ordering::SeqCst))
+        });
         let reserve = Reserve::later();
         let servers = self
             .config
@@ -1260,24 +1289,45 @@ impl NativeMcp {
             .map(|(s, _)| s)
             .chain(app)
             .collect::<Vec<_>>();
-        for s in servers {
-            if cancel.load(Ordering::SeqCst) {
-                self.release(&mut turn).await;
-                return Err("Native MCP operation cancelled".into());
-            }
-            let connected = if tokio::time::Instant::now() >= deadline {
-                Err("Native MCP discovery total deadline exceeded".to_owned())
-            } else {
-                let op = uuid::Uuid::new_v4().to_string();
-                match self.register(&s.id, &op, cancel.clone()) {
-                    Ok(_registration) => {
-                        self.connect_server(chat, &s, roots, &cancel, deadline, &mut recording)
-                            .await
+        // All at the same time: the turn waits for the slowest server, not for each after the other.
+        // Their tools are put in the toolset below in the servers' own order, whoever answered first.
+        let connecting = servers.into_iter().map(|s| {
+            let (cancel, recording) = (&cancel, &recording);
+            async move {
+                let connected = if tokio::time::Instant::now() >= deadline {
+                    Err("Native MCP discovery total deadline exceeded".to_owned())
+                } else {
+                    let op = uuid::Uuid::new_v4().to_string();
+                    match self.register(&s.id, &op, cancel.clone()) {
+                        Ok(_registration) => {
+                            let mut record = |event: Value| (*lock(recording))(event);
+                            self.connect_server(chat, &s, roots, cancel, deadline, &mut record)
+                                .await
+                        }
+                        Err(error) => Err(error),
                     }
-                    Err(error) => Err(error),
+                };
+                (s, connected)
+            }
+        });
+        let mut connected = futures_util::future::join_all(connecting).await;
+        let mut recording = recording.into_inner().unwrap_or_else(|p| p.into_inner());
+        if cancel.load(Ordering::SeqCst) || not_recorded.load(Ordering::SeqCst) {
+            let error = connected
+                .iter()
+                .find_map(|(_, connected)| connected.as_ref().err().cloned())
+                .unwrap_or_else(|| "Native MCP operation cancelled".to_owned());
+            for (_, connected) in &mut connected {
+                if let Ok(discovered) = connected {
+                    discovered.connection.client.close().await;
                 }
-            };
-            let installed = match connected {
+            }
+            self.release(&mut turn).await;
+            return Err(error);
+        }
+        let mut connected = connected.into_iter();
+        while let Some((s, connection)) = connected.next() {
+            let installed = match connection {
                 Ok(mut discovered) => {
                     match install_routes(&mut turn, std::mem::take(&mut discovered.routes), reserve)
                     {
@@ -1298,11 +1348,13 @@ impl NativeMcp {
             } = match installed {
                 Ok(discovered) => discovered,
                 Err(error) => {
-                    if cancel.load(Ordering::SeqCst) || not_recorded.load(Ordering::SeqCst) {
-                        self.release(&mut turn).await;
-                        return Err(error);
-                    }
+                    self.remember_silence(&s, &error);
                     if let Err(error) = self.skip_server(&s, &error, &mut recording) {
+                        for (_, rest) in connected {
+                            if let Ok(rest) = rest {
+                                pool::retire(rest.connection);
+                            }
+                        }
                         self.release(&mut turn).await;
                         return Err(error);
                     }
@@ -1310,7 +1362,7 @@ impl NativeMcp {
                 }
             };
             // Sampling is attached only after discovery, so a request during the handshake is
-            // refused instead of blocking the 15-second per-step deadline on an approval wait.
+            // refused instead of blocking the per-step deadline on an approval wait.
             if let Some(sampling) = sampling {
                 let handler = sampling.handler(&s);
                 connection
@@ -1385,6 +1437,11 @@ impl NativeMcp {
                 }
                 return Err(error);
             }
+        };
+        let kept = match self.recall(s, &resolved, kept) {
+            online::Recalled::Offers(discovered) => return Ok(discovered),
+            online::Recalled::Silent(error) => return Err(error),
+            online::Recalled::Ask(kept) => kept,
         };
         let sign_in = authorization.as_deref().map(|v| digest(v.as_bytes()));
         let mut restarted = false;
@@ -1506,11 +1563,15 @@ impl NativeMcp {
             .connections
             .get_mut(id)
             .ok_or("MCP client is no longer connected")?;
+        // One that waited for this call is started, not started again.
+        let first = std::mem::take(&mut connection.waiting);
         connection.dead = true;
         if connection.reconnects >= MAX_RECONNECTS {
             return Err("This MCP server lost its connection too many times in this turn.".into());
         }
-        connection.reconnects += 1;
+        if !first {
+            connection.reconnects += 1;
+        }
         connection.client.close().await;
         let server = connection.server.clone();
         let deadline = tokio::time::Instant::now() + DISCOVERY;
@@ -1552,6 +1613,9 @@ impl NativeMcp {
             if resource.server.id == id {
                 resource.client_id = generation.clone();
             }
+        }
+        if first {
+            return Ok(());
         }
         emit(json!({"type":"mcp_reconnected","serverId":server.id,"serverName":server.name}))
     }
@@ -1673,9 +1737,10 @@ impl NativeMcp {
         let mut client = McpClient::new(transport);
         let cancel = Arc::new(AtomicBool::new(false));
         let result = async {
-            self.await_step(&cancel, client.connect()).await?;
+            self.await_step(&cancel, ROUND_TRIP, client.connect())
+                .await?;
             self.config.check(&s, &resolved, &[])?;
-            self.await_step(&cancel, client.get_prompt(name, arguments))
+            self.await_step(&cancel, ROUND_TRIP, client.get_prompt(name, arguments))
                 .await
         }
         .await;

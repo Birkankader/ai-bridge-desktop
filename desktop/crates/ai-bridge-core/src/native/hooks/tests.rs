@@ -168,6 +168,7 @@ fn matchers_are_literal_alternation_or_an_unanchored_regex() {
         parsed: config::parse(document.to_string().as_bytes()).unwrap(),
         notice: None,
         enabled: true,
+        users: true,
         app: Vec::new(),
     };
     let commands = |event: &str, subject: Option<&str>| {
@@ -266,7 +267,7 @@ fn a_file_without_a_grant_never_runs_and_settings_says_it_was_never_enabled() {
     assert_eq!(view["state"], "notEnabled");
     assert_eq!(view["hooks"][0]["command"], "check");
     let turn = hooks.for_turn();
-    assert!(!turn.enabled);
+    assert!(!turn.enabled && !turn.users);
     assert!(turn.notice.as_deref().unwrap().contains("is not enabled"));
     assert!(hooks
         .for_turn()
@@ -274,7 +275,8 @@ fn a_file_without_a_grant_never_runs_and_settings_says_it_was_never_enabled() {
         .is_empty());
     // Enabling grants exactly these bytes.
     assert_eq!(hooks.enable_as_shown().unwrap()["state"], "enabled");
-    assert!(hooks.for_turn().enabled);
+    let turn = hooks.for_turn();
+    assert!(turn.enabled && turn.users);
 }
 
 // B6: the file changed between the page drawing it and the click, and Enable granted commands

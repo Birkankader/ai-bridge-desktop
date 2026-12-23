@@ -53,6 +53,10 @@ pub struct TurnHooks {
     pub notice: Option<String>,
     /// Whether the file's digest matched the grant. `false` means no hook runs.
     pub enabled: bool,
+    /// Whether one of these hooks is the user's: in their file, or of a plugin they installed. Such a
+    /// command may change the project, so it waits for the turn's opening snapshot and runs before the
+    /// turn's servers start. The hooks of the app's own plugins write only those plugins' data.
+    pub(crate) users: bool,
     /// The app's own hooks the user left on (`builtin`). They are checked in this process and are
     /// not part of `enabled`: they start no command and change no file.
     pub(crate) app: Vec<&'static builtin::AppHook>,
@@ -95,6 +99,7 @@ pub fn none() -> TurnHooks {
         },
         notice: None,
         enabled: false,
+        users: false,
         app: Vec::new(),
     }
 }
@@ -227,6 +232,7 @@ impl Hooks {
                         Grant::Matches => {
                             turn.parsed = parsed;
                             turn.enabled = true;
+                            turn.users = true;
                         }
                         Grant::Missing => turn.notice = Some(NOT_ENABLED.into()),
                         Grant::Changed => turn.notice = Some(CHANGED.into()),
@@ -236,10 +242,11 @@ impl Hooks {
             }
         }
         // Each plugin's hooks hold a grant of their own, so one file not enabled leaves them alone.
-        for parsed in crate::native::plugins::Plugins::at(&self.folder).hooks() {
-            if !parsed.groups.is_empty() {
-                turn.parsed.groups.extend(parsed.groups);
+        for plugin in crate::native::plugins::Plugins::at(&self.folder).hooks() {
+            if !plugin.parsed.groups.is_empty() {
+                turn.parsed.groups.extend(plugin.parsed.groups);
                 turn.enabled = true;
+                turn.users |= !plugin.app;
             }
         }
         turn

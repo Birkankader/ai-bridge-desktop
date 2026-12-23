@@ -2584,8 +2584,10 @@ impl NativeRuntime {
                 seq,
                 turn.roots.clone(),
             );
-            // A hook is the user's own command and may change files before any tool does.
-            if hookset.enabled {
+            // A hook of the user's is their own command and may change files before any tool does.
+            // The app's own plugins' hooks change none, and are on in every install: waiting for them
+            // too put the whole snapshot back in front of every message.
+            if hookset.users {
                 run.opening.taken(&run.cancel).await?;
             }
         }
@@ -2657,13 +2659,23 @@ impl NativeRuntime {
         };
         // `SessionStart` is the first turn of a chat in this app run, and root-only. Enabling hooks
         // mid-session still gives that chat its start hook, so it is only consumed when it ran.
-        if run.child.is_none()
+        let session_starts = run.child.is_none()
             && hookset.enabled
-            && lock(&self.hook_sessions).insert(turn.session_id.clone())
-        {
-            let source = if new_chat { "startup" } else { "resume" };
-            self.hook_session_start(&hook_context, source).await;
-        }
+            && lock(&self.hook_sessions).insert(turn.session_id.clone());
+        let session_start = async {
+            if session_starts {
+                let source = if new_chat { "startup" } else { "resume" };
+                self.hook_session_start(&hook_context, source).await;
+            }
+        };
+        // A command of the user's may set up what a server needs, so it runs first. The hooks of the
+        // app's own plugins run beside the servers' start (below).
+        let session_start = if hookset.users {
+            session_start.await;
+            None
+        } else {
+            Some(session_start)
+        };
         let turn_seq = lock(journal).records.last().unwrap()["seq"]
             .as_u64()
             .unwrap();
@@ -2738,29 +2750,29 @@ impl NativeRuntime {
         };
         // A child's connections end with its run: it is short, it may run in a worktree of its own,
         // and several run at once.
-        let mut clients = self
-            .mcp
-            .connect_chat(
-                run.child.is_none().then(|| mcp::TurnChat {
-                    id: &turn.session_id,
-                    code_mode: mcp::code_mode::for_chat(
-                        &lock(journal).records,
-                        self.mcp.code_mode_on(),
-                    ),
-                }),
-                &turn.roots,
-                mcp::ToolsetScope {
-                    plan: plan_mode,
-                    web_search: run.child.is_none() && web_search_on,
-                    code_search: code_search.is_some(),
-                    delegated: run.child.is_some(),
-                    command_sandbox,
-                },
-                run.cancel.clone(),
-                Some(&sampling),
-                &mut |event| emit(event, None),
-            )
-            .await?;
+        let code_mode = mcp::code_mode::for_chat(&lock(journal).records, self.mcp.code_mode_on());
+        let mut record = |event| emit(event, None);
+        let connecting = self.mcp.connect_chat(
+            run.child.is_none().then_some(mcp::TurnChat {
+                id: &turn.session_id,
+                code_mode,
+            }),
+            &turn.roots,
+            mcp::ToolsetScope {
+                plan: plan_mode,
+                web_search: run.child.is_none() && web_search_on,
+                code_search: code_search.is_some(),
+                delegated: run.child.is_some(),
+                command_sandbox,
+            },
+            run.cancel.clone(),
+            Some(&sampling),
+            &mut record,
+        );
+        let mut clients = match session_start {
+            Some(session_start) => tokio::join!(session_start, connecting).1?,
+            None => connecting.await?,
+        };
         // A delegated child never controls the screen, and plan mode only reads. Read once for the
         // tool set; each call checks the setting again, so turning it off refuses the next call and
         // closes the connection at the next step.
@@ -3371,6 +3383,7 @@ impl NativeRuntime {
                     &turn.session_id,
                     messages.clone(),
                     clients.snapshot.definitions.clone(),
+                    provider::chat_max_tokens(profile, limits.max_output),
                     Arc::clone(&run.cancel),
                     |mut event, raw| {
                         if computer_use && event["type"] == "provider_frame" && first_frame.is_none() {

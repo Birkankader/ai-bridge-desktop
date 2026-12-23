@@ -117,10 +117,13 @@ impl Mock {
     }
 }
 pub(crate) fn create(service: &NativeMcp, url: &str) -> Value {
+    create_named(service, "Fixture", url)
+}
+fn create_named(service: &NativeMcp, name: &str, url: &str) -> Value {
     service
         .mutate(
             "create",
-            &json!({"name":"Fixture","config":{"type":"http","url":url,"headers":{}}}),
+            &json!({"name":name,"config":{"type":"http","url":url,"headers":{}}}),
         )
         .unwrap()["server"]
         .clone()
@@ -1583,4 +1586,250 @@ fn an_unchanged_toolset_is_written_again_only_after_many_records() {
     assert!(snapshot_on_record(&records, &snapshot));
     records.push(filler());
     assert!(!snapshot_on_record(&records, &snapshot));
+}
+
+#[test]
+fn only_an_app_plugins_online_server_gets_the_short_step_limit() {
+    assert_eq!(step_limit(true, true), APP_ONLINE_STEP);
+    assert_eq!(step_limit(true, false), ROUND_TRIP);
+    assert_eq!(step_limit(false, true), ROUND_TRIP);
+    assert_eq!(step_limit(false, false), ROUND_TRIP);
+    assert!(APP_ONLINE_STEP < ROUND_TRIP);
+}
+
+/// A server of one of the app's own plugins at `url`, as a turn builds it (`app_servers`), which
+/// offers none in a test.
+fn app_online_server(service: &NativeMcp, url: &str) -> config::Server {
+    let id = crate::native::pack::app_server_id("context7", "context7");
+    lock(&service.app).insert(
+        id.clone(),
+        app_servers::AppMeta {
+            plugin: "context7".into(),
+            prefix: "context7_".into(),
+            credential: None,
+            headers: vec![],
+            exclude: vec![],
+        },
+    );
+    config::Server {
+        id,
+        name: "context7".into(),
+        revision: "one".into(),
+        enabled_revision: None,
+        config: config::Config::Http {
+            url: url.into(),
+            headers: Default::default(),
+        },
+    }
+}
+
+async fn connect_app(
+    service: &NativeMcp,
+    chat: &str,
+    s: &config::Server,
+) -> Result<Discovered, String> {
+    let deadline = tokio::time::Instant::now() + DISCOVERY;
+    let cancel = AtomicBool::new(false);
+    service
+        .connect_server(Some(chat), s, &[], &cancel, deadline, &mut |_| Ok(()))
+        .await
+}
+
+fn asked(mock: &Mock, method: &str) -> usize {
+    lock(&mock.requests)
+        .iter()
+        .filter(|(_, request)| request["method"] == method)
+        .count()
+}
+
+#[tokio::test]
+async fn an_app_plugins_online_server_is_asked_once_for_every_chat_and_started_by_its_first_call() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let mock = Mock::new("resources").await;
+    let s = app_online_server(service, &mock.url);
+    let first = connect_app(service, "one", &s).await.unwrap();
+    assert!(!first.connection.waiting && !first.connection.dead);
+    let after_first = lock(&mock.requests).len();
+    assert_eq!(asked(&mock, "initialize"), 1);
+
+    // Another chat, and the same chat's next message: the same tools and not one request.
+    let other = connect_app(service, "two", &s).await.unwrap();
+    assert_eq!(lock(&mock.requests).len(), after_first);
+    assert!(other.connection.waiting && other.connection.dead);
+    let names = |d: &Discovered| {
+        d.routes
+            .iter()
+            .map(|(name, _, definition)| (name.clone(), definition.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&first), names(&other));
+    assert_eq!(first.resources, other.resources);
+    assert!(other
+        .routes
+        .iter()
+        .all(|(_, route, _)| route.client_id == other.connection.generation));
+    service.pool.park("one", vec![first.connection]);
+    let again = connect_app(service, "one", &s).await.unwrap();
+    assert_eq!(lock(&mock.requests).len(), after_first);
+    assert!(!again.connection.waiting, "the chat's own connection");
+
+    // The first call starts the one that waited, and nothing calls that a reconnect.
+    let id = s.id.clone();
+    let mut turn = TurnClients {
+        snapshot: ToolsetSnapshot::builtins(ToolsetScope {
+            plan: false,
+            web_search: false,
+            code_search: false,
+            delegated: false,
+            command_sandbox: false,
+        }),
+        connections: BTreeMap::from([(id.clone(), other.connection)]),
+        chat: None,
+        roots: vec![],
+    };
+    let mut told = vec![];
+    service
+        .ensure_connected(&mut turn, &id, &[], &AtomicBool::new(false), &mut |event| {
+            told.push(event["type"].clone());
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert_eq!(asked(&mock, "initialize"), 2);
+    let started = &turn.connections[&id];
+    assert!(!started.dead && !started.waiting);
+    assert_eq!(started.reconnects, 0);
+    assert!(!told.contains(&json!("mcp_reconnected")), "{told:?}");
+
+    // After a while it is asked again.
+    service.online.age(Duration::from_secs(31 * 60));
+    let before = asked(&mock, "tools/list");
+    connect_app(service, "three", &s).await.unwrap();
+    assert!(asked(&mock, "tools/list") > before);
+}
+
+#[tokio::test]
+async fn an_app_plugins_online_server_that_does_not_answer_is_left_alone_for_a_while() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let mock = Mock::new("broken").await;
+    let s = app_online_server(service, &mock.url);
+    let Err(error) = connect_app(service, "one", &s).await else {
+        panic!("a server that answers 500 connected");
+    };
+    service.remember_silence(&s, &error);
+    let tries = lock(&mock.requests).len();
+    assert!(tries > 0);
+    service.online.age(Duration::from_secs(5 * 60));
+    let Err(again) = connect_app(service, "two", &s).await else {
+        panic!("a silent server connected");
+    };
+    assert_eq!(again, error, "with the reason it gave");
+    // Being left alone does not make the wait longer.
+    service.remember_silence(&s, &again);
+    assert_eq!(lock(&mock.requests).len(), tries);
+    service.online.age(Duration::from_secs(6 * 60));
+    assert!(connect_app(service, "two", &s).await.is_err());
+    assert!(lock(&mock.requests).len() > tries, "asked again");
+
+    // A refused key is not silence: the user may put it right at once.
+    service.online.age(Duration::from_secs(11 * 60));
+    service.remember_silence(&s, "HTTP 401 Unauthorized");
+    let tries = lock(&mock.requests).len();
+    assert!(connect_app(service, "two", &s).await.is_err());
+    assert!(lock(&mock.requests).len() > tries);
+}
+
+/// A turn waits for its slowest server, not for each after the other, and the order of its tools does
+/// not depend on which server answered first.
+#[tokio::test]
+async fn the_servers_of_a_turn_are_connected_at_the_same_time_and_in_a_steady_order() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    // Neither server answers `initialize` before both were asked.
+    let both = Arc::new(tokio::sync::Barrier::new(2));
+    let mut servers = vec![];
+    for name in ["Slow", "Slower"] {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let both = both.clone();
+        servers.push(tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut bytes = vec![0u8; 64 * 1024];
+                let mut read = 0;
+                let request = loop {
+                    let n = socket.read(&mut bytes[read..]).await.unwrap();
+                    read += n;
+                    let text = String::from_utf8_lossy(&bytes[..read]).into_owned();
+                    let body = text.split_once("\r\n\r\n").map(|(_, body)| body.to_owned());
+                    if let Some(request) =
+                        body.and_then(|body| serde_json::from_str::<Value>(&body).ok())
+                    {
+                        break request;
+                    }
+                    if n == 0 {
+                        break Value::Null;
+                    }
+                };
+                let result = match request["method"].as_str() {
+                    Some("initialize") => {
+                        both.wait().await;
+                        json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"slow","version":"1"}})
+                    }
+                    Some("tools/list") => {
+                        json!({"tools":[{"name":"look","inputSchema":{"type":"object"}}]})
+                    }
+                    _ => {
+                        let _ = socket
+                            .write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                            .await;
+                        continue;
+                    }
+                };
+                let body = json!({"jsonrpc":"2.0","id":request["id"],"result":result}).to_string();
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            }
+        }));
+        enable(service, &create_named(service, name, &url));
+    }
+    let scope = ToolsetScope {
+        plan: false,
+        web_search: false,
+        code_search: false,
+        delegated: false,
+        command_sandbox: false,
+    };
+    let mut tools = vec![];
+    for _ in 0..2 {
+        let mut turn = tokio::time::timeout(
+            Duration::from_secs(10),
+            service.connect_turn(
+                &[],
+                scope,
+                Arc::new(AtomicBool::new(false)),
+                None,
+                &mut |_| Ok(()),
+            ),
+        )
+        .await
+        .expect("one server waited for the other")
+        .unwrap();
+        assert_eq!(turn.connections.len(), 2);
+        tools.push(turn.snapshot.definitions.clone());
+        turn.close().await;
+    }
+    assert_eq!(tools[0], tools[1]);
+    for server in servers {
+        server.abort();
+    }
 }
