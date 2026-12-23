@@ -12,7 +12,9 @@ the screen and listens. It never takes the keyboard from the program you are in.
 - **Tap** the shortcut to open or close the bar. **Hold** it to talk only while you hold it.
 - Click the round button to turn the microphone off and on, or the pencil to write instead.
 - To understand speech on this computer the app needs a speech model (190 MB, one time). The bar offers the
-  download. If your provider profile has a speech-to-text model, that one is used instead.
+  download. If your provider profile has a speech-to-text model, that one is used instead. It only writes down what
+  you say: what the built-in commands do not know is worked out by the model of your provider profile, the one your
+  chats use, unless you choose another in Settings.
 
 ## What you can say
 
@@ -44,7 +46,11 @@ In English or Turkish these run at once, with no model and nothing sent anywhere
 Everything else goes to your model with a picture of the window in front: "what does this error mean?", "reply
 that I will be ten minutes late", "make this table bold". It draws on the screen when it shows you something; rest the
 mouse on a drawing and an X takes it away, or say "clear the drawings". You
-can go on talking while it works, to correct it or to add the next thing.
+can go on talking while it works, to correct it or to add the next thing. A second pointer, an arrow in the colour of
+the drawings, glides to where it clicks and goes away once it is done.
+
+A short pause does not cut a text in two. In Turkish the word that asks for typing comes last ("Merhaba, adım Sam …
+nasılsınız yaz"), so what you said just before the pause is typed with the rest.
 
 "Write a long report about …" starts a chat of its own in the app, so your computer stays free.
 
@@ -87,7 +93,9 @@ app is in English. Pick one language in Settings if it mixes them up.
 
 The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
 words alone are easily heard wrong. While you dictate it is not. If it still hears you wrong, choose a larger model in
-Settings.
+Settings. **Best** hears best but reads several times as long as **Balanced**: on a fast computer with no use of its
+graphics card about two seconds for a command such as "open Notepad" and four for a longer sentence, against half a
+second and just under one.
 
 ## Teach it
 

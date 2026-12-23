@@ -94,8 +94,8 @@ pub(super) async fn command(ctx: Ctx, request: Envelope) -> HandlerResult {
     };
     let text: String = text.chars().take(4_000).collect();
     let spoken = request.payload_value("spoken") == Some(&Value::Bool(true));
-    let began = began(&request);
-    let result = ctx.services.voice_control.hear(&text, spoken, began);
+    let (began, ended) = (ago(&request, "beganAgoMs"), ago(&request, "endedAgoMs"));
+    let result = ctx.services.voice_control.hear(&text, spoken, began, ended);
     done(
         &ctx,
         &request,
@@ -103,10 +103,10 @@ pub(super) async fn command(ctx: Ctx, request: Envelope) -> HandlerResult {
     )
 }
 
-/// When the user began to say what `request` carries.
-fn began(request: &Envelope) -> Instant {
+/// The moment that `request` says was so long ago: when the user began or ended what it carries.
+fn ago(request: &Envelope, field: &str) -> Instant {
     let ago = request
-        .payload_value("beganAgoMs")
+        .payload_value(field)
         .and_then(Value::as_u64)
         .unwrap_or(0)
         .min(120_000);
@@ -137,7 +137,7 @@ pub(super) async fn audio(ctx: Ctx, request: Envelope) -> HandlerResult {
     }
     let text = request.payload_non_empty_str("text");
     let taken = match request.payload_str("state").unwrap_or_default() {
-        "end" => session.voice_ends(text, began(&request)),
+        "end" => session.voice_ends(text, ago(&request, "beganAgoMs")),
         "drop" => {
             session.voice_drops();
             false

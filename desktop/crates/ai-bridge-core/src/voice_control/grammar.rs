@@ -109,6 +109,38 @@ pub enum Local {
     TypeAnswer,
 }
 
+impl Command {
+    /// Whether it holds no words of the user but an app's name. A speech model told the wrong language
+    /// translates what it hears: that spoils a text or a button's name, but not one of these.
+    pub fn holds_no_text(&self) -> bool {
+        let plain = |step: &Local| match step {
+            Local::Act(step) => matches!(
+                step["do"].as_str(),
+                Some("keys" | "scroll" | "window" | "click" | "double_click" | "right_click")
+            ),
+            Local::Open { .. }
+            | Local::Switch(_)
+            | Local::Number(..)
+            | Local::ShowNumbers
+            | Local::ClearMarks
+            | Local::CopyScreen
+            | Local::Repeat
+            | Local::StopWatching
+            | Local::Screen(_)
+            | Local::OneWindow(_)
+            | Local::Check
+            | Local::CopyAnswer
+            | Local::TypeAnswer => true,
+            _ => false,
+        };
+        match self {
+            Command::Later(_) => false,
+            Command::Do(steps) => steps.iter().all(plain),
+            _ => true,
+        }
+    }
+}
+
 /// What the grammar needs to know of the moment.
 #[derive(Debug, Clone, Default)]
 pub struct Moment {
@@ -545,7 +577,49 @@ pub fn read(text: &str, moment: &Moment) -> Option<Command> {
     {
         return Some(Command::Later(later.text()));
     }
-    steps(&words, moment).map(Command::Do)
+    sentences(&words, moment)
+        .or_else(|| steps(&words, moment))
+        .map(Command::Do)
+}
+
+/// `Not defterini aç. Merhaba yaz.`: several sentences, each of them understood. A speech model may
+/// write one sentence twice, so an app named twice in a row is opened once.
+fn sentences(words: &Words, moment: &Moment) -> Option<Vec<Local>> {
+    let ends = |at: usize| words.raw[at].ends_with(['.', '!', '?', '…']);
+    let last = words.len().checked_sub(1)?;
+    if !(0..last).any(ends) {
+        return None;
+    }
+    let (mut all, mut from) = (Vec::<Local>::new(), 0);
+    for at in (0..=last).filter(|at| *at == last || ends(*at)) {
+        let sentence = bare(&words.slice(from, at + 1));
+        from = at + 1;
+        let steps = steps(&sentence, moment)?;
+        // After `şunu yaz` everything is text, whatever it says.
+        let text = matches!(steps.last(), Some(Local::Act(step)) if step["do"] == "type");
+        if text && at != last && typed_before(&sentence).is_none() {
+            return None;
+        }
+        for step in steps {
+            let again = match (all.last(), &step) {
+                (Some(Local::Open { names: before, .. }), Local::Open { names, .. })
+                | (Some(Local::Switch(before)), Local::Switch(names)) => {
+                    names.iter().any(|name| before.contains(name))
+                }
+                _ => false,
+            };
+            if !again {
+                all.push(step);
+            }
+        }
+    }
+    Some(all)
+}
+
+/// Whether these words end in `yaz`, so what was said just before them may belong to the text.
+pub fn ends_in_type(text: &str) -> bool {
+    let words = bare(&Words::of(text));
+    typed_before(&words).is_some_and(|text| !text.is_empty())
 }
 
 fn control(words: &Words, moment: &Moment) -> Option<Command> {
@@ -1190,6 +1264,11 @@ fn open(words: &Words) -> Option<Local> {
     if rest.is_empty() || rest.len() > 4 {
         return None;
     }
+    // A speech model may write the ending as a word: `Not defteri ni aç`.
+    let rest = rest
+        .before_any(&["yi", "yu", "ni", "nu"])
+        .filter(|name| !name.is_empty())
+        .unwrap_or(rest);
     if !switching {
         if let Some(url) = address(&rest) {
             return act(json!({ "do": "open_url", "url": url }));
@@ -1320,8 +1399,9 @@ fn composes(words: &Words) -> bool {
     named || one_of
 }
 
-fn type_text(words: &Words) -> Option<Local> {
-    let exact = words.after_any(&[
+/// The text after `şunu yaz` or `type`, to be typed as it was said.
+fn typed_after(words: &Words) -> Option<Words> {
+    words.after_any(&[
         "sunu yaz",
         "buraya sunu yaz",
         "aynen yaz",
@@ -1329,11 +1409,22 @@ fn type_text(words: &Words) -> Option<Local> {
         "type in",
         "type",
         "yaziyorum",
-    ]);
-    let typed = match exact {
+    ])
+}
+
+/// The words before `yaz`, when that is where it was said.
+fn typed_before(words: &Words) -> Option<Words> {
+    if typed_after(words).is_some() {
+        return None;
+    }
+    words.before_any(&["yaz", "diye yaz", "yaz buraya"])
+}
+
+fn type_text(words: &Words) -> Option<Local> {
+    let typed = match typed_after(words) {
         Some(rest) => rest,
         None => {
-            let rest = words.before_any(&["yaz", "diye yaz", "yaz buraya"])?;
+            let rest = typed_before(words)?;
             let rest = rest.before("diye").unwrap_or(rest);
             let rest = rest.after("buraya").unwrap_or(rest);
             if composes(&rest) || rest.len() > 14 {
@@ -1397,6 +1488,7 @@ mod tests {
             "Not Defteri'ni aç",
             "not defterini aç.",
             "Lütfen Not Defterini açar mısın?",
+            "Not defteri ni aç.",
         ] {
             let Local::Open { names, .. } = one(text) else {
                 panic!("{text}")
@@ -1456,6 +1548,57 @@ mod tests {
         assert_eq!(said("Not Defteri'ni aç ve dünkü toplantıyı özetle"), None);
         // Words with `and` in them are still one text.
         assert_eq!(acted("type salt and pepper")["text"], "salt and pepper");
+    }
+
+    #[test]
+    fn sentences_are_commands_of_their_own_and_one_heard_twice_runs_once() {
+        for text in [
+            "Not defteri aç. Not defteri aç.",
+            "Not Defteri'ni aç. Not defterini aç.",
+        ] {
+            assert!(matches!(one(text), Local::Open { .. }), "{text}");
+        }
+        let Some(Command::Do(steps)) = said("Not defterini aç. Merhaba yaz. Enter'a bas.") else {
+            panic!()
+        };
+        assert_eq!(steps.len(), 3, "{steps:?}");
+        assert_eq!(steps[1], Local::Act(json!({"do":"type","text":"Merhaba"})));
+        // Twice may be meant.
+        let Some(Command::Do(steps)) = said("Aşağı kaydır. Aşağı kaydır.") else {
+            panic!()
+        };
+        assert_eq!(steps.len(), 2);
+        // A text with sentences in it is one text.
+        for (text, typed) in [
+            (
+                "Merhaba, adım Serkan. Nasılsınız yaz.",
+                "Merhaba, adım Serkan. Nasılsınız",
+            ),
+            (
+                "Şunu yaz: Merhaba. Not defterini aç.",
+                "Merhaba. Not defterini aç",
+            ),
+        ] {
+            assert_eq!(acted(text)["text"], typed);
+        }
+        assert_eq!(said("Not defterini aç. Dünkü toplantıyı özetle."), None);
+    }
+
+    #[test]
+    fn only_text_and_names_depend_on_the_language_they_were_heard_in() {
+        for text in ["not defterini aç", "aşağı kaydır", "dur", "enter'a bas"] {
+            assert!(said(text).unwrap().holds_no_text(), "{text}");
+        }
+        for text in [
+            "merhaba yaz",
+            "Gönder düğmesine tıkla",
+            "google'da hava durumunu ara",
+            "not defterini aç ve merhaba yaz",
+        ] {
+            assert!(!said(text).unwrap().holds_no_text(), "{text}");
+        }
+        assert!(ends_in_type("Nasılsınız yaz?") && ends_in_type("nasılsın yazar mısın"));
+        assert!(!ends_in_type("yaz") && !ends_in_type("şunu yaz: merhaba"));
     }
 
     #[test]

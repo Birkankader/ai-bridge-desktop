@@ -39,7 +39,7 @@ function sound(ms: number, level: number) {
 const audio = () => send.mock.calls.filter(call => call[0] === MessageType.SEND_VOICE_AUDIO).map(call => call[1] as { state: string; text?: string });
 const events = (more: Partial<VoiceEvents> = {}): VoiceEvents => ({
   onBegin: vi.fn(), onOver: vi.fn(), onWords: vi.fn(), onProblem: vi.fn(), onClaps: () => false,
-  toLive: () => true, needsWords: () => false, isEcho: () => false, onLive: vi.fn(), ...more,
+  toLive: () => true, needsWords: () => false, mayGoOn: () => true, isEcho: () => false, onLive: vi.fn(), ...more,
 });
 
 async function listen(reads: boolean, all: VoiceEvents, read: () => Promise<unknown> = () => new Promise(() => undefined)) {
@@ -75,7 +75,7 @@ describe('useVoice with a live model', () => {
     await listen(true, all, () => Promise.resolve({ status: 'ok', text: 'scroll down', complete: true }));
     sound(500, 0.4);
     sound(350, 0);
-    await waitFor(() => expect(all.onWords).toHaveBeenCalledWith('scroll down', expect.any(Number)));
+    await waitFor(() => expect(all.onWords).toHaveBeenCalledWith('scroll down', expect.any(Number), expect.any(Number)));
     await waitFor(() => expect(audio().map(frame => frame.state)).toContain('drop'));
     expect(audio().some(frame => frame.state === 'end')).toBe(false);
   });
@@ -101,7 +101,7 @@ describe('useVoice with a live model', () => {
     sound(500, 0.4);
     expect(audio().filter(frame => frame.state === 'end')).toEqual([]);
     tells[0]({ status: 'ok', text: 'the first' });
-    await waitFor(() => expect(all.onWords).toHaveBeenCalledWith('the first', expect.any(Number)));
+    await waitFor(() => expect(all.onWords).toHaveBeenCalledWith('the first', expect.any(Number), expect.any(Number)));
     expect(all.onOver).not.toHaveBeenCalled();
     sound(1_000, 0);
     tells[1]({ status: 'ok', text: 'the second' });
@@ -122,5 +122,35 @@ describe('useVoice with a live model', () => {
     sound(1_000, 0);
     await waitFor(() => expect(audio().slice(-1)[0].state).toBe('drop'));
     expect(all.onLive).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useVoice with a pause inside a sentence', () => {
+  /** Two pieces of speech whose words come once both were spoken. */
+  async function spoken(first: object, second: object, more: Partial<VoiceEvents> = {}) {
+    const tells: ((transcript: unknown) => void)[] = [];
+    const all = events({ toLive: () => false, ...more });
+    await listen(true, all, () => new Promise(done => { tells.push(done); }));
+    sound(500, 0.4);
+    sound(1_000, 0);
+    sound(500, 0.4);
+    await act(async () => { tells[0]({ status: 'ok', ...first }); await Promise.resolve(); });
+    sound(1_000, 0);
+    await act(async () => { tells[1]?.({ status: 'ok', ...second }); await Promise.resolve(); });
+    await waitFor(() => expect(all.onOver).toHaveBeenCalled());
+    return vi.mocked(all.onWords).mock.calls.map(call => call[0]);
+  }
+
+  it('hands both pieces over together', async () => {
+    expect(await spoken({ text: 'Hello, I am Sam.' }, { text: 'How are you, type that.' })).toEqual(['Hello, I am Sam. How are you, type that.']);
+  });
+
+  it('keeps a whole command apart, and waits for nothing while an answer is awaited', async () => {
+    expect(await spoken({ text: 'what is this' }, { text: 'stop', complete: true })).toEqual(['what is this', 'stop']);
+    expect(await spoken({ text: 'the first' }, { text: 'the second' }, { mayGoOn: () => false })).toEqual(['the first', 'the second']);
+  });
+
+  it('lets the first go alone when nothing was said after it', async () => {
+    expect(await spoken({ text: 'what is this' }, { text: '' })).toEqual(['what is this']);
   });
 });

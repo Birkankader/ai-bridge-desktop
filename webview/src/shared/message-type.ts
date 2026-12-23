@@ -1038,7 +1038,7 @@ export enum MessageType {
   FOCUS_VOICE_CONTROL = 'FOCUS_VOICE_CONTROL',
   /** Inbound webview→core, from the bar only: start the helper that sees and moves the desktop; answers the state VOICE_CONTROL_EVENT carries. */
   START_VOICE_CONTROL = 'START_VOICE_CONTROL',
-  /** Inbound webview→core: what the user said or typed (`text`, `spoken`, `beganAgoMs`: how long ago they began to speak); answers `taken`, false when a wake word is set and was not said. */
+  /** Inbound webview→core: what the user said or typed (`text`, `spoken`, `beganAgoMs` and `endedAgoMs`: how long ago they began to speak and were silent again); answers `taken`, false when a wake word is set and was not said. */
   SEND_VOICE_COMMAND = 'SEND_VOICE_COMMAND',
   /** Inbound webview→core, from the bar only: the user's voice for a live model, as they speak: `state` `begin`, `more`, `end`, `drop` (it was no speech) or `words` (`text`: speech-to-text knew them only after the end), `audio` (16-bit samples, 16,000 a second, base64), and with `end` the `text` when it is known already and `beganAgoMs`; answers `taken`. Each goes once the one before was answered. */
   SEND_VOICE_AUDIO = 'SEND_VOICE_AUDIO',
