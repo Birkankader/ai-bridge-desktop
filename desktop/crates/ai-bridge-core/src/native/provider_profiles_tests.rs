@@ -333,9 +333,9 @@ async fn a_turn_asks_the_gateway_once_and_the_budget_follows_what_it_says() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-discovery");
     let session = "native-discovery";
-    let list = json!({"data":[{"id":"GLM-5.3-Flash","context_length":640000,"max_output_tokens":128000,"modalities":["text","image"],"supports_reasoning":true}]});
+    let list = json!({"data":[{"id":"Acme-Large","context_length":640000,"max_output_tokens":128000,"modalities":["text","image"],"supports_reasoning":true}]});
     let gateway = Both::new(ListAnswer::Status(200, list.to_string()), plain_reply()).await;
-    on_gateway(&rig, &gateway, "GLM-5.3-Flash", session, &cwd);
+    on_gateway(&rig, &gateway, "Acme-Large", session, &cwd);
     let before = rig.services.native.config.get().unwrap();
     assert_eq!(before["contextWindowSource"], "default");
     assert_eq!(before["effectiveContextWindow"], 1_000_000);
@@ -416,7 +416,7 @@ async fn a_failing_or_silent_list_neither_delays_nor_fails_a_turn() {
         let cwd = rig.project_dir("native-discovery-down");
         let session = "native-discovery-down";
         let gateway = Both::new(answer.clone(), plain_reply()).await;
-        on_gateway(&rig, &gateway, "glm-5.3-flash", session, &cwd);
+        on_gateway(&rig, &gateway, "acme-large", session, &cwd);
         // The hanging list's own limit is 10 s; a turn waiting on it could not finish under that.
         let started = std::time::Instant::now();
         rig.services
