@@ -48,8 +48,8 @@ const INKS: [(&str, [f64; 3]); 4] = [
 /// Which of [`INKS`], and the size in hundredths.
 static INK: AtomicUsize = AtomicUsize::new(0);
 static PERCENT: AtomicUsize = AtomicUsize::new(100);
-const EDGE: [f64; 3] = [0x17 as f64, 0x1A as f64, 0x20 as f64];
-const PAPER: [f64; 3] = [0xFF as f64, 0xFF as f64, 0xFF as f64];
+pub(super) const EDGE: [f64; 3] = [0x17 as f64, 0x1A as f64, 0x20 as f64];
+pub(super) const PAPER: [f64; 3] = [0xFF as f64, 0xFF as f64, 0xFF as f64];
 
 const FADE: Duration = Duration::from_millis(140);
 const STEP: Duration = Duration::from_millis(25);
@@ -79,8 +79,13 @@ pub(super) fn set_style(size: f64, colour: &str) {
     PERCENT.store((size.clamp(0.5, 3.0) * 100.0) as usize, Ordering::Relaxed);
 }
 
-fn ink() -> [f64; 3] {
+pub(super) fn ink() -> [f64; 3] {
     INKS[INK.load(Ordering::Relaxed)].1
+}
+
+/// How large drawings are, 1 being the usual size.
+pub(super) fn size() -> f64 {
+    PERCENT.load(Ordering::Relaxed) as f64 / 100.0
 }
 
 pub(super) fn show(marks: Vec<Mark>) {
@@ -366,7 +371,7 @@ fn register_class() {
 }
 
 /// The display scale at a place, 1 at 96 dpi.
-fn scale_at(x: i64, y: i64) -> f64 {
+pub(super) fn scale_at(x: i64, y: i64) -> f64 {
     let (mut dpi_x, mut dpi_y) = (96u32, 96u32);
     // SAFETY: plain queries with out-pointers to locals.
     unsafe {
@@ -391,14 +396,14 @@ pub(super) struct Canvas {
 }
 
 impl Canvas {
-    fn new(area: Rect) -> Self {
+    pub(super) fn new(area: Rect) -> Self {
         Self {
             area,
             pixels: vec![[0; 4]; (area.width * area.height) as usize],
         }
     }
 
-    fn over(&mut self, x: i64, y: i64, color: [f64; 3], alpha: f64) {
+    pub(super) fn over(&mut self, x: i64, y: i64, color: [f64; 3], alpha: f64) {
         if alpha <= 0.0 || x < 0 || y < 0 || x >= self.area.width || y >= self.area.height {
             return;
         }
@@ -792,16 +797,12 @@ fn display_of(x: i64, y: i64) -> Option<Rect> {
 fn open_window(mark: &Mark) -> Option<HWND> {
     let (x, y) = middle(&mark.shape);
     let screen = display_of(x, y)?;
-    let canvas = paint(
-        mark,
-        screen,
-        scale_at(x, y) * PERCENT.load(Ordering::Relaxed) as f64 / 100.0,
-    )?;
+    let canvas = paint(mark, screen, scale_at(x, y) * size())?;
     put(&canvas, true)
 }
 
 /// A window with these pixels, not visible yet; clicks go `through` it or to it.
-fn put(canvas: &Canvas, through: bool) -> Option<HWND> {
+pub(super) fn put(canvas: &Canvas, through: bool) -> Option<HWND> {
     register_class();
     let area = canvas.area;
     let mut style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -865,7 +866,7 @@ const fn blend(alpha: u8) -> BLENDFUNCTION {
     }
 }
 
-fn fade(hwnd: HWND, alpha: u8) {
+pub(super) fn fade(hwnd: HWND, alpha: u8) {
     // SAFETY: a live window of this thread; only its blend changes.
     let _ = unsafe {
         UpdateLayeredWindow(

@@ -1658,6 +1658,11 @@ pub(crate) mod fake {
         fn show_agent_in_control(&self) {
             *self.in_control.lock().unwrap() += 1;
         }
+        fn show_pointer(&self, at: Option<(i64, i64)>) {
+            if let Some((x, y)) = at {
+                self.push(format!("pointer {x},{y}"));
+            }
+        }
         fn has_window_tree(&self) -> bool {
             self.tree.is_some()
         }

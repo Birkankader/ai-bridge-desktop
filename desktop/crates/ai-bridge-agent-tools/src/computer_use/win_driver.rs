@@ -1086,6 +1086,10 @@ impl Driver for WindowsDriver {
         super::win_marks::clear();
     }
 
+    fn show_pointer(&self, at: Option<(i64, i64)>) {
+        super::win_pointer::show(at);
+    }
+
     async fn copy_picture(&self, area: Rect) -> DriverResult<()> {
         blocking(move || {
             let bgra = capture_bgra_at(
