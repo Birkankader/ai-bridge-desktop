@@ -432,6 +432,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         }
         "autoOpenDiffOnPermission" | "chatPagination" | "includeNestedSessions" | "softWrap"
         | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
+        | "computerUseLowEffort"
         | "mcpCodeMode" | "deferTools" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
         | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart" | "autoInstallUpdates"
@@ -1175,6 +1176,7 @@ mod tests {
             "lowResourceMode",
             "computerUse",
             "computerUseFullControl",
+            "computerUseLowEffort",
             "mcpCodeMode",
             "deferTools",
             "commandSandbox",

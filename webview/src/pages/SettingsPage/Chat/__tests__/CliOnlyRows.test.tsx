@@ -4,6 +4,7 @@ import { i18n } from '@/i18n';
 import { WebToolsRow } from '../WebToolsRow';
 import { ComputerUseRow } from '../ComputerUseRow';
 import { ComputerUseFullControlRow } from '../ComputerUseFullControlRow';
+import { ComputerUseLowEffortRow } from '../ComputerUseLowEffortRow';
 import { CommandSandboxRow } from '../CommandSandboxRow';
 
 const state = vi.hoisted(() => ({
@@ -117,6 +118,23 @@ describe('CLI-only settings under the built-in agent', () => {
     render(<ComputerUseFullControlRow />);
     expect(screen.getByRole('switch')).toBeDisabled();
     expect(screen.getByText(i18n.t('general.computerUseFullControl.builtInOnly', { ns: 'settings' }))).toBeInTheDocument();
+  });
+
+  it('keeps the thinking on screen steps as it is when its switch is turned off', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'native', computerUse: true };
+    state.settings = { harness: 'native', computerUse: true };
+    render(<ComputerUseLowEffortRow />);
+    expect(screen.getByRole('switch')).toBeChecked();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(state.updateSetting).toHaveBeenCalledWith('computerUseLowEffort', false);
+    cleanup();
+
+    state.scope = 'project';
+    state.scopeSettings = { computerUse: true };
+    render(<ComputerUseLowEffortRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('native.computerUseGlobalOnly', { ns: 'settings' }))).toBeInTheDocument();
   });
 
   it('turns the command sandbox on only on the global tab, under the built-in agent', () => {

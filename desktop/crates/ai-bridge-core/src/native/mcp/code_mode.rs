@@ -395,6 +395,7 @@ impl NativeRuntime {
                 &model,
                 &request.arguments,
                 Some(&step),
+                None,
             )
             .await;
         let event = std::mem::take(&mut *lock(&step.event));

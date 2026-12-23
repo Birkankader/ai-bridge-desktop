@@ -50,6 +50,16 @@ impl Wire for OpenAi {
     fn frame(&self, raw: &Value) -> Frame {
         openai_frame(raw)
     }
+    /// A profile that sets no effort does not gain one: the gateway may refuse the field.
+    fn low_effort(&self, profile: &Profile) -> Option<(&'static str, Value)> {
+        const FIELD: &str = "reasoning_effort";
+        let set = profile.public["extraBody"]
+            .get(FIELD)
+            .unwrap_or(&profile.public["reasoningEffort"]);
+        set.as_str()
+            .filter(|effort| !matches!(*effort, "low" | "minimal" | "none"))
+            .map(|_| (FIELD, json!("low")))
+    }
     fn cache_key_field(&self) -> Option<&'static str> {
         Some("prompt_cache_key")
     }

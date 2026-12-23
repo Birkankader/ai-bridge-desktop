@@ -338,6 +338,10 @@ fn keyed_profile(endpoint: &str, extra: Value) -> Profile {
 }
 
 async fn ask(profile: &Profile, session: &str) -> Result<Value, String> {
+    ask_with(profile, session, false).await
+}
+
+async fn ask_with(profile: &Profile, session: &str, low_effort: bool) -> Result<Value, String> {
     provider::stream_chat(
         profile,
         session,
@@ -347,10 +351,28 @@ async fn ask(profile: &Profile, session: &str) -> Result<Value, String> {
         ],
         vec![],
         None,
+        low_effort,
         Arc::new(AtomicBool::new(false)),
         |_, _| Ok(()),
     )
     .await
+}
+
+#[tokio::test]
+async fn a_model_that_refuses_a_low_effort_keeps_its_own_and_is_not_asked_again() {
+    let (endpoint, seen) = recording_gateway(vec![400, 200, 200, 200]).await;
+    let profile = keyed_profile(&endpoint, json!({"reasoningEffort":"high"}));
+    ask_with(&profile, "eased", true).await.unwrap();
+    ask_with(&profile, "eased", true).await.unwrap();
+    // Another model of the gateway may well take it.
+    let other = keyed_profile(&endpoint, json!({"reasoningEffort":"high","model":"n"}));
+    ask_with(&other, "eased", true).await.unwrap();
+    let seen = seen.lock().unwrap();
+    let efforts: Vec<_> = seen
+        .iter()
+        .map(|request| request.body["reasoning_effort"].as_str().unwrap())
+        .collect();
+    assert_eq!(efforts, ["low", "high", "high", "low"]);
 }
 
 #[tokio::test]
@@ -520,6 +542,7 @@ async fn a_gateway_that_refuses_earlier_thinking_gets_the_request_without_it_fro
             ],
             vec![],
             None,
+            false,
             Arc::new(AtomicBool::new(false)),
             |_, _| Ok(()),
         )

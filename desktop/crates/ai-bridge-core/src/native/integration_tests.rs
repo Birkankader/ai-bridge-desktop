@@ -15,6 +15,8 @@ mod code_search_tests;
 mod computer_use_tests;
 #[path = "delegation_tests.rs"]
 mod delegation_tests;
+#[path = "early_steps_tests.rs"]
+mod early_steps_tests;
 #[path = "early_stop_tests.rs"]
 mod early_stop_tests;
 #[path = "goal_tests.rs"]

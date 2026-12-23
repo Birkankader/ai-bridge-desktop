@@ -177,7 +177,7 @@ describe('settings catalog', () => {
     ]);
     expect(ids(entriesOf('permissions'))).toEqual([
       'default-mode', 'command-sandbox', 'full-access-network', 'read-deny',
-      'computer-use', 'browser-bridge', 'computer-use-full-control', 'web-tools',
+      'computer-use', 'browser-bridge', 'computer-use-full-control', 'computer-use-low-effort', 'web-tools',
       'tool-approvals', 'permission-rules',
     ]);
     expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);

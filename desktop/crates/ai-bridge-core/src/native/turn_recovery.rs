@@ -6,6 +6,8 @@
 //! those retries gave up on, and a stream that broke off. A failed attempt ran no tool, because a
 //! tool call only runs from a complete message, so the same request is simply sent again. Its partial
 //! text is discarded: the journal keeps it, the provider view never had it, and the window drops it.
+//! The one exception is screen steps that ran while the reply was being written (`early_steps`): they
+//! go into the history first, and the next request is built again with them.
 //!
 //! The attempts count consecutive failures, for the delay: a completed response shows the provider is
 //! back.
