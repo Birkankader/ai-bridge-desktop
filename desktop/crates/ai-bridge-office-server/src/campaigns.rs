@@ -618,6 +618,7 @@ impl State {
                     item: item.id.clone(),
                     owner: user.to_owned(),
                     place: None,
+                    off: false,
                 });
                 Ok(1)
             }
@@ -1027,6 +1028,7 @@ mod tests {
                 item: "greenery.palm".into(),
                 owner: "a".into(),
                 place: None,
+                off: false,
             });
         }
         let day = date(2026, 12, 20);

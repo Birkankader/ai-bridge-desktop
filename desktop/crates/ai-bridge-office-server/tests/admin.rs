@@ -707,6 +707,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         ("until", "24"),
         ("gifts", "1"),
         ("music", "1"),
+        ("carry", "1"),
     ];
     let saved = form(address, "/admin/scene", Some(&session), &every_day).await;
     assert_eq!(saved.status, 303, "{}", saved.text());
@@ -757,7 +758,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     let admin = get(address, "/admin.json", Some(&session)).await.json();
     assert_eq!(
         admin["scene"],
-        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24, "talkMinutes": 10 }, "gifts": true, "music": true })
+        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24, "talkMinutes": 10 }, "gifts": true, "music": true, "carry": true })
     );
     let page = get(address, "/admin/settings", Some(&session)).await.text();
     assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
@@ -800,6 +801,10 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
     assert!(answer.get("visitor").is_none(), "{answer}");
     assert!(answer.get("gifts").is_none(), "{answer}");
     assert!(answer.get("music").is_none(), "{answer}");
+    assert_eq!(
+        answer["roam"]["carry"], false,
+        "only who bought a thing moves it"
+    );
     let page = get(address, "/admin/settings", Some(&session)).await.text();
     assert!(page.contains("name=\"gifts\" value=\"1\">"));
     let admin = get(address, "/admin.json", Some(&session)).await.json();
@@ -810,7 +815,7 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(
         saved["scene"],
-        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18, "talkMinutes": 45 }, "gifts": false, "music": false })
+        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18, "talkMinutes": 45 }, "gifts": false, "music": false, "carry": false })
     );
 }
 
@@ -1263,5 +1268,137 @@ async fn without_a_password_the_pages_open_only_to_this_machine_under_its_own_na
     .await;
     assert_eq!(health.status, 200);
 
+    running.stop().await;
+}
+
+/// What people write on a whiteboard: read by everyone, refused by the rules, hidden when reported, and
+/// settled on the admin's page.
+#[tokio::test]
+async fn the_admin_sees_who_wrote_what_on_the_whiteboard_and_settles_it() {
+    use ai_bridge_office_server::catalog::Catalog;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse")))
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let running = Running::start(office).await;
+    let address = running.address;
+    assert_eq!(get(address, "/admin/board", None).await.status, 303);
+    for user in ["ada", "bora", "cem"] {
+        let seen = beat(address, user, "0.96.0", 5_000_000).await.json();
+        assert_eq!(seen["board"]["notes"], json!([]));
+        assert_eq!(seen["board"]["maxChars"], 80);
+    }
+    let bought = api(
+        address,
+        "/v1/room/buy",
+        &json!({
+            "protocol": 1, "user": "ada", "install": install("ada"),
+            "item": "furniture.whiteboard", "place": { "x": 1, "z": 1, "turn": 0 },
+        }),
+    )
+    .await
+    .json();
+    let board = bought["bought"].as_u64().unwrap();
+    let asks = |user: &str, fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": user, "install": install(user) });
+        for (key, value) in fields.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let write = |text: &str| json!({ "action": "write", "board": board, "text": text });
+    let foul = api(address, "/v1/board", &asks("bora", write("s.i.k.t.i.r"))).await;
+    assert_eq!(
+        (foul.status, foul.json()["code"].clone()),
+        (409, json!("badWords"))
+    );
+    let wrote = api(
+        address,
+        "/v1/board",
+        &asks("bora", write("<b>Sunum</b> 3'te")),
+    )
+    .await;
+    assert_eq!(wrote.status, 200, "{}", wrote.text());
+    let note = wrote.json()["board"]["notes"][0].clone();
+    assert_eq!(note["text"], "<b>Sunum</b> 3'te");
+    assert_eq!(note["pen"], "black");
+    assert_eq!(note["erasable"], true);
+    let fast = api(address, "/v1/board", &asks("bora", write("bir daha"))).await;
+    assert_eq!(
+        (fast.status, fast.json()["code"].clone()),
+        (429, json!("tooFast"))
+    );
+    let seen = beat(address, "cem", "0.96.0", 0).await.json();
+    assert_eq!(seen["board"]["notes"][0]["name"], "bora");
+    assert!(seen["board"]["notes"][0].get("erasable").is_none());
+
+    // Two people report it: nobody sees it, the admin does, with who wrote it.
+    let id = note["id"].as_u64().unwrap();
+    for user in ["cem", "ada"] {
+        let told = api(
+            address,
+            "/v1/board",
+            &asks(user, json!({ "action": "report", "id": id })),
+        )
+        .await;
+        assert_eq!(told.status, 200);
+        assert_eq!(told.json()["board"]["notes"], json!([]));
+    }
+    let seen = beat(address, "bora", "0.96.0", 0).await.json();
+    assert_eq!(seen["board"]["notes"], json!([]));
+    let session = log_in(address, "correct horse").await;
+    let page = get(address, "/admin/board", Some(&session)).await;
+    let csrf = page.csrf();
+    let text = page.text();
+    assert!(text.contains("&lt;b&gt;Sunum&lt;/b&gt;"), "{text}");
+    assert!(text.contains("bora (bora)"));
+    assert!(text.contains("ada, cem <b>(gizli)</b>"));
+
+    let id = id.to_string();
+    let forged = [("do", "keep"), ("id", id.as_str())];
+    let forged = form(address, "/admin/board", Some(&session), &forged).await;
+    assert_eq!(forged.status, 403);
+    let settle = |what: &'static str| {
+        [
+            ("csrf", csrf.clone()),
+            ("do", what.into()),
+            ("id", id.clone()),
+        ]
+    };
+    for (what, left) in [("keep", 1), ("remove", 0)] {
+        let fields = settle(what);
+        let fields: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let done = form(address, "/admin/board", Some(&session), &fields).await;
+        assert_eq!(done.status, 303, "{}", done.text());
+        assert!(done
+            .header("location")
+            .unwrap()
+            .starts_with("/admin/board?ok="));
+        let seen = beat(address, "cem", "0.96.0", 0).await.json();
+        assert_eq!(seen["board"]["notes"].as_array().unwrap().len(), left);
+    }
+
+    // A box that is not ticked turns writing off, and the notes are told to nobody.
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("do", "rules"),
+        ("words", "maaş%0D%0Azam*"),
+    ];
+    let off = form(address, "/admin/board", Some(&session), &fields).await;
+    assert_eq!(off.status, 303);
+    assert!(beat(address, "cem", "0.96.0", 0)
+        .await
+        .json()
+        .get("board")
+        .is_none());
+    let page = get(address, "/admin/board", Some(&session)).await.text();
+    assert!(page.contains("maaş\nzam*</textarea>"), "{page}");
+    assert!(page.contains("Tahtada not yok."));
+    let refused = api(address, "/v1/board", &asks("cem", write("merhaba"))).await;
+    assert_eq!(
+        (refused.status, refused.json()["code"].clone()),
+        (403, json!("boardOff"))
+    );
     running.stop().await;
 }

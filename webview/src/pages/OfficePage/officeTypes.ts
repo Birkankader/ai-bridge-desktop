@@ -11,8 +11,9 @@ import { readRoomPlace, type RoomPlace } from './room/lounge';
 import { readMusic, type MusicBox } from './room/music';
 import type { DeskSpot } from './room/deskSpots';
 import { readArrangement, type DeskArrangement } from './room/places';
-import { readSnowmen, type Snowman } from './room/snowman';
+import { readPlow, readSnowmen, type PlowCall, type Snowman } from './room/snowman';
 import { isWearSlot, readWear, type Wear } from './room/wear';
+import { readBoard, type Board } from './room/whiteboard';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
 
@@ -137,10 +138,15 @@ export interface RoomThing {
   id: number;
   /** The catalog's id. */
   item: string;
-  /** The person id of who bought it: the one person who may move it or put it away. */
+  /**
+   * The person id of who bought it: the one person who may put it away, and move it while the office
+   * does not let everyone carry its things (`RoamView.carry`).
+   */
   owner: string;
   /** Where it stands, in the lounge or among the desks; null while put away. */
   place: RoomPlace | null;
+  /** A lamp or a fire someone turned off; absent while it is lit, and from a server before that. */
+  off?: boolean;
 }
 
 /** The shop as the office server sends it to this user. */
@@ -249,6 +255,15 @@ export interface OfficeView {
    * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
    */
   snowmen?: unknown;
+  /** The snow plough at New Year (`{ start, by }`: when it was last sent out and by whom); null or absent when nobody can send it. */
+  plow?: unknown;
+  /** The whiteboards' notes and rules (`{ maxChars, maxNotes, maxEach, days, notes }`); null or absent when nobody can write. */
+  board?: unknown;
+  /**
+   * Who walks freely in the office and whether everyone may carry its things (`{ roamers, carry }`), as
+   * the office server sent it; null or absent from a server before it.
+   */
+  roam?: unknown;
   serverNow: number | null;
   /**
    * How far the office server's clock is ahead of this computer's, in milliseconds, as the last
@@ -406,6 +421,16 @@ export function readViewSnowmen(view: OfficeView | null): Snowman[] | null {
   return readSnowmen(view?.snowmen);
 }
 
+/** The view's snow plough; null while it cannot be sent out. */
+export function readViewPlow(view: OfficeView | null): PlowCall | null {
+  return readPlow(view?.plow);
+}
+
+/** What is written on the office's whiteboards; null while nobody can write on them. */
+export function readViewBoard(view: OfficeView | null): Board | null {
+  return readBoard(view?.board);
+}
+
 /** The gifts the shop sells that this version can draw, drinks first, then by price. */
 export function giftsForSale(shop: OfficeShop | null): ShopItem[] {
   if (!shop) return [];
@@ -521,9 +546,9 @@ export function readRoomThings(view: OfficeView | null): RoomThing[] | null {
   if (!Array.isArray(items)) return null;
   return items.flatMap(value => {
     if (!value || typeof value !== 'object') return [];
-    const { id, item, owner, place } = value as Record<string, unknown>;
+    const { id, item, owner, place, off } = value as Record<string, unknown>;
     if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0 || typeof item !== 'string' || typeof owner !== 'string') return [];
-    return [{ id, item, owner, place: readRoomPlace(place) }];
+    return [{ id, item, owner, place: readRoomPlace(place), ...(off === true ? { off: true } : {}) }];
   });
 }
 

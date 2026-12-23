@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { OfficeState } from '../officeTypes';
 import type { ActKind } from './acts';
+import { gesturePose, type Gesture, type GesturePose } from './gestures';
 import { HELD_FROM, HELD_UNTIL, MOUTH_FROM, MOUTH_UNTIL } from './gifts';
 import type { Look } from './look';
 import type { Geometries, Materials } from './materials';
@@ -15,7 +16,8 @@ import { addHat, addScarf, addTopExtra, dressTop, hairUnderHat, hatRoom } from '
  * from hip and knee and the arms swing with them. Standing at a target it can look out of a window
  * with its hands behind its back, drink from a paper cup or water a plant from a can
  * ({@link Motion.act}). Seated with a gift on the desk it now and then takes it in the right hand,
- * brings it to the mouth and puts it back ({@link Motion.treat}). The build changes a little with the look's
+ * brings it to the mouth and puts it back ({@link Motion.treat}). Walking freely it uses what stands in
+ * the office ({@link Motion.gesture}) and sits on its seats ({@link Motion.lift}). The build changes a little with the look's
  * `body`: a woman's figure is narrower with lashes, a man's broader with brows.
  */
 
@@ -52,6 +54,12 @@ export interface Motion {
   actPhase?: number;
   /** A gift on the desk in front of the seated figure (gifts.ts); absent or null while there is none. */
   treat?: Treat | null;
+  /** What the arms and the body do as it uses or carries something (gestures.ts); absent or null while nothing. */
+  gesture?: Gesture | null;
+  /** How much higher than a desk chair the seat under it is, in metres, down to a low one's below zero. */
+  lift?: number;
+  /** How far the seat under it is tipped, radians: a rocking chair. */
+  tip?: number;
 }
 
 /** A gift on the desk, as the figure drinks or eats it. */
@@ -140,6 +148,8 @@ const BUILD: Record<Look['body'], { width: number; shoulder: number }> = {
 function lerp(a: number, b: number, share: number): number {
   return a + (b - a) * share;
 }
+
+const GESTURE_KEYS = Object.keys(gesturePose('read', 0)) as (keyof GesturePose)[];
 
 /** Of the time at a target, the share at each end over which the figure eases into and out of the act. */
 const ACT_EASE = 0.1;
@@ -233,6 +243,8 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow =
 
 export function buildCharacter(look: Look, materials: Materials, geometries: Geometries, seed: number): Character {
   const root = new THREE.Group();
+  // Turned first, then tipped the way it faces (a rocking chair).
+  root.rotation.order = 'YXZ';
   const skin = materials.matte(look.skin);
   const hair = materials.matte(look.hair);
   // A top from the shop covers the shirt: its pattern on the body, its sleeves on the arms.
@@ -448,6 +460,22 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   stream.visible = false;
   can.add(stream);
 
+  // An open book, held in both hands before the chest.
+  const book = new THREE.Group();
+  book.position.set(0, 0.17, 0.3);
+  book.rotation.x = -0.95;
+  book.visible = false;
+  body.add(book);
+  for (const side of [-1, 1]) {
+    const cover = mesh(geometries.roundBox(0.13, 0.17, 0.014, 0.005), materials.matte('#4c7be8'), false);
+    cover.position.set(side * 0.064, 0, 0);
+    cover.rotation.y = side * -0.2;
+    const page = mesh(geometries.box(0.115, 0.152, 0.008), materials.matte('#fbf8f0'), false);
+    page.position.set(side * 0.062, 0, 0.012);
+    page.rotation.y = side * -0.2;
+    book.add(cover, page);
+  }
+
   // Zs that rise over a sleeper.
   const zs: THREE.Sprite[] = [];
   const zMaterial = materials.own(new THREE.SpriteMaterial({ map: zTexture(), transparent: true, depthWrite: false }));
@@ -471,6 +499,9 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   let state: OfficeState = 'idle';
   const phase = (seed % 1000) / 1000 * Math.PI * 2;
   const motion: Motion = { stand: 0, walk: 0, step: 0 };
+  // The gesture as it eases in, over and out.
+  let gestureShare = 0;
+  let gesture: GesturePose | null = null;
 
   return {
     root,
@@ -528,9 +559,9 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         : 0;
       const mouth = sipping ? ease01((sipPhase - MOUTH_FROM) / 0.06) * (1 - ease01((sipPhase - MOUTH_UNTIL + 0.06) / 0.06)) : 0;
       // How much the right hand holds the mug, eased with the pose.
-      const hold = act ? 0 : Math.min(1, Math.max(0, pose.mug)) * (1 - rest);
+      const hold = act || motion.gesture ? 0 : Math.min(1, Math.max(0, pose.mug)) * (1 - rest);
       // No sipping in mid-stride, nor from the mug with a gift there, and eyes on the way.
-      sip *= act ? 0 : (1 - stride) * (1 - rest);
+      sip *= act || motion.gesture ? 0 : (1 - stride) * (1 - rest);
       headX -= sip * 0.12;
       headY *= 1 - stride;
       if (treat) {
@@ -581,6 +612,43 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       const rightArm = lerp(0.04 - swing * ARM_SWING * stride, -0.42 - swing * 0.12 * stride, hold);
       right.shoulder.rotation.set(lerp(pose.shoulderRX + typingR, rightArm, up) - sip * 0.55, 0, lerp(pose.shoulderRZ, lerp(-0.1, -0.15, hold), up));
       right.elbow.rotation.set(lerp(pose.elbowRX, lerp(armBend, -1.45, hold), up) - sip * 0.45, 0, lerp(pose.elbowRZ, lerp(0.05, 0.35, hold), up));
+      // On a seat lower than a desk's chair the shins go forward, so the feet stay on the floor; the whole
+      // figure tips with a rocking chair, about its foot.
+      const seat = (motion.lift ?? 0) * (1 - up);
+      hips.position.y += seat;
+      root.rotation.x = (motion.tip ?? 0) * (1 - up);
+      if (seat < 0) {
+        const forward = Math.acos(Math.max(0.2, 1 + seat / SHIN));
+        for (const leg of legs) {
+          leg.knee.rotation.x -= forward;
+          leg.foot.rotation.x += forward * 0.4;
+        }
+      }
+      // What it does with its hands, laid over the pose.
+      const wanted = motion.gesture ? gesturePose(motion.gesture, t) : null;
+      const quick = 1 - Math.exp(-delta * 9);
+      gestureShare += ((wanted ? 1 : 0) - gestureShare) * quick;
+      if (wanted) {
+        if (!gesture || gestureShare < 0.05) gesture = wanted;
+        else for (const key of GESTURE_KEYS) gesture[key] += (wanted[key] - gesture[key]) * Math.min(1, quick * 2);
+      }
+      if (gesture && gestureShare > 0.01) {
+        const w = gestureShare;
+        left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, gesture.leftX, w);
+        left.shoulder.rotation.z = lerp(left.shoulder.rotation.z, gesture.leftZ, w);
+        left.elbow.rotation.x = lerp(left.elbow.rotation.x, gesture.leftBend, w);
+        left.elbow.rotation.z = lerp(left.elbow.rotation.z, gesture.leftIn, w);
+        right.shoulder.rotation.x = lerp(right.shoulder.rotation.x, gesture.rightX, w);
+        right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, gesture.rightZ, w);
+        right.elbow.rotation.x = lerp(right.elbow.rotation.x, gesture.rightBend, w);
+        right.elbow.rotation.z = lerp(right.elbow.rotation.z, gesture.rightIn, w);
+        body.rotation.x = lerp(body.rotation.x, gesture.lean, w);
+        body.rotation.y += gesture.twist * w;
+        body.rotation.z = gesture.sway * w;
+        head.rotation.set(lerp(head.rotation.x, gesture.headX, w), lerp(head.rotation.y, gesture.headY, w), lerp(head.rotation.z, gesture.headZ, w));
+        hips.position.y += gesture.hop * w;
+      }
+      book.visible = motion.gesture === 'read' && gestureShare > 0.5;
       if (treat) {
         // Not working, the hand comes to rest on the desk beside the gift; working, it is on the mouse already.
         const resting = rest * Math.min(1, Math.max(0, pose.mug));

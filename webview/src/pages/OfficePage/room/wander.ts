@@ -424,6 +424,18 @@ function wayBack(walk: Walk, segment: Segment, pose: Pose): Point[] {
   return segment.kind === 'move' ? [here, ...passed] : passed;
 }
 
+/**
+ * The walk back to the chair of someone who walked about freely (roam.ts), from the first point of
+ * `path`, where they face `heading`, to its last, beside the chair, hurrying, and down.
+ */
+export function walkHome(home: Home, path: readonly Point[], heading: number, start: number, key: string): Walk {
+  const segments: Segment[] = [];
+  const at: Clock = { t: start, heading, step: 0 };
+  addWay(segments, path, at, WALK_SPEED * HURRY, TURN_SPEED * HURRY, true);
+  sitDown(segments, home, at, TURN_SPEED * HURRY, 1);
+  return { key, start, end: at.t, path: path.slice().reverse(), segments, recalled: true };
+}
+
 interface Clock {
   t: number;
   heading: number;

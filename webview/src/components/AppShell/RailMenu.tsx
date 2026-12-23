@@ -170,7 +170,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
         {items.map(item => 'separator' in item ? (
           <div key={item.id} role="separator" className="my-1.5 border-t border-border-subtle" />
         ) : 'caption' in item ? (
-          <div key={item.id} role="presentation" className="px-2.5 py-1 text-label text-text-tertiary">{item.caption}</div>
+          <div key={item.id} role="presentation" className="max-w-[20rem] px-2.5 py-1 text-label text-text-tertiary">{item.caption}</div>
         ) : (
           <button
             key={item.id}

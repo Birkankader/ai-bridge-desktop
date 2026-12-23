@@ -17,6 +17,7 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
 use crate::auth::encode_component;
+use crate::board::{self, NoteAdmin};
 use crate::campaigns::{
     may_be_given, summary, thing_name, Campaign, Group, Offer, Status, When, COIN, MAX_CAMPAIGNS,
     MAX_CAMPAIGN_NAME, MAX_FREEBIES, MAX_PERCENT,
@@ -228,7 +229,7 @@ fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
 /// whether there is one to log out of.
 fn nav(csrf: &str, session: bool) -> String {
     let mut out = String::from(
-        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/campaigns\">Kampanyalar</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/foosball\">Langırt</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/campaigns\">Kampanyalar</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/foosball\">Langırt</a><a href=\"/admin/board\">Beyaz tahta</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
     );
     if session {
         let _ = write!(
@@ -941,6 +942,9 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
          <h3>Müzik kutusu</h3>\
          <p><label><input type=\"checkbox\" name=\"music\" value=\"1\"{}> Müzik kutusu</label></p>\
          <p class=\"hint\">Açıkken herkes tokenla aldığı jetonla listeden şarkı çaldırabilir ve şarkı AI Bridge'i açık olan herkeste çalar. Kapatınca müzik hemen durur; sırada bekleyen şarkıların jetonları geri verilir. Şarkıları <a href=\"/admin/music\">Müzik kutusu</a> sayfasından seçebilirsiniz.</p>\
+         <h3>Ofis eşyaları</h3>\
+         <p><label><input type=\"checkbox\" name=\"carry\" value=\"1\"{}> Eşyaları herkes taşıyabilir</label></p>\
+         <p class=\"hint\">Açıkken ofiste gezen herkes eşyaları kucaklayıp başka yere koyabilir. Kapalıyken bir eşyayı yalnızca satın alan taşır. Eşyayı kaldırmak her zaman yalnızca satın alana aittir.</p>\
          <button>Kaydet</button></form>",
         visitor.from,
         visitor.until,
@@ -948,6 +952,7 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
         visitor.talk_minutes,
         if scene.gifts { " checked" } else { "" },
         if scene.music { " checked" } else { "" },
+        if scene.carry { " checked" } else { "" },
     );
     // A form of its own: melting is done at once, never with a save of the settings above.
     let _ = writeln!(
@@ -961,6 +966,100 @@ fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
         thousands(snowmen as u64),
         escape(csrf),
     );
+}
+
+/// The whiteboards (`GET /admin/board`): whether one may write and the admin's own words, and every
+/// note with who wrote it, the reported ones first, each with what settles it (`POST /admin/board`).
+pub fn board_page(
+    rules: &board::Rules,
+    notes: &[NoteAdmin],
+    tz: &TimeZone,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let mut page = String::with_capacity(8 * 1024);
+    head(
+        &mut page,
+        "Beyaz tahta · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+    let token = escape(csrf);
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Beyaz tahta</h2>\n\
+         <form method=\"post\" action=\"/admin/board\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{token}\">\
+         <input type=\"hidden\" name=\"do\" value=\"rules\">\
+         <p><label><input type=\"checkbox\" name=\"on\" value=\"1\"{}> Tahtaya yazılabilsin</label></p>\
+         <p class=\"hint\">Açıkken herkes ofisteki beyaz tahtaya en çok {} karakterlik notlar yazabilir. Notu yazanın adı hep görünür. Bir kişinin bir tahtada en çok {} notu olur, bir tahta {} not alır ve notlar {} gün sonra kendiliğinden silinir. Sesi kapatılan kişi tahtaya da yazamaz.</p>\
+         <h3>Yasaklı kelimeler</h3>\
+         <p><label>Her satıra bir kelime<br><textarea name=\"words\" rows=\"6\" cols=\"40\">{}</textarea></label></p>\
+         <p class=\"hint\">Küfürler zaten reddedilir; buraya yalnızca kendi eklemek istediklerinizi yazın. Sonuna * koyarsanız o harflerle başlayan her kelime reddedilir.</p>\
+         <button>Kaydet</button></form>\n</section>",
+        if rules.on { " checked" } else { "" },
+        board::MAX_TEXT_CHARS,
+        board::MAX_NOTES_EACH,
+        board::MAX_NOTES,
+        board::KEEP_MS / (24 * 60 * 60 * 1000),
+        escape(&rules.words.join("\n")),
+    );
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Notlar <small>{}</small></h2>\n\
+         <p class=\"hint\">{} farklı kişinin bildirdiği not, siz bakana kadar kimseye görünmez.</p>",
+        thousands(notes.len() as u64),
+        board::REPORTS_TO_HIDE,
+    );
+    if notes.is_empty() {
+        page.push_str("<p>Tahtada not yok.</p>\n</section>\n");
+        foot(&mut page);
+        return page;
+    }
+    page.push_str("<table><thead><tr><th>Not</th><th>Yazan</th><th>Zaman</th><th>Bildirenler</th><th></th></tr></thead><tbody>\n");
+    for row in notes {
+        let note = &row.note;
+        let button = |what: &str, label: &str| {
+            format!(
+                "<form method=\"post\" action=\"/admin/board\" style=\"display:inline\">\
+                 <input type=\"hidden\" name=\"csrf\" value=\"{token}\">\
+                 <input type=\"hidden\" name=\"do\" value=\"{what}\">\
+                 <input type=\"hidden\" name=\"id\" value=\"{}\">\
+                 <button>{label}</button></form>",
+                note.id
+            )
+        };
+        let mut told = escape(&row.reporters.join(", "));
+        if note.hidden() {
+            told.push_str(" <b>(gizli)</b>");
+        }
+        let _ = writeln!(
+            page,
+            "<tr><td>{}</td><td>{} ({})</td><td>{}</td><td>{told}</td><td>{}{}</td></tr>",
+            escape(&note.text),
+            escape(&row.name),
+            escape(&note.by),
+            clock(note.at, tz),
+            if note.reports.is_empty() {
+                String::new()
+            } else {
+                button("keep", "Kalsın") + " "
+            },
+            button("remove", "Sil"),
+        );
+    }
+    let _ = writeln!(
+        page,
+        "</tbody></table>\n\
+         <form method=\"post\" action=\"/admin/board\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{token}\">\
+         <input type=\"hidden\" name=\"do\" value=\"wipe\">\
+         <button>Bütün notları sil</button></form>\n</section>",
+    );
+    foot(&mut page);
+    page
 }
 
 /// The office's theme and visitor (`POST /admin/scene`), the snowmen standing now with the button
@@ -1678,6 +1777,7 @@ mod tests {
             },
             gifts: false,
             music: false,
+            carry: false,
         };
         let page = settings_page(
             &Rules::default(),
@@ -1703,6 +1803,7 @@ mod tests {
             .unwrap();
         assert!(form.contains("name=\"gifts\""), "inside the scene's form");
         assert!(form.contains("name=\"music\" value=\"1\"> Müzik kutusu"));
+        assert!(form.contains("name=\"carry\" value=\"1\"> Eşyaları herkes"));
         // The snowmen in the same card, below the scene's form, with a form of their own.
         assert!(
             !form.contains("/admin/snow/clear"),
@@ -1731,6 +1832,7 @@ mod tests {
         );
         assert!(on.contains("name=\"gifts\" value=\"1\" checked> Hediyeler"));
         assert!(on.contains("name=\"music\" value=\"1\" checked> Müzik kutusu"));
+        assert!(on.contains("name=\"carry\" value=\"1\" checked> Eşyaları herkes"));
         assert!(page.contains("action=\"/admin/scene\""));
         assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
         assert!(page.contains("name=\"theme\" value=\"auto\">"));

@@ -4,9 +4,11 @@
 //! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, the gifts they send: `SEND_OFFICE_GIFT`, the
 //! music box: `BUY_OFFICE_COIN` and `PLAY_OFFICE_SONG`, the foosball table: `START_OFFICE_FOOSBALL`,
 //! `ACCEPT_OFFICE_FOOSBALL`, `LEAVE_OFFICE_FOOSBALL` and `EXCHANGE_OFFICE_FOOSBALL_FRAME`, and
-//! the snowmen they build: `BUILD_OFFICE_SNOWMAN`. The rules are in [`crate::office`].
+//! the snowmen they build: `BUILD_OFFICE_SNOWMAN`, and walking about: `ROAM_IN_OFFICE` and
+//! `SWITCH_OFFICE_ROOM_ITEM`. The rules are in [`crate::office`].
 
 use crate::office::foosball::{checked_frame, FoosballRequest};
+use crate::office::roam::checked_roam;
 use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
@@ -324,7 +326,54 @@ pub(super) async fn exchange_office_foosball_frame(ctx: Ctx, request: Envelope) 
             return Ok(());
         }
     };
-    match ctx.services.office.exchange_foosball_frame(fields).await {
+    let result = ctx.services.office.exchange_foosball_frame(fields).await;
+    raw_answer(ctx, request, result)
+}
+
+/// `ROAM_IN_OFFICE { tab, start?, pose?, end? }`: where the user's figure walks against where everyone
+/// else's does. Asked several times a second, so the answer is only what the server said (`{ now,
+/// roamers, carry, taken? }`), never the view, and nothing is pushed.
+pub(super) async fn roam_in_office(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = request.payload.as_ref().unwrap_or(&Value::Null);
+    let fields = match checked_roam(payload) {
+        Ok(fields) => fields,
+        Err(reason) => {
+            ctx.error(&request, reason);
+            return Ok(());
+        }
+    };
+    let result = ctx.services.office.roam(fields).await;
+    raw_answer(ctx, request, result)
+}
+
+/// `SWITCH_OFFICE_ROOM_ITEM { id, on }`: turn a lamp or the fireplace of the office on or off for
+/// everyone. Answers the view with the things as the server has them now, or with `refused` and
+/// `reason`.
+pub(super) async fn switch_office_room_item(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(id) = positive(&request, "id") else {
+        ctx.error(&request, "id must be the id of a thing in the office");
+        return Ok(());
+    };
+    let Some(on) = request.payload_bool("on") else {
+        ctx.error(&request, "on must be true or false");
+        return Ok(());
+    };
+    let asked = RoomRequest::Switch { id, on };
+    match ctx.services.office.room(asked).await {
+        Ok(Ok(_)) => reply(&ctx, &request, None, None),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// Answers what the server said as it came, never the view: with `refused` and `reason` when it said no.
+fn raw_answer(
+    ctx: Ctx,
+    request: Envelope,
+    result: Result<Result<Value, Refused>, String>,
+) -> HandlerResult {
+    match result {
         Ok(Ok(Value::Object(answer))) => ctx.ack(&request, answer),
         Ok(Ok(_)) => ctx.error(&request, "The office server's answer was not an object."),
         Ok(Err(refused)) => {
@@ -336,16 +385,41 @@ pub(super) async fn exchange_office_foosball_frame(ctx: Ctx, request: Envelope) 
     Ok(())
 }
 
+/// `USE_OFFICE_BOARD { action, board?, text?, pen?, id? }`: write a note on a whiteboard of the office,
+/// wipe one off or report one. Only the shape of each field is checked here
+/// ([`crate::office::board::checked_board`]); the office server checks the rest and keeps the notes. The
+/// answer is the view, its `board` as the server now has it, or with `refused` and `reason`.
+pub(super) async fn use_office_board(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = request.payload.clone().unwrap_or(Value::Null);
+    let fields = match crate::office::board::checked_board(&payload) {
+        Ok(fields) => fields,
+        Err(reason) => {
+            ctx.error(&request, reason);
+            return Ok(());
+        }
+    };
+    match ctx.services.office.use_board(fields).await {
+        Ok(Ok(())) => reply(&ctx, &request, None, None),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
 /// `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }`: roll a snowball, move a
-/// snowman, stack one on another or dress one, while the office is dressed for the New Year. Only
-/// the shape of each field is checked here (`action` one of `roll`, `move`, `stack`, `decorate`;
+/// snowman, stack one on another, dress one, or send the snow plough out (`plow`), while the office is
+/// dressed for the New Year. Only
+/// the shape of each field is checked here (`action` one of `roll`, `move`, `stack`, `decorate`, `plow`;
 /// `x`, `z`, `r` numbers; `id`, `onto` positive whole numbers; `part` text; `on` true or false); the
 /// office server checks the rest. The fields given go on as they came (a null one as if absent) and
 /// the answer is the view, its `snowmen` as the server now has them, or with `refused` and `reason`.
 pub(super) async fn build_office_snowman(ctx: Ctx, request: Envelope) -> HandlerResult {
     let action = request.payload_str("action");
     let Some(action) = action.filter(|action| SNOWMAN_ACTIONS.contains(action)) else {
-        ctx.error(&request, "action must be roll, move, stack or decorate");
+        ctx.error(
+            &request,
+            "action must be roll, move, stack, decorate or plow",
+        );
         return Ok(());
     };
     let mut fields = Map::new();
@@ -381,7 +455,7 @@ pub(super) async fn build_office_snowman(ctx: Ctx, request: Envelope) -> Handler
 }
 
 /// What `BUILD_OFFICE_SNOWMAN` may ask for.
-const SNOWMAN_ACTIONS: [&str; 4] = ["roll", "move", "stack", "decorate"];
+const SNOWMAN_ACTIONS: [&str; 5] = ["roll", "move", "stack", "decorate", "plow"];
 
 async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
     let result = ctx.services.office.shop(ask).await;
@@ -876,6 +950,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn walking_about_says_what_is_wrong_and_needs_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        let (roam, switch) = ("ROAM_IN_OFFICE", "SWITCH_OFFICE_ROOM_ITEM");
+        let pose = json!({ "x": 1.5, "z": 2, "heading": 0 });
+        let asked = [
+            (roam, json!({}), "tab"),
+            (roam, json!({ "tab": "" }), "tab"),
+            (roam, json!({ "tab": "t", "pose": [1, 2] }), "pose"),
+            (roam, json!({ "tab": "t", "start": 1 }), "start"),
+            (roam, json!({ "tab": "t", "end": "yes" }), "end"),
+            (
+                roam,
+                json!({ "tab": "t", "start": true, "pose": pose, "end": null }),
+                "not connected",
+            ),
+            (switch, json!({ "on": true }), "id"),
+            (switch, json!({ "id": 3 }), "on"),
+            (switch, json!({ "id": 3, "on": false }), "not connected"),
+        ];
+        for (i, (kind, payload, _)) in asked.iter().enumerate() {
+            let id = format!("w{i}");
+            router
+                .handle("main", envelope(kind, Some(&id), payload.clone()))
+                .await;
+            // Nothing of it opens on the computer, so a paired device is not refused.
+            assert_eq!(crate::remote::refusal(kind), None);
+        }
+        let sent = rig.sink.sent_to("main");
+        for (i, (kind, _, part)) in asked.iter().enumerate() {
+            let id = format!("w{i}");
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(&id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            let error = reply.payload.as_ref().unwrap()["error"].as_str().unwrap();
+            assert!(error.contains(part), "{id} {kind}: {error}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_snowman_request_says_what_is_wrong_and_needs_a_connected_office() {
         let rig = TestRig::new();
         let router = rig.router();
@@ -942,5 +1058,6 @@ mod tests {
         assert!(error("s12").contains("not connected"));
         // Nothing of it opens on the computer, so a paired device is not refused.
         assert_eq!(crate::remote::refusal("BUILD_OFFICE_SNOWMAN"), None);
+        assert_eq!(crate::remote::refusal("USE_OFFICE_BOARD"), None);
     }
 }

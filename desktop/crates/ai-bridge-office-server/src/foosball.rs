@@ -766,6 +766,7 @@ mod tests {
                 turn: 0.0,
                 floor: None,
             }),
+            off: false,
         });
         state
     }

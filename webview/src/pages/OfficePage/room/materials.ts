@@ -7,10 +7,20 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
  */
 export interface RoomPalette {
   background: string;
+  /** Under the boards of the floor, seen between them, and the boards' own shades. */
   floor: string;
+  boards: readonly string[];
+  /** The rugs under the desks and their borders, and the lounge's carpet. */
   rug: string;
+  rugEdge: string;
+  carpet: string;
   wall: string;
   wallTrim: string;
+  /** The panelling on the lower half of the walls, and its battens and rail. */
+  accent: string;
+  accentTrim: string;
+  /** The shades of the lamps over the desks. */
+  lamp: string;
   deskLeg: string;
   deskEmpty: string;
   wood: string;
@@ -26,10 +36,16 @@ export interface RoomPalette {
 
 export const DAY: RoomPalette = {
   background: '#efe5d6',
-  floor: '#ece1cf',
-  rug: '#e2d4bd',
+  floor: '#c2a884',
+  boards: ['#e8d3b1', '#e1c9a3', '#ecdabb', '#dcc198'],
+  rug: '#d5dcdb',
+  rugEdge: '#a9bcbc',
+  carpet: '#c7d2cc',
   wall: '#f4ecdf',
   wallTrim: '#e3d6c2',
+  accent: '#a9bfb0',
+  accentTrim: '#94ad9d',
+  lamp: '#3f6b5f',
   deskLeg: '#2f343c',
   deskEmpty: '#e7e1d6',
   wood: '#8a5a3c',
@@ -45,10 +61,16 @@ export const DAY: RoomPalette = {
 
 export const NIGHT: RoomPalette = {
   background: '#171a24',
-  floor: '#4a4152',
-  rug: '#574b5e',
+  floor: '#2f2834',
+  boards: ['#54454c', '#4c3f48', '#5b4a50', '#483b44'],
+  rug: '#4b4a68',
+  rugEdge: '#6a678c',
+  carpet: '#444560',
   wall: '#4b4560',
   wallTrim: '#393349',
+  accent: '#3c4c63',
+  accentTrim: '#4a5c76',
+  lamp: '#2f5a55',
   deskLeg: '#1d2028',
   deskEmpty: '#5b5f70',
   wood: '#5b3d2b',

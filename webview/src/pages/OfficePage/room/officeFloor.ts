@@ -1,4 +1,4 @@
-import { LOUNGE_DEPTH, MAX_OFFICE_X, MAX_OFFICE_Z, type RoomPlace } from './lounge';
+import { clampRoomPlace, LOUNGE_DEPTH, MAX_OFFICE_X, MAX_OFFICE_Z, type RoomPlace } from './lounge';
 import { normalizeTurn, turnedFootprint, type Footprint } from './places';
 import { FIGURE_RADIUS, type Bounds, type FloorPlan } from './wander';
 
@@ -92,16 +92,16 @@ function rounded(value: number, step: number): number {
 
 /**
  * The free spot among the desks nearest `place` for a thing with `footprint`, keeping its turn, or
- * null when the floor has none. Looked for in rings around the wanted place, the nearest of the first
+ * null when the floor has none within `most` metres. Looked for in rings around the wanted place, the nearest of the first
  * ring that has one; ties go to the one further back, then further left, so every computer picks the same.
  */
-export function settleOffice(floor: OfficeFloor, place: RoomPlace, footprint: Footprint, others: readonly Bounds[] = []): OfficePlace | null {
+export function settleOffice(floor: OfficeFloor, place: RoomPlace, footprint: Footprint, others: readonly Bounds[] = [], most = Infinity): OfficePlace | null {
   const turn = rounded(normalizeTurn(place.turn), 0.001);
   const at = (x: number, z: number): OfficePlace => ({ x: rounded(x, 0.01), z: rounded(z, 0.01), turn, floor: 'office' });
   const wanted = at(place.x, place.z);
   if (fitsOffice(floor, wanted, footprint, others)) return wanted;
   // Far enough to reach every corner of the floor from anywhere on it.
-  const rings = Math.ceil(Math.hypot(floor.width, floor.depth) / STEP);
+  const rings = Math.ceil(Math.min(most, Math.hypot(floor.width, floor.depth)) / STEP);
   for (let ring = 1; ring <= rings; ring += 1) {
     let best: OfficePlace | null = null;
     let bestDistance = Infinity;
@@ -119,6 +119,31 @@ export function settleOffice(floor: OfficeFloor, place: RoomPlace, footprint: Fo
     if (best) return best;
   }
   return null;
+}
+
+/** How much two things in the lounge may stand into each other: a cushion gives way. */
+const LOUNGE_SLACK = 0.03;
+
+/**
+ * Where a thing someone puts down in the lounge stands: at `place`, or the nearest spot within `most`
+ * metres where its `base` stands in none of `others`; at `place` after all in a lounge too full for that.
+ */
+export function settleLounge(place: RoomPlace, footprint: Footprint, base: Footprint, others: readonly Bounds[], most: number): RoomPlace {
+  const wanted = clampRoomPlace(place, footprint);
+  const isFree = (spot: RoomPlace) => {
+    const cover = coverOf(spot, base);
+    return !others.some(other => overlaps(cover, other, -LOUNGE_SLACK));
+  };
+  if (isFree(wanted)) return wanted;
+  for (let reach = STEP; reach <= most; reach += STEP) {
+    const steps = Math.max(8, Math.round((Math.PI * 2 * reach) / STEP));
+    for (let i = 0; i < steps; i += 1) {
+      const angle = (i / steps) * Math.PI * 2;
+      const spot = clampRoomPlace({ ...wanted, x: wanted.x + Math.sin(angle) * reach, z: wanted.z + Math.cos(angle) * reach }, footprint);
+      if (isFree(spot)) return spot;
+    }
+  }
+  return wanted;
 }
 
 /**

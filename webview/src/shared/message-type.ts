@@ -1482,16 +1482,17 @@ export enum MessageType {
   /**
    * inbound webview→backend. Buy `{ item, place }` for the office's lounge with this user's tokens,
    * standing at `place` `{ x, z, turn }` (x from the lounge's left edge, z from the back wall). Everyone
-   * sees it; only its buyer may move it. ACK and ERROR as BUY_OFFICE_ITEM, the ACK with `bought` (the
+   * sees it; only its buyer may put it away. ACK and ERROR as BUY_OFFICE_ITEM, the ACK with `bought` (the
    * new thing's id) and the view's `roomItems` and `shop` as the server answered; `refused` adds
    * `wrongArea`, `roomFull` and `tooMany`.
    */
   BUY_OFFICE_ROOM_ITEM = 'BUY_OFFICE_ROOM_ITEM',
   /**
-   * inbound webview→backend. Stand this user's thing `{ id, place }` in the office's lounge at `place`
-   * `{ x, z, turn }`, or with `place` null put it away (still theirs, drawn nowhere). ACK and ERROR as
-   * BUY_OFFICE_ITEM; `refused` is `notYours` for someone else's thing and `unknownThing` for an id no
-   * thing has.
+   * inbound webview→backend. Stand the thing `{ id, place }` of the office at `place` `{ x, z, turn,
+   * floor? }`, or with `place` null put this user's own away (still theirs, drawn nowhere). ACK and
+   * ERROR as BUY_OFFICE_ITEM; `refused` is `notYours` for putting away someone else's thing, or moving
+   * it while the office's admin leaves that to its buyer, `carried` while someone else has it in their
+   * hands, `tooFast` and `unknownThing` for an id no thing has.
    */
   PLACE_OFFICE_ROOM_ITEM = 'PLACE_OFFICE_ROOM_ITEM',
   /**
@@ -1573,19 +1574,54 @@ export enum MessageType {
   EXCHANGE_OFFICE_FOOSBALL_FRAME = 'EXCHANGE_OFFICE_FOOSBALL_FRAME',
   /**
    * inbound webview→backend. Build a snowman with everyone while the office is dressed for the New
-   * Year (the view's `snowmen` is a list then, null otherwise): `{ action: 'roll', x, z, r }` rolls a
+   * Year (the view's `snowmen` is a list then, null otherwise): `{ action: 'roll', x, z, r, onto? }` rolls a
    * new one-ball snowman of radius `r` (0.06 to 0.32) at `x`, `z` on the desks' floor (the frame of a
-   * thing placed with `floor: 'office'`), `{ action: 'move', id, x, z }` moves one, `{ action:
+   * thing placed with `floor: 'office'`), or with `onto` puts the ball on that snowman, `{ action: 'move', id, x, z }` moves one, `{ action:
    * 'stack', id, onto }` puts the balls of `id` on `onto` (three balls at most), `{ action:
    * 'decorate', id, part, on }` puts `part` (`eyes`, `nose`, `scarf`, `hat`) on or takes it off.
+   * `{ action: 'plow' }` sends the office's snow plough out to clear the walkways (the view's `plow` is
+   * `{ start?, by? }`, when it last set off, in milliseconds on the server's clock).
    * Anyone may move, stack or dress anyone's; the server keeps them in memory only. ACK is the view
    * of GET_OFFICE with `snowmen` (`[{ id, x, z, balls: [{ r, x, z }], parts, by, at }]`) as the server
    * answered, or with `refused` and `reason` when the server said no (`noSnow`, `unknownSnowman`,
-   * `tooTall`, `snowFull`, `tooFast`, `unknownInstall`, `banned`, `noSnowmen` for a server older than
+   * `tooTall`, `snowFull`, `plowBusy`, `tooFast`, `unknownInstall`, `banned`, `noSnowmen` for a server older than
    * snowmen); ERROR when a field has the wrong shape, the office is not connected or the server cannot
    * be reached.
    */
   BUILD_OFFICE_SNOWMAN = 'BUILD_OFFICE_SNOWMAN',
+  /**
+   * inbound webview→backend. Use a whiteboard that stands in the office. `{ action: 'write', board, text,
+   * pen? }` writes a note of at most 80 characters on the whiteboard `board` (the thing's id) in `black`,
+   * `blue`, `red` or `green`; `{ action: 'erase', id }` wipes a note off, for who wrote it, who bought the
+   * whiteboard and an admin; `{ action: 'report', id }` reports one, which the caller then sees no more
+   * and nobody once two people did, until the office's admin has looked. The office server keeps the
+   * notes and applies the rules. The answer is the view, its `board` as the server now has it, or with
+   * `refused` and `reason` when the server said no (`muted`, `boardOff`, `noBoard`, `boardFull`,
+   * `tooManyNotes`, `tooFast`, `badWords`, `unknownNote`, `notYours`; `noBoards` from a server older than
+   * this).
+   */
+  USE_OFFICE_BOARD = 'USE_OFFICE_BOARD',
+  /**
+   * inbound webview→backend. One exchange of walking about the office, sent some ten times a second
+   * while someone walks: `{ tab, start?, pose?, end? }`. `tab` marks the page that asks, `pose` `{ x, z,
+   * heading, doing?: { kind, target }, carry? }` is where this user's figure is (x from the left wall
+   * of the desks' floor and on into the lounge, z from the back wall, `carry` the id of the thing in
+   * its hands), `start` true when the walk begins on this page, `end` true once the figure is back at
+   * its desk; with neither `pose` nor `end` the page only asks who walks. ACK is the server's answer,
+   * never the view: `{ now, roamers: [{ id, x, z, heading, doing?: { kind, target, since }, carry?, at
+   * }], carry, taken? }` (`taken` true when another page of this user walks now), or `{ refused, reason
+   * }` (`noRoaming` for a server older than it, `unknownInstall`, `banned`); ERROR when a field is
+   * malformed, the office is not connected or the server cannot be reached. The server keeps it in
+   * memory only, for as long as someone walks.
+   */
+  ROAM_IN_OFFICE = 'ROAM_IN_OFFICE',
+  /**
+   * inbound webview→backend. Turn a lamp, the light reindeer or the fireplace `{ id, on }` of the
+   * office on or off for everyone; anyone in the room may. ACK and ERROR as BUY_OFFICE_ITEM, the view's
+   * `roomItems` (`off: true` on one that is off) as the server answered; `refused` is `noSwitch`,
+   * `unknownThing`, `tooFast`, `unknownInstall`, `banned` or `noRoaming` for a server older than it.
+   */
+  SWITCH_OFFICE_ROOM_ITEM = 'SWITCH_OFFICE_ROOM_ITEM',
   /**
    * inbound webview→backend. Say `{ text }` in the office's chat: one line of 1 to 280 characters,
    * shown to everyone in the room as a bubble over this user's figure and kept by the server in

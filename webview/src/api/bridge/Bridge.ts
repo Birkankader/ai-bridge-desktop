@@ -112,8 +112,8 @@ export class Bridge {
       timestamp: Date.now(),
     };
 
-    // Asked many times a second while a match runs: a line each would fill the log files.
-    const quiet = type === MessageType.EXCHANGE_OFFICE_FOOSBALL_FRAME;
+    // Asked many times a second while a match runs or someone walks: a line each would fill the log files.
+    const quiet = type === MessageType.EXCHANGE_OFFICE_FOOSBALL_FRAME || type === MessageType.ROAM_IN_OFFICE;
     if (!quiet) console.log('[Bridge] Sending request:', type, requestId);
 
     // Wait if not yet connected (uses the interface method, no instanceof check)

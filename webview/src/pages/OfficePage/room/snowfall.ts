@@ -4,22 +4,24 @@ import type { Bounds, FloorPlan, Point } from './wander';
  * The snow that lies on the floor among the desks while the office is dressed for New Year, and the
  * robot that ploughs it off the walkways. Deep where nobody walks (outside the walkways: along the walls,
  * under the windows, in front of the last row), a thin trodden layer among the desks inside them, and on
- * the walkways as much as has fallen since the plough last went by. The plough sets out every
- * {@link PLOW_EVERY} seconds of the server's clock from its pad by the middle of the back wall, goes
- * round the room along the walkways, across every walkway between the rows, and back to its pad. Everything follows from the
- * room's plan and the moment on the server's clock, so every computer shows the same snow and the
- * plough at the same place. Pure numbers, so it is tested without a renderer.
+ * the walkways as much as has fallen since the plough last went by. It is in the way of whoever walks
+ * about ({@link paceIn}), so the plough waits on its pad by the middle of the back wall until someone
+ * sends it out: it goes round the room along the walkways, across every walkway between the rows, and
+ * back, and heaps what it brings beside its pad, where a big snowball is ready to roll for a while.
+ * Everything follows from the room's plan, when the office server heard the plough was sent out and the
+ * moment on its clock, so every computer shows the same snow and the plough at the same place. Pure
+ * numbers, so it is tested without a renderer.
  */
 
 /** How deep snow lies where nothing clears it or treads it down, metres. */
 export const SNOW_DEEP = 0.06;
-/** How fast it builds up on a cleared walkway, metres a second: half as deep as elsewhere by the next run. */
-export const SNOW_RATE = SNOW_DEEP / 600;
+/** How deep it lies on a walkway nobody had ploughed for long: people go through it. */
+export const SNOW_WAY = SNOW_DEEP * 0.75;
+/** How fast it builds up where it was cleared, metres a second: a walkway is full of it again in a quarter of an hour. */
+export const SNOW_RATE = SNOW_WAY / 900;
 /** How much of the deep snow is left where people sit at their desks. */
 export const TRODDEN = 0.35;
-/** The plough sets out every this many seconds of the server's clock. */
-export const PLOW_EVERY = 300;
-/** Its pace along the walkways, metres a second; a long way is driven faster, in at most {@link PLOW_MOST}. */
+/** The plough's pace along the walkways, metres a second; a long way is driven faster, in at most {@link PLOW_MOST}. */
 export const PLOW_SPEED = 0.5;
 export const PLOW_MOST = 240;
 /** Half the width of the plough's blade: as wide as a walking figure needs (FIGURE_RADIUS and a little more). */
@@ -37,6 +39,11 @@ const HOLE_MARGIN = 0.08;
 export const BALL_MIN = 0.06;
 export const BALL_MAX = 0.32;
 export const BALL_GROW = 0.07;
+/** How much a ball grows for a metre it is pushed through deep snow, metres; through thinner snow less. */
+export const BALL_GATHER = 0.055;
+/** Seconds after a run until the heap beside the plough's pad has melted away, and the ball it gives. */
+export const HEAP_KEEP = 3600;
+export const HEAP_BALL = 0.2;
 /** At most this many balls make one snowman. */
 export const MOST_BALLS = 3;
 
@@ -76,6 +83,14 @@ export interface SnowGrid {
    */
   pass: Float32Array;
 }
+
+/** When the plough was last sent out and when before that, in seconds of the server's clock; null for not at all. */
+export interface PlowRuns {
+  last: number | null;
+  before: number | null;
+}
+
+export const NEVER_PLOWED: PlowRuns = { last: null, before: null };
 
 /** Where the plough is: its place, which way it faces (0 faces +z) and whether it is out ploughing. */
 export interface PlowPose {
@@ -139,17 +154,12 @@ function pointAlong(route: PlowRoute, distance: number): { point: Point; dx: num
   return { point: { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f }, dx: (b.x - a.x) / span, dz: (b.z - a.z) / span };
 }
 
-/** When the run going on at `t`, or the last one, set out, in seconds of the server's clock. */
-export function runStart(t: number): number {
-  return Math.floor(t / PLOW_EVERY) * PLOW_EVERY;
-}
-
-/** Where the plough is at `t`, seconds of the server's clock. */
-export function plowAt(route: PlowRoute, t: number): PlowPose {
-  const s = t - runStart(t);
+/** Where the plough is at `t`, sent out at `start` (null: never), both in seconds of the server's clock. */
+export function plowAt(route: PlowRoute, t: number, start: number | null): PlowPose {
+  const s = start === null ? Infinity : t - start;
   const driving = route.length / route.speed;
   const { dock } = route;
-  if (route.length <= 0 || s >= route.duration) return { x: dock.x, z: dock.z, heading: 0, running: false };
+  if (route.length <= 0 || s < 0 || s >= route.duration) return { x: dock.x, z: dock.z, heading: 0, running: false };
   if (s >= driving) {
     // Back on its pad, it turns round to face the room.
     const end = pointAlong(route, route.length);
@@ -243,24 +253,71 @@ export function snowGrid(plan: FloorPlan, route: PlowRoute, blocks: readonly Bou
   return { bounds, cell, cols, rows, kinds, drift, pass };
 }
 
-/** How deep the snow of cell `index` lies at `t`, seconds of the server's clock, holes aside. */
-export function cellDepth(grid: SnowGrid, index: number, t: number): number {
+/** How deep the snow of a cell lies where nothing cleared it lately. */
+export function usualDepth(grid: SnowGrid, index: number): number {
   switch (grid.kinds[index]) {
     case NONE: return 0;
     case TRAMPLED: return SNOW_DEEP * TRODDEN;
     case DEEP: return SNOW_DEEP * grid.drift[index];
-    default: {
-      // The last time the plough went over it: in this run if it has passed already, else in the last.
-      const at = grid.pass[index];
-      const last = runStart(t - at) + at;
-      return Math.min(SNOW_DEEP, Math.max(0, (t - last) * SNOW_RATE));
-    }
+    default: return SNOW_WAY;
   }
 }
 
+/**
+ * How deep the snow of cell `index` lies at `t`, seconds of the server's clock, holes aside. `cleared` is
+ * when a ball was last pushed over each cell, in the same seconds.
+ */
+export function cellDepth(grid: SnowGrid, index: number, t: number, runs: PlowRuns = NEVER_PLOWED, cleared: Float64Array | null = null): number {
+  let since = cleared ? t - cleared[index] : Infinity;
+  if (grid.kinds[index] === WALK) {
+    // In this run if the plough has passed already, else in the one before.
+    const at = grid.pass[index];
+    const last = runs.last === null ? Infinity : t - runs.last - at;
+    const before = runs.before === null ? Infinity : t - runs.before - at;
+    since = Math.min(since, last >= 0 ? last : before);
+  }
+  return Math.min(usualDepth(grid, index), Math.max(0, since * SNOW_RATE));
+}
+
+/** How fast one walks through snow this deep, as a share of the pace on bare floor. */
+export function paceIn(depth: number): number {
+  return 1 - 0.36 * Math.min(1, Math.max(0, depth / SNOW_DEEP));
+}
+
+/** How big a ball of radius `r` is after it was pushed `metres` further through snow `depth` deep. */
+export function gather(r: number, metres: number, depth: number): number {
+  if (depth < SNOW_DEEP * 0.12) return r;
+  return Math.min(BALL_MAX, Math.max(BALL_MIN, r) + Math.max(0, metres) * BALL_GATHER * Math.min(1, 0.25 + depth / SNOW_DEEP));
+}
+
+/** Where what the plough brings is heaped: by the back wall beside its pad, null where something stands there. */
+export function heapAt(grid: SnowGrid, dock: Point): Point | null {
+  for (const off of [0.95, -0.95, 1.4, -1.4]) {
+    const point = { x: dock.x + off, z: dock.z + 0.05 };
+    const free = [-0.25, 0, 0.25].every(dx => [-0.2, 0, 0.2].every(dz => {
+      const index = cellAt(grid, { x: point.x + dx, z: point.z + dz });
+      return index >= 0 && grid.kinds[index] === DEEP;
+    }));
+    if (free) return point;
+  }
+  return null;
+}
+
+/** How big the heap is at `t`, 0 to 1: it grows as the plough comes home and melts over {@link HEAP_KEEP} seconds. */
+export function heapShare(route: PlowRoute, t: number, runs: PlowRuns): number {
+  const of = (start: number | null) => {
+    if (start === null || t < start) return 0;
+    const home = start + route.duration;
+    return t < home ? Math.max(0, 1 - (home - t) / 4) : Math.max(0, 1 - (t - home) / HEAP_KEEP);
+  };
+  return Math.max(of(runs.last), of(runs.before));
+}
+
 /** The depth of every cell at `t` into `out`, none where a ball was rolled (`holes`, in the room's coordinates). */
-export function snowDepths(grid: SnowGrid, t: number, holes: readonly Hole[], out: Float32Array = new Float32Array(grid.cols * grid.rows)): Float32Array {
-  for (let i = 0; i < out.length; i += 1) out[i] = cellDepth(grid, i, t);
+export function snowDepths(grid: SnowGrid, t: number, holes: readonly Hole[], out: Float32Array = new Float32Array(grid.cols * grid.rows),
+  runs: PlowRuns = NEVER_PLOWED, cleared: Float64Array | null = null,
+): Float32Array {
+  for (let i = 0; i < out.length; i += 1) out[i] = cellDepth(grid, i, t, runs, cleared);
   for (const hole of holes) {
     const reach = hole.r + HOLE_MARGIN;
     const c0 = Math.max(0, Math.floor((hole.x - reach - grid.bounds.minX) / grid.cell));
@@ -288,18 +345,34 @@ export function cellAt(grid: SnowGrid, point: Point): number {
 
 /**
  * Whether a ball of radius `r` can be rolled, or a snowman stand, at `point`: floor the plough never
- * clears and nobody treads all under it, with snow on it to roll (`needSnow`: not where a ball was
- * rolled already), and off every snowman (`standing`: where each stands and the radius of its bottom ball).
+ * clears all under it, with snow on it to roll (`needSnow`: not where a ball was rolled already), and
+ * off every snowman (`standing`: where each stands and the radius of its bottom ball).
  */
 export function canStand(grid: SnowGrid, depths: Float32Array, point: Point, r: number, standing: readonly Hole[] = [], needSnow = true): boolean {
   const reach = Math.max(r, grid.cell / 2);
   for (const dx of [-reach, 0, reach]) {
     for (const dz of [-reach, 0, reach]) {
       const index = cellAt(grid, { x: point.x + dx, z: point.z + dz });
-      if (index < 0 || grid.kinds[index] !== DEEP || (needSnow && depths[index] < SNOW_DEEP * 0.5)) return false;
+      if (index < 0 || (grid.kinds[index] !== DEEP && grid.kinds[index] !== TRAMPLED)) return false;
+      if (needSnow && depths[index] < usualDepth(grid, index) * 0.5) return false;
     }
   }
   return standing.every(other => Math.hypot(other.x - point.x, other.z - point.z) >= other.r + r + 0.04);
+}
+
+/** The nearest place to `point`, at most `reach` metres off, where a snowman of radius `r` can stand and `free` has room; null for none. */
+export function nearestStand(
+  grid: SnowGrid, depths: Float32Array, point: Point, r: number, standing: readonly Hole[], free: (at: Point) => boolean, reach = 1.1,
+): Point | null {
+  for (let off = 0; off <= reach; off += 0.1) {
+    const around = off === 0 ? 1 : 16;
+    for (let i = 0; i < around; i += 1) {
+      const angle = (i / around) * Math.PI * 2;
+      const at = { x: point.x + Math.sin(angle) * off, z: point.z + Math.cos(angle) * off };
+      if (canStand(grid, depths, at, r, standing, false) && free(at)) return at;
+    }
+  }
+  return null;
 }
 
 /** How big a ball is after being rolled for `seconds`. */

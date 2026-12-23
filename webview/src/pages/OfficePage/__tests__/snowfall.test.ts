@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { layoutFor, type Layout } from '../room/layout';
 import {
-  BALL_MAX, BALL_MIN, ballSize, canStand, cellAt, cellDepth, DEEP, NONE, PLOW_EVERY, plowAt, plowDock, plowRoute,
-  runStart, SNOW_DEEP, snowDepths, snowGrid, TRAMPLED, WALK, type SnowGrid,
+  BALL_MAX, BALL_MIN, ballSize, canStand, cellAt, cellDepth, DEEP, gather, HEAP_KEEP, heapAt, heapShare, nearestStand, NEVER_PLOWED, NONE,
+  paceIn, plowAt, plowDock, plowRoute, SNOW_DEEP, SNOW_WAY, snowDepths, snowGrid, TRAMPLED, WALK, type SnowGrid,
 } from '../room/snowfall';
 import { floorPlan, type Bounds, type FloorPlan, type Point } from '../room/wander';
 
@@ -47,7 +47,7 @@ describe('the snow plough', () => {
       const dock = plowDock(plan);
       expect(route.points[0]).toEqual(dock);
       expect(route.points[route.points.length - 1]).toEqual(dock);
-      expect(route.duration).toBeLessThan(PLOW_EVERY);
+      expect(route.duration).toBeLessThan(300);
       expect(route.length).toBeGreaterThan(0);
     });
 
@@ -60,19 +60,39 @@ describe('the snow plough', () => {
     });
   }
 
-  it('is on its pad between runs, facing the room, and out on the walkways during one', () => {
+  it('waits on its pad until it is sent out, goes round once and comes back', () => {
     const plan = planOf(6);
     const route = plowRoute(plan);
-    const start = 1_800_000 * PLOW_EVERY;
-    expect(runStart(start + 10)).toBe(start);
-    const parked = plowAt(route, start + route.duration + 1);
-    expect(parked).toMatchObject({ x: route.dock.x, z: route.dock.z, heading: 0, running: false });
-    const out = plowAt(route, start + (route.duration - 3) / 2);
+    const start = 1_800_000_000;
+    const parked = { x: route.dock.x, z: route.dock.z, heading: 0, running: false };
+    expect(plowAt(route, start, null)).toMatchObject(parked);
+    expect(plowAt(route, start - 1, start)).toMatchObject(parked);
+    expect(plowAt(route, start + route.duration + 1, start)).toMatchObject(parked);
+    const out = plowAt(route, start + (route.duration - 3) / 2, start);
     expect(out.running).toBe(true);
     const grid = snowGrid(plan, route);
     expect(grid.kinds[cellAt(grid, out)]).toBe(WALK);
     // The same moment is the same place, whenever it is asked.
-    expect(plowAt(route, start + 30)).toEqual(plowAt(route, start + 30 + PLOW_EVERY));
+    expect(plowAt(route, start + 30, start)).toEqual(plowAt(route, start + 330, start + 300));
+  });
+
+  it('heaps the snow beside its pad as it comes home, which melts over an hour', () => {
+    for (const people of [1, 6, 20]) {
+      const plan = planOf(people);
+      const route = plowRoute(plan);
+      const grid = snowGrid(plan, route);
+      const heap = heapAt(grid, route.dock);
+      expect(heap).not.toBeNull();
+      if (heap) expect(grid.kinds[cellAt(grid, heap)]).toBe(DEEP);
+      const runs = { last: 1000, before: null };
+      const home = 1000 + route.duration;
+      expect(heapShare(route, home, NEVER_PLOWED)).toBe(0);
+      expect(heapShare(route, 1005, runs)).toBe(0);
+      expect(heapShare(route, home, runs)).toBe(1);
+      expect(heapShare(route, home + HEAP_KEEP / 2, runs)).toBeCloseTo(0.5);
+      expect(heapShare(route, home + HEAP_KEEP, runs)).toBeCloseTo(0);
+      expect(heapShare(route, home + HEAP_KEEP + 60, runs)).toBe(0);
+    }
   });
 });
 
@@ -96,17 +116,39 @@ describe('the snow on the floor', () => {
     expect(blocked.kinds[cellAt(blocked, point)]).toBe(NONE);
   });
 
-  it('builds up on a walkway from when the plough last went over it, never deeper than elsewhere', () => {
+  it('fills a walkway nobody ploughs, and falls again from when the plough went over it', () => {
     const index = grid.pass.findIndex(pass => pass > 20);
     expect(grid.kinds[index]).toBe(WALK);
-    const passed = 50 * PLOW_EVERY + grid.pass[index];
-    expect(cellDepth(grid, index, passed + 0.01)).toBeLessThan(0.0001);
-    const later = cellDepth(grid, index, passed + PLOW_EVERY / 2);
+    expect(cellDepth(grid, index, 5000)).toBe(SNOW_WAY);
+    const runs = { last: 5000, before: null };
+    const passed = 5000 + grid.pass[index];
+    // Not there yet: as deep as before.
+    expect(cellDepth(grid, index, passed - 1, runs)).toBe(SNOW_WAY);
+    expect(cellDepth(grid, index, passed + 0.01, runs)).toBeLessThan(0.0001);
+    const later = cellDepth(grid, index, passed + 300, runs);
     expect(later).toBeGreaterThan(0.005);
-    expect(cellDepth(grid, index, passed + PLOW_EVERY * 0.9)).toBeGreaterThan(later);
-    // Just before the plough comes back, as much as a whole run lets fall.
-    expect(cellDepth(grid, index, passed + PLOW_EVERY - 0.01)).toBeCloseTo(cellDepth(grid, index, passed - 0.01), 6);
-    expect(cellDepth(grid, index, passed - 0.01)).toBeLessThanOrEqual(SNOW_DEEP);
+    expect(later).toBeLessThan(SNOW_WAY);
+    expect(cellDepth(grid, index, passed + 3600, runs)).toBe(SNOW_WAY);
+    // Sent out again, a cell it has not reached yet lies as the run before left it.
+    expect(cellDepth(grid, index, passed + 300, { last: passed + 299, before: 5000 })).toBeCloseTo(later, 6);
+  });
+
+  it('is gone where a ball was pushed, and falls there again', () => {
+    const index = cellAt(grid, deepSpot(grid));
+    const cleared = new Float64Array(grid.cols * grid.rows).fill(-Infinity);
+    const usual = cellDepth(grid, index, 5000, NEVER_PLOWED, cleared);
+    expect(usual).toBeGreaterThan(SNOW_DEEP * 0.5);
+    cleared[index] = 5000;
+    expect(cellDepth(grid, index, 5000, NEVER_PLOWED, cleared)).toBe(0);
+    expect(cellDepth(grid, index, 5300, NEVER_PLOWED, cleared)).toBeGreaterThan(0);
+    expect(cellDepth(grid, index, 9000, NEVER_PLOWED, cleared)).toBe(usual);
+  });
+
+  it('slows whoever walks through it, and not on a ploughed floor', () => {
+    expect(paceIn(0)).toBe(1);
+    expect(paceIn(SNOW_WAY)).toBeLessThan(0.8);
+    expect(paceIn(SNOW_DEEP)).toBeLessThan(paceIn(SNOW_WAY));
+    expect(paceIn(1)).toBeGreaterThan(0.5);
   });
 
   it('is gone where a ball was rolled', () => {
@@ -123,11 +165,31 @@ describe('snowballs', () => {
   const depths = snowDepths(grid, 0, []);
   const deep = deepSpot(grid);
 
-  it('are rolled only on deep snow, off the walkways and the desks', () => {
+  it('are rolled wherever the plough leaves the snow, off the walkways and the desks', () => {
     expect(canStand(grid, depths, deep, BALL_MIN)).toBe(true);
     expect(canStand(grid, depths, { x: plan.left, z: plan.rungs[1] }, BALL_MIN)).toBe(false);
     const desk = plan.desks[0];
-    expect(canStand(grid, depths, { x: (desk.minX + desk.maxX) / 2, z: desk.maxZ + 0.3 }, BALL_MIN)).toBe(false);
+    expect(canStand(grid, depths, { x: (desk.minX + desk.maxX) / 2, z: desk.maxZ + 0.3 }, BALL_MIN)).toBe(true);
+    expect(canStand(grid, depths, { x: (desk.minX + desk.maxX) / 2, z: (desk.minZ + desk.maxZ) / 2 }, BALL_MIN)).toBe(false);
+  });
+
+  it('are put down at the nearest place they can stand, or nowhere', () => {
+    const onWay = { x: plan.left, z: plan.rungs[1] };
+    const found = nearestStand(grid, depths, onWay, 0.15, [], () => true);
+    expect(found).not.toBeNull();
+    if (found) {
+      expect(canStand(grid, depths, found, 0.15, [], false)).toBe(true);
+      expect(Math.hypot(found.x - onWay.x, found.z - onWay.z)).toBeLessThanOrEqual(1.1);
+    }
+    expect(nearestStand(grid, depths, deep, 0.1, [], () => true)).toEqual(deep);
+    expect(nearestStand(grid, depths, onWay, 0.15, [], () => false)).toBeNull();
+  });
+
+  it('grow by the snow they are pushed through, up to a limit, and not on a bare floor', () => {
+    expect(gather(0.1, 1, SNOW_DEEP)).toBeGreaterThan(0.13);
+    expect(gather(0.1, 1, SNOW_DEEP)).toBeGreaterThan(gather(0.1, 1, SNOW_DEEP * 0.35));
+    expect(gather(0.1, 1, 0)).toBe(0.1);
+    expect(gather(0.1, 100, SNOW_DEEP)).toBe(BALL_MAX);
   });
 
   it('keep off each other, and none is rolled where the snow is gone', () => {

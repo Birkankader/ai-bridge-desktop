@@ -28,6 +28,11 @@ export type ActKind = typeof ACT_KINDS[number];
 
 /** Seconds at the target, doing it. */
 export const ACT_SECONDS: Readonly<Record<ActKind, number>> = { watch: 9, drink: 6, water: 5 };
+/** Seconds a kind of act takes at its target. */
+export function secondsOnTarget(kind: ActKind): number {
+  return ACT_SECONDS[kind];
+}
+
 /**
  * Seconds from the moment the server took it to the moment the person gets up: every computer
  * waiting on the office's chat hears of it in that time, so none of them shows the figure jump.

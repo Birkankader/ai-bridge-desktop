@@ -615,7 +615,8 @@ async fn a_desk_is_arranged_and_shown_to_everyone_over_real_http() {
 }
 
 #[tokio::test]
-async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_real_http() {
+async fn things_for_the_office_are_bought_moved_by_anyone_and_put_away_by_their_buyer_over_real_http(
+) {
     use ai_bridge_office_server::catalog::Catalog;
     use ai_bridge_office_server::protocol::day_key;
 
@@ -700,7 +701,7 @@ async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_rea
         .unwrap()
         .starts_with("place.x"));
 
-    // Everyone sees it; only its buyer moves it.
+    // Everyone sees it, and anyone may move it; only its buyer puts it away.
     let room = post(address, "/v1/presence", &presence("mehmet", 0))
         .await
         .json();
@@ -712,8 +713,11 @@ async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_rea
         &place("mehmet", id, json!({ "x": 0, "z": 0, "turn": 0 })),
     )
     .await;
-    assert_eq!(moved_by_another.status, 409);
-    assert_eq!(moved_by_another.json()["code"], "notYours");
+    assert_eq!(moved_by_another.status, 200);
+    assert_eq!(moved_by_another.json()["roomItems"][0]["place"]["x"], 0.0);
+    let taken_by_another = post(address, "/v1/room/place", &place("mehmet", id, Value::Null)).await;
+    assert_eq!(taken_by_another.status, 409);
+    assert_eq!(taken_by_another.json()["code"], "notYours");
     let unknown = post(
         address,
         "/v1/room/place",
@@ -1110,6 +1114,7 @@ async fn snowmen_are_built_only_in_the_new_years_room_and_never_saved_over_real_
         .json();
     assert_eq!(first["theme"], "newyear");
     assert_eq!(first["snowmen"], json!([]), "snow, and nothing built yet");
+    assert_eq!(first["plow"], json!({}), "the plough was never sent out");
     post(address, "/v1/presence", &presence("mehmet")).await;
 
     let snowman = |user: &str, fields: Value| {
@@ -1133,6 +1138,25 @@ async fn snowmen_are_built_only_in_the_new_years_room_and_never_saved_over_real_
         200,
         "{}",
         String::from_utf8_lossy(&rolled.body)
+    );
+    let sent = post(
+        address,
+        "/v1/snowman",
+        &snowman("mehmet", json!({ "action": "plow" })),
+    )
+    .await
+    .json();
+    assert_eq!(sent["plow"]["by"], "mehmet");
+    assert!(sent["plow"]["start"].as_u64().is_some());
+    let busy = post(
+        address,
+        "/v1/snowman",
+        &snowman("ayse", json!({ "action": "plow" })),
+    )
+    .await;
+    assert_eq!(
+        (busy.status, busy.json()["code"].clone()),
+        (409, json!("plowBusy"))
     );
     let answer = rolled.json();
     assert_eq!(answer["protocol"], 1);
@@ -1304,4 +1328,264 @@ async fn snowmen_are_built_only_in_the_new_years_room_and_never_saved_over_real_
     server.await.unwrap().unwrap();
     let saved = std::fs::read_to_string(data.path().join("office.json")).unwrap();
     assert!(!saved.contains("snowm"), "never on disk: {saved}");
+}
+
+#[tokio::test]
+async fn who_walks_about_is_told_and_carries_a_lamp_that_anyone_switches() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000006";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = |user: &str, tokens: u64| {
+        json!({
+            "protocol": 1, "user": user, "name": user, "install": install, "state": "idle",
+            "usage": { today.clone(): { "input": tokens, "output": 0 } }
+        })
+    };
+    for user in ["ayse", "mehmet"] {
+        let seen = post(address, "/v1/presence", &presence(user, 5_000_000))
+            .await
+            .json();
+        assert_eq!(seen["roam"], json!({ "roamers": [], "carry": true }));
+    }
+    let asks = |user: &str, fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": user, "install": install });
+        for (key, value) in fields.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let bought = post(
+        address,
+        "/v1/room/buy",
+        &asks(
+            "ayse",
+            json!({ "item": "lighting.floorlamp", "place": { "x": 1, "z": 1, "turn": 0 } }),
+        ),
+    )
+    .await;
+    assert_eq!(bought.status, 200, "{}", bought.json());
+    let lamp = bought.json()["bought"].as_u64().unwrap();
+
+    let pose = json!({ "x": 2, "z": 3, "heading": 1, "carry": lamp });
+    let walks = post(
+        address,
+        "/v1/roam",
+        &asks("mehmet", json!({ "tab": "m", "start": true, "pose": pose })),
+    )
+    .await;
+    assert_eq!(walks.status, 200);
+    assert!(walks.json().get("taken").is_none());
+    let watched = post(address, "/v1/roam", &asks("ayse", json!({ "tab": "a" })))
+        .await
+        .json();
+    assert_eq!(watched["roamers"][0]["id"], "mehmet");
+    assert_eq!(watched["roamers"][0]["carry"], lamp);
+    let room = post(address, "/v1/presence", &presence("ayse", 5_000_000))
+        .await
+        .json();
+    assert_eq!(room["roam"]["roamers"], watched["roamers"]);
+
+    // In mehmet's hands it is moved by nobody else, its buyer included.
+    let to = json!({ "id": lamp, "place": { "x": 2, "z": 2, "turn": 0 } });
+    let taken = post(address, "/v1/room/place", &asks("ayse", to.clone())).await;
+    assert_eq!(
+        (taken.status, taken.json()["code"].clone()),
+        (409, json!("carried"))
+    );
+    let put = post(address, "/v1/room/place", &asks("mehmet", to)).await;
+    assert_eq!(put.status, 200);
+
+    let off = post(
+        address,
+        "/v1/room/switch",
+        &asks("mehmet", json!({ "id": lamp, "on": false })),
+    )
+    .await;
+    assert_eq!(off.status, 200);
+    assert_eq!(off.json()["roomItems"][0]["off"], true);
+    assert_eq!(off.json()["roomItems"][0]["owner"], "ayse");
+
+    let ended = post(
+        address,
+        "/v1/roam",
+        &asks("mehmet", json!({ "tab": "m", "end": true })),
+    )
+    .await;
+    assert_eq!(ended.json()["roamers"], json!([]));
+    let stranger = post(address, "/v1/roam", &asks("zeynep", json!({ "tab": "z" }))).await;
+    assert_eq!(
+        (stranger.status, stranger.json()["code"].clone()),
+        (403, json!("unknownInstall"))
+    );
+    let wrong = post(address, "/v1/roam", &asks("ayse", json!({}))).await;
+    assert_eq!(wrong.status, 400);
+    assert_eq!(get(address, "/v1/roam").await.status, 405);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved = std::fs::read_to_string(data.path().join("office.json")).unwrap();
+    assert!(!saved.contains("heading"), "no walk on disk: {saved}");
+}
+
+/// Everyone has the same room: whatever one person does, the others' apps, which wait on the chat, are
+/// told to ask for the room at once, and it is there when they do.
+#[tokio::test]
+async fn what_someone_does_reaches_everyone_else_at_once() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+    use ai_bridge_office_server::scene::{Scene, ThemeChoice};
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    office.state().set_scene(
+        Scene {
+            theme: ThemeChoice::NewYear,
+            ..Scene::default()
+        },
+        1,
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000007";
+    let today = day_key(jiff::Zoned::now().date());
+    let ask = |user: &str, fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": user, "install": install });
+        for (key, value) in fields.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let here = |user: &str, state: &str| {
+        let used = json!({ &today: { "input": 900_000_000, "output": 0 } });
+        ask(
+            user,
+            json!({ "name": user, "state": state, "usage": used, "active": true }),
+        )
+    };
+    post(address, "/v1/presence", &here("mehmet", "idle")).await;
+    post(address, "/v1/presence", &here("ayse", "idle")).await;
+
+    let pose = |z: f64| {
+        json!({ "tab": "t1", "pose": { "x": 3.0, "z": z, "heading": 0.0,
+            "doing": { "kind": "roll", "target": "ball.200" } } })
+    };
+    let acts = [
+        ("/v1/presence", here("ayse", "working")),
+        ("/v1/presence", here("zeynep", "idle")),
+        (
+            "/v1/look",
+            ask("ayse", json!({ "look": { "body": "woman" } })),
+        ),
+        (
+            "/v1/shop/buy",
+            ask("ayse", json!({ "item": "plant.cactus" })),
+        ),
+        (
+            "/v1/snowman",
+            ask(
+                "ayse",
+                json!({ "action": "roll", "x": 4.0, "z": 5.0, "r": 0.2 }),
+            ),
+        ),
+        ("/v1/snowman", ask("ayse", json!({ "action": "plow" }))),
+        ("/v1/roam", ask("ayse", pose(3.0))),
+        (
+            "/v1/gift",
+            ask("mehmet", json!({ "item": "gift.tea", "to": "zeynep" })),
+        ),
+        ("/v1/leave", ask("zeynep", json!({}))),
+    ];
+    for (path, body) in acts {
+        let from = post(
+            address,
+            "/v1/chat/wait",
+            &ask("mehmet", json!({ "after": null })),
+        )
+        .await
+        .json();
+        let held = tokio::spawn({
+            let body = ask("mehmet", json!({ "after": from["newest"] }));
+            async move { post(address, "/v1/chat/wait", &body).await.json() }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let done = post(address, path, &body).await;
+        assert_eq!(
+            done.status,
+            200,
+            "{path}: {}",
+            String::from_utf8_lossy(&done.body)
+        );
+        let told = tokio::time::timeout(std::time::Duration::from_secs(5), held)
+            .await
+            .unwrap_or_else(|_| panic!("nobody was told of {path} {body}"))
+            .unwrap();
+        assert_eq!(told["room"], true, "{path} {body}");
+    }
+    post(address, "/v1/roam", &ask("ayse", pose(3.5))).await;
+
+    let room = post(address, "/v1/presence", &here("mehmet", "idle"))
+        .await
+        .json();
+    let row = |id: &str| {
+        room["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .cloned()
+    };
+    let ayse = row("ayse").expect("ayse is in the room");
+    assert_eq!(ayse["state"], "working");
+    assert_eq!(ayse["look"]["body"], "woman");
+    assert_eq!(room["snowmen"].as_array().map(Vec::len), Some(1));
+    assert_eq!(room["plow"]["by"], "ayse");
+    // Where the ball went before mehmet asked, for a page that was not open then.
+    let trail = room["plow"]["trail"].as_array().unwrap();
+    assert_eq!(trail.len(), 2, "{trail:?}");
+    assert_eq!(
+        trail[0].as_array().unwrap()[..3],
+        [json!(300), json!(337), json!(20)]
+    );
+    // The same answer again changes nothing, so apps do not wake each other for ever.
+    let from = post(
+        address,
+        "/v1/chat/wait",
+        &ask("ayse", json!({ "after": null })),
+    )
+    .await
+    .json();
+    post(address, "/v1/presence", &here("mehmet", "idle")).await;
+    let after = post(
+        address,
+        "/v1/chat/wait",
+        &ask("ayse", json!({ "after": null })),
+    )
+    .await
+    .json();
+    assert_eq!(from["newest"], after["newest"]);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
 }

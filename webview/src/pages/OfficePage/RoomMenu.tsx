@@ -1,4 +1,7 @@
-import { ArrowsPointingOutIcon, ArchiveBoxArrowDownIcon, BeakerIcon, CakeIcon, CircleStackIcon, EyeIcon, MusicalNoteIcon, SparklesIcon, TrophyIcon } from '@heroicons/react/24/outline';
+import {
+  ArchiveBoxArrowDownIcon, ArrowsPointingOutIcon, BeakerIcon, CakeIcon, CircleStackIcon, CursorArrowRaysIcon, EyeIcon,
+  HandRaisedIcon, MusicalNoteIcon, PencilSquareIcon, SparklesIcon, TrophyIcon, TruckIcon,
+} from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
 import { discountOf, formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
@@ -8,6 +11,9 @@ import type { OfficeGift } from './room/gifts';
 import type { RoomPick } from './room/OfficeScene';
 import { MOST_BALLS } from './room/snowfall';
 import { SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
+import { ruleOf } from './room/uses';
+import { WHITEBOARD } from './room/whiteboard';
+import { wordsFor } from './WalkBar';
 
 /** What a click on a person offers: the gifts the shop sells and what stands in the way of each. */
 export interface GiftMenu {
@@ -57,6 +63,23 @@ export interface FoosballMenu {
   onResume: () => void;
 }
 
+/** What a click on a thing offers by walking up to it, and what can be done with a whiteboard and the plough from here. */
+export interface WalkMenu {
+  /** Why the user cannot walk about now, or null when they can. */
+  blocked: string | null;
+  /** Whether everyone may carry the office's things, not only who bought them. */
+  carryAll: boolean;
+  /** Gets up, goes to the target and uses it, or takes it up. */
+  onUse: (target: string) => void;
+  onCarry: (target: string) => void;
+  /** Whether a whiteboard can be written on, and opening the one with that id. */
+  board?: boolean;
+  onBoard?: (id: number) => void;
+  /** Who last sent the snow plough out, and sending it. */
+  plowBy?: string | null;
+  onPlow?: () => void;
+}
+
 interface Props {
   pick: RoomPick;
   /** The user's own person id, if they are in the room. */
@@ -74,6 +97,8 @@ interface Props {
   music?: MusicMenu | null;
   /** The office's foosball; null for an office without it. */
   foosball?: FoosballMenu | null;
+  /** Walking up to things to use and carry them. */
+  walk?: WalkMenu | null;
   /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
   onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
@@ -238,6 +263,30 @@ function callEntries(
   }];
 }
 
+/**
+ * What one does with a thing by walking up to it: sit down, play, warm up, read, and carry it to another
+ * place. What a figure does there without getting up for a walk (`act`) is not said twice.
+ */
+function walkEntries(pick: RoomPick, me: string | null, walk: WalkMenu, t: (key: string, options?: Record<string, unknown>) => string): RailMenuEntry[] {
+  const { thing, target } = pick;
+  const rule = ruleOf(target, thing?.item);
+  const off = thing?.off === true;
+  const entries: RailMenuEntry[] = [];
+  const add = (id: string, label: string, icon: JSX.Element, onSelect: () => void) => entries.push({
+    id, label, icon, disabled: walk.blocked !== null, title: walk.blocked ?? undefined, onSelect,
+  });
+  // The plough is called and a whiteboard opened from here, without getting up.
+  if (rule?.kind && !pick.act && target !== 'plow' && !(walk.board && thing?.item === WHITEBOARD)) {
+    // A fire that is out is lit first.
+    const kind = off ? 'switch' : rule.kind;
+    add(`use.${kind}`, wordsFor(kind, null, off, t), <CursorArrowRaysIcon className="h-4 w-4" />, () => walk.onUse(target));
+  }
+  if (thing?.place && (walk.carryAll || (me !== null && thing.owner === me))) {
+    add('carry', t('walk.carry'), <HandRaisedIcon className="h-4 w-4" />, () => walk.onCarry(target));
+  }
+  return entries;
+}
+
 /** The entries of the menu of a click in the room, as plain data: what was clicked and what can be done. */
 export function roomMenuEntries(
   pick: RoomPick,
@@ -249,6 +298,7 @@ export function roomMenuEntries(
   gifts?: GiftMenu | null,
   music?: MusicMenu | null,
   foosball?: FoosballMenu | null,
+  walk?: WalkMenu | null,
 ): RailMenuEntry[] {
   if (pick.target === 'jukebox') return musicEntries(music, blocked, t);
   if (pick.person) {
@@ -267,6 +317,26 @@ export function roomMenuEntries(
       caption: mine ? t('menu.yours', { name }) : ownerName ? t('menu.whose', { name, owner: ownerName }) : name,
     });
   }
+  if (thing?.item === WHITEBOARD && walk?.board) {
+    const { onBoard } = walk;
+    entries.push({
+      id: 'board',
+      label: t('whiteboard.open'),
+      icon: <PencilSquareIcon className="h-4 w-4" />,
+      onSelect: () => onBoard?.(thing.id),
+    });
+  }
+  if (pick.target === 'plow') {
+    if (walk?.plowBy) entries.push({ id: 'plow.by', caption: t('snow.plowBy', { name: walk.plowBy }) });
+    entries.push({
+      id: 'plow',
+      label: t('walk.uses.call'),
+      icon: <TruckIcon className="h-4 w-4" />,
+      disabled: blocked !== null || !walk?.onPlow,
+      title: blocked ?? undefined,
+      onSelect: () => walk?.onPlow?.(),
+    });
+  }
   if (thing?.item === FOOSBALL_ITEM) entries.push(...tableEntries(foosball, blocked, t));
   const act = pick.act;
   if (act) {
@@ -279,6 +349,7 @@ export function roomMenuEntries(
       onSelect: () => actions.onAct(act, pick.target),
     });
   }
+  if (walk) entries.push(...walkEntries(pick, me, walk, t));
   if (thing && me !== null && thing.owner === me) {
     entries.push({
       id: 'move',
@@ -297,12 +368,12 @@ export function roomMenuEntries(
 }
 
 /**
- * The small menu at a click in the room: watch outside, drink water, water a plant, move one's own
- * thing, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
+ * The small menu at a click in the room: watch outside, drink water, water a plant, walk up to a thing
+ * to use or carry it, move one's own thing, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, onDecorate, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, walk = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball, walk);
   if (items.length === 0) return null;
   const label = pick.person ? t(gifts ? 'gifts.menuLabel' : 'menu.person', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;

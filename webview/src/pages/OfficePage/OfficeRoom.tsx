@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
@@ -7,7 +7,8 @@ import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './offi
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
 import type { Play } from './room/music';
-import type { SnowAction, Snowman } from './room/snowman';
+import type { PlowCall, SnowAction, Snowman } from './room/snowman';
+import type { Board } from './room/whiteboard';
 import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type VisitorTalk } from './room/OfficeScene';
 import './office.css';
 
@@ -64,8 +65,16 @@ interface Props {
   music?: readonly Play[] | null;
   /** The matches at the office's foosball tables: whoever plays stands there. */
   foosball?: readonly FoosballMatch[];
+  /** The snow plough at New Year, null while nobody can send it out. */
+  plow?: PlowCall | null;
+  /** What is written on the whiteboards, null while nobody can write on them. */
+  board?: Board | null;
   /** Told what the user does with the snow; without it nobody rolls a ball here. */
   onSnowman?: (action: SnowAction) => void;
+  /** What stands at the foot instead of the hint while the user walks about; the camera follows them then. */
+  walkBar?: ReactNode;
+  /** The button that starts a walk, before the room's own. */
+  walkButton?: ReactNode;
 }
 
 const NO_THINGS: readonly RoomThing[] = [];
@@ -78,7 +87,8 @@ const NO_MATCHES: readonly FoosballMatch[] = [];
  */
 export function OfficeRoom({
   people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, foosball = NO_MATCHES, onSnowman,
+  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, plow = null, board = null, foosball = NO_MATCHES, onSnowman,
+  walkBar = null, walkButton = null,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
@@ -159,6 +169,12 @@ export function OfficeRoom({
   useEffect(() => {
     scene.current?.setSnowmen(snowmen);
   }, [snowmen]);
+  useEffect(() => {
+    scene.current?.setPlow(plow);
+  }, [plow]);
+  useEffect(() => {
+    scene.current?.setBoard(board);
+  }, [board]);
 
   useEffect(() => {
     if (scene.current) scene.current.onSnowman = canBuild ? action => onSnowmanRef.current?.(action) : null;
@@ -199,10 +215,11 @@ export function OfficeRoom({
       ) : (
         <div className="pointer-events-none absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
           {/* Two lines at most, so it stays under the chat bar (OfficeChat keeps above two lines of it). */}
-          <span className="line-clamp-2 min-w-0 rounded-[14px] bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
+          {walkBar ?? <span className="line-clamp-2 min-w-0 rounded-[14px] bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
             {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : theme === 'newyear' && snowmen !== null && canBuild ? t('snow.hint') : t(music === null ? 'room.hint' : 'room.hintMusic')}
-          </span>
-          <div className="pointer-events-auto flex items-center gap-1">
+          </span>}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+            {walkButton}
             {onToggleNight && (
               <button
                 type="button"
@@ -217,7 +234,7 @@ export function OfficeRoom({
                   : <MoonIcon className="h-4 w-4" aria-hidden="true" />}
               </button>
             )}
-            <button
+            {walkBar === null && <><button
               type="button"
               className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
               onClick={() => scene.current?.turn(-1)}
@@ -243,7 +260,7 @@ export function OfficeRoom({
               aria-label={t('room.reset')}
             >
               <ArrowsPointingInIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
+            </button></>}
           </div>
         </div>
       )}

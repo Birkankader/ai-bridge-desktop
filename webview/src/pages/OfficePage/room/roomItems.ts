@@ -3,6 +3,7 @@ import { RODS, type Game } from '../foosball/sim';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
 import { buildBookshelf, buildRug, mesh, seeded } from './props';
+import { drawNotes, FACE, type BoardNote } from './whiteboard';
 
 /**
  * What can be bought for the office itself and stood in its lounge (the office server's `catalog.json`
@@ -28,6 +29,10 @@ export interface RoomPart {
   update?(time: number): void;
   /** The foosball table: the game played on it as it is now, or null for none. */
   show?(game: Game | null): void;
+  /** The whiteboard: the notes on it, or null while nobody can write on it. */
+  write?(notes: readonly BoardNote[] | null): void;
+  /** A lamp, the light reindeer or the fire: lit, or turned off ({@link canSwitch}). It is built lit. */
+  setOn?(on: boolean): void;
 }
 
 type Builder = (ctx: RoomItemContext) => RoomPart;
@@ -45,9 +50,22 @@ function sphere(g: Geometries, radius: number, w = 16, h = 12): THREE.SphereGeom
   return g.get(`sph:${radius}:${w}:${h}`, () => new THREE.SphereGeometry(radius, w, h));
 }
 
-/** Matte by day, lit in the evening: lamp shades. */
-function lampLight({ palette, materials }: RoomItemContext, day: string, night: string): THREE.Material {
-  return palette.night ? materials.glow(night) : materials.matte(day);
+/** A lamp shade's material while it is lit, and while it is off. */
+function lampLight({ palette, materials }: RoomItemContext, off: string, lit: string): { on: THREE.Material; off: THREE.Material } {
+  return { on: materials.glow(palette.night ? lit : '#fff1cf'), off: materials.matte(off) };
+}
+
+/**
+ * The light a lamp throws, at `y` over the floor: in the evening only, when it shows. Turned off it
+ * stays with no strength, since taking a light away would have every material of the room made anew.
+ */
+function thrownLight({ palette }: RoomItemContext, object: THREE.Group, color: string, strength: number, x: number, y: number, z: number): (share: number) => void {
+  if (!palette.night) return () => {};
+  const light = at(new THREE.PointLight(color, strength, 5, 1.7), x, y, z);
+  object.add(light);
+  return share => {
+    light.intensity = strength * share;
+  };
 }
 
 /** A colour that walks around the colour wheel. */
@@ -239,19 +257,48 @@ function coffeeTable({ materials: m, geometries: g, palette }: RoomItemContext):
   return { object };
 }
 
-function whiteboard({ materials: m, geometries: g }: RoomItemContext): RoomPart {
+function whiteboard({ materials: m, geometries: g, own }: RoomItemContext): RoomPart {
   const object = new THREE.Group();
   const frame = m.matte('#c9ccd2');
   object.add(at(mesh(g.roundBox(1.5, 0.95, 0.06, 0.02), frame), 0, 1.3, 0));
   object.add(at(mesh(g.box(1.42, 0.87, 0.01), m.matte('#fbfbf8'), false), 0, 1.3, 0.032));
   const marks = [['#4c7be8', -0.35, 1.5, 0.5], ['#e0625c', 0.2, 1.38, 0.6], ['#3fb468', -0.2, 1.2, 0.4], ['#2b2f36', 0.3, 1.05, 0.35]] as const;
-  for (const [color, x, y, w] of marks) object.add(at(mesh(g.box(w, 0.025, 0.006), m.matte(color), false), x, y, 0.04));
+  // Nobody can write on it: a few lines of its own.
+  const lines = new THREE.Group();
+  for (const [color, x, y, w] of marks) lines.add(at(mesh(g.box(w, 0.025, 0.006), m.matte(color), false), x, y, 0.04));
+  object.add(lines);
   object.add(at(mesh(g.box(0.9, 0.03, 0.08), frame), 0, 0.81, 0.05));
   for (const side of [-1, 1]) {
     object.add(at(mesh(g.box(0.05, 1.8, 0.05), frame), side * 0.72, 0.9, -0.02));
     object.add(at(mesh(g.roundBox(0.08, 0.05, 0.55, 0.02), frame), side * 0.72, 0.025, -0.02));
   }
-  return { object };
+  let face: { mesh: THREE.Mesh; context: CanvasRenderingContext2D | null; texture: THREE.CanvasTexture } | null = null;
+  let drawn: string | null = null;
+  return {
+    object,
+    write(notes) {
+      const key = JSON.stringify(notes?.map(({ id, text, pen, name }) => [id, text, pen, name]) ?? null);
+      if (key === drawn) return;
+      drawn = key;
+      lines.visible = notes === null;
+      if (notes !== null && !face) {
+        const canvas = document.createElement('canvas');
+        canvas.width = FACE.width;
+        canvas.height = FACE.height;
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 8;
+        const plane = g.get('whiteboard:face', () => new THREE.PlaneGeometry(1.42, 0.87));
+        face = { mesh: at(mesh(plane, own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 })), false), 0, 1.3, 0.039), context: canvas.getContext('2d'), texture };
+        object.add(face.mesh);
+      }
+      if (!face) return;
+      face.mesh.visible = notes !== null;
+      if (notes === null || !face.context) return;
+      drawNotes(face.context, notes);
+      face.texture.needsUpdate = true;
+    },
+  };
 }
 
 function bookcase({ materials: m, geometries: g, palette }: RoomItemContext): RoomPart {
@@ -316,7 +363,11 @@ function fireplace(ctx: RoomItemContext): RoomPart {
     object.add(at(mesh(cylinder(g, 0.028, 0.028, h, 10), m.matte('#f6efe2')), x, mantel + 0.04 + h / 2, 0));
     object.add(at(mesh(g.get('candle', () => new THREE.ConeGeometry(0.012, 0.045, 8)), m.glow('#ffcf6b'), false, false), x, mantel + 0.06 + h, 0));
   }
+  let lit = true;
+  const glow = thrownLight(ctx, object, '#ff9a4a', 7, 0, 0.45, 0.55);
   const update = (time: number) => {
+    if (!lit) return;
+    glow(1 + Math.sin(time * 9) * 0.1 + Math.sin(time * 5.3) * 0.08);
     flames.forEach(({ piece, size }, i) => {
       const flicker = Math.sin(time * 7 + i * 2.1) * 0.14 + Math.sin(time * 11.3 + i) * 0.09;
       piece.scale.set(1 - flicker * 0.4, size * (1 + flicker), 1 - flicker * 0.4);
@@ -324,7 +375,15 @@ function fireplace(ctx: RoomItemContext): RoomPart {
     });
   };
   update(0);
-  return { object, update };
+  return {
+    object,
+    update,
+    setOn(on) {
+      lit = on;
+      for (const { piece } of flames) piece.visible = on;
+      glow(on ? 1 : 0);
+    },
+  };
 }
 
 // --- lighting -----------------------------------------------------------------------------------
@@ -333,7 +392,11 @@ function fireplace(ctx: RoomItemContext): RoomPart {
 function lightReindeer(ctx: RoomItemContext): RoomPart {
   const { materials: m, geometries: g } = ctx;
   const object = new THREE.Group();
-  const wire = lampLight(ctx, '#f4ecdc', '#ffe9bd');
+  const shades = lampLight(ctx, '#f4ecdc', '#ffe9bd');
+  // By day the wire is white lit or not; its bulbs tell.
+  const wire = ctx.palette.night ? shades.on : shades.off;
+  const wires: THREE.Mesh[] = [];
+  let lit = true;
   const bulbs: THREE.Mesh[] = [];
   const on = m.glow('#ffd062');
   const off = m.matte('#b9ab8c');
@@ -347,6 +410,7 @@ function lightReindeer(ctx: RoomItemContext): RoomPart {
     piece.position.copy(start).addScaledVector(way, 0.5);
     piece.quaternion.setFromUnitVectors(up, way.clone().normalize());
     object.add(piece);
+    wires.push(piece);
     for (let i = 0; i < lights; i += 1) {
       const bulb = mesh(sphere(g, 0.02, 8, 6), on, false, false);
       bulb.position.copy(start).addScaledVector(way, (i + 0.5) / lights);
@@ -367,6 +431,7 @@ function lightReindeer(ctx: RoomItemContext): RoomPart {
     bar([x * 2.3, 1.75, 0.37], [x * 3.4, 1.82, 0.32], 0.01, 0.007);
     const ear = mesh(g.get('deerEar', () => new THREE.ConeGeometry(0.03, 0.11, 6)), wire);
     ear.rotation.z = -Math.sign(x) * 1.25;
+    wires.push(ear);
     object.add(at(ear, x * 1.35, 1.39, 0.42));
   }
   bar([0, 0.88, 0.28], [0, 1.32, 0.45], 0.085, 0.06, 3);
@@ -374,7 +439,9 @@ function lightReindeer(ctx: RoomItemContext): RoomPart {
   head.rotation.x = 0.28;
   object.add(at(head, 0, 1.35, 0.53));
   object.add(at(mesh(sphere(g, 0.033, 10, 8), m.glow('#ff4a3d'), false, false), 0, 1.32, 0.68));
-  object.add(at(mesh(sphere(g, 0.05, 8, 6), wire), 0, 0.9, -0.36));
+  const tail = mesh(sphere(g, 0.05, 8, 6), wire);
+  object.add(at(tail, 0, 0.9, -0.36));
+  wires.push(body, head, tail);
   for (let i = 0; i < 12; i += 1) {
     const a = (i / 12) * Math.PI * 2;
     const bulb = mesh(sphere(g, 0.02, 8, 6), on, false, false);
@@ -389,9 +456,15 @@ function lightReindeer(ctx: RoomItemContext): RoomPart {
   return {
     object,
     update(time) {
+      if (!lit) return;
       bulbs.forEach((bulb, i) => {
         bulb.material = Math.sin(time * 2.1 + i * 2.7) > -0.55 ? on : off;
       });
+    },
+    setOn(next) {
+      lit = next;
+      for (const bulb of bulbs) bulb.material = next ? on : off;
+      for (const piece of wires) piece.material = next ? wire : shades.off;
     },
   };
 }
@@ -402,8 +475,17 @@ function floorLamp(ctx: RoomItemContext): RoomPart {
   const metal = m.matte('#2b2f36');
   object.add(at(mesh(cylinder(g, 0.18, 0.2, 0.04, 18), metal), 0, 0.02, 0));
   object.add(at(mesh(cylinder(g, 0.015, 0.015, 1.5, 8), metal), 0, 0.79, 0));
-  object.add(at(mesh(cylinder(g, 0.16, 0.24, 0.32, 18), lampLight(ctx, '#f4e7c8', '#ffe2a8')), 0, 1.62, 0));
-  return { object };
+  const light = lampLight(ctx, '#e3d6b8', '#ffe2a8');
+  const shade = at(mesh(cylinder(g, 0.16, 0.24, 0.32, 18), light.on), 0, 1.62, 0);
+  object.add(shade);
+  const glow = thrownLight(ctx, object, '#ffd28a', 7, 0, 1.4, 0);
+  return {
+    object,
+    setOn(on) {
+      shade.material = on ? light.on : light.off;
+      glow(on ? 1 : 0);
+    },
+  };
 }
 
 function arcLamp(ctx: RoomItemContext): RoomPart {
@@ -419,10 +501,18 @@ function arcLamp(ctx: RoomItemContext): RoomPart {
   arc.position.set(0, 1.05, radius);
   object.add(at(mesh(cylinder(g, 0.022, 0.022, 1.0, 8), m.shiny('#c9ccd2')), 0, 0.55, 0));
   object.add(arc);
-  const shade = mesh(g.get('lampDome', () => new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), lampLight(ctx, '#d8dde3', '#ffe2a8'));
+  const light = lampLight(ctx, '#d8dde3', '#ffe2a8');
+  const shade = mesh(g.get('lampDome', () => new THREE.SphereGeometry(0.2, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), light.on);
   shade.position.set(0, 1.05 + radius * Math.sin(from) - 0.08, radius + radius * Math.cos(from));
   object.add(shade);
-  return { object };
+  const glow = thrownLight(ctx, object, '#ffd28a', 7, 0, shade.position.y - 0.1, shade.position.z);
+  return {
+    object,
+    setOn(on) {
+      shade.material = on ? light.on : light.off;
+      glow(on ? 1 : 0);
+    },
+  };
 }
 
 // --- fun ----------------------------------------------------------------------------------------
@@ -686,6 +776,11 @@ export function roomItemSlot(id: string): RoomSlot | null {
 /** Builds one office thing the app knows, or null. */
 export function buildRoomItem(id: string, ctx: RoomItemContext): RoomPart | null {
   return roomItemSlot(id) ? ROOM_ITEMS[id](ctx) : null;
+}
+
+/** Whether a thing is turned on and off: the lamps, the light reindeer and the fire. */
+export function canSwitch(id: string): boolean {
+  return roomItemSlot(id) === 'lighting' || id === 'furniture.fireplace';
 }
 
 /** Whether a thing is a plant someone can water. */

@@ -139,3 +139,38 @@
   background: #2f6f8f;
   color: #ffffff;
 }
+
+/* What the user can do with what their figure stands at, over it: a key and what it does, a line each. */
+.office-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 9px 4px 5px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-overlay) 94%, transparent);
+  color: var(--text-primary);
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.22);
+  pointer-events: none;
+  user-select: none;
+}
+
+.office-prompt-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.office-prompt-line kbd {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #ffcf4d;
+  color: #3a2c00;
+  font-family: inherit;
+  font-weight: 700;
+  text-align: center;
+}

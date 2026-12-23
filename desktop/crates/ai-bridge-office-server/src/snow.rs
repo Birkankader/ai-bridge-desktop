@@ -7,6 +7,12 @@
 //! melts them, and so does the end of the season. While the theme is not the New Year's the server
 //! forgets them all, the presence answer has no `snowmen`, and every request is `noSnow`.
 //!
+//! The office's snow plough stands on its pad until someone sends it out (`plow`): then it clears the
+//! walkways once. The server keeps when it was last sent and refuses another run within
+//! [`PLOW_AGAIN_MS`]; each app drives it along its own floor from that moment. It also keeps the run
+//! before that one and where snowballs were pushed along lately ([`TRAIL_MS`]), so that the snow lies the
+//! same for someone who opens the room later as for those who saw it happen.
+//!
 //! The server keeps the numbers and the order and checks the limits; it does not know what a snowman
 //! looks like. The app draws one from its balls, each where it was rolled, so a stacked snowman
 //! leans the way its balls were put together.
@@ -33,6 +39,16 @@ pub const ROLL_WINDOW_MS: u64 = 10 * 60 * 1000;
 /// How many snowman requests of any kind one person may make within [`ACT_WINDOW_MS`].
 pub const ACT_COUNT: usize = 30;
 pub const ACT_WINDOW_MS: u64 = 60 * 1000;
+/// How long after it was sent out the plough may be sent again: longer than its longest way takes.
+pub const PLOW_AGAIN_MS: u64 = 5 * 60 * 1000;
+/// How long the way of a pushed snowball is told: until fresh snow filled it again.
+pub const TRAIL_MS: u64 = 15 * 60 * 1000;
+/// The most places of such ways kept; the oldest go first.
+pub const MAX_TRAIL: usize = 400;
+/// A place of a way stands for this much of the floor each way, in metres.
+const TRAIL_CELL: f64 = 0.2;
+/// How far before the figure the near edge of the ball it pushes is, in metres, as the app draws it.
+const PUSH_OFF: f64 = 0.17;
 
 /// Something put on a snowman. The order here is the order of `parts` in an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -95,20 +111,61 @@ impl Snowman {
     fn plain(&self) -> bool {
         self.balls.len() == 1 && self.parts.is_empty()
     }
+
+    /// Puts more balls on it: the largest at the bottom, of two the same size the one that was there first.
+    fn pile(&mut self, balls: impl IntoIterator<Item = Ball>) {
+        self.balls.extend(balls);
+        self.balls.sort_by(|a, b| b.r.total_cmp(&a.r));
+    }
 }
 
 /// What a `POST /v1/snowman` asks for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SnowAction {
-    /// A new snowman of one ball of radius `r`, rolled at `x`, `z`.
-    Roll { x: f64, z: f64, r: f64 },
+    /// A ball of radius `r` rolled at `x`, `z`: a new snowman of its own, or the next ball of the
+    /// snowman `onto`.
+    Roll {
+        x: f64,
+        z: f64,
+        r: f64,
+        onto: Option<u64>,
+    },
     /// Snowman `id` stands at `x`, `z` now; its balls keep the places they were rolled at.
-    Move { id: u64, x: f64, z: f64 },
+    Move {
+        id: u64,
+        x: f64,
+        z: f64,
+    },
     /// The balls of snowman `id` go on snowman `onto`, which keeps its place and its builder; `id`
     /// is gone.
-    Stack { id: u64, onto: u64 },
+    Stack {
+        id: u64,
+        onto: u64,
+    },
     /// Snowman `id` wears `part`, or with `on` false no longer does.
-    Decorate { id: u64, part: Part, on: bool },
+    Decorate {
+        id: u64,
+        part: Part,
+        on: bool,
+    },
+    Plow,
+}
+
+/// The snow plough as the app is told of it. Both are absent until someone sends it out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct PlowView {
+    /// When it last started, in milliseconds on the server's clock, and who sent it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    /// When it started the time before that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub before: Option<u64>,
+    /// Where snowballs were pushed along lately: the middle of the ball on the desks' floor and its
+    /// radius, all three in centimetres, and when, in seconds on the server's clock. Oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub trail: Vec<[u64; 4]>,
 }
 
 impl SnowAction {
@@ -119,6 +176,7 @@ impl SnowAction {
             SnowAction::Move { .. } => "move",
             SnowAction::Stack { .. } => "stack",
             SnowAction::Decorate { .. } => "decorate",
+            SnowAction::Plow => "plow",
         }
     }
 }
@@ -143,6 +201,11 @@ pub struct Snow {
     acts: BTreeMap<String, Vec<u64>>,
     /// Per person, when they rolled each snowball of the last [`ROLL_WINDOW_MS`].
     rolls: BTreeMap<String, Vec<u64>>,
+    /// When the plough was last sent out, by whom, and when before that; its `trail` stays empty here.
+    plow: PlowView,
+    /// Where snowballs were pushed along, by the cell of the floor: a ball pushed over it again
+    /// takes its place.
+    trail: BTreeMap<(u64, u64), [u64; 4]>,
 }
 
 impl Snow {
@@ -157,7 +220,47 @@ impl Snow {
         self.snowmen.clear();
         self.acts.clear();
         self.rolls.clear();
+        self.trail.clear();
         melted
+    }
+
+    /// Keeps where the ball of someone at `x`, `z` who looks along `heading` is, when `doing` says they
+    /// push one (`roll`, with its radius in millimetres as `ball.<radius>`).
+    pub(crate) fn pushed(&mut self, x: f64, z: f64, heading: f64, doing: (&str, &str), now: u64) {
+        let ("roll", target) = doing else {
+            return;
+        };
+        let Some(r) = target
+            .strip_prefix("ball.")
+            .and_then(|size| size.parse::<u32>().ok())
+            .map(|size| (f64::from(size) / 1000.0).clamp(MIN_BALL_R, MAX_BALL_R))
+        else {
+            return;
+        };
+        let x = (x + heading.sin() * (PUSH_OFF + r)).max(0.0);
+        let z = (z + heading.cos() * (PUSH_OFF + r)).max(0.0);
+        // Never negative and bounded by the floor, so the casts keep every value.
+        let cell = ((x / TRAIL_CELL) as u64, (z / TRAIL_CELL) as u64);
+        let cm = |metres: f64| (metres * 100.0).round() as u64;
+        self.trail.insert(cell, [cm(x), cm(z), cm(r), now / 1000]);
+        if self.trail.len() > MAX_TRAIL {
+            let oldest = self.trail.iter().min_by_key(|(_, place)| place[3]);
+            if let Some(cell) = oldest.map(|(cell, _)| *cell) {
+                self.trail.remove(&cell);
+            }
+        }
+    }
+
+    /// The plough and the ways of the snowballs of the last [`TRAIL_MS`].
+    fn plow_view(&mut self, now: u64) -> PlowView {
+        let since = now.saturating_sub(TRAIL_MS) / 1000;
+        self.trail.retain(|_, place| place[3] >= since);
+        let mut trail: Vec<[u64; 4]> = self.trail.values().copied().collect();
+        trail.sort_by_key(|place| place[3]);
+        PlowView {
+            trail,
+            ..self.plow.clone()
+        }
     }
 
     /// How many of `times` are within `window` of `now`, after dropping the older ones.
@@ -180,7 +283,25 @@ impl Snow {
     /// Does `action` for `user` at `now`; the limits are the caller's.
     fn apply(&mut self, user: &str, action: &SnowAction, now: u64) -> Result<(), Refusal> {
         match *action {
-            SnowAction::Roll { x, z, r } => {
+            SnowAction::Roll {
+                x,
+                z,
+                r,
+                onto: Some(onto),
+            } => {
+                let snowman = self.snowman(onto)?;
+                if snowman.balls.len() >= MAX_BALLS {
+                    return Err(Refusal::TooTall);
+                }
+                snowman.pile([Ball { r, x, z }]);
+                snowman.at = now;
+            }
+            SnowAction::Roll {
+                x,
+                z,
+                r,
+                onto: None,
+            } => {
                 if self.snowmen.len() >= MAX_SNOWMEN {
                     // Room for one more by melting the plain snowman that has stood unchanged the
                     // longest; when every one has been stacked or dressed, the office is full.
@@ -230,9 +351,7 @@ impl Snow {
                     return Err(Refusal::UnknownSnowman);
                 };
                 let snowman = self.snowman(onto)?;
-                snowman.balls.extend(top.balls);
-                // The largest at the bottom; of two the same size, the one that was there first.
-                snowman.balls.sort_by(|a, b| b.r.total_cmp(&a.r));
+                snowman.pile(top.balls);
                 snowman.parts.extend(top.parts);
                 snowman.at = now;
             }
@@ -246,6 +365,18 @@ impl Snow {
                 if changed {
                     snowman.at = now;
                 }
+            }
+            SnowAction::Plow => {
+                let last = self.plow.start;
+                if last.is_some_and(|start| now.saturating_sub(start) < PLOW_AGAIN_MS) {
+                    return Err(Refusal::PlowBusy);
+                }
+                self.plow = PlowView {
+                    start: Some(now),
+                    by: Some(user.to_owned()),
+                    before: last,
+                    trail: Vec::new(),
+                };
             }
         }
         Ok(())
@@ -286,6 +417,10 @@ pub fn parse_snowman(body: &[u8]) -> Result<BuildSnowman, String> {
             x: place(&map, "x", MAX_OFFICE_X)?,
             z: place(&map, "z", MAX_OFFICE_Z)?,
             r: radius(&map)?,
+            onto: match map.get("onto") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(id(&map, "onto")?),
+            },
         },
         "move" => SnowAction::Move {
             id: id(&map, "id")?,
@@ -311,7 +446,8 @@ pub fn parse_snowman(body: &[u8]) -> Result<BuildSnowman, String> {
                 .and_then(Value::as_bool)
                 .ok_or_else(|| "on: must be true or false".to_string())?,
         },
-        _ => return Err("action: must be roll, move, stack or decorate".to_string()),
+        "plow" => SnowAction::Plow,
+        _ => return Err("action: must be roll, move, stack, decorate or plow".to_string()),
     };
     Ok(BuildSnowman {
         user,
@@ -358,12 +494,18 @@ impl State {
         }
     }
 
+    /// The snow plough and what else cleared the snow lately, while there is snow (see
+    /// [`State::snowmen_for`]).
+    pub fn plow_for(&mut self, theme: Option<&str>, now: u64) -> Option<PlowView> {
+        (theme == Some(NEW_YEAR)).then(|| self.snow.plow_view(now))
+    }
+
     /// Does what `build` asks while `theme` is the New Year's, and answers with every snowman. Nothing
     /// of it is saved, so the change count the writer reads is left alone.
     ///
     /// The checks, in their order: `unknownInstall`, `banned`, `noSnow` (which melts every snowman),
     /// `tooFast` past [`ACT_COUNT`] requests in [`ACT_WINDOW_MS`] or, for a roll, past [`ROLL_COUNT`]
-    /// in [`ROLL_WINDOW_MS`], then the action's own: `unknownSnowman`, `tooTall`, `snowFull`. A
+    /// in [`ROLL_WINDOW_MS`], then the action's own: `unknownSnowman`, `tooTall`, `snowFull`, `plowBusy`. A
     /// refused request counts against no limit. Someone the admin muted may still build.
     pub fn build_snowman(
         &mut self,
@@ -442,7 +584,12 @@ mod tests {
     }
 
     fn roll(x: f64, z: f64, r: f64) -> SnowAction {
-        SnowAction::Roll { x, z, r }
+        SnowAction::Roll {
+            x,
+            z,
+            r,
+            onto: None,
+        }
     }
 
     fn body(fields: serde_json::Value) -> Vec<u8> {
@@ -466,7 +613,8 @@ mod tests {
             SnowAction::Roll {
                 x: 3.12,
                 z: 0.84,
-                r: 0.3
+                r: 0.3,
+                onto: None
             }
         );
         let moved = parse_snowman(&body(
@@ -514,7 +662,7 @@ mod tests {
             (json!({ "action": 3 }), "action: must be a string"),
             (
                 json!({ "action": "melt" }),
-                "action: must be roll, move, stack or decorate",
+                "action: must be roll, move, stack, decorate or plow",
             ),
             (
                 json!({ "action": "roll", "z": 1, "r": 0.1 }),
@@ -946,5 +1094,127 @@ mod tests {
             .unwrap()
             .what
             .contains("Kardan adamlar eritildi: 2."));
+    }
+
+    #[test]
+    fn a_ball_is_rolled_straight_onto_a_snowman() {
+        let mut state = office();
+        let onto = |x: f64, r: f64, onto: u64| {
+            let action = json!({ "action": "roll", "x": x, "z": 2, "r": r, "onto": onto });
+            by("b", parse_snowman(&body(action)).unwrap().action)
+        };
+        state
+            .build_snowman(&by("a", roll(1.0, 1.0, 0.2)), SNOW, T0)
+            .unwrap();
+        state
+            .build_snowman(&onto(2.0, 0.3, 1), SNOW, T0 + 1)
+            .unwrap();
+        state
+            .build_snowman(&onto(3.0, 0.1, 1), SNOW, T0 + 2)
+            .unwrap();
+        let snowmen = state.snowmen_for(SNOW).unwrap();
+        assert_eq!(snowmen.len(), 1);
+        assert_eq!(
+            (snowmen[0].x, snowmen[0].by.as_str()),
+            (1.0, "a"),
+            "it stays where it stood"
+        );
+        let balls: Vec<(f64, f64)> = snowmen[0]
+            .balls
+            .iter()
+            .map(|ball| (ball.r, ball.x))
+            .collect();
+        assert_eq!(balls, [(0.3, 2.0), (0.2, 1.0), (0.1, 3.0)]);
+        assert_eq!(
+            state.build_snowman(&onto(3.0, 0.1, 1), SNOW, T0 + 3),
+            Err(Refusal::TooTall)
+        );
+        assert_eq!(
+            state.build_snowman(&onto(3.0, 0.1, 9), SNOW, T0 + 4),
+            Err(Refusal::UnknownSnowman)
+        );
+        let wrong = json!({ "action": "roll", "x": 1, "z": 2, "r": 0.1, "onto": "1" });
+        assert_eq!(
+            parse_snowman(&body(wrong)).unwrap_err(),
+            "onto: must be a positive integer"
+        );
+    }
+
+    #[test]
+    fn the_way_of_a_pushed_ball_is_told_until_it_is_snowed_over() {
+        let mut state = office();
+        let trail = |state: &mut State, now: u64| state.plow_for(SNOW, now).unwrap().trail;
+        // Looking along z, a ball of 20 cm is 37 cm ahead.
+        state.snow.pushed(2.0, 3.05, 0.0, ("roll", "ball.200"), T0);
+        // A little further on it is still over the same cell, and later over the next.
+        state
+            .snow
+            .pushed(2.0, 3.06, 0.0, ("roll", "ball.210"), T0 + 1000);
+        state
+            .snow
+            .pushed(2.0, 3.3, 0.0, ("roll", "ball.220"), T0 + 2000);
+        // Nobody pushes anything here.
+        state
+            .snow
+            .pushed(5.0, 5.0, 0.0, ("sit", "seat.1"), T0 + 2000);
+        state
+            .snow
+            .pushed(5.0, 5.0, 0.0, ("roll", "ball.big"), T0 + 2000);
+        assert_eq!(
+            trail(&mut state, T0 + 2000),
+            vec![[200, 344, 21, T0 / 1000 + 1], [200, 369, 22, T0 / 1000 + 2]]
+        );
+        assert_eq!(trail(&mut state, T0 + 1000 + TRAIL_MS + 1000).len(), 1);
+        assert!(trail(&mut state, T0 + 3000 + TRAIL_MS + 1000).is_empty());
+        for step in 0..1000_u32 {
+            let (x, z) = (f64::from(step % 50) * 0.21, f64::from(step / 50) * 0.21);
+            state
+                .snow
+                .pushed(x, z, 0.0, ("roll", "ball.100"), T0 + u64::from(step) * 1000);
+        }
+        let kept = trail(&mut state, T0 + 999_000);
+        assert_eq!(kept.len(), MAX_TRAIL);
+        assert_eq!(kept[MAX_TRAIL - 1][3], T0 / 1000 + 999);
+        // Nobody sees any of it without snow, and the end of the season forgets it.
+        assert_eq!(state.plow_for(None, T0 + 999_000), None);
+        state.snowmen_for(None);
+        assert!(trail(&mut state, T0 + 999_000).is_empty());
+    }
+
+    #[test]
+    fn someone_sends_the_plough_out_and_it_is_not_sent_again_at_once() {
+        let mut state = office();
+        assert_eq!(state.plow_for(None, T0), None);
+        assert_eq!(state.plow_for(SNOW, T0), Some(PlowView::default()));
+        let plow = |user: &str| by(user, SnowAction::Plow);
+        assert_eq!(
+            state.build_snowman(&plow("a"), None, T0),
+            Err(Refusal::NoSnow)
+        );
+        state.build_snowman(&plow("a"), SNOW, T0).unwrap();
+        let sent = PlowView {
+            start: Some(T0),
+            by: Some("a".into()),
+            ..PlowView::default()
+        };
+        assert_eq!(state.plow_for(SNOW, T0), Some(sent.clone()));
+        assert_eq!(
+            state.build_snowman(&plow("b"), SNOW, T0 + PLOW_AGAIN_MS - 1),
+            Err(Refusal::PlowBusy)
+        );
+        assert_eq!(state.plow_for(SNOW, T0), Some(sent));
+        state
+            .build_snowman(&plow("b"), SNOW, T0 + PLOW_AGAIN_MS)
+            .unwrap();
+        let again = state.plow_for(SNOW, T0 + PLOW_AGAIN_MS).unwrap();
+        assert_eq!(again.by.as_deref(), Some("b"));
+        // The run before is told too, so someone who comes now sees the same snow.
+        assert_eq!(again.before, Some(T0));
+        assert_eq!(
+            parse_snowman(&body(json!({ "action": "plow" })))
+                .unwrap()
+                .action,
+            SnowAction::Plow
+        );
     }
 }

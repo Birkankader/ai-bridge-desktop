@@ -58,15 +58,17 @@ bring it among the desks, or switch with the panel's buttons.
 
 Where a thing stands among the desks is kept from the room's back wall and its left wall, so it stays
 where you put it when people come and the room grows. If a place is no longer free (a row of desks was
-added there), the thing stands at the nearest free spot, the same one on every computer. As before, only
-the one who bought a thing can move it or put it away. A plant among the desks can be watered like one in
-the lounge: your figure walks to the nearest walkway beside it.
+added there), the thing stands at the nearest free spot, the same one on every computer. Everyone can
+[carry it to another place](../227-office_walking/en.md); only the one who bought it can put it away. A plant among the desks can be watered like one in
+the lounge: your figure walks to the nearest walkway beside it. A whiteboard is
+[written on for everyone](../227-office_walking/en.md#the-whiteboard).
 
 ## New Year
 
 From 15 December to 6 January, on the office server's calendar, the office celebrates New Year:
 
-- Snow falls over the whole room, lounge included.
+- Snow falls over the whole room, lounge included, and lies on the floor: roll it into
+  [snowmen and send the plough out](../227-office_walking/en.md#snow-a-plough-with-a-job-and-snowmen).
 - A tree with blinking lights, a star and presents stands in the front corner on the right.
 - Everyone wears a Santa hat over whatever they wear.
 - The visitor comes as Santa Claus, in a red suit with a white beard.

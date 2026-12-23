@@ -13,6 +13,7 @@ use jiff::civil::Date;
 use jiff::Span;
 use serde::{Deserialize, Serialize};
 
+use crate::board::{BoardView, Boards};
 use crate::campaigns::{self, Campaign, CampaignView};
 use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
@@ -24,8 +25,9 @@ use crate::protocol::{
     MAX_ARRANGEMENT_ENTRIES, PROTOCOL,
 };
 use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace, SendGift};
+use crate::roam::{RoamView, Roaming};
 use crate::scene::{Scene, VisitorRow};
-use crate::snow::{Snow, Snowman};
+use crate::snow::{PlowView, Snow, Snowman};
 use crate::songs;
 
 /// How long after its last presence an install still counts as in the room.
@@ -328,10 +330,14 @@ pub struct RoomItem {
     pub id: u64,
     /// The catalog's item.
     pub item: String,
-    /// Who bought it, the person id the room uses: the one person who may move it or put it away.
+    /// Who bought it, the person id the room uses: the one person who may put it away, and move it
+    /// while the admin does not let everyone carry the office's things (`Scene::carry`).
     pub owner: String,
     /// Where it stands in the lounge; null while put away.
     pub place: Option<Place>,
+    /// A lamp or a fireplace someone turned off (`POST /v1/room/switch`); absent while it is lit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 /// A gift one person sent another. Everything about it follows from when it starts and how long it
@@ -459,6 +465,24 @@ pub enum Refusal {
     SelfMatch,
     /// No match, or no invitation of the caller's, has this id.
     UnknownMatch,
+    /// Someone else has the thing in their hands.
+    Carried,
+    /// The thing is not one that is turned on and off.
+    NoSwitch,
+    /// The plough clears the ways now, or did a moment ago.
+    PlowBusy,
+    /// The admin turned writing on the whiteboard off.
+    BoardOff,
+    /// No whiteboard with this id stands in the office.
+    NoBoard,
+    /// The whiteboard holds [`crate::board::MAX_NOTES`] notes already.
+    BoardFull,
+    /// The caller has [`crate::board::MAX_NOTES_EACH`] notes on the whiteboard already.
+    TooManyNotes,
+    /// No note has this id.
+    UnknownNote,
+    /// The note has a word that does not go on the office's whiteboard.
+    BadWords,
 }
 
 impl Refusal {
@@ -508,6 +532,15 @@ impl Refusal {
             Refusal::TheyPlay => "theyPlay",
             Refusal::SelfMatch => "selfMatch",
             Refusal::UnknownMatch => "unknownMatch",
+            Refusal::Carried => "carried",
+            Refusal::NoSwitch => "noSwitch",
+            Refusal::PlowBusy => "plowBusy",
+            Refusal::BoardOff => "boardOff",
+            Refusal::NoBoard => "noBoard",
+            Refusal::BoardFull => "boardFull",
+            Refusal::TooManyNotes => "tooManyNotes",
+            Refusal::UnknownNote => "unknownNote",
+            Refusal::BadWords => "badWords",
         }
     }
 
@@ -537,7 +570,7 @@ impl Refusal {
             Refusal::NotHere => "they are not at their desk now",
             Refusal::AlreadySent => "your last gift to them is not finished yet",
             Refusal::DeskFull => "they have as many gifts under way as one desk takes",
-            Refusal::TooFast => "at most 3 gifts in 10 minutes; wait a little",
+            Refusal::TooFast => "that was a lot in a short time; wait a little",
             Refusal::GiftLimit => "at most 15 gifts in 24 hours; wait a while",
             Refusal::SnowFull => "the office holds as many snowmen as it can",
             Refusal::TooTall => "a snowman has at most 3 balls",
@@ -556,6 +589,15 @@ impl Refusal {
             Refusal::TheyPlay => "they have a match already",
             Refusal::SelfMatch => "a match is against someone else",
             Refusal::UnknownMatch => "no such match",
+            Refusal::Carried => "someone is carrying it now",
+            Refusal::NoSwitch => "there is nothing to turn on or off",
+            Refusal::PlowBusy => "the plough is out, or cleared the ways within the last 5 minutes",
+            Refusal::BoardOff => "the office's admin has turned writing on the whiteboard off",
+            Refusal::NoBoard => "no such whiteboard stands in the office",
+            Refusal::BoardFull => "the whiteboard is full",
+            Refusal::TooManyNotes => "you have 3 notes on this whiteboard; wipe one off first",
+            Refusal::UnknownNote => "that note is not on the whiteboard any more",
+            Refusal::BadWords => "that does not go on the office's whiteboard",
         }
     }
 }
@@ -789,6 +831,16 @@ pub struct PresenceAnswer {
     /// `theme` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snowmen: Option<Vec<Snowman>>,
+    /// When someone last sent the snow plough out; there with `snowmen`, and by the same route.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plow: Option<PlowView>,
+    /// The notes on the office's whiteboards; absent while the admin turned writing off. Its presence
+    /// says this server keeps them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardView>,
+    /// Who walks about the office freely, and whether everyone may carry its things. Its presence says
+    /// this server lets people walk about.
+    pub roam: RoamView,
 }
 
 /// The answer to `POST /v1/look`.
@@ -970,6 +1022,9 @@ struct FileIn {
     /// Added with foosball; a file without it has the default rules and no wins.
     #[serde(default)]
     foosball: Foosball,
+    /// Added with writing on the whiteboard; a file without it has the default rules and no notes.
+    #[serde(default)]
+    boards: Boards,
 }
 
 #[derive(Serialize)]
@@ -999,6 +1054,7 @@ struct FileOut<'a> {
     campaigns: &'a Vec<Campaign>,
     next_campaign: u64,
     foosball: &'a Foosball,
+    boards: &'a Boards,
 }
 
 /// The whole state of the office.
@@ -1049,10 +1105,14 @@ pub struct State {
     pub(crate) next_campaign: u64,
     /// The foosball table: what the admin set, the week's wins, and in memory only its matches.
     pub(crate) foosball: Foosball,
+    /// What people wrote on the whiteboards, and what the admin set for them.
+    pub(crate) boards: Boards,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
     /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
     pub(crate) snow: Snow,
+    /// Who walks about freely; in memory only, never saved.
+    pub(crate) roaming: Roaming,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
@@ -1133,8 +1193,10 @@ impl State {
             campaigns,
             next_campaign,
             foosball: file.foosball.checked(),
+            boards: file.boards.checked(),
             day: String::new(),
             snow: Snow::default(),
+            roaming: Roaming::default(),
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -1179,6 +1241,7 @@ impl State {
             campaigns: &self.campaigns,
             next_campaign: self.next_campaign,
             foosball: &self.foosball,
+            boards: &self.boards,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -1196,6 +1259,22 @@ impl State {
 
     pub fn snapshot(&self) -> Option<&Snapshot> {
         self.snapshot.as_ref()
+    }
+
+    /// What the others see of someone's state: what they do, whether they are away or at their
+    /// computer and what their calendar holds. `None` for someone who is not in the room. A presence
+    /// that changes it is told to everyone at once.
+    pub fn seen(&self, user: &str, now: u64) -> Option<(RoomState, bool, bool, Option<Busy>)> {
+        let person = self.people.get(user)?;
+        let state = person.current_state(now);
+        (state != RoomState::Offline).then(|| {
+            (
+                state,
+                person.away(now).is_some(),
+                person.active(now),
+                person.calendar(now).map(|(busy, _)| busy),
+            )
+        })
     }
 
     /// Takes in one presence: the person's name, the install's state and app, and the usage merged
@@ -1704,6 +1783,7 @@ impl State {
             item: item.id,
             owner: buy.user.clone(),
             place: Some(buy.place),
+            off: false,
         });
         self.changes += 1;
         self.note_spent(&buy.user, price);
@@ -1717,19 +1797,19 @@ impl State {
         id
     }
 
-    /// Moves one of the caller's things in the office, or puts it away. Only its buyer may.
-    pub fn room_place(&mut self, place: &RoomPlace) -> Result<(), Refusal> {
+    /// Moves a thing in the office, or puts it away. Anyone may move one that stands there unless the
+    /// admin left that to its buyer, and nobody while someone else carries it; only its buyer puts it
+    /// away ([`State::check_move`]).
+    pub fn room_place(&mut self, place: &RoomPlace, now: u64) -> Result<(), Refusal> {
         if !self.knows(&place.user, &place.install) {
             return Err(Refusal::UnknownInstall);
         }
+        self.check_move(&place.user, place.id, place.place.is_none(), now)?;
         let thing = self
             .room_items
             .iter_mut()
             .find(|thing| thing.id == place.id)
             .ok_or(Refusal::UnknownThing)?;
-        if thing.owner != place.user {
-            return Err(Refusal::NotYours);
-        }
         if thing.place != place.place {
             thing.place = place.place;
             self.changes += 1;
@@ -2012,6 +2092,7 @@ impl State {
             person.refresh(now);
             Left::Install
         };
+        self.roaming.forget(user);
         self.changes += 1;
         self.remake_snapshot(now);
         left
@@ -2172,6 +2253,9 @@ impl State {
             foosball: self.foosball_for(caller, now),
             // Only while the theme is the New Year's, which follows the clock too.
             snowmen: None,
+            plow: None,
+            board: self.board_for(caller, now),
+            roam: self.roam_view(now),
         }
     }
 
@@ -3912,6 +3996,7 @@ mod tests {
                 item: "seating.sofa".into(),
                 owner: "a".into(),
                 place: Some(spot(2.0, 1.5, 0.5)),
+                off: false,
             }
         );
         let text = serde_json::to_value(&seen_by_b).unwrap();
@@ -3936,26 +4021,27 @@ mod tests {
     }
 
     #[test]
-    fn only_the_buyer_moves_a_thing_or_puts_it_away() {
+    fn only_the_buyer_puts_a_thing_away_and_moves_it_when_the_admin_says_so() {
         let mut state = office_with_two();
+        state.scene.carry = false;
         let palm = state
             .room_buy(&room_buy("a", "i1", "greenery.palm", spot(0.5, 0.5, 0.0)))
             .unwrap();
 
         assert_eq!(
-            state.room_place(&room_place("b", "i1", palm, Some(spot(3.0, 3.0, 0.0)))),
+            state.room_place(&room_place("b", "i1", palm, Some(spot(3.0, 3.0, 0.0))), T0),
             Err(Refusal::NotYours)
         );
         assert_eq!(
-            state.room_place(&room_place("b", "i1", palm, None)),
+            state.room_place(&room_place("b", "i1", palm, None), T0),
             Err(Refusal::NotYours)
         );
         assert_eq!(
-            state.room_place(&room_place("a", "i1", palm + 100, None)),
+            state.room_place(&room_place("a", "i1", palm + 100, None), T0),
             Err(Refusal::UnknownThing)
         );
         assert_eq!(
-            state.room_place(&room_place("a", "i9", palm, None)),
+            state.room_place(&room_place("a", "i9", palm, None), T0),
             Err(Refusal::UnknownInstall)
         );
         assert_eq!(
@@ -3965,7 +4051,7 @@ mod tests {
         );
 
         state
-            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))))
+            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))), T0)
             .unwrap();
         assert_eq!(
             state.answer("b", T0).room_items[0].place,
@@ -3973,13 +4059,13 @@ mod tests {
         );
         let before = state.changes();
         state
-            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))))
+            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))), T0)
             .unwrap();
         assert_eq!(state.changes(), before, "the same place changes nothing");
 
         // Put away: still the buyer's, seen only by them, and placed again later.
         state
-            .room_place(&room_place("a", "i1", palm, None))
+            .room_place(&room_place("a", "i1", palm, None), T0)
             .unwrap();
         assert!(state.answer("b", T0).room_items.is_empty());
         let own = state.answer("a", T0).room_items;
@@ -3988,7 +4074,7 @@ mod tests {
         let text = serde_json::to_value(&own[0]).unwrap();
         assert!(text["place"].is_null());
         state
-            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 1.0, 0.0))))
+            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 1.0, 0.0))), T0)
             .unwrap();
         assert_eq!(state.answer("b", T0).room_items.len(), 1);
 
@@ -4008,7 +4094,7 @@ mod tests {
         // Put away still counts: it is still theirs.
         let first = state.room_items[0].id;
         state
-            .room_place(&room_place("a", "i1", first, None))
+            .room_place(&room_place("a", "i1", first, None), T0)
             .unwrap();
         assert_eq!(state.room_buy(&cheap), Err(Refusal::TooMany));
 
@@ -4159,7 +4245,7 @@ mod tests {
 
         // Moved to the lounge, it says no floor.
         state
-            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 2.0, 0.0))))
+            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 2.0, 0.0))), T0)
             .unwrap();
         let text = serde_json::to_value(state.answer("b", T0)).unwrap();
         assert_eq!(
@@ -4184,6 +4270,7 @@ mod tests {
                 },
                 gifts: false,
                 music: true,
+                carry: false,
             },
             T0,
         );
@@ -4191,7 +4278,7 @@ mod tests {
         let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(
             text["scene"],
-            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12, "talkMinutes": 10 }, "gifts": false, "music": true })
+            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12, "talkMinutes": 10 }, "gifts": false, "music": true, "carry": false })
         );
         let mut read = State::from_file(&bytes).unwrap();
         assert_eq!(read.scene(), state.scene());

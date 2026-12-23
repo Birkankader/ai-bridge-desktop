@@ -34,12 +34,52 @@ export interface Snowman {
   by: string;
 }
 
-/** What the user does with the snow, as the office server is asked it. */
+/** What the user does with the snow, as the office server is asked it: with `onto` a ball goes on top of that snowman, and `plow` sends the plough out. */
 export type SnowAction =
-  | { action: 'roll'; x: number; z: number; r: number }
+  | { action: 'roll'; x: number; z: number; r: number; onto?: number }
   | { action: 'move'; id: number; x: number; z: number }
   | { action: 'stack'; id: number; onto: number }
-  | { action: 'decorate'; id: number; part: SnowPart; on: boolean };
+  | { action: 'decorate'; id: number; part: SnowPart; on: boolean }
+  | { action: 'plow' };
+
+/** A place a snowball was pushed over: the middle of the ball on the desks' floor and its radius in metres, and when in ms. */
+export interface TrailPlace {
+  x: number;
+  z: number;
+  r: number;
+  at: number;
+}
+
+/**
+ * When the snow plough was last sent out, in ms on the office server's clock (null for not yet), and by
+ * whom; when before that, and where snowballs were pushed along lately, so the snow lies the same for
+ * everyone, whenever they opened the room.
+ */
+export interface PlowCall {
+  start: number | null;
+  by: string | null;
+  before: number | null;
+  trail: TrailPlace[];
+}
+
+/** The view's plough, or null while nobody can send it out: no snow, or a server older than that. */
+export function readPlow(value: unknown): PlowCall | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { start, by, before, trail } = value as Record<string, unknown>;
+  return {
+    start: isNumber(start) ? start : null,
+    by: typeof by === 'string' ? by : null,
+    before: isNumber(before) ? before : null,
+    trail: Array.isArray(trail) ? trail.flatMap(readTrail) : [],
+  };
+}
+
+/** The server tells a place as `[x, z, radius]` in centimetres and the second it was pushed over. */
+function readTrail(place: unknown): TrailPlace[] {
+  if (!Array.isArray(place) || place.length < 4 || !place.slice(0, 4).every(isNumber)) return [];
+  const [x, z, r, at] = place as number[];
+  return [{ x: x / 100, z: z / 100, r: r / 100, at: at * 1000 }];
+}
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

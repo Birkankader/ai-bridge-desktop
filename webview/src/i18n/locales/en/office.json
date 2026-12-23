@@ -44,8 +44,8 @@
   },
   "room": {
     "label": "The office room",
-    "hint": "Drag to move, right-drag to turn, scroll to zoom. Click a window, the water cooler or a plant to go there.",
-    "hintMusic": "Drag to move, right-drag to turn, scroll to zoom. Click a window, the water cooler or a plant to go there, the music box to pick a song.",
+    "hint": "Drag to move, right-drag to turn, scroll to zoom. Click anything to see what you can do with it.",
+    "hintMusic": "Drag to move, right-drag to turn, scroll to zoom. Click anything to see what you can do with it, the music box to pick a song.",
     "reset": "Reset view",
     "turnLeft": "Turn left",
     "turnRight": "Turn right",
@@ -61,6 +61,86 @@
     "notConnected": "The office is not connected right now.",
     "notInRoom": "You are not in the room yet.",
     "busy": "Finish placing or arranging first."
+  },
+  "walk": {
+    "start": "Walk around",
+    "startTitle": "Get up and walk about the office: use what stands there and carry things to another place",
+    "still": "The room is still, so nobody walks. Play it anyway to get up.",
+    "label": "Walking about the office",
+    "hint": "WASD or the arrows walk, Shift runs. Click something to go to it, drag to look around.",
+    "stop": "Back to desk",
+    "stopTitle": "Your figure goes back to its desk (Esc)",
+    "getUp": "Get up",
+    "finish": "Stop",
+    "carry": "Carry",
+    "carrying": "Carrying: {{item}}",
+    "putDown": "Put down",
+    "putBack": "Put it back",
+    "turnLeft": "Turn it left (Q)",
+    "turnRight": "Turn it right (R)",
+    "alone": "Only you see this walk: the office server is older.",
+    "elsewhere": "You walk about in another window now.",
+    "blocked": "There is no way there.",
+    "taken": "Someone sits there already.",
+    "noPlace": "It does not fit here. Try a little further off.",
+    "emotes": {
+      "label": "Gestures",
+      "title": "{{name}} ({{key}})",
+      "wave": "Wave",
+      "dance": "Dance",
+      "clap": "Clap",
+      "cheer": "Cheer"
+    },
+    "menus": {
+      "jukebox": "Pick a song",
+      "foosball": "Play foosball",
+      "snowman": "Dress it up",
+      "person": "Say hello",
+      "home": "Sit at your desk",
+      "board": "Read and write on the board"
+    },
+    "uses": {
+      "sit": "Sit down",
+      "rock": "Rock in the chair",
+      "piano": "Play the piano",
+      "stretch": "Stretch on the rug",
+      "coffee": "Have a coffee",
+      "write": "Write on the board",
+      "read": "Read a book",
+      "warm": "Warm up",
+      "switchOn": "Turn it on",
+      "switchOff": "Turn it off",
+      "feed": "Feed the fish",
+      "dance": "Dance",
+      "arcade": "Play a game",
+      "check": "Check the servers",
+      "water": "Water the plant",
+      "watch": "Look outside",
+      "drink": "Drink water",
+      "look": "Take a look",
+      "pat": "Pat the robot",
+      "cheer": "Cheer at the tree",
+      "wave": "Wave",
+      "clap": "Clap",
+      "call": "Have the walkways cleared",
+      "roll": "Make a big snowball of it"
+    },
+    "refused": {
+      "carried": "Someone else is carrying that now.",
+      "notYours": "The office's admin lets only the one who bought a thing move it.",
+      "noSwitch": "There is nothing to turn on or off there.",
+      "tooFast": "That was a lot in a short time. Wait a little and try again.",
+      "noRoaming": "This office server is older than that, so it cannot keep it."
+    },
+    "roll": "Snowball",
+    "rollTitle": "Roll a snowball before you: it grows on the snow (F)",
+    "ball": "Snowball",
+    "ballSize": "How big the snowball is",
+    "putBallDown": "Put it down",
+    "stackBall": "Put it on top",
+    "dropBall": "Let it fall apart",
+    "noSnowHere": "There is not enough snow here. Try along the walls or between the desks.",
+    "noStand": "A snowman cannot stand here. Push it off the walkway, away from the desks."
   },
   "menu": {
     "person": "{{name}}",
@@ -96,7 +176,7 @@
     }
   },
   "snow": {
-    "hint": "Hold on the snow to roll a snowball, drag one onto another to stack them, hold one to dress it up. Drag to move, right-drag to turn.",
+    "hint": "Hold on the snow for a snowball, or press F as you walk.",
     "menuLabel": "Snowman",
     "ball": "A snowball",
     "snowman": "A snowman",
@@ -108,15 +188,17 @@
       "scarf": "Scarf",
       "hat": "Hat"
     },
-    "stackHint": "Drag it onto another snowball to make it taller",
+    "stackHint": "Drag it onto another snowball, or push one up to it while you walk, to make it taller",
     "refused": {
       "snowFull": "There is no room for another snowman in the office now.",
       "tooTall": "A snowman is three snowballs tall at most.",
       "unknownSnowman": "That snowman has melted.",
       "noSnow": "The snow is gone: the office is no longer dressed for New Year.",
       "tooFast": "That was a lot in a short time. Wait a little and try again.",
-      "noSnowmen": "This office server is older than snowmen, so none can be built."
-    }
+      "noSnowmen": "This office server is older than snowmen, so none can be built.",
+      "plowBusy": "The snow plough is out already, or came back just now. Try again in a little while."
+    },
+    "plowBy": "Last sent out by {{name}}"
   },
   "motion": {
     "stillWindows": "The room is still: animation effects are off in Windows.",
@@ -397,7 +479,7 @@
     "moveTitle": "Moving: {{name}}",
     "hint": "It starts in a free spot among the desks. Drag it past the right wall or the last row, or choose Lounge, and the office grows to make room. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
     "roomHint": "Drag it among the desks, or past a wall to make the office bigger; scroll to turn it.",
-    "everyone": "Everyone in the office sees it. Only you can move it or put it away.",
+    "everyone": "Everyone in the office sees it. Only you can put it away.",
     "notConnected": "The office is not connected right now. Try again once it is.",
     "where": "Where it stands",
     "office": "Among the desks",
@@ -678,7 +760,7 @@
     }
   },
   "roomShop": {
-    "hint": "Things for the office stand among the desks or in the lounge beside them. Everyone sees them; only the one who bought a thing can move it.",
+    "hint": "Things for the office stand among the desks or in the lounge beside them. Everyone sees them and can carry them about; only the one who bought a thing can put it away.",
     "noRoom": "This office server does not sell things for the office yet.",
     "yours": "Your things in the office",
     "standing": "In the office",
@@ -773,6 +855,44 @@
       "banned": "An office admin has closed the office to you.",
       "adminOnly": "Only an office admin can wear that.",
       "other": "The office server said no."
+    }
+  },
+  "whiteboard": {
+    "title": "Whiteboard",
+    "close": "Close the whiteboard",
+    "open": "Read and write on the board",
+    "subtitle_one": "Everyone in the office reads it, with your name on what you write. A note stays {{count}} day.",
+    "subtitle_other": "Everyone in the office reads it, with your name on what you write. A note stays {{count}} days.",
+    "empty": "The board is empty. Write the first note.",
+    "you": "You",
+    "placeholder": "Write something for everyone",
+    "write": "Write",
+    "pen": "Pen",
+    "pens": {
+      "black": "Black",
+      "blue": "Blue",
+      "red": "Red",
+      "green": "Green"
+    },
+    "rules": "Keep it kind: the admin sees who wrote what, and a note two people report disappears.",
+    "erase": "Wipe it off",
+    "eraseOf": "Wipe off: {{text}}",
+    "report": "Report it",
+    "reportOf": "Report the note of {{name}}",
+    "reported": "Reported",
+    "reportedOf": "The note of {{name}} is reported",
+    "refused": {
+      "badWords": "That word does not go on the board. Write it in another way.",
+      "tooFast": "Wait a little before the next note.",
+      "tooManyNotes_one": "You have {{count}} note on the boards already. Wipe one off first.",
+      "tooManyNotes_other": "You have {{count}} notes on the boards already. Wipe one off first.",
+      "boardFull": "This board is full. It has room again once a note is wiped off or gets old.",
+      "muted": "The office's admin has muted you, so you cannot write on the board.",
+      "noBoard": "That whiteboard is not in the office any more.",
+      "unknownNote": "That note is gone already.",
+      "boardOff": "The office's admin has turned writing on the boards off.",
+      "notYours": "Only the one who wrote a note, or the admin, can wipe it off.",
+      "noBoards": "This office server is older than that, so nobody can write on its boards."
     }
   }
 }

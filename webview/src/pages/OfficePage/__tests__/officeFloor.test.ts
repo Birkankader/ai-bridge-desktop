@@ -9,6 +9,7 @@ import {
   placeAt,
   pointOf,
   reachesPast,
+  settleLounge,
   settleOffice,
   TREE_CORNER,
   type OfficePlace,
@@ -148,5 +149,28 @@ describe('the desks’ floor for the office’s things', () => {
         expect(isClear(plan, middle, 0.1), `${x}, ${z}`).toBe(true);
       }
     }
+  });
+});
+
+describe('settleLounge', () => {
+  const half = { minX: -0.4, maxX: 0.4, minZ: -0.4, maxZ: 0.4 };
+  const cover = (x: number, z: number): Bounds => coverOf({ x, z, turn: 0 }, half);
+  const meet = (a: Bounds, b: Bounds) => Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX) > 0.035 && Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ) > 0.035;
+
+  it('leaves a thing where it was put down when nothing is there', () => {
+    expect(settleLounge({ x: 2, z: 2, turn: 0 }, half, half, [cover(4, 4)], 1.2)).toEqual({ x: 2, z: 2, turn: 0 });
+  });
+
+  it('puts it beside what stands there, near and inside the walls', () => {
+    const spot = settleLounge({ x: 0.6, z: 0.6, turn: 0 }, half, half, [cover(0.7, 0.7)], 1.2);
+    expect(meet(coverOf(spot, half), cover(0.7, 0.7))).toBe(false);
+    expect(Math.hypot(spot.x - 0.6, spot.z - 0.6)).toBeLessThan(1.3);
+    expect(coverOf(spot, half).minX).toBeGreaterThanOrEqual(0);
+    expect(coverOf(spot, half).maxZ).toBeLessThanOrEqual(LOUNGE_DEPTH);
+  });
+
+  it('still puts it down in a lounge with no room for it', () => {
+    const full = [{ minX: 0, maxX: 6, minZ: 0, maxZ: LOUNGE_DEPTH }];
+    expect(settleLounge({ x: 2, z: 2, turn: 0 }, half, half, full, 1.2)).toEqual({ x: 2, z: 2, turn: 0 });
   });
 });

@@ -127,8 +127,9 @@ beside the desks with a window of its own; the lounge appears once something sta
   or Escape leaves it in the shop.
 - **Yours to move.** Your things are listed above the shop with **Move** and **Put away**, and a thing you
   put away with **Place**. Clicking your own thing in the room offers **Move** and **Put away** too.
-  Nobody else can move or put away what you bought, and you cannot move theirs; clicking someone else's
-  thing says who bought it.
+  Clicking someone else's thing says who bought it. Everyone can [carry a thing to another
+  place](../227-office_walking/en.md) while they walk around, unless the office's admin turned that off; only you can
+  put yours away.
 - You can have up to 10 things in the office, put away ones included, and the office holds 60 at most.
   You can buy the same thing more than once.
 - Everyone sees what stands in the lounge, as soon as their app next asks the office server (every few
@@ -268,7 +269,8 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
 - **The Office side of the shop says the server does not sell things for the office yet**, or a click in
   the room says the server **cannot show that yet**: the office server is older than these. Ask whoever runs
   it to update it.
-- **"Only the one who bought it can move it"**: that thing is someone else's.
+- **"The office's admin lets only the one who bought a thing move it"**: that thing is someone else's, and the admin
+  turned carrying other people's things off.
 - **"One thing at a time"**: you sent your figure somewhere four times in half a minute. Wait a moment.
 - **Nobody is ever shown at the computer, away or in a meeting**: the office server is older than these, and quietly
   leaves them out. Ask whoever runs it to update it. Someone whose meeting does not show may use the new

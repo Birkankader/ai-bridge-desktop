@@ -74,13 +74,19 @@ User decision, 2026-12-22 (Turkish, paraphrased): the office's foosball table ca
 computer and in a live match against a colleague. A game takes a coin, the music box's own. As the coins are
 played, a quarter of their price goes to another person, whom the admin chooses on the server's pages.
 
+User decision, 2026-12-23 (Turkish, paraphrased): there is to be more to do in the office, with a somewhat fresher
+look: people walk about in it, carry its things, and can do something with every one of them
+([Walking about](#walking-about)). So a thing is no longer moved only by the one who bought it, as the decision of
+2026-12-10 had it: everyone may carry it to another place, unless the office's admin leaves that to its buyer. Only
+its buyer puts it away.
+
 ## The pieces
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, half of each price going to the one it is for, one after another to a desk and within limits. Keeps the snowmen people build while the room is dressed for the New Year, in memory only (`src/snow.rs`). Passes chat lines and what people do in the room between the people in the room, in memory only. Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
-| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look, arrangement, gifts and snowmen for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office, a gift and what the user does to a snowman on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
-| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, half of each price going to the one it is for, one after another to a desk and within limits. Keeps the snowmen people build while the room is dressed for the New Year, in memory only (`src/snow.rs`). Passes chat lines and what people do in the room between the people in the room, in memory only, and where the figures are that walk about (`src/roam.rs`). Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
+| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look, arrangement, gifts and snowmen for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office, a gift, a lamp turned on or off, where the user walks and what they do to a snowman on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
+| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it and walking about in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 | Installer | `scripts/office-server/install.sh`, published as `install-office-server.sh` | Installs, updates and removes the server for the user who runs it, without root, and keeps it running with that user's crontab ([Installing the server](#installing-the-server)) |
 | Release | `scripts/release-office-server.sh` (`build.sh office-server-release`) | Publishes the program, its checksum, the installer and the source as prereleases of the app's releases repository |
@@ -136,6 +142,13 @@ to a window, the water cooler or a plant, what they do and where (`watch` and `w
 same way, and everyone sees their figure walk there; the server keeps it in memory for a minute and a half
 at most, never on disk.
 
+While the user walks about in the office, the app sends some ten times a second where their figure is (two
+numbers on the floor and which way it looks), what it does there (`sit` at `item.7`, say) and the number of the
+thing it carries, with a random mark of the page that asks. Everyone who has the Office page open sees them walk.
+The server keeps only the newest of it, in memory, until the walk ends or nothing was heard for 15 seconds. When
+the user turns a lamp or the fire on or off, the thing's number and which of the two are sent the same way, and
+the server keeps that the thing is off.
+
 When the user sends someone a gift, the gift's id and the id of the person it is for are sent the same way.
 Everyone in the office sees the robot carry it and who it is from. The server keeps the gift until the robot
 has taken the empties away, and for a day when the user sent each one, to count the limits.
@@ -157,8 +170,14 @@ won against whom and when, for the week's winners.
 While the room is dressed for the New Year, when the user rolls a snowball, moves a snowman, stacks one
 on another or puts eyes, a nose, a scarf or a hat on one, what they did is sent the same way: the action,
 the snowman's number, and for a roll or a move where on the desks' floor (two numbers) and for a roll the
-ball's size. Everyone in the office sees the snowmen and who rolled each. The server keeps them in memory
-only, never on disk: a restart melts them, and so does the end of the season.
+ball's size. Everyone in the office sees the snowmen and who rolled each. When the user sends the snow plough
+out, that is sent too, and everyone sees who sent it. The server keeps all of it in memory only, never on
+disk: a restart melts it, and so does the end of the season.
+
+When the user writes on a whiteboard of the office, wipes a note off or reports one, the text, the pen and the
+whiteboard's number, or the note's number, are sent the same way. Everyone in the office reads the note with
+its writer's name. The server keeps it on disk (`office.json`) for seven days, or until it is wiped off, and its
+admin sees who wrote what and who reported it.
 
 When the user says something in the office's chat, that line is sent with the login name and the install
 id, and everyone in the room sees it over the user's figure and in the list of recent lines. The server
@@ -275,7 +294,10 @@ Answer `200`:
   from a server older than arranging. A client that gets no `arrangement` offers no **Arrange my desk**.
 - `roomItems`: the things bought for the office (below): every one that stands in the lounge, and the
   caller's own put away. Absent from a server older than them; a client that gets none offers no Office
-  side of the shop.
+  side of the shop. A thing that is turned off has `"off": true`.
+- `roam`: `{ "roamers": [ … ], "carry": true }`: who walks about now and whether everyone may carry the office's
+  things, as [`POST /v1/roam`](#post-v1roam) says it. Absent from a server older than walking about; the user can
+  still walk then, seen on their own computer only.
 - `people[].interaction`: the person's newest interaction (below) of the last 90 seconds, absent while there
   is none, so a computer that opens the room in the middle of one shows it too.
 - `people[].admin`: `true` for an admin of the office, absent for everyone else and from a server before
@@ -324,6 +346,20 @@ Answer `200`:
   order; `by` who rolled its bottom ball; `at` when it last changed. Public, like the room's things. The
   server keeps them in memory only: a restart melts them all, and so does a theme that is no longer the
   New Year's.
+- `plow`: while the room is dressed for the New Year, the snow plough, `{}` until someone sends it out;
+  absent otherwise, and from a server from before it was sent out by people. `start` is when it last set
+  out (milliseconds on the server's clock), `by` who sent it, `before` when it had set out the time before
+  that, and `trail` where snowballs were pushed along the floor in the last 15 minutes, oldest first, at most
+  400 places: `[x, z, r, at]`, the middle of the ball and its radius in centimetres and when, in seconds
+  on the server's clock. From these every app, one opened later included, works out the same snow. In
+  memory only.
+- `board`: what is written on the office's whiteboards,
+  `{ "maxChars": 80, "maxNotes": 8, "maxEach": 3, "days": 7, "notes": [ … ] }`, absent while the admin has
+  writing turned off and from a server from before it. Each note is
+  `{ "id": 4, "board": 12, "by": "bkader", "name": "Birkan Kader", "text": "…", "pen": "blue", "at": <ms>, "erasable": true }`:
+  `board` the number of the thing it is written on, `pen` `black`, `blue`, `red` or `green`, `erasable`
+  whether the caller may wipe it off (absent when not). A note is left out for the one who reported it, for
+  everyone once two people did, and while its writer is closed out of the office.
 
 A person the admin closed the office to gets `403` with `code` `banned` instead, and so on every other
 request; nothing of their presence or usage is taken. The app then shows nothing of the room, says so, and
@@ -451,6 +487,13 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 | `unknownSnowman` | 404 | No snowman has that number |
 | `tooTall` | 409 | Stacking would make a snowman of more than three balls |
 | `snowFull` | 409 | A roll while 40 snowmen stand and every one of them is stacked or dressed |
+| `plowBusy` | 409 | The snow plough was sent out less than five minutes ago |
+| `boardOff` | 409 | The admin turned writing on the whiteboards off |
+| `noBoard` | 404 | No whiteboard that stands in the office has that number |
+| `boardFull` | 409 | Eight notes are on the whiteboard |
+| `tooManyNotes` | 409 | Three of them are the caller's |
+| `badWords` | 409 | The note has a word that does not go on the whiteboard, or says what a hidden note says |
+| `unknownNote` | 404 | No note has that number |
 
 ### `POST /v1/look`
 
@@ -495,11 +538,15 @@ it was away; a server from before `recent` ignores it and answers no messages. `
 its clock behind) is answered at once too, and the client goes on from `newest`. The same
 `403 unknownInstall` as above; while 256 waits are held the server answers `503` with `busy`.
 
-`room: true` says that something the presence answer tells is new since `after`: a song was put on, or the
-admin saved the office's settings (the music box turned off, say). It takes an id of its own, answers the
-waits held at once, usually with no messages, and the app then sends its presence at once instead of up to 15
-seconds later, so everyone hears a song from its start. A server from before it sends no `room`, and a client
-from before it goes on from `newest`.
+`room: true` says that something the presence answer tells is new since `after`, and everything anyone does in
+the office counts: someone came, left, or started or stopped working; a thing was bought, put on a desk, placed,
+carried away or switched; a desk was arranged, a figure changed, a gift sent, a song put on, a match begun; a
+snowman was rolled or dressed, the plough sent out, a note written, wiped off or hidden; the admin saved a
+setting. A presence that changes nothing others see wakes nobody. It takes an id of its own, answers the waits
+held at once, usually with no messages, and the app then sends its presence at once instead of up to 15 seconds
+later, at most twice a second however much goes on. So the room is the same for everyone within a moment, and
+what moves in it runs on the server's clock. A server from before it sends no `room`, and a client from before
+it goes on from `newest`.
 
 `id` grows by one a message from the server's start time in milliseconds, so ids keep growing across a
 restart. A server older than chat answers both with `404` and no `code`.
@@ -557,9 +604,41 @@ lounge.
 ### `POST /v1/room/place`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "id": 7, "place": { "x": 1, "z": 3, "turn": 1.57 } }` →
-`200 { "protocol": 1, "shop": { … }, "roomItems": [ … ] }`. Stands one of the caller's things at `place`;
-`"place": null` puts it away (still theirs, listed only to them, drawn nowhere). `notYours` when someone else
-bought it, `unknownThing` for a number no thing has. Nothing is sold back.
+`200 { "protocol": 1, "shop": { … }, "roomItems": [ … ] }`. Stands a thing of the office at `place`, whoever
+bought it; `"place": null` puts one of the caller's own away (still theirs, listed only to them, drawn nowhere).
+`notYours` for putting away what someone else bought, and for moving it while the admin leaves that to the buyer;
+`carried` while someone else has it in their hands ([walking about](#post-v1roam)); `unknownThing` for a number no
+thing has, someone else's that is put away included. A person moves other people's things and turns things on and
+off at most 30 times a minute together, else `429` with `tooFast`. Nothing is sold back.
+
+### `POST /v1/room/switch`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "id": 7, "on": false }` → the answer of `/v1/room/place`.
+Turns a lamp or the fireplace off or on for everyone, whoever bought it; it stays so on disk, as `"off": true` on
+the thing, absent while it is on. Anyone may. `noSwitch` for a thing with nothing to turn off, `unknownThing` and
+`tooFast` as above. A server older than it answers `404` with no `code`.
+
+### `POST /v1/roam`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "tab": "…", "start": true, "pose": { "x": 6.2, "z": 3.1,
+"heading": 1.57, "doing": { "kind": "sit", "target": "item.7" }, "carry": 9 } }` → `200 { "protocol": 1, "now": <ms>,
+"roamers": [ { "id": "bkader", "x": 6.2, "z": 3.1, "heading": 1.57, "doing": { "kind": "sit", "target": "item.7",
+"since": <ms> }, "carry": 9, "at": <ms> } ], "carry": true }`. One exchange of [walking about](#walking-about).
+
+- `tab`: 1 to 64 characters, a mark the page made for itself. Of two windows of one person the one that sent
+  `start` last walks; the other is answered `"taken": true`, and what it said is not kept.
+- `pose`: where the caller's figure is, on the floor of the office: `x` from the desks' left wall and on into the
+  lounge, `z` from the back wall, in metres; `heading` in radians. `doing` is what it does and where, two words of
+  at most 96 characters the server does not know, and `carry` the number of the thing in its hands. Absent when the
+  page only asks who walks; `"end": true` instead when the figure is back at its desk.
+- `roamers`: everyone who walks about, in the order of their ids, the caller included; `at` is when it last
+  changed on the server's clock, `doing.since` when it began. Someone not heard of for 15 seconds is no longer in it.
+- `carry` beside it: whether everyone may carry the office's things.
+
+A thing is in one person's hands at a time. A `carry` the caller may not have (someone else carries it, it is put
+away, or the admin leaves carrying to the buyer) is left out of their entry, by which their app knows to let go of
+it. Nothing of it is on disk. `403` with `unknownInstall` and `banned` as elsewhere; a server older than it answers
+`404` with no `code`.
 
 ### `POST /v1/interact`
 
@@ -691,7 +770,8 @@ is dressed for the New Year, people build snowmen on the desks' floor together; 
 dress anyone's. `action` is one of:
 
 - `roll` with `x`, `z` and `r`: a new snowman of one ball of radius `r`, rolled at `x`, `z`; the caller is
-  its `by`. The office holds 40 snowmen at most: a roll past that melts the snowman of one ball with
+  its `by`. With `onto` as well, the ball goes on snowman `onto` instead, as `stack` would put it, in one
+  request (`tooTall`, `unknownSnowman`). The office holds 40 snowmen at most: a roll past that melts the snowman of one ball with
   nothing on it that has stood unchanged the longest, and when every one has been stacked or dressed it
   is `snowFull`.
 - `move` with `id`, `x` and `z`: the snowman stands at `x`, `z` now; its balls keep the places they were
@@ -702,6 +782,9 @@ dress anyone's. `action` is one of:
   `tooTall`; `id` equal to `onto` is `400`.
 - `decorate` with `id`, `part` (`eyes`, `nose`, `scarf` or `hat`) and `on`: puts the part on, or with
   `on` false takes it off.
+- `plow`: sends the snow plough out for everyone. `plowBusy` within five minutes of the last time.
+
+The answer has the presence answer's `plow` beside `snowmen`.
 
 `x` is from 0 to 40 and `z` from 0 to 240, in the frame of a thing placed with `"floor": "office"`, and `r`
 from 0.06 to 0.32, all finite numbers; `id` and `onto` positive integers; `on` true or false. The server
@@ -717,10 +800,33 @@ only when something did.
 | `404` | `unknownSnowman` | No snowman has `id` (or `onto`) |
 | `409` | `tooTall` | The stack would have more than three balls |
 | `409` | `snowFull` | As above |
+| `409` | `plowBusy` | As above |
 
 The checks come in that order, and a refused request counts against no limit. Snowmen are kept in memory
-only and never written to the data file, so they cost nothing to save; everyone sees a change at their
-next presence. A server older than snowmen answers `404` with no `code`.
+only and never written to the data file, so they cost nothing to save; everyone sees a change at once
+(`room`, see `POST /v1/chat/wait`). A server older than snowmen answers `404` with no `code`.
+
+### `POST /v1/board`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "action": "write", "board": 12, "text": "…", "pen": "blue" }`
+→ `200 { "protocol": 1, "board": { … } }`, the whiteboards as a presence answer has them. `action` is one of:
+
+- `write` with `board` (the number of a whiteboard that stands in the office), `text` and `pen` (`black` when
+  absent, `blue`, `red` or `green`): a note of 1 to 80 characters on one line. Control, invisible and
+  direction-changing characters are taken out and runs of blanks made one, as in the chat.
+- `erase` with `id`: wipes a note off. Its writer may, and whoever bought the whiteboard, and an admin of the
+  office, whose doing it goes to the person's list of acts; anyone else gets `notYours`.
+- `report` with `id`: the caller no longer sees the note. Reported by two people, nobody does, until the
+  admin keeps it or removes it. Reporting it again, or one's own, does nothing.
+
+What keeps it kind: a note is always shown with its writer's name; one person writes at most one note in ten
+seconds, ten an hour and three on one whiteboard, and reports at most ten an hour (`tooFast`, `tooManyNotes`);
+someone the admin muted does not write (`muted`), and the notes of someone closed out are not shown; a note
+with a word of the server's list or the admin's own is refused (`badWords`), compared word by word from its
+beginning, so an ordinary word that only contains one is fine, also when its letters are set apart, stretched
+or written with signs; and the words of a hidden note cannot be written again. Notes wipe themselves after
+seven days. They belong to their whiteboard: carried it takes them along, put away they wait with it, and they
+go when it is gone. A server older than this answers `404` with no `code`.
 
 ### `POST /v1/leave`
 
@@ -745,7 +851,7 @@ runs the office: the room with names, everything of every person, and a way to s
 | `GET` `POST /admin/login`, `POST /admin/logout` | The login form and the way out |
 | `POST /admin/act` | One act on one person (below) |
 | `POST /admin/rules` | The daily ceiling, the oldest app that counts, and whether what is spent at a computer nobody is at counts (`dailyCap`, `minApp`, `countsUnattended` `1` for a ticked box) |
-| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`; `talkMinutes`: once in how many minutes they say something, 0 to 240, what is set when it is missing), and whether people may send each other gifts (`gifts` `1` for a ticked box) and whether there is a music box (`music`, the same) |
+| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`; `talkMinutes`: once in how many minutes they say something, 0 to 240, what is set when it is missing), and whether people may send each other gifts (`gifts` `1` for a ticked box) whether there is a music box (`music`, the same) and whether everyone may carry the office's things (`carry`, the same) |
 | `GET /admin/music` | The songs of the music box, a form that adds one, and what plays and waits. `link`, `title`, `artist` and `length` in the query fill the form (**Düzenle**, or a song that was refused) |
 | `POST /admin/music/song` | Adds a song, or changes the one of the same video: `link` (a YouTube address or a video's id), `title`, `artist` (1 to 80 characters each) and `length` (`3:45`, from `0:10` to `30:00`) |
 | `POST /admin/music/remove` | Takes a song out of the box (`song`: its id) |
@@ -755,6 +861,8 @@ runs the office: the room with names, everything of every person, and a way to s
 | `POST /admin/campaigns/switch`, `POST /admin/campaigns/remove` | Turns a campaign on or off (`id`, `on`), or deletes it (`id`) |
 | `GET /admin/foosball` | The foosball table: whether people may play, who gets a share of the coins and how much, and what it has brought so far |
 | `POST /admin/foosball` | Saves these |
+| `GET /admin/board` | The whiteboards (**Beyaz tahta**): whether people may write, the admin's own words that do not go on them, and every note with who wrote it, when and who reported it, the reported ones first |
+| `POST /admin/board` | `do` is `rules` (`on`, and `words`, one a line, at most 300), `remove` or `keep` with the note's `id` (keeping clears its reports, so everyone sees it again), or `wipe` for every note |
 | `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
 | `POST /admin/password` | A new admin password, with the current one |
 
@@ -844,9 +952,10 @@ gives something away, or both.
   campaign to 0 but gives them no freebie twice; **Forget the person** forgets both. Taking a thing back
   *with* the tokens returns its full price, also when it was bought cheaper.
 
-**The season, the visitor, the gifts and the music box** are kept in `office.json` as `scene`:
-`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18, "talkMinutes": 10 }, "gifts": true, "music": true }`,
-the defaults while nothing was saved (a `scene` without `gifts` or `music` means on). With gifts off nobody can send
+**The season, the visitor, the gifts, the music box and carrying** are kept in `office.json` as `scene`:
+`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18, "talkMinutes": 10 }, "gifts": true, "music": true, "carry": true }`,
+the defaults while nothing was saved (a `scene` without `gifts`, `music` or `carry` means on). With carrying off
+only the one who bought a thing moves it. With gifts off nobody can send
 one and the presence answer has no `gifts`, so the robot and its dock are gone from the room. With the music box off the
 presence answer has no `music`, the box is gone from the room, the song that plays stops everywhere at the
 next presence, and who put on a song that had not started has their coin back. `auto` dresses the room for New Year from 15 December to 6 January of
@@ -1140,7 +1249,12 @@ that has no `office-server-v<ver>` yet.
 - The office's things: `BUY_OFFICE_ROOM_ITEM { item, place }` and `PLACE_OFFICE_ROOM_ITEM { id, place | null }`
   pass the choice on and answer the view, with `bought` (the new thing's number) after a purchase and
   `refused` and `reason` as the shop's. The view's `roomItems` is the server's list as it sent it, null
-  until a server that keeps them answers.
+  until a server that keeps them answers. `SWITCH_OFFICE_ROOM_ITEM { id, on }` turns one on or off the same way
+  (`noRoaming` when the server answered 404 with no code).
+- Walking about: `ROAM_IN_OFFICE { tab, start?, pose?, end? }` passes one exchange on and answers what the server
+  did (`now`, `roamers`, `carry`, `taken`), never the view, or `{ refused, reason }` (`noRoaming` when the server
+  answered 404 with no code). It is asked some ten times a second while someone walks, so it changes nothing of the
+  view and is not logged. The view's `roam` is the presence's.
 - Interactions: `INTERACT_IN_OFFICE { kind, target }` answers `{ interaction }`, the interaction as the
   server keeps it, which also goes to every window in `OFFICE_CHAT`; or `{ refused, reason }` (`tooFast`,
   `unknownInstall`, and `noInteractions` when the server answered 404). `OFFICE_CHAT`'s `messages` hold
@@ -1160,14 +1274,19 @@ that has no `office-server-v<ver>` yet.
   answered 404 with no code). `EXCHANGE_OFFICE_FOOSBALL_FRAME { match, after?, frame?, score?, over? }` answers
   only what the server answered. The core tells of a new invitation with an OS notification unless an Office
   page has the focus.
+- The whiteboard: `USE_OFFICE_BOARD { action, board?, text?, pen?, id? }` checks only the shape of each field
+  (`action` one of `write`, `erase`, `report`) and answers the view with the server's `board` kept at once, or
+  with `refused` and `reason` (the codes of `/v1/board`, and `noBoards` when the server answered 404 with no
+  code). The view's `board` is the presence answer's as it sent it, null while the server sends none. A
+  paired device may send it.
 - Snowmen: `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }` checks only the shape of
-  each field (`action` one of `roll`, `move`, `stack`, `decorate`; `x`, `z`, `r` finite numbers; `id`,
+  each field (`action` one of `roll`, `move`, `stack`, `decorate`, `plow`; `x`, `z`, `r` finite numbers; `id`,
   `onto` positive whole numbers; `part` text; `on` true or false), passes the fields given on as they came
   (a null one as if absent) and answers the view with the server's `snowmen` kept at once, or with
   `refused` and `reason` (the codes of `/v1/snowman`, and `noSnowmen` when the server answered 404 with no
   code); it fails with an error for a field of the wrong shape and while the office is not connected. The
-  view's `snowmen` is the presence answer's list as it sent it, null while the server sends none (a room not
-  dressed for the New Year, or a server from before snowmen). A paired device may send it.
+  view's `snowmen` and `plow` are the presence answer's as it sent them, null while the server sends none (a
+  room not dressed for the New Year, or a server from before them). A paired device may send it.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
   `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
@@ -1214,7 +1333,9 @@ that has no `office-server-v<ver>` yet.
 ## The room
 
 Three.js with an orthographic camera at an isometric angle, low-poly and soft: pastel colours, rounded
-shapes, soft shadows. Each person has a desk segment in their own colour, a chair, a monitor and a
+shapes, soft shadows. The floor is laid with wooden boards, the walls are panelled to the window sills, bordered rugs lie
+under the desks with pendant lamps over them, and a string of lights hangs along the back wall
+(`room/dressing.ts`; laid out from the room's size alone, so it is the same on every computer). Each person has a desk segment in their own colour, a chair, a monitor and a
 character whose skin, hair, shirt and desk colour follow from their id, so everyone keeps their look on
 every computer, until they choose one: then their figure wears their `look` and the desk, chair and mug
 keep the colours of their id. A woman's figure is a little narrower, with lashes and lips; a man's a little
@@ -1359,9 +1480,10 @@ someone else said since, and says so to a screen reader. Whether it is open is k
 ### Doing something in the room
 
 A click (a press that moves less than 6 pixels and lets go within 0.7 seconds, so a pan is never a click)
-on a window, the water cooler, one of the two big plants in the corners or a thing in the lounge opens a
-small menu there (`RoomMenu`): **Look outside**, **Drink water** or **Water the plant**, and for the user's
-own thing in the lounge **Move** and **Put away**. The pointer becomes a hand over what can be clicked.
+on a window, the water cooler, one of the two big plants in the corners or a thing of the office opens a
+small menu there (`RoomMenu`): **Look outside**, **Drink water** or **Water the plant**, for everything else what one
+does with it and **Carry**, which get the user's figure up to do it ([Walking about](#walking-about)), and for the
+user's own thing **Move** and **Put away**. The pointer becomes a hand over what can be clicked.
 While the office is not connected, the user is not in the room, or a thing is being placed or the desk
 arranged, the item is shown dimmed with the reason.
 
@@ -1375,6 +1497,53 @@ server's `at`, the chair and the room, so every computer shows the same figure a
 hears of it only after it began shows it only when it next draws the room afresh, never with a jump. A
 second thing the person asked for waits until the first is over, and a wander of the room's own under way
 then is let finish first. It works whatever the person's state: a working figure gets up too.
+
+### Walking about
+
+**Walk around** in the room's corner (or a use in a thing's menu) gets the user's figure up beside its chair, and
+the camera comes in behind it (`room/chase.ts`): it follows, a drag looks around, the wheel goes nearer and
+further, and what stands between it and the figure is drawn see-through (`room/seeThrough.ts`).
+
+| Key | What it does |
+|------|------|
+| `W` `A` `S` `D`, the arrows | Walk, as the camera looks; `Shift` runs |
+| `E` | Uses what is in reach, and ends what the figure does |
+| `G` | Takes up what is in reach, and puts down what is carried |
+| `Q` `R` | Turn what is carried, 15° a press |
+| `1` to `4` | Wave, dance, clap, cheer |
+| `Esc` | Ends what the figure does; else puts what is carried back where it stood; else goes back to the desk |
+
+A click on the floor walks there and a click on a thing goes to it and uses it, so everything works without the
+keys, as it does with the buttons of the bar at the foot of the room (`WalkBar`), which also names what is in reach
+over the thing itself. The keys are the page's own only while the user walks and nothing else has them: not while
+they type in the chat bar or a menu, a list or a dialog is open. The figure goes back to its desk by itself after
+ten minutes without a key or a click, and when the user opens the Shop or the Figure tab, or the room stands still.
+
+What is in the way (`room/roam.ts`) is what the room draws: the walls, the desks with their chairs, the shelf, the
+cooler, the plants, the gift robots' pad, the tree, snowmen and every thing of the office but the rug; an arc lamp only
+by its foot. The figure is a circle of 24 cm that slides along them, and a click's way around them is found on a
+grid. Someone sitting at their desk is in nobody's way, and two who walk pass through each other.
+
+Every thing has a use (`room/uses.ts`, and a test fails when the shop sells one without): seats are sat in, one
+person a seat, the rocking chair rocks, the piano is played, a book is read at a bookcase, one writes on the
+whiteboard, plays at the arcade machine, feeds the fish, dances at the jukebox, warms up at the fire, stretches on
+the rug, has a coffee at the coffee table, waters a plant and checks the server rack; lamps and the fire turn on
+and off. The room's own things have theirs: windows, the cooler, the corner plants, the bookshelf, the poster, the
+clock, the tree and the gift robots. The music box, a foosball table, a snowman and a person open what a click from
+outside opens. What only looks like something (a book, a game, a coffee) is a gesture of the figure
+(`room/gestures.ts`) and costs, earns and stores nothing.
+
+A thing is carried in front of the figure, above the floor, and its outline on the floor shows where it would
+stand: in the lounge beside what stands there (`settleLounge`), among the desks at the nearest free spot, by the
+rules of [placing](#the-lounge-and-the-offices-things). Put down (`PLACE_OFFICE_ROOM_ITEM`), it stands there for
+everyone. In someone's hands it is on every computer in their hands, and nobody else can move it. What a walk that
+ends another way still carries (the page closed, the app lost) stands where it stood, since nothing was saved.
+
+The user's own figure moves on their computer at once. What the server passes on of the others (`roamLink.ts`,
+`room/Roaming.ts`) is drawn 0.32 seconds late, between the two places it is known at, so it glides; the page asks
+some eleven times a second while the user walks, seven while someone else does, rarely while its window is hidden,
+and not at all while nobody walks, which the presence tells it. A figure whose walk is over goes back to its chair
+by itself on every computer. While the room stands still nobody walks in it: everyone is drawn at their desk.
 
 ### The music box
 
@@ -1521,17 +1690,21 @@ At New Year snow also lies on the floor among the desks (`room/snowfall.ts`, dra
 `room/snowField.ts`), in cells of 20 centimetres: deep and white outside the walkways (along the walls,
 under the windows, in front of the last row; drifting a little deeper against the walls), a thin grey
 trodden layer among the desks inside them, and none under a desk, the bookshelf, the cooler, a plant, the
-gift robots' pad or a thing for the office. On the walkways it builds up from nothing to half the depth
-of the deep snow between two runs of the plough.
+gift robots' pad or a thing for the office. On the walkways it builds up, in the quarter of an hour after the
+plough went by, to three quarters of the depth of the deep snow, and there it is in the way: whoever walks
+about goes slower the deeper it lies.
 
 The plough is a small orange robot on tracks, with a wide blade, a lit visor and a turning beacon, that
-waits on a striped pad by the middle of the back wall. Every five minutes of the server's clock it sets
-out at half a metre a second (a long way faster, so a run takes at most four minutes): down the right
-walkway, across the front one, up the left one and along the back one, then across every walkway between
-the rows, and back to its pad, where it turns to face the room. Its blade clears a lane as wide as a
-walking figure needs, and snow heaps up on the blade as it goes. Each cell of a walkway knows when in a run
-the plough last passes it, so the depth of every cell, and where the plough is, follow from the server's
-clock alone: every computer shows the same snow and the plough at the same place, and none of it is sent.
+waits on a striped pad by the middle of the back wall until someone sends it out, with a click on it or
+**Have the walkways cleared** in its menu, or E beside it while they walk about (`BUILD_OFFICE_SNOWMAN` `plow`, once in five minutes for the whole
+office). It goes at half a metre a second (a long way faster, so a run takes at most four minutes): down the
+right walkway, across the front one, up the left one and along the back one, then across every walkway between
+the rows, and back to its pad, where it turns to face the room. Its blade clears a lane as wide as a walking
+figure needs, where people then walk at their full pace, and snow heaps up on the blade as it goes. What it
+brought lies as a heap beside its pad for an hour, and a big snowball can be taken from it. Each cell of a
+walkway knows when in a run the plough last passes it, so the depth of every cell, and where the plough is,
+follow from the two starts the server tells (`plow.start` and `plow.before`), from where snowballs were pushed
+(`plow.trail`) and from its clock: every computer shows the same snow and the plough at the same place.
 
 The snow the plough never clears is for snowmen, which the office server keeps while the office is
 dressed for New Year (`snowmen` in the presence answer, read by `readSnowmen` in `room/snowman.ts`; a
@@ -1542,6 +1715,11 @@ server before snowmen sends none, and then the snow is only drawn):
   across its radius, and stops growing where the snow around has no room for it. Letting go asks the server
   for it (`BUILD_OFFICE_SNOWMAN` `roll`, the place on the desks' floor and the radius); Escape drops it. The
   snow is gone where a ball was rolled.
+- **Pushing a ball.** Whoever walks about presses F where snow lies, or takes a ball from the plough's heap,
+  and pushes it along in front of them: it gathers the snow it rolls over, more of it where it is deep, up to
+  32 centimetres, and leaves a bare trail. Everyone sees the ball and its trail (the walk's `doing` `roll` with
+  the ball's size, which the server keeps as the trail). F again puts it down as a new snowman, or beside
+  another one, which has a ring then, on top of it (`roll` with `onto`); Escape drops it.
 - **Stacking.** A ball or a snowman taken by the mouse moves with it, held where it was taken; let go on
   another one (a ring shows which), it goes on top of it (`stack`, the larger ball at the bottom), three
   balls at most. Let go on free deep snow, it stands there (`move`); anywhere else, it goes back.
@@ -1550,8 +1728,21 @@ server before snowmen sends none, and then the snow is only drawn):
   balls has stick arms.
 
 What the user does shows at once and stays until the server's answer; a refusal (no room for another
-snowman, too tall, melted, no longer New Year, too many at once, or a server older than snowmen) is a
+snowman, too tall, the plough was just out, melted, no longer New Year, too many at once, or a server older than snowmen) is a
 toast, and the snowman goes back as the server has it. Anyone in the room may build, a muted person too.
+
+### The whiteboard
+
+A whiteboard someone bought for the office is written on. A click on it, or E beside it while the user walks
+about, opens it (`WhiteboardDialog`): every note in handwriting and its pen's colour, with who wrote it and
+when, a box for a new one with four pens and a count, and on each note a bin (one's own, or on one's own
+whiteboard) or a flag that reports it. In a corner no figure can get into it opens all the same. While it is
+open the figure that walked there stands writing.
+
+The notes stand on the board in the room as well (`room/whiteboard.ts`, drawn on a canvas in two columns, the
+letters as large as they fit), so everyone who looks at it reads them, by day and at night. What a refusal
+means is said under the box, and what was typed stays. With a server from before it, or with writing turned
+off, the whiteboard is only written at as a gesture, as before.
 
 ### Campaigns in the shop
 
@@ -1599,8 +1790,9 @@ screen shows the floor, and Escape cancels. In the lounge its outline, turned, s
 stays within the server's limits, in centimetres and thousandths of a radian as it is sent.
 **Buy** buys it there (`BUY_OFFICE_ROOM_ITEM`), with the price and what is left shown above; for a thing
 the user owns already **Save** moves it (`PLACE_OFFICE_ROOM_ITEM`). The user's own things are listed above
-the catalogue with **Move** and **Put away**, or **Place** for one put away. Only the one who bought a thing
-can move it or put it away; the server refuses anyone else. A plant bought for the office can be watered
+the catalogue with **Move** and **Put away**, or **Place** for one put away. Anyone can carry a thing to another
+place while they [walk about](#walking-about), unless the admin leaves that to its buyer; only the one who bought it
+can put it away, and the server refuses anyone else. A plant bought for the office can be watered
 like the corner plants, the aquarium's fish swim, the jukebox and the arcade machine blink, and the lamps
 light up in the evening.
 

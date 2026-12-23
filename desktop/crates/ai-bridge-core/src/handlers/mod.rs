@@ -928,6 +928,12 @@ pub fn register_all(router: &mut Router) {
             MessageType::BUILD_OFFICE_SNOWMAN,
             office::build_office_snowman,
         )
+        .register(MessageType::USE_OFFICE_BOARD, office::use_office_board)
+        .register(MessageType::ROAM_IN_OFFICE, office::roam_in_office)
+        .register(
+            MessageType::SWITCH_OFFICE_ROOM_ITEM,
+            office::switch_office_room_item,
+        )
         .register(
             MessageType::INTERACT_IN_OFFICE,
             office_chat::interact_in_office,

@@ -44,8 +44,8 @@
   },
   "room": {
     "label": "Ofis odası",
-    "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Oraya gitmek için bir pencereye, su sebiline ya da saksıya tıklayın.",
-    "hintMusic": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Oraya gitmek için bir pencereye, su sebiline ya da saksıya, şarkı seçmek için müzik kutusuna tıklayın.",
+    "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Neler yapabileceğinizi görmek için bir şeye tıklayın.",
+    "hintMusic": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Neler yapabileceğinizi görmek için bir şeye, şarkı seçmek için müzik kutusuna tıklayın.",
     "reset": "Görünümü sıfırla",
     "turnLeft": "Sola döndür",
     "turnRight": "Sağa döndür",
@@ -61,6 +61,86 @@
     "notConnected": "Ofis şu anda bağlı değil.",
     "notInRoom": "Henüz odada değilsiniz.",
     "busy": "Önce yerleştirmeyi ya da düzenlemeyi bitirin."
+  },
+  "walk": {
+    "start": "Ofiste gez",
+    "startTitle": "Kalkıp ofiste gezin: oradaki her şeyi kullanın, eşyaları başka yere taşıyın",
+    "still": "Oda hareketsiz olduğu için kimse yürümüyor. Kalkmak için odayı yine de oynatın.",
+    "label": "Ofiste gezinti",
+    "hint": "WASD ya da ok tuşlarıyla yürüyün, Shift ile koşun. Bir şeye gitmek için tıklayın, çevreye bakmak için sürükleyin.",
+    "stop": "Masama dön",
+    "stopTitle": "Figürünüz masasına döner (Esc)",
+    "getUp": "Kalk",
+    "finish": "Bitir",
+    "carry": "Taşı",
+    "carrying": "Elinizde: {{item}}",
+    "putDown": "Bırak",
+    "putBack": "Yerine geri koy",
+    "turnLeft": "Sola çevir (Q)",
+    "turnRight": "Sağa çevir (R)",
+    "alone": "Bu gezintiyi yalnızca siz görüyorsunuz: ofis sunucusu daha eski.",
+    "elsewhere": "Artık başka bir pencerede geziyorsunuz.",
+    "blocked": "Oraya giden bir yol yok.",
+    "taken": "Orada zaten biri oturuyor.",
+    "noPlace": "Buraya sığmıyor. Biraz ötesini deneyin.",
+    "emotes": {
+      "label": "Hareketler",
+      "title": "{{name}} ({{key}})",
+      "wave": "El salla",
+      "dance": "Dans et",
+      "clap": "Alkışla",
+      "cheer": "Sevin"
+    },
+    "menus": {
+      "jukebox": "Şarkı seç",
+      "foosball": "Langırt oyna",
+      "snowman": "Süsle",
+      "person": "Selam ver",
+      "home": "Masana otur",
+      "board": "Tahtayı oku ve yaz"
+    },
+    "uses": {
+      "sit": "Otur",
+      "rock": "Sallanan koltuğa otur",
+      "piano": "Piyano çal",
+      "stretch": "Halıda esne",
+      "coffee": "Kahve iç",
+      "write": "Tahtaya yaz",
+      "read": "Kitap oku",
+      "warm": "Isın",
+      "switchOn": "Yak",
+      "switchOff": "Söndür",
+      "feed": "Balıkları besle",
+      "dance": "Dans et",
+      "arcade": "Oyun oyna",
+      "check": "Sunuculara bak",
+      "water": "Saksıya su ver",
+      "watch": "Dışarıyı izle",
+      "drink": "Su iç",
+      "look": "Yakından bak",
+      "pat": "Robotu sev",
+      "cheer": "Ağacın başında sevin",
+      "wave": "El salla",
+      "clap": "Alkışla",
+      "call": "Yolları temizlet",
+      "roll": "Büyük bir kar topu yap"
+    },
+    "refused": {
+      "carried": "Onu şu anda başka biri taşıyor.",
+      "notYours": "Ofis yöneticisi bir eşyayı yalnızca satın alanın taşımasına izin veriyor.",
+      "noSwitch": "Orada açılıp kapanan bir şey yok.",
+      "tooFast": "Kısa sürede çok fazla işlem yapıldı. Biraz bekleyip yeniden deneyin.",
+      "noRoaming": "Bu ofis sunucusu bunun için fazla eski, o yüzden saklayamıyor."
+    },
+    "roll": "Kar topu",
+    "rollTitle": "Önünüzde kar topu yuvarlayın: karda büyür (F)",
+    "ball": "Kar topu",
+    "ballSize": "Kar topunun büyüklüğü",
+    "putBallDown": "Yere bırak",
+    "stackBall": "Üstüne koy",
+    "dropBall": "Dağıt",
+    "noSnowHere": "Burada yeterince kar yok. Duvar kenarlarını ya da masaların arasını deneyin.",
+    "noStand": "Kardan adam burada duramaz. Topu yoldan çıkarıp masalardan uzağa götürün."
   },
   "menu": {
     "person": "{{name}}",
@@ -96,7 +176,7 @@
     }
   },
   "snow": {
-    "hint": "Kar topu yuvarlamak için karın üzerine basılı tutun, üst üste koymak için bir topu diğerinin üzerine sürükleyin, süslemek için bir topun üzerine basılı tutun. Kaydırmak için sürükleyin, döndürmek için sağ tuşla sürükleyin.",
+    "hint": "Kar topu için kara basılı tutun ya da gezerken F'ye basın.",
     "menuLabel": "Kardan adam",
     "ball": "Kar topu",
     "snowman": "Kardan adam",
@@ -108,15 +188,17 @@
       "scarf": "Kaşkol",
       "hat": "Şapka"
     },
-    "stackHint": "Daha uzun olması için başka bir kar topunun üzerine sürükleyin",
+    "stackHint": "Yükseltmek için başka bir kar topunun üstüne sürükleyin ya da gezinirken yanına bir top yuvarlayın",
     "refused": {
       "snowFull": "Ofiste şu an yeni bir kardan adama yer yok.",
       "tooTall": "Bir kardan adam en çok üç kar topu yüksekliğinde olabilir.",
       "unknownSnowman": "Bu kardan adam erimiş.",
       "noSnow": "Kar kalktı: ofis artık yılbaşı için süslü değil.",
       "tooFast": "Kısa sürede çok fazla işlem yapıldı. Biraz bekleyip yeniden deneyin.",
-      "noSnowmen": "Bu ofis sunucusu kardan adamlardan eski, bu yüzden kardan adam yapılamıyor."
-    }
+      "noSnowmen": "Bu ofis sunucusu kardan adamlardan eski, bu yüzden kardan adam yapılamıyor.",
+      "plowBusy": "Kar küreme robotu şu anda çalışıyor ya da yeni döndü. Biraz sonra yeniden deneyin."
+    },
+    "plowBy": "En son {{name}} gönderdi"
   },
   "motion": {
     "stillWindows": "Oda hareketsiz: Windows'ta animasyon efektleri kapalı.",
@@ -397,7 +479,7 @@
     "moveTitle": "Taşınıyor: {{name}}",
     "hint": "Eşya masaların arasında boş bir yerde başlar. Sağ duvarın ya da son sıranın ötesine sürüklerseniz veya Oturma köşesi'ni seçerseniz ofis ona yer açmak için büyür. Döndürmek için odanın üstünde tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla).",
     "roomHint": "Eşyayı masaların arasında sürükleyin; ofisi büyütmek için bir duvarın ötesine taşıyın. Döndürmek için tekerleği çevirin.",
-    "everyone": "Ofisteki herkes görür. Yalnızca siz taşıyabilir ya da kaldırabilirsiniz.",
+    "everyone": "Ofisteki herkes görür. Yalnızca siz kaldırabilirsiniz.",
     "notConnected": "Ofis şu anda bağlı değil. Bağlantı gelince yeniden deneyin.",
     "where": "Nerede duracak",
     "office": "Masaların arası",
@@ -678,7 +760,7 @@
     }
   },
   "roomShop": {
-    "hint": "Ofis için alınan eşyalar masaların arasında ya da yanlarındaki oturma köşesinde durur. Herkes görür; bir eşyayı yalnızca onu alan kişi taşıyabilir.",
+    "hint": "Ofis için alınan eşyalar masaların arasında ya da yanlarındaki oturma köşesinde durur. Herkes görür ve taşıyabilir; bir eşyayı yalnızca onu alan kişi kaldırabilir.",
     "noRoom": "Bu ofis sunucusu henüz ofis için eşya satmıyor.",
     "yours": "Ofisteki eşyalarınız",
     "standing": "Ofiste",
@@ -773,6 +855,44 @@
       "banned": "Bir ofis yöneticisi ofisi size kapattı.",
       "adminOnly": "Bunu yalnızca ofis yöneticisi giyebilir.",
       "other": "Ofis sunucusu kabul etmedi."
+    }
+  },
+  "whiteboard": {
+    "title": "Beyaz tahta",
+    "close": "Beyaz tahtayı kapat",
+    "open": "Tahtayı oku ve yaz",
+    "subtitle_one": "Ofisteki herkes okur, yazdığınızın yanında adınız görünür. Bir not {{count}} gün kalır.",
+    "subtitle_other": "Ofisteki herkes okur, yazdığınızın yanında adınız görünür. Bir not {{count}} gün kalır.",
+    "empty": "Tahta boş. İlk notu siz yazın.",
+    "you": "Siz",
+    "placeholder": "Herkes için bir şey yazın",
+    "write": "Yaz",
+    "pen": "Kalem",
+    "pens": {
+      "black": "Siyah",
+      "blue": "Mavi",
+      "red": "Kırmızı",
+      "green": "Yeşil"
+    },
+    "rules": "Nazik olun: kimin ne yazdığını yönetici görür, iki kişinin bildirdiği not kaybolur.",
+    "erase": "Sil",
+    "eraseOf": "Sil: {{text}}",
+    "report": "Bildir",
+    "reportOf": "{{name}} adlı kişinin notunu bildir",
+    "reported": "Bildirildi",
+    "reportedOf": "{{name}} adlı kişinin notu bildirildi",
+    "refused": {
+      "badWords": "Bu sözcük tahtaya yazılamaz. Başka türlü yazın.",
+      "tooFast": "Yeni bir not için biraz bekleyin.",
+      "tooManyNotes_one": "Tahtalarda zaten {{count}} notunuz var. Önce birini silin.",
+      "tooManyNotes_other": "Tahtalarda zaten {{count}} notunuz var. Önce birini silin.",
+      "boardFull": "Bu tahta dolu. Bir not silinince ya da eskiyince yer açılır.",
+      "muted": "Ofis yöneticisi sizi susturdu, tahtaya yazamazsınız.",
+      "noBoard": "Bu beyaz tahta artık ofiste değil.",
+      "unknownNote": "Bu not zaten silinmiş.",
+      "boardOff": "Ofis yöneticisi tahtaya yazmayı kapattı.",
+      "notYours": "Bir notu yalnızca yazan ya da yönetici silebilir.",
+      "noBoards": "Bu ofis sunucusu daha eski, tahtalarına yazılamıyor."
     }
   }
 }

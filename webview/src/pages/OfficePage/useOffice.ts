@@ -6,6 +6,7 @@ import { isCopy } from './room/deskKeys';
 import type { DeskSpot } from './room/deskSpots';
 import type { DeskPlace } from './room/places';
 import type { SnowAction } from './room/snowman';
+import type { BoardAction } from './room/whiteboard';
 
 export interface OfficeChange {
   enabled?: boolean;
@@ -49,8 +50,10 @@ export interface UseOffice {
   arrange: (arrangement: Record<string, { x: number; z: number; turn: number }>) => Promise<ShopOutcome>;
   /** Buy a thing for the office, standing at `place` in the lounge. */
   buyRoomItem: (item: string, place: { x: number; z: number; turn: number }) => Promise<ShopOutcome>;
-  /** Stand one of the user's things in the lounge at `place`, or with null put it away. */
+  /** Stand a thing of the office at `place`, or with null put one of the user's own away. */
   placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
+  /** Turn a lamp or the fireplace of the office on or off for everyone. */
+  switchRoomItem: (id: number, on: boolean) => Promise<ShopOutcome>;
   /** Send `item`, a gift of the shop, to the person `to`, paid with the user's tokens. */
   sendGift: (to: string, item: string) => Promise<ShopOutcome>;
   /** Buy one coin, for the office's music box or its foosball table, with the user's tokens. */
@@ -61,6 +64,8 @@ export interface UseOffice {
   askFoosball: (type: FoosballRequest, payload: { table: number; to?: string } | { match: number }) => Promise<ShopOutcome>;
   /** Roll a snowball, move a snowman, put one on another or dress one up. */
   buildSnowman: (action: SnowAction) => Promise<ShopOutcome>;
+  /** Write a note on a whiteboard, wipe one off or report one. */
+  askBoard: (action: BoardAction) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -154,6 +159,11 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
+  const switchRoomItem = useCallback(
+    (id: number, on: boolean) => shop(MessageType.SWITCH_OFFICE_ROOM_ITEM, { id, on }),
+    [shop],
+  );
+
   const sendGift = useCallback(
     (to: string, item: string) => shop(MessageType.SEND_OFFICE_GIFT, { to, item }),
     [shop],
@@ -172,5 +182,10 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, askFoosball, buildSnowman };
+  const askBoard = useCallback(
+    (action: BoardAction) => shop(MessageType.USE_OFFICE_BOARD, { ...action }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, switchRoomItem, sendGift, buyCoin, playSong, askFoosball, buildSnowman, askBoard };
 }

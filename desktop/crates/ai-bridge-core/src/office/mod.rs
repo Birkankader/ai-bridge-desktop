@@ -19,6 +19,9 @@
 //! The same coin plays a game at the office's foosball table ([`foosball`]).
 //! While the room is dressed for the New Year the user builds snowmen
 //! with everyone (`snowman`); the server keeps them in memory, and the app keeps its list as it came.
+//! Who walks about the office freely and where, the page and the server tell each other through
+//! [`roam`] several times a second; nothing of it is kept here. A note on a whiteboard goes through
+//! [`board`]; the server keeps the notes and the rules against abuse.
 //!
 //! While the user lets it (`shareStatus`, absent means on), a presence also says whether they are away
 //! from the computer and what their calendar holds now, as [`desk`] reads them from Windows and
@@ -31,10 +34,12 @@
 //! rewritten until the user changes something. Turning the office off, or moving to another server,
 //! sends `leave`, and the server forgets this install.
 
+pub mod board;
 pub mod chat;
 pub mod desk;
 pub mod foosball;
 pub mod identity;
+pub mod roam;
 pub mod usage;
 
 use crate::paths::Paths;
@@ -68,6 +73,9 @@ const MAX_BODY: usize = 4 * 1024 * 1024;
 const LEAVE_TRIES: u32 = 10;
 /// A flip of the working state waits this long, so a turn that ends as the next starts is one change.
 const SETTLE: Duration = Duration::from_millis(1500);
+/// The least between two rounds the room itself asked for: when many people do something at once, each
+/// app asks the server for the room twice a second at most, not once for each of them.
+const ROOM_EVERY: Duration = Duration::from_millis(500);
 const BAD_URL: &str =
     "The office server's address must be a full address such as http://office.example:7420.";
 const NOT_CONNECTED: &str = "The office is not connected, so nothing can be bought now.";
@@ -253,6 +261,15 @@ struct Inner {
     /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
     /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
     snowmen: Value,
+    /// When the snow plough was last sent out (`{ start?, by? }`) as the server sent it; null when it
+    /// sends none: no snow, or a server from before one could send it.
+    plow: Value,
+    /// The notes on the whiteboards (`{ maxChars, maxNotes, maxEach, days, notes }`) as the server sent
+    /// them; null from a server without them, or one whose admin turned writing off.
+    board: Value,
+    /// Who walks about freely and whether everyone may carry the office's things (`{ roamers, carry }`)
+    /// as the server's last presence answer had it; null from a server from before it.
+    roam: Value,
     server_now: Option<u64>,
     /// How far the server's clock is ahead of this computer's, in milliseconds, as the last answer
     /// measured it (its `now` against the middle of the request). The room runs on the server's
@@ -298,8 +315,10 @@ pub enum ShopRequest {
 pub enum RoomRequest {
     /// Buy `item` for the office and stand it at `place` (`{ x, z, turn }` in the lounge).
     Buy { item: String, place: Value },
-    /// Stand the user's thing `id` at `place`, or with null put it away.
+    /// Stand the thing `id` at `place`, or with null put the user's own away.
     Place { id: u64, place: Value },
+    /// Turn the lamp or fireplace `id` on or off for everyone.
+    Switch { id: u64, on: bool },
 }
 
 /// The office server said no to a shop request: its `code` for the page, its reason in English.
@@ -323,6 +342,9 @@ struct PresenceAnswer {
     music: Value,
     foosball: Value,
     snowmen: Value,
+    plow: Value,
+    board: Value,
+    roam: Value,
     now: Option<u64>,
     every: u64,
 }
@@ -411,6 +433,9 @@ impl Office {
                 music: Value::Null,
                 foosball: Value::Null,
                 snowmen: Value::Null,
+                plow: Value::Null,
+                board: Value::Null,
+                roam: Value::Null,
                 server_now: None,
                 clock_offset: None,
                 every: DEFAULT_EVERY,
@@ -574,6 +599,9 @@ impl Office {
         view.insert("music".into(), inner.music.clone());
         view.insert("foosball".into(), inner.foosball.clone());
         view.insert("snowmen".into(), inner.snowmen.clone());
+        view.insert("plow".into(), inner.plow.clone());
+        view.insert("board".into(), inner.board.clone());
+        view.insert("roam".into(), inner.roam.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -646,6 +674,9 @@ impl Office {
             inner.music = Value::Null;
             inner.foosball = Value::Null;
             inner.snowmen = Value::Null;
+            inner.plow = Value::Null;
+            inner.board = Value::Null;
+            inner.roam = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
         }
@@ -790,6 +821,9 @@ impl Office {
                 inner.music = answer.music;
                 inner.foosball = answer.foosball;
                 inner.snowmen = answer.snowmen;
+                inner.plow = answer.plow;
+                inner.board = answer.board;
+                inner.roam = answer.roam;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
@@ -888,7 +922,7 @@ impl Office {
         Ok(None)
     }
 
-    /// Buys a thing for the office or moves one of the user's, on the server this install is
+    /// Buys a thing for the office, moves one or turns one on or off, on the server this install is
     /// connected to. `Ok(Ok(bought))` when the server did it (its new shop and things are kept;
     /// `bought` is the new thing's id after a purchase), `Ok(Err(_))` when it said no, an error when it
     /// could not be asked.
@@ -900,11 +934,16 @@ impl Office {
             RoomRequest::Place { id, place } => {
                 ("/v1/room/place", json!({ "id": id, "place": place }))
             }
+            RoomRequest::Switch { id, on } => ("/v1/room/switch", json!({ "id": id, "on": on })),
         };
-        let (url, answer) = match self.ask(path, fields).await? {
-            Ok(done) => done,
-            Err(refused) => return Ok(Err(refused)),
-        };
+        let (url, body) = self.request(fields)?;
+        let (status, answer) = send(&url, path, &body).await?;
+        if status == 404 && path == "/v1/room/switch" && answer["code"].as_str().is_none() {
+            return Ok(Err(roam::too_old()));
+        }
+        if !(200..300).contains(&status) {
+            return refused(status, &answer).map(Err);
+        }
         let shop = answer
             .get("shop")
             .filter(|shop| shop.is_object())
@@ -1023,6 +1062,7 @@ impl Office {
         let mut inner = self.lock();
         if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
             inner.snowmen = snowmen.clone();
+            inner.plow = foosball::object(&answer, "plow");
         }
         Ok(Ok(()))
     }
@@ -1132,6 +1172,9 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.music = Value::Null;
     inner.foosball = Value::Null;
     inner.snowmen = Value::Null;
+    inner.plow = Value::Null;
+    inner.board = Value::Null;
+    inner.roam = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
     inner.at = now_ms();
@@ -1317,6 +1360,12 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(snowmen @ Value::Array(_)) => snowmen.clone(),
         _ => Value::Null,
     };
+    // One from before the plough could be sent out sends no `plow`, and one without notes, or whose
+    // admin turned writing off, no `board`.
+    let plow = foosball::object(&answer, "plow");
+    let board = foosball::object(&answer, "board");
+    // A server from before walking about sends no `roam`.
+    let roam = foosball::object(&answer, "roam");
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
@@ -1334,6 +1383,9 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         music,
         foosball,
         snowmen,
+        plow,
+        board,
+        roam,
         now: answer["now"].as_u64(),
         every,
     })
@@ -1351,13 +1403,14 @@ pub async fn run(services: Arc<Services>) {
     loop {
         let now_working = *working.borrow_and_update();
         office.read_calendar_if_due();
+        let began = tokio::time::Instant::now();
         let delay = office.beat(now_working).await;
         office.push_if_changed(&services);
         office.tell_of_foosball(&services).await;
         if watching {
             tokio::select! {
                 _ = tokio::time::sleep(delay) => {}
-                _ = office.wake.notified() => {}
+                _ = office.wake.notified() => tokio::time::sleep_until(began + ROOM_EVERY).await,
                 changed = working.changed() => match changed {
                     Ok(()) => tokio::time::sleep(SETTLE).await,
                     // The owner of the signal is gone; the app is closing.
@@ -1367,7 +1420,7 @@ pub async fn run(services: Arc<Services>) {
         } else {
             tokio::select! {
                 _ = tokio::time::sleep(delay) => {}
-                _ = office.wake.notified() => {}
+                _ = office.wake.notified() => tokio::time::sleep_until(began + ROOM_EVERY).await,
             }
         }
     }

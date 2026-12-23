@@ -30,17 +30,23 @@ import {
   type OfficeGift,
 } from './gifts';
 import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
+import { buildBoards, buildPanelling, buildPendant, buildStringLights } from './dressing';
 import { playSpot } from './foosballSpot';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { dressed, hashId, lookKey, lookOf, type Look } from './look';
 import { buildJukebox, type Jukebox } from './jukebox';
 import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
-import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleOffice, type OfficeFloor } from './officeFloor';
+import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleLounge, settleOffice, type OfficeFloor } from './officeFloor';
 import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint } from './places';
 import { playingAt, type Play } from './music';
 import { buildDock, buildRobot, type Robot } from './robot';
-import { buildRoomItem, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
+import { buildRoomItem, canSwitch, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
+import { isFree, type Box, type Roamer, type RoamFloor, type RoamPose } from './roam';
+import { Roaming, type RoamHost, type RoamRefusal, type RoamState } from './Roaming';
+import type { OutsideView } from './chase';
+import { ITEM_BASES, LIGHT_IT, ruleOf, WRITE_ON, type Emote, type UsePlace, type UseRule } from './uses';
+import { notesOn, WHITEBOARD, type Board } from './whiteboard';
 import {
   buildBlob,
   buildBookshelf,
@@ -60,8 +66,9 @@ import {
   type Screens,
 } from './props';
 import { buildSnow, buildTree, type Season, type Snow, type Tree } from './season';
+import { SeeThrough } from './seeThrough';
 import { SnowField } from './snowField';
-import type { SnowAction, Snowman } from './snowman';
+import type { PlowCall, SnowAction, Snowman } from './snowman';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
 import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, visitTalks, type VisitSpot } from './visitor';
 import {
@@ -100,7 +107,9 @@ import { newYearWear, wearKey, type Wear } from './wear';
  * A click on a person is told to the page as well, for the gifts one can send them; the office's robot
  * brings each gift to its desk, the person drinks or eats it, and the robot takes the empties away
  * ({@link OfficeScene.setGifts}). In an office with a music box one stands by the left wall and shows
- * whether a song plays ({@link OfficeScene.setMusic}); the page plays the song.
+ * whether a song plays ({@link OfficeScene.setMusic}); the page plays the song. The user can also get up
+ * and walk about freely, carry the office's things and use whatever stands there, seen from behind their
+ * figure ({@link OfficeScene.startRoaming}, Roaming.ts), and sees everyone else who does.
  */
 
 export interface SceneOptions {
@@ -128,7 +137,10 @@ export interface VisitorTalk {
 
 /** Something in the room that was clicked: a place to do something at, or a thing in the lounge. */
 export interface RoomPick {
-  /** `window.<n>`, `cooler`, `jukebox`, `plant.back`, `plant.front`, `item.<id>`, `person.<id>` or `snowman.<id>`. */
+  /**
+   * `window.<n>`, `cooler`, `jukebox`, `plant.back`, `plant.front`, `shelf`, `clock`, `poster`, `tree`,
+   * `dock`, `plow`, `heap`, `item.<id>`, `person.<id>` or `snowman.<id>`.
+   */
   target: string;
   /** What a figure can do there; null for a thing in the lounge that is not a plant, and for the music box. */
   act: ActKind | null;
@@ -138,6 +150,8 @@ export interface RoomPick {
   person?: OfficePerson | null;
   /** The snowman that was clicked or held (`snowman.<id>`), if one was. */
   snowman?: Snowman | null;
+  /** The user's figure walked up to it: it opens at once, with no menu between. */
+  walked?: boolean;
   /** Where it was clicked, in viewport pixels as the pointer event reports them. */
   x: number;
   y: number;
@@ -175,6 +189,20 @@ export interface PlaceHandle {
   toFloor(floor: 'office' | 'lounge'): void;
 }
 
+/** What the page hears while the user walks about (Roaming.ts). */
+export interface RoamListener {
+  /** What is in reach, in hand or being done changed. */
+  change(state: RoamState): void;
+  /** The figure went back to its desk: the user, the page or ten quiet minutes ended the walk. */
+  end(): void;
+  /** Something the user walked for did not work out. */
+  refuse(why: RoamRefusal): void;
+  /** The user put a thing down there: the page asks the server, and says once it answered. */
+  put(id: number, place: RoomPlace): Promise<unknown>;
+  /** The user turned a lamp or the fire on or off, the same way. */
+  toggle(id: number, on: boolean): Promise<unknown>;
+}
+
 /** Something that can be clicked, with what it is. */
 interface Pickable {
   object: THREE.Object3D;
@@ -194,6 +222,10 @@ interface DrawnThing {
   place: RoomPlace;
   /** The server's place, which decides whether the room needs the lounge or the floor in front. */
   kept: RoomPlace;
+  /** How high it is, for what is written over it. */
+  height: number;
+  /** In someone's hands: it stands nowhere. */
+  carried: boolean;
 }
 
 /** The office's visitor as drawn: who, the figure walking the aisles, its name, and its stops. */
@@ -328,6 +360,8 @@ const GIFT_SPOT = { x: 0.38, z: 0.34 };
 /** How a gift is turned there, so a cup's handle points to the hand. */
 const GIFT_TURN = -0.6;
 const FRAME_MS = 1000 / 30;
+/** While the user walks about, a frame as often as most screens show one. */
+const ROAM_FRAME_MS = 1000 / 60;
 /** A frame this long after the last one (the page was hidden) places every figure afresh. */
 const REJOIN_SECONDS = 1;
 /** One press of a turn button turns the view this far around the room. */
@@ -371,6 +405,10 @@ interface SnowPress {
 }
 /** How much wheel turns the thing being placed by one step: one notch of a mouse wheel. */
 const WHEEL_NOTCH = 60;
+/** How high what belongs to the room reaches, for what is written over it. */
+const PROMPT_HEIGHTS: Readonly<Record<string, number>> = {
+  window: 1.75, clock: 1.8, poster: 1.7, shelf: 1.8, cooler: 1.2, plant: 1.5, tree: 1.8, dock: 0.55, plow: 0.65, heap: 0.4, jukebox: 1.55, snowman: 1.1, person: 1.45, home: 1.1,
+};
 /** Seconds an act is kept after it was taken when its walk cannot be built. */
 const ACT_KEEP = 120;
 /** Seconds from the start of a foosball match to its players getting up, and the longest one stands there. */
@@ -423,7 +461,7 @@ export class OfficeScene {
   /** True while the user's own drag, wheel or pinch moves the camera. */
   private handling = false;
   /** The room's walls, each with the way it faces out: a wall between the camera and the room is left out. */
-  private walls: { group: THREE.Group; out: THREE.Vector3 }[] = [];
+  private walls: { group: THREE.Group; out: THREE.Vector3; at: THREE.Vector3 }[] = [];
   /** What the desk being arranged stands on while the rest of the room is left out: legs, a soft shadow, a light. */
   private stage: { group: THREE.Group; shadow: THREE.Mesh } | null = null;
   /** The seat the camera is asked to look at, and where it is going. */
@@ -451,6 +489,8 @@ export class OfficeScene {
   private frontRoom = false;
   /** What can be clicked: the room's own (windows, cooler, plants) and the things in the lounge. */
   private roomPickables: Pickable[] = [];
+  /** Draws see-through what stands between the camera and the user's figure as it walks about. */
+  private readonly seeThrough = new SeeThrough();
   private pickables: Pickable[] = [];
   private readonly raycaster = new THREE.Raycaster();
   /** Whose figure or desk the pointer is on: their name shows. */
@@ -477,6 +517,10 @@ export class OfficeScene {
   private snowmen: Snowman[] | null = null;
   /** The snow on the floor, its plough and the snowmen, while the room is dressed for New Year. */
   private snowField: SnowField | null = null;
+  /** When the plough was last sent out, as the server says; null while nobody can send it. */
+  private plow: PlowCall | null = null;
+  /** What is written on the whiteboards; null while nobody can write. */
+  private board: Board | null = null;
   private snowPress: SnowPress | null = null;
   /** The ball being rolled: by which pointer, and since when (`performance.now()`). */
   private rolling: { pointer: number; started: number } | null = null;
@@ -504,6 +548,18 @@ export class OfficeScene {
    * takes the empties: they stay in their chair, and one up and walking comes back to it.
    */
   private readonly giftSeats = new Set<string>();
+  /** Everyone who walks about freely, the user included, and what the page hears of the user's walk. */
+  private readonly roaming: Roaming;
+  private roamListener: RoamListener | null = null;
+  /** Whether everyone may carry the office's things, as the server says; else only who bought them. */
+  private carryAll = false;
+  /** What a free walk keeps off and what there is to use in the room as drawn, made again when it changes. */
+  private roamRoom: { floor: RoamFloor; places: UsePlace[] } | null = null;
+  /** Things the user just put down or turned on or off, as they left them, until the server's word is in. */
+  private readonly left = new Map<number, { place?: RoomPlace; off?: boolean }>();
+  /** What the page writes over what is in reach of the user's figure. */
+  private readonly prompt: CSS2DObject;
+  private roamPress: { x: number; y: number; pointer: number; button: number; moved: boolean } | null = null;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
   private readonly intersectionObserver: IntersectionObserver | null;
@@ -517,6 +573,15 @@ export class OfficeScene {
     this.palette = options.night ? NIGHT : DAY;
     this.still = options.still;
     this.bubbles = new Bubbles(() => this.schedule(true), this.still, () => this.showNames());
+    this.roaming = new Roaming(this.roamHost());
+    this.roaming.nowOf = () => this.now();
+    const prompt = document.createElement('div');
+    prompt.className = 'office-prompt';
+    prompt.setAttribute('aria-hidden', 'true');
+    this.prompt = new CSS2DObject(prompt);
+    this.prompt.center.set(0.5, 1);
+    this.prompt.visible = false;
+    this.scene.add(this.prompt);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -587,6 +652,7 @@ export class OfficeScene {
     canvas.addEventListener('pointercancel', this.onPointerCancel);
     canvas.addEventListener('pointerleave', this.onPointerLeave);
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    canvas.addEventListener('contextmenu', this.onContextMenu);
     this.resize();
   }
 
@@ -637,6 +703,8 @@ export class OfficeScene {
     const stillChanged = options.still !== this.still;
     this.still = options.still;
     this.bubbles.setStill(options.still);
+    // Drawn still, everyone sits.
+    if (options.still) this.clearRoaming();
     if (palette !== this.palette) {
       this.palette = palette;
       // Every colour of the room changes, so build it again with the people in it.
@@ -665,6 +733,12 @@ export class OfficeScene {
 
   /** Put the camera back where it starts, turned as at first; while arranging, back in front of the desk. */
   resetView(): void {
+    const walked = this.roaming.view;
+    if (walked) {
+      const me = this.me();
+      if (me) walked.reset(me.follower.pose.heading);
+      return;
+    }
     if (this.placing) {
       this.turnTo(VIEW_AZIMUTH, VIEW_ELEVATION, !this.still);
       this.aimLounge(!this.still);
@@ -686,6 +760,10 @@ export class OfficeScene {
    */
   turn(direction: -1 | 1): void {
     if (this.disposed) return;
+    if (this.roaming.view) {
+      this.roaming.view.turn(-direction * TURN_STEP);
+      return;
+    }
     const from = this.turnGoal ?? { azimuth: this.azimuth, elevation: this.elevation };
     const azimuth = from.azimuth - direction * TURN_STEP;
     const glide = !this.still;
@@ -710,6 +788,7 @@ export class OfficeScene {
   /** Bring the camera close to one person's desk, or back to the whole room with null. */
   focus(id: string | null): void {
     if (this.disposed || id === this.focusId) return;
+    if (id !== null) this.stopRoaming();
     this.focusId = id;
     // While a thing is placed the camera stays on the lounge; it comes back here when placing ends.
     if (this.placing) return;
@@ -743,6 +822,7 @@ export class OfficeScene {
   arrange(id: string, listener: ArrangeListener): ArrangeHandle | null {
     this.stopArranging();
     this.stopPlacing();
+    this.clearRoaming();
     const seat = this.seated.get(id);
     if (this.disposed || !seat) {
       listener.end?.();
@@ -917,6 +997,12 @@ export class OfficeScene {
 
   /** Leaves out every wall that stands between the camera and the room. */
   private updateWalls(): void {
+    const near = this.roaming.camera;
+    if (near) {
+      // Seen from in the room, a wall is left out while the camera is on its far side.
+      for (const wall of this.walls) wall.group.visible = wall.out.dot(near.position) - wall.out.dot(wall.at) < -0.05;
+      return;
+    }
     const view = this.viewDir();
     for (const wall of this.walls) wall.group.visible = !wallFacesViewer(wall.out, view);
   }
@@ -968,8 +1054,20 @@ export class OfficeScene {
    */
   setRoomThings(things: readonly RoomThing[]): void {
     if (this.disposed) return;
+    // Someone who puts a thing down keeps it where it was until its new place is here.
+    const before = new Map(this.things.map(thing => [thing.id, thing]));
     this.things = [...things];
+    for (const thing of things) {
+      const was = before.get(thing.id);
+      if (was && JSON.stringify(was.place) !== JSON.stringify(thing.place)) this.roaming.thingPlaced(thing.id);
+    }
     this.drawThings();
+  }
+
+  /** A thing as the room shows it: what the user just did with it, or the server's word. */
+  private thingNow(thing: RoomThing): RoomThing {
+    const left = this.left.get(thing.id);
+    return left ? { ...thing, ...left } : thing;
   }
 
   /**
@@ -995,10 +1093,38 @@ export class OfficeScene {
   setSnowmen(snowmen: readonly Snowman[] | null): void {
     if (this.disposed) return;
     this.snowmen = snowmen ? [...snowmen] : null;
+    this.roamRoom = null;
     if (!snowmen) this.endSnowPress();
     this.snowField?.setSnowmen(this.snowmen ?? []);
     this.dirty = true;
     this.schedule(true);
+  }
+
+  /** When the snow plough was last sent out; null while nobody can send it. */
+  setPlow(plow: PlowCall | null): void {
+    if (this.disposed) return;
+    this.plow = plow;
+    this.tellPlow();
+    this.dirty = true;
+    this.schedule(true);
+  }
+
+  private tellPlow(): void {
+    this.snowField?.setPlow(this.plow);
+  }
+
+  /** What is written on the whiteboards; null while nobody can write on them. */
+  setBoard(board: Board | null): void {
+    if (this.disposed) return;
+    this.board = board;
+    this.roamRoom = null;
+    this.writeBoards();
+    this.dirty = true;
+    this.schedule(true);
+  }
+
+  private writeBoards(): void {
+    for (const [id, drawn] of this.drawnThings) if (drawn.item === WHITEBOARD) drawn.part.write?.(this.board && notesOn(this.board, id));
   }
 
   /** What the user did with the snow and the server refused goes back as the server keeps it. */
@@ -1015,6 +1141,7 @@ export class OfficeScene {
    */
   private refreshSnow(): void {
     if (this.disposed) return;
+    this.roamRoom = null;
     if (this.season !== 'newyear') {
       this.endSnowPress();
       this.snowField?.group.removeFromParent();
@@ -1027,6 +1154,7 @@ export class OfficeScene {
       this.snowField.group.visible = !this.arranging;
       this.scene.add(this.snowField.group);
       this.snowField.setSnowmen(this.snowmen ?? []);
+      this.tellPlow();
     }
     const floor = this.plan.floor;
     const blocks = this.officeCovers().map(cover => ({
@@ -1172,6 +1300,7 @@ export class OfficeScene {
     if (this.disposed) return;
     const had = this.gifts !== null;
     this.gifts = gifts ? [...gifts] : null;
+    if (had !== (gifts !== null)) this.roamRoom = null;
     if (had !== (gifts !== null)) this.refreshSnow();
     const keep = new Map((this.gifts ?? []).map(gift => [gift.id, giftsKey([gift])]));
     for (const [id, drawn] of this.drawnGifts) {
@@ -1237,6 +1366,11 @@ export class OfficeScene {
     const id = seat.person.id;
     const player = this.players.get(id);
     if (!player) return null;
+    // Out walking about, they come back to their chair first.
+    if (this.roaming.holds(id)) {
+      if (player.over) this.players.delete(id);
+      return null;
+    }
     if (player.over) {
       if (player.walk && !player.walk.recalled) player.walk = recallWalk(player.walk, seat.home, now);
       if (player.walk && now < player.walk.end && id !== this.focusId) return player.walk;
@@ -1313,7 +1447,8 @@ export class OfficeScene {
   /** Whether a seated person's figure is there to drink or eat: at the desk, in the chair and awake. */
   private canTreat(seat: Seated): boolean {
     const person = seat.person;
-    return !awayFromDesk(person) && poseOf(person) !== 'offline' && seat.character.motion.stand < 0.5 && !seat.character.motion.act;
+    return !awayFromDesk(person) && poseOf(person) !== 'offline' && seat.character.motion.stand < 0.5 && !seat.character.motion.act
+      && !this.roaming.holds(person.id);
   }
 
   /**
@@ -1446,6 +1581,7 @@ export class OfficeScene {
   placeThing(request: PlaceRequest, listener: PlaceListener): PlaceHandle | null {
     this.stopPlacing();
     this.stopArranging();
+    this.clearRoaming();
     if (this.disposed || !roomItemSlot(request.item)) {
       listener.end?.();
       return null;
@@ -1510,7 +1646,7 @@ export class OfficeScene {
     this.placing = null;
     placing.object.removeFromParent();
     this.releaseParts(placing.object, placing.materials);
-    this.controls.enabled = !this.arranging;
+    this.restoreControls();
     this.setCursor('');
     this.drawThings();
     if (this.disposed) return;
@@ -1538,7 +1674,7 @@ export class OfficeScene {
 
   /** What stands among the desks as drawn, the thing being moved left out. */
   private officeCovers(): Bounds[] {
-    return [...this.drawnThings.values()].filter(drawn => isOfficePlace(drawn.place)).map(drawn => coverOf(drawn.place, drawn.footprint));
+    return [...this.drawnThings.values()].filter(drawn => isOfficePlace(drawn.place) && !drawn.carried).map(drawn => coverOf(drawn.place, drawn.footprint));
   }
 
   /** A context to build a thing with; what it makes its own goes into `owned`. */
@@ -1572,9 +1708,15 @@ export class OfficeScene {
     const standing = [...this.drawnThings.values()];
     const placing = this.placing;
     const wanted = placing?.wanted ?? null;
+    // With a thing in the user's hands all the floor it may be put on is there, and no floor goes away
+    // from under someone who walks on it.
+    const width = this.officeFloor().width;
+    const carrying = this.roaming.carrying;
+    const inLounge = this.loungeShown && this.roaming.anyoneIn({ minX: width, maxX: width + LOUNGE_WIDTH, minZ: 0, maxZ: LOUNGE_DEPTH });
+    const inFront = this.frontRoom && this.roaming.anyoneIn({ minX: 0, maxX: width, minZ: base - 0.4, maxZ: base + FRONT_ROOM });
     return {
-      lounge: standing.some(drawn => !isOfficePlace(drawn.kept)) || (wanted !== null && !isOfficePlace(wanted)),
-      front: standing.some(drawn => reachesPast(base, drawn.kept, drawn.footprint))
+      lounge: carrying || inLounge || standing.some(drawn => !isOfficePlace(drawn.kept)) || (wanted !== null && !isOfficePlace(wanted)),
+      front: carrying || inFront || standing.some(drawn => reachesPast(base, drawn.kept, drawn.footprint))
         || (placing !== null && wanted !== null && reachesPast(base, wanted, placing.footprint)),
     };
   }
@@ -1594,7 +1736,9 @@ export class OfficeScene {
   private drawThings(): void {
     if (this.disposed) return;
     const moving = this.placing?.request.id;
-    const placed = this.things.filter(thing => thing.id !== moving && thing.place && roomItemSlot(thing.item)).sort((a, b) => a.id - b.id);
+    const placed = this.things.map(thing => this.thingNow(thing))
+      .filter(thing => thing.id !== moving && thing.place && roomItemSlot(thing.item)).sort((a, b) => a.id - b.id);
+    const carried = this.roaming.carried();
     // Built first, for their footprints; the floor they need decided next, then where they stand on it.
     const standing: DrawnThing[] = [];
     const keep = new Set<number>();
@@ -1612,12 +1756,14 @@ export class OfficeScene {
         if (!part) continue;
         const object = new THREE.Group();
         object.add(part.object);
-        drawn = { item: thing.item, object, part, materials, footprint: footprintOf(part.object), place: thing.place, kept: thing.place };
+        drawn = { item: thing.item, object, part, materials, footprint: footprintOf(part.object), place: thing.place, kept: thing.place, height: heightOf(part.object), carried: false };
         this.thingFootprints.set(thing.item, drawn.footprint);
         this.drawnThings.set(thing.id, drawn);
         this.lounge.add(object);
       }
       drawn.kept = thing.place;
+      drawn.carried = carried.has(thing.id);
+      drawn.part.setOn?.(!thing.off);
       keep.add(thing.id);
       standing.push(drawn);
     }
@@ -1643,6 +1789,8 @@ export class OfficeScene {
     const office = this.officeFloor();
     const covers: Bounds[] = [];
     for (const drawn of standing) {
+      // One in someone's hands goes where they go, and leaves its spot free.
+      if (drawn.carried) continue;
       const kept = drawn.kept;
       let place: RoomPlace;
       if (isOfficePlace(kept)) {
@@ -1657,12 +1805,14 @@ export class OfficeScene {
       drawn.object.rotation.y = place.turn;
     }
     this.targets = null;
+    this.roamRoom = null;
     this.pickables = [
       ...this.roomPickables,
       ...[...this.drawnThings].map(([id, drawn]) => ({ object: drawn.object, target: `item.${id}`, thing: id })),
     ];
     // The snow keeps off what stands among the desks.
     this.refreshSnow();
+    this.writeBoards();
     this.schedule(true);
   }
 
@@ -1768,6 +1918,420 @@ export class OfficeScene {
     this.schedule(true);
   }
 
+  // --- walking about freely ---------------------------------------------------------------------------
+
+  /** The user's own seat, when they are in the room. */
+  private me(): Seated | null {
+    for (const seat of this.seated.values()) if (seat.person.you) return seat;
+    return null;
+  }
+
+  private roamFigure(seat: Seated) {
+    return { id: seat.person.id, home: seat.home, follower: seat.follower, character: seat.character };
+  }
+
+  /** What Roaming.ts asks of the room, in the office's own floor coordinates (from the left and the back wall). */
+  private roamHost(): RoamHost {
+    const origin = { x: 0, z: 0 };
+    const width = () => this.officeFloor().width;
+    return {
+      scene: this.scene,
+      origin: () => {
+        const floor = this.floorBounds(this.layout);
+        origin.x = floor.minX;
+        origin.z = floor.minZ;
+        return origin;
+      },
+      floor: () => this.walkable().floor,
+      places: () => [...this.walkable().places, ...this.snowPlaces(), ...this.peoplePlaces()],
+      figure: id => {
+        const seat = this.seated.get(id);
+        return seat ? this.roamFigure(seat) : null;
+      },
+      mine: () => this.me()?.person.id ?? null,
+      outside: azimuth => this.outsideView(azimuth),
+      aspect: () => Math.max(1, this.container.clientWidth) / Math.max(1, this.container.clientHeight),
+      thing: id => {
+        const drawn = this.drawnThings.get(id);
+        return drawn ? { item: drawn.item, footprint: drawn.footprint, turn: drawn.object.rotation.y } : null;
+      },
+      mayCarry: id => {
+        const thing = this.things.find(t => t.id === id);
+        // Not a table people play on.
+        return !!thing?.place && (this.carryAll || thing.owner === this.me()?.person.id) && !this.foosball.some(match => match.table === id);
+      },
+      moveThing: (id, at) => {
+        const drawn = this.drawnThings.get(id);
+        if (!drawn) return;
+        drawn.object.position.set(at.x - width(), at.y, at.z);
+        drawn.object.rotation.y = at.turn;
+      },
+      tipThing: (id, tip) => {
+        const drawn = this.drawnThings.get(id);
+        if (drawn) drawn.part.object.rotation.x = tip;
+      },
+      settle: (id, at, turn) => {
+        const drawn = this.drawnThings.get(id);
+        if (!drawn) return null;
+        const office = this.officeFloor();
+        const wanted = placeAt(office, { x: at.x - office.width, z: at.z }, turn);
+        const place = isOfficePlace(wanted)
+          ? settleOffice(office, wanted, drawn.footprint, this.officeCovers(), 1.5)
+          : settleLounge(wanted, drawn.footprint, ITEM_BASES[drawn.item] ?? drawn.footprint, liesFlat(drawn.item) ? [] : this.loungeCovers(), 1.2);
+        if (!place) return null;
+        const point = pointOf(office, place);
+        return { place, at: { x: point.x + office.width, z: point.z } };
+      },
+      redrawThings: () => this.drawThings(),
+      put: (id, place) => this.leave(id, { place }, this.roamListener?.put(id, place)),
+      toggle: id => this.toggleThing(id),
+      open: target => this.openTarget(target),
+      snowAt: at => this.snowField?.depthAt({ x: at.x + origin.x, z: at.z + origin.z }) ?? 0,
+      mayBuild: () => this.mayBuild(),
+      showBall: (id, ball) => {
+        if (!ball) this.snowField?.unpush(id);
+        else this.snowField?.push(id, { x: ball.x + origin.x, z: ball.z + origin.z }, ball.r, ball.heading, ball.rolled);
+      },
+      ballOnto: (at, r) => this.snowField?.ontoFor({ x: at.x + origin.x, z: at.z + origin.z }, r)?.id ?? null,
+      putBall: (at, r) => {
+        // Off the chairs and whatever else stands on the floor.
+        const { floor } = this.walkable();
+        const free = (to: Point) => isFree(floor, { x: to.x - origin.x, z: to.z - origin.z }, r);
+        const action = this.mayBuild() ? this.snowField?.putDown({ x: at.x + origin.x, z: at.z + origin.z }, r, free) ?? null : null;
+        if (action) this.onSnowman?.(action);
+        return action !== null;
+      },
+      callPlow: () => this.onSnowman?.({ action: 'plow' }),
+      refuse: why => this.roamListener?.refuse(why),
+      ended: () => {
+        const listener = this.roamListener;
+        this.roamListener = null;
+        this.roaming.onChange = null;
+        this.roamPress = null;
+        this.prompt.visible = false;
+        listener?.end();
+      },
+    };
+  }
+
+  /** The floor of the lounge that is taken: what stands on it and is in nobody's hands. */
+  private loungeCovers(): Bounds[] {
+    return [...this.drawnThings.values()]
+      .filter(drawn => !drawn.carried && !isOfficePlace(drawn.place) && !liesFlat(drawn.item))
+      .map(drawn => coverOf(drawn.place, ITEM_BASES[drawn.item] ?? drawn.footprint));
+  }
+
+  /** Shows a thing as the user left it until the server's answer is in; then the server's word counts. */
+  private leave(id: number, how: { place?: RoomPlace; off?: boolean }, answered: Promise<unknown> | undefined): void {
+    const left = { ...this.left.get(id), ...how };
+    this.left.set(id, left);
+    const done = () => {
+      if (this.disposed || this.left.get(id) !== left) return;
+      this.left.delete(id);
+      this.drawThings();
+    };
+    void Promise.resolve(answered).then(done, done);
+    this.drawThings();
+  }
+
+  /** Turns a lamp or the fire on or off, here at once and for everyone through the page. */
+  private toggleThing(id: number): void {
+    const found = this.things.find(thing => thing.id === id);
+    if (!found || !canSwitch(found.item)) return;
+    const off = !this.thingNow(found).off;
+    this.leave(id, { off }, this.roamListener?.toggle(id, !off));
+  }
+
+  /** What the room shows from outside; with an angle, the whole room put back in view from there. */
+  private outsideView(azimuth?: number): OutsideView {
+    if (azimuth !== undefined) this.showRoom(nearestAngle(VIEW_AZIMUTH, azimuth));
+    return {
+      target: this.controls.target.clone(),
+      azimuth: this.azimuth,
+      elevation: this.elevation,
+      height: (this.camera.top - this.camera.bottom) / this.camera.zoom,
+    };
+  }
+
+  /**
+   * What a free walk keeps off and what there is to use, as the room is drawn. The chairs are in the
+   * way, their owners are not: people walk past each other.
+   */
+  private walkable(): { floor: RoamFloor; places: UsePlace[] } {
+    if (this.roamRoom) return this.roamRoom;
+    const b = this.floorBounds(this.layout);
+    const width = b.maxX - b.minX;
+    const depth = b.maxZ - b.minZ;
+    const rooms: Bounds[] = [{ minX: 0, maxX: width, minZ: 0, maxZ: depth }];
+    if (this.loungeShown) rooms.push({ minX: width, maxX: width + LOUNGE_WIDTH, minZ: 0, maxZ: LOUNGE_DEPTH });
+    const boxOf = (bounds: Bounds): Box => ({
+      x: (bounds.minX + bounds.maxX) / 2 - b.minX, z: (bounds.minZ + bounds.maxZ) / 2 - b.minZ, turn: 0,
+      minX: (bounds.minX - bounds.maxX) / 2, maxX: (bounds.maxX - bounds.minX) / 2,
+      minZ: (bounds.minZ - bounds.maxZ) / 2, maxZ: (bounds.maxZ - bounds.minZ) / 2,
+    });
+    const boxes = this.plan.desks.map(boxOf);
+    const rounds = this.plan.rounds.map(round => ({ x: round.x - b.minX, z: round.z - b.minZ, r: round.r - 0.04 }));
+    for (const seat of this.seated.values()) rounds.push({ x: seat.home.chair.x - b.minX, z: seat.home.chair.z - b.minZ, r: 0.24 });
+    const places: UsePlace[] = [];
+    const add = (target: string, box: Box, rule: UseRule | null, thing?: { id: number; item: string }) => {
+      if (rule) places.push({ target, box, rule, thing: thing?.id, item: thing?.item });
+    };
+    /** Something `w` wide on a wall, its front to the room: the back wall, or the left one with `turn` a quarter. */
+    const onWall = (x: number, z: number, turn: number, w: number, deep: number): Box => ({ x, z, turn, minX: -w / 2, maxX: w / 2, minZ: 0, maxZ: deep });
+    const round = (x: number, z: number, r: number): Box => ({ x, z, turn: 0, minX: -r, maxX: r, minZ: -r, maxZ: r });
+
+    windowsOf(b, this.loungeShown).forEach((pane, i) => add(`window.${i}`, onWall(pane.x - b.minX, 0, 0, 1.4, 0.05), ruleOf('window')));
+    if (this.clock) add('clock', onWall(this.clock.group.position.x - b.minX, 0, 0, 0.4, 0.05), ruleOf('clock'));
+    const shelf = this.plan.shelf;
+    const shelfBox = onWall(0, (shelf.minZ + shelf.maxZ) / 2 - b.minZ, Math.PI / 2, shelf.maxZ - shelf.minZ, shelf.maxX - shelf.minX);
+    boxes.push(shelfBox);
+    add('shelf', shelfBox, ruleOf('shelf'));
+    for (const { object, target } of this.roomPickables) {
+      const { x, z } = object.position;
+      if (target === 'poster') add(target, onWall(x - b.minX, z - b.minZ, Math.PI / 2, 0.7, 0.03), ruleOf(target));
+      else if (target === 'jukebox') add(target, { ...onWall(x - b.minX, z - b.minZ, Math.PI / 2, 0.7, 0.3), minZ: -0.25 }, ruleOf(target));
+      else if (target === 'cooler') add(target, round(x - b.minX, z - b.minZ, 0.2), ruleOf(target));
+      else if (target.startsWith('plant.')) add(target, round(x - b.minX, z - b.minZ, target === 'plant.back' ? 0.32 : 0.26), ruleOf(target));
+      else if (target === 'tree') {
+        rounds.push({ x: x - b.minX, z: z - b.minZ, r: 0.36 });
+        add(target, round(x - b.minX, z - b.minZ, 0.33), ruleOf(target));
+      }
+    }
+    if (this.gifts !== null) {
+      const dock = robotDock(this.plan);
+      rounds.push({ x: dock.x - b.minX, z: dock.z - b.minZ, r: 0.26 });
+      add('dock', round(dock.x - b.minX, dock.z - b.minZ, 0.24), ruleOf('dock'));
+    }
+    for (const thing of this.things) {
+      const drawn = this.drawnThings.get(thing.id);
+      if (!drawn || drawn.carried) continue;
+      const stand: Point & { turn: number } = { x: drawn.object.position.x + width, z: drawn.object.position.z, turn: drawn.object.rotation.y };
+      const box: Box = { ...stand, ...(ITEM_BASES[thing.item] ?? drawn.footprint) };
+      if (!liesFlat(thing.item)) boxes.push(box);
+      const cold = thing.item === 'furniture.fireplace' && this.thingNow(thing).off;
+      add(`item.${thing.id}`, box, cold ? LIGHT_IT : thing.item === WHITEBOARD && this.board ? WRITE_ON : ruleOf('item', thing.item), thing);
+    }
+    for (const snowman of this.snowField && this.snowmen ? this.snowmen : []) {
+      const r = snowman.balls[0]?.r ?? 0.2;
+      rounds.push({ x: snowman.x, z: snowman.z, r });
+      add(`snowman.${snowman.id}`, round(snowman.x, snowman.z, r * 0.9), ruleOf('snowman'));
+    }
+    const pad = this.snowField?.padPoint;
+    if (pad) rounds.push({ x: pad.x - b.minX, z: pad.z - b.minZ, r: 0.28 });
+    const home = this.me()?.home;
+    if (home) add('home', round(home.chair.x - b.minX, home.chair.z - b.minZ, 0.22), ruleOf('home'));
+    this.roamRoom = { floor: { rooms, boxes, rounds }, places };
+    return this.roamRoom;
+  }
+
+  private mayBuild(): boolean {
+    return this.snowField !== null && this.snowmen !== null && this.onSnowman !== null;
+  }
+
+  /** The plough while it waits on its pad, and the snow it heaped there while there is enough for a ball. */
+  private snowPlaces(): UsePlace[] {
+    const field = this.snowField;
+    if (!field || !this.mayBuild()) return [];
+    const b = this.floorBounds(this.layout);
+    return ([['plow', field.waitingPlow(), 0.24], ['heap', field.readyHeap(), 0.3]] as const).flatMap(([target, found, r]) => {
+      const rule = ruleOf(target);
+      return found && rule ? [{ target, rule, box: { x: found.point.x - b.minX, z: found.point.z - b.minZ, turn: 0, minX: -r, maxX: r, minZ: -r, maxZ: r } }] : [];
+    });
+  }
+
+  /** Everyone else where they are now, for the gifts one can give them. */
+  private peoplePlaces(): UsePlace[] {
+    const rule = ruleOf('person');
+    if (this.gifts === null || !rule) return [];
+    const b = this.floorBounds(this.layout);
+    return [...this.seated.values()].flatMap(seat => {
+      if (seat.person.you || !seat.character.root.visible) return [];
+      const { x, z } = seat.follower.pose;
+      return [{ target: `person.${seat.person.id}`, rule, box: { x: x - b.minX, z: z - b.minZ, turn: 0, minX: -0.2, maxX: 0.2, minZ: -0.2, maxZ: 0.2 } }];
+    });
+  }
+
+  /**
+   * The user's own figure gets up to walk about: the camera comes in behind it, the keys and clicks walk
+   * it, and it uses and carries what stands in the office. With a `target` it goes there first and uses
+   * it, or with `carry` takes it up. False while the room is drawn still, or the user is not in it.
+   */
+  startRoaming(listener: RoamListener, target?: string, carry = false): boolean {
+    if (this.disposed || this.still) return false;
+    if (!this.roaming.active) {
+      this.stopArranging();
+      this.stopPlacing();
+      this.endSnowPress();
+      if (!this.roaming.start(this.now())) return false;
+      this.focusId = null;
+      this.focusGoal = null;
+      this.turnGoal = null;
+      this.press = null;
+      this.pointAt(null);
+      this.setCursor('');
+      this.restoreControls();
+      const me = this.me();
+      if (me) this.anchorLabel(me);
+    }
+    this.roamListener = listener;
+    this.roaming.onChange = state => listener.change(state);
+    if (target) this.roaming.use(target, this.now(), carry);
+    this.schedule(true);
+    return true;
+  }
+
+  /** The figure goes back to its desk and the whole room comes back in view. */
+  stopRoaming(): void {
+    this.roaming.stop();
+  }
+
+  /** No figure walks about any more, at once: the room is drawn still, or shows something else alone. */
+  private clearRoaming(): void {
+    const seen = this.roaming.view !== null;
+    this.roaming.clear();
+    this.prompt.visible = false;
+    if (!seen) return;
+    this.restoreControls();
+    this.updateWalls();
+    this.drawThings();
+  }
+
+  /** What the page asks of the user's walk; each does nothing while there is none. */
+  readonly walk = {
+    key: (code: string, down: boolean) => this.roaming.key(code, down, this.now()),
+    run: (on: boolean) => this.roaming.setRun(on),
+    release: () => this.roaming.releaseKeys(),
+    use: () => this.roaming.useNear(this.now()),
+    ball: () => this.roaming.rollBall(this.now()),
+    useTarget: (target: string) => this.roaming.use(target, this.now()),
+    pickUp: (id?: number) => this.roaming.pickUp(this.now(), id),
+    putDown: () => this.roaming.putDown(),
+    letGo: () => this.roaming.cancelCarry(),
+    turnCarried: (direction: 1 | -1) => this.roaming.turnCarried(direction, this.now()),
+    emote: (kind: Emote) => this.roaming.emote(kind, this.now()),
+    back: () => this.roaming.back(this.now()),
+  };
+
+  /** Where the user's figure is, for the server to pass on; null while it does not walk about. */
+  roamPose(): RoamPose | null {
+    return this.roaming.sent();
+  }
+
+  /** How often the server is worth asking: the user's figure moves, someone else's does, or neither. */
+  roamPace(): 'mine' | 'others' | 'quiet' {
+    return this.roaming.moving ? 'mine' : this.roaming.othersMove() ? 'others' : 'quiet';
+  }
+
+  /** Everyone who walks about, as the server lists them, and its clock when it did (ms). */
+  setRoamers(roamers: readonly Roamer[], nowMs?: number): void {
+    if (this.disposed || this.still) return;
+    const before = this.roaming.othersCount;
+    this.roaming.setRoamers(roamers, nowMs);
+    if (before !== this.roaming.othersCount) for (const seat of this.seated.values()) this.anchorLabel(seat);
+    this.schedule();
+  }
+
+  /** Whether everyone may carry the office's things to another place, not only who bought them. */
+  setCarryAll(all: boolean): void {
+    this.carryAll = all;
+  }
+
+  /** What is written over what is in reach: a key and what it does, a line each; empty for nothing. */
+  setPrompt(lines: readonly { key: string; text: string }[]): void {
+    this.prompt.element.replaceChildren(...lines.map(({ key, text }) => {
+      const line = document.createElement('div');
+      line.className = 'office-prompt-line';
+      const cap = document.createElement('kbd');
+      cap.textContent = key;
+      line.append(cap, text);
+      return line;
+    }));
+  }
+
+  /** One frame of everyone who walks about, before the figures are drawn. */
+  private stepRoaming(now: number, delta: number): void {
+    for (const [id, drawn] of this.drawnThings) if (drawn.item === 'seating.rocking' && drawn.part.object.rotation.x !== 0) this.untip(id);
+    const seen = this.roaming.view !== null;
+    this.roaming.step(now, delta);
+    if (seen || this.roaming.view) {
+      this.updateWalls();
+      if (!this.roaming.view) {
+        this.restoreControls();
+        // The lounge or the floor in front may be there for the walk only.
+        this.fitFloor();
+        this.dirty = true;
+      }
+    }
+    const near = this.roaming.nearPlace();
+    this.prompt.visible = near !== null && this.prompt.element.childElementCount > 0;
+    if (near) {
+      const b = this.floorBounds(this.layout);
+      this.prompt.position.set(near.box.x + b.minX, this.promptHeight(near), near.box.z + b.minZ);
+    }
+  }
+
+  /** Finds what hides the user's figure from the camera behind it; nothing does while the room is seen from outside. */
+  private lookPast(camera: THREE.Camera, delta: number): void {
+    const me = this.roaming.view ? this.me() : null;
+    if (!me) {
+      this.seeThrough.clear();
+      return;
+    }
+    this.seeThrough.look(delta, camera, me.character.root.position, () => [
+      ...[...this.drawnThings.values()].filter(drawn => !drawn.carried).map(drawn => drawn.object),
+      ...this.roomPickables.map(({ object }) => object),
+      ...[...this.seated.values()].filter(seat => seat !== me).map(seat => seat.character.root),
+    ]);
+  }
+
+  private untip(id: number): void {
+    const drawn = this.drawnThings.get(id);
+    if (drawn) drawn.part.object.rotation.x = 0;
+  }
+
+  /** How high over the floor the prompt for a place stands: over it, and never out of sight. */
+  private promptHeight(place: UsePlace): number {
+    const own = place.thing === undefined ? undefined : this.drawnThings.get(place.thing)?.height;
+    const name = place.target.split('.')[0];
+    return Math.min(1.95, (own ?? PROMPT_HEIGHTS[name] ?? 1.3) + 0.12);
+  }
+
+  /** A click while walking about: goes to what was clicked and uses it, or walks there. */
+  private roamClick(x: number, y: number): void {
+    const now = this.now();
+    const snowman = this.snowmanUnder(x, y);
+    const found = snowman ? { target: `snowman.${snowman.id}` } : this.pickableAt(x, y);
+    // A ball is pushed to where one clicks, and on to a snowman; nothing else is used meanwhile.
+    if (snowman || !this.roaming.pushing) {
+      if (found && this.roaming.use(found.target, now)) return;
+      if (found && ruleOf(found.target) !== null) return;
+    }
+    const point = this.floorAt(x, y);
+    if (!point) return;
+    const b = this.shownBounds();
+    if (point.x < b.minX || point.x > b.maxX || point.z < b.minZ || point.z > b.maxZ) return;
+    this.roaming.walkTo({ x: point.x - b.minX, z: point.z - b.minZ }, now);
+  }
+
+  /** Tells the page of a target as if it was clicked, where it shows on the page. */
+  private openTarget(target: string): void {
+    const place = [...this.walkable().places, ...this.snowPlaces(), ...this.peoplePlaces()].find(p => p.target === target);
+    if (!place) return;
+    const b = this.floorBounds(this.layout);
+    const camera = this.roaming.camera ?? this.camera;
+    const at = new THREE.Vector3(place.box.x + b.minX, this.promptHeight(place) * 0.8, place.box.z + b.minZ).project(camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const x = rect.left + ((THREE.MathUtils.clamp(at.x, -0.9, 0.9) + 1) / 2) * rect.width;
+    const y = rect.top + ((1 - THREE.MathUtils.clamp(at.y, -0.9, 0.9)) / 2) * rect.height;
+    const [name, id = ''] = [target.split('.')[0], target.slice(target.indexOf('.') + 1)];
+    const thing = place.thing === undefined ? null : this.things.find(t => t.id === place.thing) ?? null;
+    this.onPick?.({
+      target, act: actOf(target), thing, x, y, walked: true,
+      person: name === 'person' ? this.seated.get(id)?.person ?? null : null,
+      snowman: name === 'snowman' ? this.snowmen?.find(found => found.id === Number(id)) ?? null : null,
+    });
+  }
+
   // --- clicks ----------------------------------------------------------------------------------------
 
   private setCursor(cursor: string): void {
@@ -1782,7 +2346,7 @@ export class OfficeScene {
       ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
       -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
     );
-    this.raycaster.setFromCamera(ndc, this.camera);
+    this.raycaster.setFromCamera(ndc, this.roaming.camera ?? this.camera);
   }
 
   /** What can be clicked under a point of the page, if anything. */
@@ -1791,7 +2355,12 @@ export class OfficeScene {
     const people = this.gifts === null ? [] : [...this.seated.values()]
       .filter(seat => !seat.person.you)
       .map((seat): Pickable => ({ object: seat.character.root, target: `person.${seat.person.id}` }));
-    const shown = [...this.pickables, ...people].filter(pickable => drawnInScene(pickable.object));
+    // The plough and its heap of snow at New Year.
+    const snow = this.snowPlaces().flatMap(({ target }): Pickable[] => {
+      const object = (target === 'plow' ? this.snowField?.waitingPlow() : this.snowField?.readyHeap())?.object;
+      return object ? [{ object, target }] : [];
+    });
+    const shown = [...this.pickables, ...snow, ...people].filter(pickable => drawnInScene(pickable.object));
     if (shown.length === 0) return null;
     this.aim(clientX, clientY);
     for (const hit of this.raycaster.intersectObjects(shown.map(pickable => pickable.object), true)) {
@@ -1980,7 +2549,7 @@ export class OfficeScene {
 
   /** The room pans and turns again, unless a desk is arranged or a thing placed. */
   private restoreControls(): void {
-    if (!this.disposed) this.controls.enabled = !this.arranging && !this.placing;
+    if (!this.disposed) this.controls.enabled = !this.arranging && !this.placing && !this.roaming.view;
   }
 
   /** Escape lets go of the ball being rolled. */
@@ -2005,6 +2574,11 @@ export class OfficeScene {
       placing.drag = { pointer: event.pointerId, dx: held ? at.x - point.x : 0, dz: held ? at.z - point.z : 0 };
       this.renderer.domElement.setPointerCapture?.(event.pointerId);
       if (!held) this.putPlacing(placing, placeAt(office, point, placing.place.turn));
+      return;
+    }
+    if (this.roaming.view) {
+      this.roamPress = { x: event.clientX, y: event.clientY, pointer: event.pointerId, button: event.button, moved: false };
+      this.capture(event.pointerId);
       return;
     }
     this.press = event.button === 0 && !this.arranging
@@ -2053,6 +2627,14 @@ export class OfficeScene {
       if (point) this.putPlacing(placing, placeAt(this.officeFloor(), { x: point.x + placing.drag.dx, z: point.z + placing.drag.dz }, placing.place.turn));
       return;
     }
+    const walking = this.roamPress;
+    if (walking && walking.pointer === event.pointerId) {
+      if (!walking.moved && Math.hypot(event.clientX - walking.x, event.clientY - walking.y) <= CLICK_SLOP) return;
+      if (!walking.moved) this.setCursor('grabbing');
+      this.roaming.view?.drag(event.clientX - walking.x, event.clientY - walking.y);
+      Object.assign(walking, { x: event.clientX, y: event.clientY, moved: true });
+      return;
+    }
     if (this.moveSnow(event)) return;
     if (this.arranging || event.buttons !== 0) return;
     this.pointAt(this.personUnder(event.clientX, event.clientY));
@@ -2063,6 +2645,14 @@ export class OfficeScene {
     const placing = this.placing;
     if (placing) {
       if (placing.drag?.pointer === event.pointerId) this.endDrag(placing);
+      return;
+    }
+    const walking = this.roamPress;
+    if (walking) {
+      if (walking.pointer !== event.pointerId) return;
+      this.roamPress = null;
+      this.setCursor('');
+      if (!walking.moved && walking.button === 0 && this.roaming.active) this.roamClick(event.clientX, event.clientY);
       return;
     }
     if (this.releaseSnow(event)) {
@@ -2079,6 +2669,7 @@ export class OfficeScene {
 
   private readonly onPointerCancel = () => {
     this.press = null;
+    this.roamPress = null;
     this.endSnowPress();
     if (this.placing) this.endDrag(this.placing);
   };
@@ -2096,7 +2687,17 @@ export class OfficeScene {
     if (!this.placing) this.setCursor('');
   };
 
+  /** The right button turns the view; it opens no menu of the web view's. */
+  private readonly onContextMenu = (event: MouseEvent) => {
+    if (this.roaming.view) event.preventDefault();
+  };
+
   private readonly onWheel = (event: WheelEvent) => {
+    if (this.roaming.view) {
+      event.preventDefault();
+      this.roaming.view.zoom(Math.exp(THREE.MathUtils.clamp(event.deltaY, -240, 240) * 0.0012));
+      return;
+    }
     const placing = this.placing;
     if (!placing) return;
     event.preventDefault();
@@ -2116,8 +2717,10 @@ export class OfficeScene {
     const floor = this.floorBounds(this.layout);
     const plants = new Map<number, Point>();
     const blocks = new Map<number, Bounds>();
-    for (const thing of this.things) {
-      if (!thing.place) continue;
+    const carried = this.roaming.carried();
+    for (const given of this.things) {
+      const thing = this.thingNow(given);
+      if (!thing.place || carried.has(thing.id)) continue;
       const office = isOfficePlace(thing.place);
       if (!office && !this.loungeShown) continue;
       // Where the thing stands as drawn, or as the server has it, so a thing being moved counts where it was.
@@ -2166,7 +2769,7 @@ export class OfficeScene {
       if (!walk || now < walk.start || now >= walk.end) continue;
       // While the user looks at this desk up close the figure sits, as it does instead of a walk: it
       // goes back to its chair and does not jump back out once the desk is let go.
-      if (seat.person.id === this.focusId) {
+      if (seat.person.id === this.focusId || this.roaming.holds(seat.person.id)) {
         act.skipped = true;
         continue;
       }
@@ -2199,6 +2802,11 @@ export class OfficeScene {
     canvas.removeEventListener('pointercancel', this.onPointerCancel);
     canvas.removeEventListener('pointerleave', this.onPointerLeave);
     canvas.removeEventListener('wheel', this.onWheel);
+    canvas.removeEventListener('contextmenu', this.onContextMenu);
+    this.roamListener = null;
+    this.roaming.dispose();
+    this.seeThrough.clear();
+    this.prompt.removeFromParent();
     this.resizeObserver.disconnect();
     this.intersectionObserver?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -2317,9 +2925,10 @@ export class OfficeScene {
     floor.position.set(cx, 0.001, cz);
     floor.receiveShadow = true;
     room.add(floor);
-    this.addPlanks(b);
+    room.add(buildBoards(b, p.boards, m));
     this.roomPickables = [];
     this.targets = null;
+    this.roamRoom = null;
     const lounge = { minX: b.maxX, maxX: b.maxX + LOUNGE_WIDTH, minZ: b.minZ, maxZ: b.minZ + LOUNGE_DEPTH };
     if (this.loungeShown) {
       // The lounge: a soft carpet beside the desks' floor, on a slab of its own.
@@ -2327,7 +2936,7 @@ export class OfficeScene {
       loungeSlab.position.set(lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, -FLOOR_THICKNESS / 2 - 0.001, (lounge.minZ + lounge.maxZ) / 2);
       loungeSlab.receiveShadow = true;
       room.add(loungeSlab);
-      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(LOUNGE_WIDTH, LOUNGE_DEPTH), m.matte(p.rug));
+      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(LOUNGE_WIDTH, LOUNGE_DEPTH), m.matte(p.carpet));
       carpet.rotation.x = -Math.PI / 2;
       carpet.position.set((lounge.minX + lounge.maxX) / 2, 0.001, (lounge.minZ + lounge.maxZ) / 2);
       carpet.receiveShadow = true;
@@ -2354,8 +2963,12 @@ export class OfficeScene {
       const skirting = new THREE.Mesh(alongX ? g.box(inner, 0.14, 0.05) : g.box(0.05, 0.14, inner), trim);
       skirting.position.set(x - out.x * 0.025, 0.07, z - out.z * 0.025);
       group.add(skirting);
+      const panelling = buildPanelling(inner, p, m, g);
+      panelling.position.set(x, 0, z);
+      panelling.rotation.y = Math.atan2(-out.x, -out.z);
+      group.add(panelling);
       room.add(group);
-      this.walls.push({ group, out });
+      this.walls.push({ group, out, at: new THREE.Vector3(x, 0, z) });
       return group;
     };
     const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ, width);
@@ -2396,7 +3009,11 @@ export class OfficeScene {
     clock.group.position.set(clockX, 2.05, b.minZ + 0.03);
     clock.update();
     backWall.add(clock.group);
+    this.roomPickables.push({ object: clock.group, target: 'clock' });
     this.clock = clock;
+    const strings = buildStringLights(width - 0.5, p, m, g);
+    strings.position.set(cx, WALL_HEIGHT - 0.12, b.minZ + 0.05);
+    backWall.add(strings);
 
     // On the left wall: a tall bookshelf, a picture and a cooler.
     const shelfWidth = Math.min(2.2, depth * 0.35);
@@ -2404,10 +3021,14 @@ export class OfficeScene {
     shelf.rotation.y = Math.PI / 2;
     shelf.position.set(b.minX, 0, b.minZ + 0.35 + shelfWidth / 2);
     room.add(shelf);
+    this.roomPickables.push({ object: shelf, target: 'shelf' });
     const poster = buildPoster(3, m, g);
     poster.rotation.y = Math.PI / 2;
     poster.position.set(b.minX + 0.03, 1.65, b.minZ + 0.35 + shelfWidth + 1.0);
-    if (poster.position.z < b.maxZ - 0.8) leftWall.add(poster);
+    if (poster.position.z < b.maxZ - 0.8) {
+      leftWall.add(poster);
+      this.roomPickables.push({ object: poster, target: 'poster' });
+    }
     const cooler = buildCooler(m, g);
     cooler.position.set(b.minX + 0.4, 0, Math.min(b.maxZ - 0.6, b.minZ + 0.35 + shelfWidth + 2.1));
     if (cooler.position.z > b.minZ + shelfWidth + 1) {
@@ -2440,13 +3061,24 @@ export class OfficeScene {
     this.roomPickables.push({ object: front, target: 'plant.front' });
     room.add(this.place(buildBlob(this.blob, 0.9, 0.4, m), b.minX + 0.5, b.maxZ - 0.5));
 
-    // A rug and a frame under every desk.
+    // A rug and a frame under every desk, and a lamp over it.
     for (const desk of this.layout.desks) {
       const deskWidth = desk.maxX - desk.minX;
-      const rug = buildRug(deskWidth + 1.6, SIDE_DEPTH * 2 + 2.4, p.rug, m);
-      rug.position.x = (desk.minX + desk.maxX) / 2;
-      rug.position.z = desk.z;
-      room.add(rug);
+      const edge = buildRug(deskWidth + 1.6, SIDE_DEPTH * 2 + 2.4, p.rugEdge, m);
+      const rug = buildRug(deskWidth + 1.36, SIDE_DEPTH * 2 + 2.16, p.rug, m);
+      rug.position.y += 0.001;
+      for (const piece of [edge, rug]) {
+        piece.position.x = (desk.minX + desk.maxX) / 2;
+        piece.position.z = desk.z;
+        room.add(piece);
+      }
+      // Over the seams between the seats, where they hang over nobody's head or screen.
+      const lamps = Math.max(1, Math.round(deskWidth / 2.6));
+      for (let i = 0; i < lamps; i += 1) {
+        const lamp = buildPendant(WALL_HEIGHT, p, m, g);
+        lamp.position.set(desk.minX + ((i + 0.5) / lamps) * deskWidth, 0, desk.z);
+        room.add(lamp);
+      }
       const frame = buildDeskFrame(desk.pairs, p, m, g);
       frame.position.set((desk.minX + desk.maxX) / 2, 0, desk.z);
       room.add(frame);
@@ -2476,6 +3108,7 @@ export class OfficeScene {
       const tree = buildTree(m, g, p.night);
       tree.object.position.set(b.maxX - 0.42, 0, b.maxZ - 0.42);
       room.add(tree.object);
+      this.roomPickables.push({ object: tree.object, target: 'tree' });
       room.add(this.place(buildBlob(this.blob, 0.9, 0.35, m), b.maxX - 0.42, b.maxZ - 0.42));
       this.tree = tree;
       const shown = this.shownBounds();
@@ -2504,19 +3137,6 @@ export class OfficeScene {
       sun.shadow.camera.updateProjectionMatrix();
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
-    }
-  }
-
-  /** Faint lines between floor boards, along x. */
-  private addPlanks(b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
-    const line = this.materials.matte(this.palette.night ? '#252a37' : '#e2d5c0');
-    const width = b.maxX - b.minX;
-    for (let z = b.minZ + 0.6; z < b.maxZ - 0.1; z += 0.6) {
-      const plank = new THREE.Mesh(this.geometries.box(1, 0.002, 0.018), line);
-      plank.scale.x = width;
-      plank.position.set((b.minX + b.maxX) / 2, 0.003, z);
-      plank.receiveShadow = true;
-      this.room.add(plank);
     }
   }
 
@@ -2552,6 +3172,7 @@ export class OfficeScene {
     // The office's things among the desks stand anew in a room of another size, and the lounge beside it.
     if (roomChanged) this.drawThings();
     else this.refreshSnow();
+    this.roamRoom = null;
     const m = this.materials;
     const g = this.geometries;
     const p = this.palette;
@@ -2634,6 +3255,8 @@ export class OfficeScene {
       }
     });
     this.bubbles.retain([...people.map(person => person.id), ...(this.visitor ? [VISITOR_ID] : [])]);
+    // Chairs came or went: they are in the way of a walk.
+    this.roamRoom = null;
     this.fit();
     if (this.focusId) this.aimAt(this.focusId, false);
   }
@@ -2714,7 +3337,7 @@ export class OfficeScene {
    * is away from their computer it is gone, and they hang over the empty chair.
    */
   private anchorLabel(seat: Seated): void {
-    const gone = awayFromDesk(seat.person);
+    const gone = awayFromDesk(seat.person) && !this.roaming.holds(seat.person.id);
     const anchor = gone ? seat.chairAnchor : seat.character.labelAnchor;
     if (seat.labelObject.parent !== anchor) anchor.add(seat.labelObject);
     this.bubbles.anchor(seat.person.id, anchor);
@@ -2831,7 +3454,7 @@ export class OfficeScene {
   private tick(time: number): void {
     if (this.disposed || !this.visible || !this.onScreen) return;
     const animate = !this.still;
-    if (animate && time - this.lastDraw < FRAME_MS - 2) {
+    if (animate && time - this.lastDraw < (this.roaming.lively ? ROAM_FRAME_MS : FRAME_MS) - 2) {
       this.frame = requestAnimationFrame(next => this.tick(next));
       return;
     }
@@ -2854,13 +3477,19 @@ export class OfficeScene {
       this.dirty = true;
     }
     if (animate || this.dirty) {
+      if (animate) this.stepRoaming(now, delta);
       this.moveGifts(now, elapsed);
       for (const seat of this.seated.values()) {
         // Doing something they asked for; else around and nobody looking at their desk: free to get
         // up. Still, everyone sits.
         let act: { kind: ActKind; walk: Walk } | null = null;
         let play: Walk | null = null;
-        if (animate) {
+        const { motion } = seat.character;
+        const roams = animate && this.roaming.place(this.roamFigure(seat), now, delta);
+        if (roams) {
+          // Walking about, or back from it: Roaming.ts placed the figure.
+          this.actNow(seat, now);
+        } else if (animate) {
           if (rejoin) seat.follower.joined = false;
           play = this.playNow(seat, now);
           act = play ? null : this.actNow(seat, now);
@@ -2871,10 +3500,15 @@ export class OfficeScene {
           settle(seat.follower, seat.home);
         }
         placeFigure(seat.follower.pose, seat.home, seat.character);
-        seat.character.motion.act = play ? 'play' : act ? act.kind : null;
-        // At the table from the first step up to it to the last: eased in and out over a second.
-        seat.character.motion.actPhase = play ? playPhase(play, now) : act ? actPhase(act.walk, now) : -1;
-        seat.character.motion.treat = this.treats.get(seat.person.id) ?? null;
+        if (!roams) {
+          motion.act = play ? 'play' : act ? act.kind : null;
+          // At the table from the first step up to it to the last: eased in and out over a second.
+          motion.actPhase = play ? playPhase(play, now) : act ? actPhase(act.walk, now) : -1;
+          motion.gesture = null;
+          motion.lift = 0;
+          motion.tip = 0;
+        }
+        motion.treat = this.treats.get(seat.person.id) ?? null;
         seat.character.update(elapsed, delta);
         seat.desk.update(elapsed);
       }
@@ -2888,13 +3522,19 @@ export class OfficeScene {
       this.clock?.update();
       this.jukebox?.update(elapsed, playingAt(this.music ?? [], now * 1000) !== null);
       if (this.marker) {
+        // The ring goes with the user's figure as it walks about.
+        const me = this.roaming.view ? this.me() : null;
+        const under = me?.character.root.position;
+        this.marker.position.set(under?.x ?? 0, 0, under?.z ?? 0);
         const ring = this.marker.children[0] as THREE.Mesh;
         const pulse = animate ? (Math.sin(elapsed * 2.4) + 1) / 2 : 0.5;
         (ring.material as THREE.MeshBasicMaterial).opacity = 0.45 + pulse * 0.4;
         ring.scale.setScalar(1 + pulse * 0.06);
       }
-      this.renderer.render(this.scene, this.camera);
-      this.labels.render(this.scene, this.camera);
+      const camera = this.roaming.camera ?? this.camera;
+      this.lookPast(camera, delta);
+      this.seeThrough.draw(() => this.renderer.render(this.scene, camera));
+      this.labels.render(this.scene, camera);
       this.dirty = false;
     }
     if (animate || rolling) {
@@ -2904,6 +3544,13 @@ export class OfficeScene {
       this.frame = requestAnimationFrame(next => this.tick(next));
     }
   }
+}
+
+/** How high an object reaches, from what is drawn of it. */
+function heightOf(object: THREE.Object3D): number {
+  object.updateWorldMatrix(true, true);
+  const box = new THREE.Box3().setFromObject(object);
+  return Number.isFinite(box.max.y) ? box.max.y : 0;
 }
 
 /** How far into playing a figure at the table is, for its arms: half once it stands there, -1 on its way. */

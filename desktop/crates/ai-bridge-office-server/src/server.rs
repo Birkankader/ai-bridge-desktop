@@ -30,6 +30,7 @@ use tracing::{debug, info, warn};
 
 use crate::admin::{self, FoosballPage, MusicPage, Notice, PasswordForm};
 use crate::auth::{self, PasswordHash, Sessions, Throttle};
+use crate::board;
 use crate::campaigns::Offer;
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
@@ -37,6 +38,7 @@ use crate::config::AdminSecret;
 use crate::foosball;
 use crate::moderation::{self, Act, Rules};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
+use crate::roam;
 use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
 use crate::snow;
 use crate::songs::SongForm;
@@ -336,6 +338,10 @@ enum Route {
     Arrange,
     RoomBuy,
     RoomPlace,
+    RoomSwitch,
+    /// Writes on a whiteboard of the office, wipes a note off or reports one.
+    Board,
+    Roam,
     Gift,
     MusicCoin,
     MusicPlay,
@@ -364,6 +370,7 @@ enum Route {
     AdminCampaignSwitch,
     AdminCampaignRemove,
     AdminFoosball,
+    AdminBoard,
     AdminPassword,
 }
 
@@ -418,6 +425,8 @@ impl Route {
             "/v1/desk/arrange" => Some(Route::Arrange),
             "/v1/room/buy" => Some(Route::RoomBuy),
             "/v1/room/place" => Some(Route::RoomPlace),
+            "/v1/room/switch" => Some(Route::RoomSwitch),
+            "/v1/roam" => Some(Route::Roam),
             "/v1/gift" => Some(Route::Gift),
             "/v1/music/coin" => Some(Route::MusicCoin),
             "/v1/music/play" => Some(Route::MusicPlay),
@@ -427,6 +436,7 @@ impl Route {
             "/v1/foosball/frame" => Some(Route::FoosballFrame),
             "/v1/interact" => Some(Route::Interact),
             "/v1/snowman" => Some(Route::Snowman),
+            "/v1/board" => Some(Route::Board),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -446,6 +456,7 @@ impl Route {
             "/admin/campaigns/switch" => Some(Route::AdminCampaignSwitch),
             "/admin/campaigns/remove" => Some(Route::AdminCampaignRemove),
             "/admin/foosball" => Some(Route::AdminFoosball),
+            "/admin/board" => Some(Route::AdminBoard),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -456,13 +467,15 @@ impl Route {
             Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => Takes::Post,
             Route::Chat | Route::ChatWait => Takes::Post,
             Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
-            Route::Gift | Route::Snowman => Takes::Post,
+            Route::Gift | Route::Snowman | Route::Board => Takes::Post,
+            Route::RoomSwitch | Route::Roam => Takes::Post,
             Route::MusicCoin | Route::MusicPlay => Takes::Post,
             Route::FoosballStart | Route::FoosballAccept => Takes::Post,
             Route::FoosballLeave | Route::FoosballFrame => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
             Route::AdminPerson | Route::AdminSettings | Route::AdminMusic => Takes::Get,
-            Route::AdminLogin | Route::AdminCampaigns | Route::AdminFoosball => Takes::Both,
+            Route::AdminLogin | Route::AdminCampaigns => Takes::Both,
+            Route::AdminFoosball | Route::AdminBoard => Takes::Both,
             Route::AdminCampaignSwitch | Route::AdminCampaignRemove => Takes::Post,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
@@ -542,12 +555,19 @@ where
             };
             arrange(office, peer, &body)
         }
-        Route::RoomBuy | Route::RoomPlace => {
+        Route::RoomBuy | Route::RoomPlace | Route::RoomSwitch => {
             let body = match read_body(request).await {
                 Ok(body) => body,
                 Err(answer) => return answer,
             };
             room(office, peer, route, &body)
+        }
+        Route::Roam => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            roam(office, &body)
         }
         Route::Gift => {
             let body = match read_body(request).await {
@@ -591,6 +611,13 @@ where
             };
             snowman(office, peer, &body)
         }
+        Route::Board => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            whiteboard(office, peer, &body)
+        }
         Route::Health => json_answer(
             StatusCode::OK,
             &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
@@ -613,6 +640,7 @@ where
         | Route::AdminCampaignSwitch
         | Route::AdminCampaignRemove
         | Route::AdminFoosball
+        | Route::AdminBoard
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -834,6 +862,14 @@ where
             change_campaign(office, peer, route, &fields, now)
         }
         Route::AdminFoosball if posted => set_foosball(office, peer, &fields, now),
+        Route::AdminBoard if posted => change_board(office, peer, &fields, now),
+        Route::AdminBoard => {
+            let (rules, notes) = office.state().board_admin(now.ms);
+            html_answer(
+                StatusCode::OK,
+                admin::board_page(&rules, &notes, &tz, &csrf, session, &notice),
+            )
+        }
         Route::AdminFoosball => {
             let state = office.state();
             let mut people: Vec<(String, String)> = state
@@ -1019,7 +1055,8 @@ fn rules(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: No
 
 /// `POST /admin/scene`: the office's theme, its visitor (a name, the days as several `day` fields,
 /// the hours `from` and `until`, and once in how many minutes they say something, `talkMinutes`) and
-/// whether gifts and the music box are on (a box that was not ticked means off). An empty name means
+/// whether gifts and the music box are on and everyone may carry the office's things (a box that was
+/// not ticked means off). An empty name means
 /// no visitor; a form without `talkMinutes`, from a page opened before it, keeps what is set.
 fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
     let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
@@ -1072,6 +1109,7 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
     };
     let gifts = auth::field(fields, "gifts") == Some("1");
     let music = auth::field(fields, "music") == Some("1");
+    let carry = auth::field(fields, "carry") == Some("1");
     let scene = Scene {
         theme,
         visitor: VisitorRule {
@@ -1083,15 +1121,16 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
         },
         gifts,
         music,
+        carry,
     }
     .checked();
-    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, talk_minutes, gifts, music, %peer, "admin set the office's theme, visitor, gifts and music box");
+    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, talk_minutes, gifts, music, carry, %peer, "admin set the office's theme, visitor and switches");
     office.state().set_scene(scene, now.ms);
     // Music that was turned off stops at once.
     office.chat().room_changed();
     back(
         "ok",
-        "Tema, ziyaretçi, hediyeler ve müzik kutusu kaydedildi.",
+        "Tema, ziyaretçi, hediyeler, müzik kutusu ve eşya taşıma kaydedildi.",
     )
 }
 
@@ -1132,11 +1171,52 @@ fn set_foosball(
     back("ok", "Langırt ayarları kaydedildi.")
 }
 
+/// `POST /admin/board`, what `do` says: `rules` saves whether one may write (a box that was not ticked
+/// means no) and the admin's own words, one a line; `remove` and `keep` settle the note `id`; `wipe`
+/// clears every whiteboard.
+fn change_board(
+    office: &Office,
+    peer: SocketAddr,
+    fields: &[(String, String)],
+    now: Now,
+) -> Answer {
+    let id = auth::field(fields, "id")
+        .and_then(|id| id.trim().parse::<u64>().ok())
+        .unwrap_or_default();
+    let what = auth::field(fields, "do").unwrap_or_default();
+    let (kind, text) = {
+        let mut state = office.state();
+        match what {
+            "rules" => {
+                let words = auth::field(fields, "words").unwrap_or_default();
+                let rules = board::Rules {
+                    on: auth::field(fields, "on") == Some("1"),
+                    words: words.lines().map(str::to_owned).collect(),
+                };
+                state.set_board_rules(rules, now.ms);
+                ("ok", "Beyaz tahta ayarları kaydedildi.".to_owned())
+            }
+            "remove" if state.remove_note(id, now.ms) => ("ok", "Not silindi.".to_owned()),
+            "keep" if state.keep_note(id, now.ms) => ("ok", "Not tahtada kaldı.".to_owned()),
+            "remove" | "keep" => ("err", "O not artık tahtada değil.".to_owned()),
+            "wipe" => match state.wipe_boards(now.ms) {
+                0 => ("ok", "Tahtada silinecek not yoktu.".to_owned()),
+                wiped => ("ok", format!("Tahta silindi: {wiped} not.")),
+            },
+            _ => ("err", "Böyle bir işlem yok.".to_owned()),
+        }
+    };
+    info!(what, id, %peer, "admin changed the whiteboard");
+    office.chat().room_changed();
+    redirect(&noticed("/admin/board", kind, &text))
+}
+
 /// `POST /admin/snow/clear`: melts every snowman in the office at once and goes back to the settings
 /// with how many melted.
 fn melt_snow(office: &Office, peer: SocketAddr, now: Now) -> Answer {
     let melted = office.state().melt_snowmen(now.ms);
     info!(melted, %peer, "admin melted the snowmen");
+    office.chat().room_changed();
     let text = if melted == 0 {
         "Eritilecek kardan adam yoktu.".to_owned()
     } else {
@@ -1416,7 +1496,7 @@ fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         }
     };
     let now = Now::system();
-    let (joined, mut answer, scene) = {
+    let (joined, mut answer, scene, changed) = {
         let mut state = office.state();
         // Someone the admin closed the office to is told so and takes no seat.
         if state.is_banned(&presence.user) {
@@ -1425,13 +1505,20 @@ fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
             return refused(Refusal::Banned);
         }
         state.ensure_snapshot(now.today, now.ms);
+        let before = state.seen(&presence.user, now.ms);
         let joined = state.presence(&presence, now.ms, now.today);
+        let changed = before != state.seen(&presence.user, now.ms);
         let mut answer = state.answer(&presence.user, now.ms);
         // Snow only in the New Year's room; any other melts it.
         let theme = scene::theme_on(state.scene().theme, now.today);
         answer.snowmen = state.snowmen_for(theme);
-        (joined, answer, state.scene().clone())
+        answer.plow = state.plow_for(theme, now.ms);
+        (joined, answer, state.scene().clone(), changed)
     };
+    if changed {
+        // Someone came, began or stopped working, went away or came back: everyone sees it at once.
+        office.chat().room_changed();
+    }
     let mut latest = office.chat().latest(now.ms);
     for row in &mut answer.people {
         row.interaction = latest.remove(&row.id);
@@ -1473,7 +1560,10 @@ fn leave(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         Left::Install => {
             info!(user = %leave.user, install = %leave.install, %peer, "left from one install")
         }
-        Left::Person => info!(user = %leave.user, install = %leave.install, %peer, "left"),
+        Left::Person => {
+            info!(user = %leave.user, install = %leave.install, %peer, "left");
+            office.chat().room_changed();
+        }
     }
     json_answer(StatusCode::OK, &json!({ "protocol": PROTOCOL }))
 }
@@ -1505,13 +1595,17 @@ fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
         (equip.user, equip.install, result)
     };
     match result {
-        Ok(shop) => json_answer(
-            StatusCode::OK,
-            &ShopAnswer {
-                protocol: PROTOCOL,
-                shop,
-            },
-        ),
+        Ok(shop) => {
+            // What stands on a desk and what a figure wears is seen by everyone.
+            office.chat().room_changed();
+            json_answer(
+                StatusCode::OK,
+                &ShopAnswer {
+                    protocol: PROTOCOL,
+                    shop,
+                },
+            )
+        }
         Err(refusal) => {
             debug!(%user, %install, code = refusal.code(), "shop refused");
             refused(refusal)
@@ -1540,6 +1634,7 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::Muted
         | Refusal::Banned
         | Refusal::GiftsOff
+        | Refusal::BoardOff
         | Refusal::MusicOff
         | Refusal::FoosballOff => StatusCode::FORBIDDEN,
         Refusal::UnknownItem
@@ -1549,6 +1644,8 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::UnknownSnowman
         | Refusal::UnknownSong
         | Refusal::NoTable
+        | Refusal::NoBoard
+        | Refusal::UnknownNote
         | Refusal::UnknownMatch => StatusCode::NOT_FOUND,
         Refusal::TooFast | Refusal::GiftLimit => StatusCode::TOO_MANY_REQUESTS,
         Refusal::PlaceOffDesk => StatusCode::BAD_REQUEST,
@@ -1576,7 +1673,13 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
         | Refusal::TableBusy
         | Refusal::Playing
         | Refusal::TheyPlay
-        | Refusal::SelfMatch => StatusCode::CONFLICT,
+        | Refusal::SelfMatch
+        | Refusal::Carried
+        | Refusal::PlowBusy
+        | Refusal::BoardFull
+        | Refusal::TooManyNotes
+        | Refusal::BadWords
+        | Refusal::NoSwitch => StatusCode::CONFLICT,
     };
     json_answer(
         status,
@@ -1584,8 +1687,10 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
     )
 }
 
-/// Buys a thing for the office or moves one. A refusal answers as the shop's do; `notYours` (409) is
-/// a thing someone else bought, `unknownThing` (404) an id no thing has.
+/// Buys a thing for the office, moves one or turns one on or off. A refusal answers as the shop's do;
+/// `notYours` (409) is a thing only its buyer may move or put away, `carried` (409) one in someone
+/// else's hands, `noSwitch` (409) one that is not turned on and off, `unknownThing` (404) an id no
+/// thing has, `tooFast` (429) too many of others' things handled in a minute.
 fn room(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer {
     let (user, install, result) = if route == Route::RoomBuy {
         let buy = match protocol::parse_room_buy(body) {
@@ -1604,32 +1709,67 @@ fn room(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
             )
         });
         (buy.user, buy.install, result)
+    } else if route == Route::RoomSwitch {
+        let switch = match roam::parse_room_switch(body) {
+            Ok(switch) => switch,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.room_switch(&switch, Now::system().ms).map(|()| {
+            debug!(user = %switch.user, id = switch.id, on = switch.on, %peer, "switched in the office");
+            (state.shop_for(&switch.user), state.room_items_for(&switch.user), None)
+        });
+        (switch.user, switch.install, result)
     } else {
         let place = match protocol::parse_room_place(body) {
             Ok(place) => place,
             Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
         };
         let mut state = office.state();
-        let result = state.room_place(&place).map(|()| {
+        let result = state.room_place(&place, Now::system().ms).map(|()| {
             debug!(user = %place.user, id = place.id, away = place.place.is_none(), %peer, "placed in the office");
             (state.shop_for(&place.user), state.room_items_for(&place.user), None)
         });
         (place.user, place.install, result)
     };
     match result {
-        Ok((shop, room_items, bought)) => json_answer(
-            StatusCode::OK,
-            &RoomAnswer {
-                protocol: PROTOCOL,
-                shop,
-                room_items,
-                bought,
-            },
-        ),
+        Ok((shop, room_items, bought)) => {
+            // Everyone sees it stand or shine there, so their apps learn of it now.
+            office.chat().room_changed();
+            json_answer(
+                StatusCode::OK,
+                &RoomAnswer {
+                    protocol: PROTOCOL,
+                    shop,
+                    room_items,
+                    bought,
+                },
+            )
+        }
         Err(refusal) => {
             debug!(%user, %install, code = refusal.code(), "office thing refused");
-            refused(refusal)
+            refused_because(refusal, roam::reason(refusal))
         }
+    }
+}
+
+/// Takes in where the caller's figure walks and answers with everyone who walks about. Asked several
+/// times a second, so nothing is logged; every app is told at once when someone gets up or sits down.
+/// A refusal is 403 `unknownInstall` or `banned`.
+fn roam(office: &Office, body: &[u8]) -> Answer {
+    let asked = match roam::parse_roam(body) {
+        Ok(asked) => asked,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let result = office.state().roam(&asked, Now::system().ms);
+    match result {
+        Ok((answer, changed)) => {
+            if changed {
+                office.chat().room_changed();
+            }
+            json_answer(StatusCode::OK, &answer)
+        }
+        Err(refusal) => refused_because(refusal, roam::reason(refusal)),
     }
 }
 
@@ -1658,7 +1798,10 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
         })
     };
     match result {
-        Ok(answer) => json_answer(StatusCode::OK, &answer),
+        Ok(answer) => {
+            office.chat().room_changed();
+            json_answer(StatusCode::OK, &answer)
+        }
         Err(refusal) => {
             debug!(user = %request.user, install = %request.install, code = refusal.code(), "gift refused");
             refused(refusal)
@@ -1790,19 +1933,56 @@ fn snowman(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     let result = {
         let mut state = office.state();
         let theme = scene::theme_on(state.scene().theme, now.today);
-        state.build_snowman(&build, theme, now.ms)
+        state
+            .build_snowman(&build, theme, now.ms)
+            .map(|snowmen| (snowmen, state.plow_for(theme, now.ms)))
     };
     match result {
-        Ok(snowmen) => {
+        Ok((snowmen, plow)) => {
+            // Everyone sees the snowman, or the plough set off, at once.
+            office.chat().room_changed();
             debug!(user = %build.user, action = build.action.name(), %peer, "snowman");
             json_answer(
                 StatusCode::OK,
-                &json!({ "protocol": PROTOCOL, "snowmen": snowmen }),
+                &json!({ "protocol": PROTOCOL, "snowmen": snowmen, "plow": plow }),
             )
         }
         Err(refusal) => {
             debug!(user = %build.user, install = %build.install, code = refusal.code(), "snowman refused");
             refused_because(refusal, snow::reason(refusal))
+        }
+    }
+}
+
+/// Writes a note on a whiteboard, wipes one off or reports one, and answers with the whiteboards as the
+/// caller sees them. A refusal answers as the shop's do (see [`refused_because`]): 403
+/// `unknownInstall`, `banned`, `muted` or `boardOff`, 404 `noBoard` or `unknownNote`, 409 `notYours`,
+/// `badWords`, `tooManyNotes` or `boardFull`, 429 `tooFast`.
+fn whiteboard(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let asked = match board::parse_board(body) {
+        Ok(asked) => asked,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let now = Now::system().ms;
+    let result = {
+        let mut state = office.state();
+        state
+            .use_board(&asked, now)
+            .map(|()| state.board_for(&asked.user, now))
+    };
+    match result {
+        Ok(view) => {
+            // Everyone looking at the whiteboard reads it at once.
+            office.chat().room_changed();
+            debug!(user = %asked.user, action = asked.action.name(), %peer, "whiteboard");
+            json_answer(
+                StatusCode::OK,
+                &json!({ "protocol": PROTOCOL, "board": view }),
+            )
+        }
+        Err(refusal) => {
+            debug!(user = %asked.user, install = %asked.install, code = refusal.code(), "whiteboard refused");
+            refused_because(refusal, board::reason(refusal))
         }
     }
 }
@@ -1822,6 +2002,7 @@ fn look(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     match result {
         Ok(look) => {
             debug!(user = %update.user, choices = look.len(), %peer, "look");
+            office.chat().room_changed();
             json_answer(
                 StatusCode::OK,
                 &LookAnswer {
@@ -1853,6 +2034,7 @@ fn arrange(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     match result {
         Ok(arrangement) => {
             debug!(user = %request.user, slots = arrangement.len(), %peer, "arranged");
+            office.chat().room_changed();
             json_answer(
                 StatusCode::OK,
                 &ArrangeAnswer {

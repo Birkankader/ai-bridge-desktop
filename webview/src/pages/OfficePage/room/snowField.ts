@@ -3,16 +3,16 @@ import type { Geometries, Materials } from './materials';
 import { mesh } from './props';
 import { buildPlow, buildPlowPad, buildSnowCover, type Plow, type SnowCover } from './plow';
 import {
-  ballSize, BALL_MIN, canStand, MOST_BALLS, plowAt, plowRoute, snowDepths, snowGrid,
-  type Hole, type PlowRoute, type SnowGrid,
+  ballSize, BALL_MIN, canStand, cellAt, heapAt, heapShare, MOST_BALLS, nearestStand, NEVER_PLOWED, plowAt, plowRoute, snowDepths, snowGrid,
+  type Hole, type PlowRoute, type PlowRuns, type SnowGrid,
 } from './snowfall';
-import { buildSnowman, snowmanHeading, snowmanKey, type SnowAction, type Snowman } from './snowman';
+import { buildSnowman, snowmanHeading, snowmanHeight, snowmanKey, type PlowCall, type SnowAction, type Snowman, type TrailPlace } from './snowman';
 import type { Bounds, FloorPlan, Point } from './wander';
 
 /**
  * What the snow adds to the room at New Year: the snow on the floor among the desks, the robot that
- * ploughs the walkways and its pad, and the snowmen people built, with the ball being rolled and the
- * snowman being dragged. OfficeScene owns one while the room is dressed for New Year and tells it the
+ * ploughs the walkways, its pad and the heap beside it, and the snowmen people built, with the balls
+ * people push along as they walk, the ball being rolled by the pointer and the snowman being dragged. OfficeScene owns one while the room is dressed for New Year and tells it the
  * plan, the snowmen the server keeps and the pointer; it says what to ask the server.
  */
 
@@ -22,12 +22,25 @@ const LAY_EVERY = 0.25;
 const HOLD_MS = 6000;
 /** A snowman dropped this close to another's middle, beyond its bottom ball, goes on top of it. */
 const STACK_REACH = 0.18;
+/** A ball pushed along goes on a snowman it is this close to, edge to edge. */
+const PUSH_REACH = 0.22;
+/** Below this share the heap beside the pad is too small to take a ball from, and too small to see. */
+const HEAP_LEAST = 0.15;
+/** A ball pushed along clears this much more than its own radius. */
+const TRAIL_MARGIN = 0.06;
 /** Keep places a millimetre apart: the server keeps them so. */
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 interface DrawnSnowman {
   key: string;
   object: THREE.Group;
+}
+
+/** A ball someone pushes along as they walk. */
+interface PushedBall {
+  object: THREE.Group;
+  point: Point;
+  r: number;
 }
 
 export class SnowField {
@@ -48,7 +61,7 @@ export class SnowField {
   private readonly drawn = new Map<number, DrawnSnowman>();
   private readonly snowmenGroup = new THREE.Group();
   /** The ball being rolled, or one rolled and waiting for the server; in the room's coordinates. */
-  private ball: { object: THREE.Group; point: Point; r: number; rolling: boolean; until: number } | null = null;
+  private ball: { object: THREE.Group; point: Point; r: number; rolling: boolean; until: number; place?: Point } | null = null;
   /** Snowmen moved here, where they stand until the server says so too; those put on another, hidden till then. */
   private readonly moved = new Map<number, Point & { until: number }>();
   private readonly hidden = new Map<number, number>();
@@ -58,12 +71,26 @@ export class SnowField {
    */
   private dragged: { id: number; point: Point; offset: Point } | null = null;
   private readonly ring: THREE.Mesh;
+  private runs: PlowRuns = NEVER_PLOWED;
+  private trail: readonly TrailPlace[] = [];
+  /** Whether the plough can be sent out. */
+  private callable = false;
+  private readonly heap: THREE.Mesh;
+  private heapPoint: Point | null = null;
+  private readonly pushed = new Map<string, PushedBall>();
+  /** When a ball was last pushed over each cell, seconds of the server's clock. */
+  private cleared: Float64Array | null = null;
+  private now = 0;
 
   constructor(private readonly materials: Materials, private readonly geometries: Geometries) {
     this.group.name = 'snow';
     this.pad = buildPlowPad(materials, geometries);
     this.plow = buildPlow(materials, geometries);
-    this.group.add(this.pad, this.plow.root, this.snowmenGroup);
+    this.heap = mesh(
+      geometries.get('snow:heap', () => new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), materials.matte('#f6f9ff'),
+    );
+    this.heap.visible = false;
+    this.group.add(this.pad, this.plow.root, this.heap, this.snowmenGroup);
     this.ring = mesh(geometries.get('snow:ring', () => new THREE.TorusGeometry(1, 0.06, 6, 32)), materials.glow('#7fd0ff'), false);
     this.ring.rotation.x = Math.PI / 2;
     this.ring.position.y = 0.02;
@@ -85,6 +112,9 @@ export class SnowField {
     this.group.add(this.cover.object);
     this.depths = new Float32Array(this.grid.cols * this.grid.rows);
     this.shown = new Float32Array(this.grid.cols * this.grid.rows);
+    this.cleared = new Float64Array(this.grid.cols * this.grid.rows).fill(-Infinity);
+    this.clearTrail();
+    this.heapPoint = heapAt(this.grid, this.route.dock);
     this.pad.position.set(this.route.dock.x, 0, this.route.dock.z);
     this.laidAt = -Infinity;
     this.redraw();
@@ -103,8 +133,8 @@ export class SnowField {
       if (until < now || !snowmen.some(snowman => snowman.id === id)) this.hidden.delete(id);
     }
     if (this.ball && !this.ball.rolling) {
-      const { point } = this.ball;
-      const local = this.toFloor(point);
+      const { point, place } = this.ball;
+      const local = place ?? this.toFloor(point);
       const taken = snowmen.some(snowman => snowman.balls.some(b => Math.abs(b.x - local.x) < 0.01 && Math.abs(b.z - local.z) < 0.01));
       if (taken || this.ball.until < now) this.dropBall();
     }
@@ -124,20 +154,25 @@ export class SnowField {
 
   /** Moves the plough and lays the snow as it lies at `now`, seconds of the server's clock. */
   update(now: number, time: number): void {
+    this.now = now;
     this.expire();
     if (this.route && this.plow) {
-      const pose = plowAt(this.route, now);
+      const pose = plowAt(this.route, now, this.runs.last);
       this.plow.root.position.set(pose.x, 0, pose.z);
       this.plow.root.rotation.y = pose.heading;
       this.plow.update(time, pose.running);
+      const share = this.heapPoint ? heapShare(this.route, now, this.runs) : 0;
+      this.heap.visible = share > HEAP_LEAST;
+      if (this.heapPoint) this.heap.position.set(this.heapPoint.x, 0, this.heapPoint.z);
+      this.heap.scale.set(0.24 + share * 0.2, 0.08 + share * 0.26, 0.2 + share * 0.12);
     }
     if (!this.grid || !this.cover || !this.depths || !this.shown) return;
     if (now - this.laidAt < LAY_EVERY && now >= this.laidAt) return;
     this.laidAt = now;
     const holes = this.holes();
-    snowDepths(this.grid, now, holes, this.depths);
+    snowDepths(this.grid, now, holes, this.depths, this.runs, this.cleared);
     const ball = this.ball;
-    if (ball) snowDepths(this.grid, now, [...holes, { ...ball.point, r: ball.r }], this.shown);
+    if (ball) snowDepths(this.grid, now, [...holes, { ...ball.point, r: ball.r }], this.shown, this.runs, this.cleared);
     else this.shown.set(this.depths);
     this.cover.update(this.shown);
   }
@@ -153,7 +188,136 @@ export class SnowField {
     return null;
   }
 
-  /** Whether a ball can be rolled at a point of the room: deep snow, off every snowman. */
+  // --- the plough ------------------------------------------------------------------------------------
+
+  /**
+   * When the plough was last sent out and where snowballs were pushed along, as the server tells
+   * everyone; null while it cannot be sent out at all.
+   */
+  setPlow(plow: PlowCall | null): void {
+    this.callable = plow !== null;
+    const seconds = (at: number | null | undefined) => (typeof at === 'number' ? at / 1000 : null);
+    this.runs = { last: seconds(plow?.start), before: seconds(plow?.before) };
+    this.trail = plow?.trail ?? [];
+    this.clearTrail();
+    this.laidAt = -Infinity;
+  }
+
+  /** The snow is gone where the server says a ball was pushed over it, someone else's before this page opened included. */
+  private clearTrail(): void {
+    for (const place of this.trail) this.clear({ x: place.x + this.origin.x, z: place.z + this.origin.z }, place.r, place.at / 1000);
+  }
+
+  /** The snow under a ball at a point of the room went at `at`, unless it went later already. */
+  private clear(point: Point, r: number, at: number): void {
+    const { grid, cleared } = this;
+    if (!grid || !cleared) return;
+    const reach = r + TRAIL_MARGIN;
+    for (let z = point.z - reach; z <= point.z + reach; z += grid.cell / 2) {
+      for (let x = point.x - reach; x <= point.x + reach; x += grid.cell / 2) {
+        const index = Math.hypot(x - point.x, z - point.z) <= reach ? cellAt(grid, { x, z }) : -1;
+        if (index >= 0) cleared[index] = Math.max(cleared[index], at);
+      }
+    }
+  }
+
+  /** The plough, where it can be sent out from: on its pad. Null while it is out, or cannot be sent. */
+  waitingPlow(): { point: Point; object: THREE.Object3D } | null {
+    if (!this.callable || !this.route || !this.plow || plowAt(this.route, this.now, this.runs.last).running) return null;
+    return { point: this.route.dock, object: this.plow.root };
+  }
+
+  /** Where the plough's pad is, whether it stands there or not. */
+  get padPoint(): Point | null {
+    return this.route?.dock ?? null;
+  }
+
+  /** The heap beside the pad while a ball can be taken from it. */
+  readyHeap(): { point: Point; object: THREE.Object3D } | null {
+    return this.heapPoint && this.heap.visible ? { point: this.heapPoint, object: this.heap } : null;
+  }
+
+  // --- balls pushed along by whoever walks about --------------------------------------------------------
+
+  /** How deep the snow lies at a point of the room, metres. */
+  depthAt(point: Point): number {
+    const index = this.grid ? cellAt(this.grid, point) : -1;
+    return index >= 0 && this.depths ? this.depths[index] : 0;
+  }
+
+  /** Shows the ball someone pushes at a point of the room, turned as far as it rolled, and clears the snow under it. */
+  push(who: string, point: Point, r: number, heading: number, rolled: number): void {
+    let ball = this.pushed.get(who);
+    if (!ball) {
+      ball = { object: buildSnowman([{ r: 1 }], [], this.materials, this.geometries), point, r };
+      this.pushed.set(who, ball);
+      this.group.add(ball.object);
+    }
+    ball.point = { x: point.x, z: point.z };
+    ball.r = r;
+    ball.object.position.set(point.x, 0, point.z);
+    ball.object.rotation.y = heading;
+    ball.object.scale.setScalar(r);
+    ball.object.children[0]?.rotation.set(rolled % (Math.PI * 2), 0, 0);
+    this.clear(point, r, this.now);
+  }
+
+  /** The ball someone pushed is gone: put down, or let go of. */
+  unpush(who: string): void {
+    const ball = this.pushed.get(who);
+    if (!ball) return;
+    ball.object.removeFromParent();
+    this.disposeOwn(ball.object);
+    this.pushed.delete(who);
+  }
+
+  /** The snowman a ball of radius `r` at a point of the room would go on, if it is by one with room for it. */
+  ontoFor(point: Point, r: number): Snowman | null {
+    let best: Snowman | null = null;
+    let nearest = PUSH_REACH;
+    for (const snowman of this.snowmen) {
+      if (snowman.balls.length >= MOST_BALLS || this.hidden.has(snowman.id)) continue;
+      const at = this.placeOf(snowman);
+      const gap = Math.hypot(at.x - point.x, at.z - point.z) - snowman.balls[0].r - r;
+      if (gap > nearest) continue;
+      best = snowman;
+      nearest = gap;
+    }
+    return best;
+  }
+
+  /**
+   * Puts a ball pushed along down at a point of the room: on the snowman beside it, or on the nearest
+   * floor `free` has room on. What to ask the server, or null where it cannot stand; it shows there
+   * until the answer.
+   */
+  putDown(point: Point, r: number, free: (at: Point) => boolean): SnowAction | null {
+    if (!this.grid || !this.depths) return null;
+    const local = this.toFloor(point);
+    const onto = this.ontoFor(point, r);
+    if (onto) {
+      this.hold(this.placeOf(onto), r, snowmanHeight(onto.balls) - r * 0.4, local);
+      return { action: 'roll', x: round(local.x), z: round(local.z), r: round(r), onto: onto.id };
+    }
+    const at = nearestStand(this.grid, this.depths, point, r, this.standing(null), free);
+    if (!at) return null;
+    const place = this.toFloor(at);
+    this.hold(at, r, 0, place);
+    return { action: 'roll', x: round(place.x), z: round(place.z), r: round(r) };
+  }
+
+  /** A ball shown where it was put down until the server has one rolled at `place` too. */
+  private hold(point: Point, r: number, y: number, place: Point): void {
+    this.dropBall();
+    const object = buildSnowman([{ r: 1 }], [], this.materials, this.geometries);
+    object.position.set(point.x, y, point.z);
+    object.scale.setScalar(r);
+    this.group.add(object);
+    this.ball = { object, point, r, rolling: false, until: performance.now() + HOLD_MS, place };
+    this.laidAt = -Infinity;
+  }
+
+  /** Whether a ball can be rolled at a point of the room: snow the plough leaves, off every snowman. */
   canRoll(point: Point): boolean {
     return this.grid !== null && this.depths !== null && this.ball === null
       && canStand(this.grid, this.depths, point, BALL_MIN, this.standing(null), true);
@@ -264,6 +428,7 @@ export class SnowField {
 
   dispose(): void {
     this.dropBall();
+    for (const who of [...this.pushed.keys()]) this.unpush(who);
     for (const drawn of this.drawn.values()) this.disposeOwn(drawn.object);
     this.drawn.clear();
     this.cover?.dispose();

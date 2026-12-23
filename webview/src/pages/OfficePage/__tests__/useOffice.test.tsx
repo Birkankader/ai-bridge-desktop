@@ -44,4 +44,17 @@ describe('useOffice', () => {
       'BUY_OFFICE_ITEM', 'BUY_OFFICE_ITEM', 'BUY_OFFICE_ITEM', 'EQUIP_OFFICE_ITEM', 'EQUIP_OFFICE_ITEM', 'EQUIP_OFFICE_ITEM',
     ]);
   });
+
+  it('turns a lamp of the office on and off, and passes on why it could not', async () => {
+    const { switchRoomItem } = await office();
+    send.mockResolvedValueOnce({ ...VIEW, refused: 'carried' });
+    const outcomes: unknown[] = [];
+    await act(async () => { outcomes.push(await switchRoomItem(4, false)); });
+    await act(async () => { outcomes.push(await switchRoomItem(4, true)); });
+    expect(send.mock.calls).toEqual([
+      ['SWITCH_OFFICE_ROOM_ITEM', { id: 4, on: false }],
+      ['SWITCH_OFFICE_ROOM_ITEM', { id: 4, on: true }],
+    ]);
+    expect(outcomes).toEqual([expect.objectContaining({ refused: 'carried' }), expect.objectContaining({ refused: undefined })]);
+  });
 });

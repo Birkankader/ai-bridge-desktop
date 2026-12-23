@@ -154,6 +154,46 @@ impl FakeServer {
                             200,
                             json!({"protocol": 1, "shop": duck_shop(true), "match": match_of(5, "playing"), "foosball": table(0, "playing")}),
                         ),
+                        // A server from before walking about has neither route.
+                        "/v1/roam" | "/v1/room/switch" if answer["roam"].is_null() => {
+                            (404, json!({"error": "no such path"}))
+                        }
+                        "/v1/roam" => (
+                            200,
+                            json!({
+                                "protocol": 1, "now": 1_765_190_050_000u64, "carry": true,
+                                "roamers": [{"id": asked["user"], "at": 9, "later": true}],
+                            }),
+                        ),
+                        "/v1/room/switch" if asked["id"] == 9 => (
+                            409,
+                            json!({"protocol": 1, "error": "there is nothing to turn on or off", "code": "noSwitch"}),
+                        ),
+                        "/v1/room/switch" => (
+                            200,
+                            json!({
+                                "protocol": 1, "shop": duck_shop(true),
+                                "roomItems": [{"id": asked["id"], "item": "lighting.floorlamp", "owner": "ayse", "place": null, "off": true}],
+                            }),
+                        ),
+                        // A server from before writing on whiteboards has no such route.
+                        "/v1/board" if answer["board"].is_null() => {
+                            (404, json!({"error": "no such path"}))
+                        }
+                        "/v1/board" if asked["text"] == "kaba" => (
+                            409,
+                            json!({"protocol": 1, "error": "that does not go on the office's whiteboard", "code": "badWords"}),
+                        ),
+                        "/v1/board" => (
+                            200,
+                            json!({
+                                "protocol": 1,
+                                "board": { "maxChars": 80, "notes": [{
+                                    "id": 1, "board": asked["board"], "by": asked["user"],
+                                    "text": asked["text"], "pen": asked["pen"], "at": 5, "later": true,
+                                }] },
+                            }),
+                        ),
                         // A server from before snowmen has no such route.
                         "/v1/snowman" if answer["snowmen"].is_null() => {
                             (404, json!({"error": "no such path"}))
@@ -166,6 +206,7 @@ impl FakeServer {
                             200,
                             json!({
                                 "protocol": 1,
+                                "plow": { "start": 7, "by": asked["user"] },
                                 "snowmen": [{
                                     "id": 4, "x": asked["x"], "z": asked["z"],
                                     "balls": [{ "r": asked["r"], "x": asked["x"], "z": asked["z"] }],
@@ -1058,6 +1099,7 @@ async fn snowmen_are_built_and_kept_as_the_server_answers() {
         built,
         "the server's list, unchanged"
     );
+    assert_eq!(office.view()["plow"], json!({ "start": 7, "by": me }));
     let seen = server.seen();
     assert_eq!(seen[1].0, "/v1/snowman");
     let mut keys: Vec<&str> = seen[1]
@@ -1099,6 +1141,61 @@ async fn snowmen_are_built_and_kept_as_the_server_answers() {
         })
         .unwrap();
     assert_eq!(office.view()["snowmen"], Value::Null);
+}
+
+#[tokio::test]
+async fn walking_about_passes_both_ways_as_it_came() {
+    let mut answer = room();
+    answer["roam"] = json!({ "roamers": [{ "id": "ayse", "x": 1, "later": 2 }], "carry": true });
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let moved_to = |url: &str| OfficeUpdate {
+        url: Some(url.to_owned()),
+        ..OfficeUpdate::default()
+    };
+    office.update(moved_to(&server.url)).unwrap();
+    let asked = json!({ "tab": "t", "start": true, "pose": { "x": 1.5, "z": 2, "heading": 0, "later": 1 }, "end": null, "other": 1 });
+    let fields = roam::checked_roam(&asked).unwrap();
+    assert!(office.roam(fields.clone()).await.is_err(), "not connected");
+
+    office.beat(false).await;
+    assert_eq!(
+        office.view()["roam"],
+        answer["roam"],
+        "as the server sent it"
+    );
+    let me = office.view()["me"]["id"].clone();
+    let said = office.roam(fields.clone()).await.unwrap().unwrap();
+    assert_eq!(
+        said["roamers"],
+        json!([{ "id": me, "at": 9, "later": true }])
+    );
+    let (path, body) = server.seen()[1].clone();
+    assert_eq!((path.as_str(), &body["pose"]), ("/v1/roam", &asked["pose"]));
+    assert!(body.get("end").is_none() && body.get("other").is_none());
+    assert_eq!(
+        office.view()["roam"],
+        answer["roam"],
+        "an exchange changes no view"
+    );
+
+    let switch = |id| RoomRequest::Switch { id, on: false };
+    office.room(switch(4)).await.unwrap().unwrap();
+    assert_eq!(office.view()["roomItems"][0]["off"], true);
+    let no = office.room(switch(9)).await.unwrap().unwrap_err();
+    assert_eq!(no.code, "noSwitch");
+
+    // A server from before it sends nothing of it and answers 404 with no code.
+    let old = FakeServer::start(room()).await;
+    office.update(moved_to(&old.url)).unwrap();
+    office.beat(false).await;
+    assert!(office.view().contains_key("roam"));
+    assert_eq!(office.view()["roam"], Value::Null);
+    let refused = office.roam(fields).await.unwrap().unwrap_err();
+    assert_eq!(refused.code, roam::NO_ROAMING);
+    let refused = office.room(switch(4)).await.unwrap().unwrap_err();
+    assert_eq!(refused.code, "noRoaming");
 }
 
 #[tokio::test]
@@ -1595,4 +1692,70 @@ fn a_share_status_that_is_not_true_or_false_makes_the_file_unreadable() {
         parse_config(br#"{}"#).map(|c| c.shares_status()),
         Some(true)
     );
+}
+
+#[tokio::test]
+async fn a_note_goes_to_the_server_and_the_whiteboards_are_kept_as_it_answers() {
+    let mut answer = room();
+    answer["board"] = json!({ "maxChars": 80, "notes": [], "later": 1 });
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let connect = |url: &str| OfficeUpdate {
+        url: Some(url.to_owned()),
+        ..OfficeUpdate::default()
+    };
+    office.update(connect(&server.url)).unwrap();
+    let note = |text: &str| {
+        let asked =
+            json!({ "action": "write", "board": 7, "text": text, "pen": "red", "id": null });
+        board::checked_board(&asked).unwrap()
+    };
+    assert!(
+        office.use_board(note("selam")).await.is_err(),
+        "not connected yet"
+    );
+    office.beat(false).await;
+    assert_eq!(
+        office.view()["board"],
+        answer["board"],
+        "as the server sent it"
+    );
+    office.use_board(note("selam")).await.unwrap().unwrap();
+    let kept = office.view()["board"].clone();
+    assert_eq!(kept["notes"][0]["text"], "selam");
+    assert_eq!(kept["notes"][0]["later"], true);
+    let refused = office.use_board(note("kaba")).await.unwrap().unwrap_err();
+    assert_eq!(refused.code, "badWords");
+    assert_eq!(office.view()["board"], kept, "a refusal changes nothing");
+    let seen = server.seen();
+    let (path, sent) = &seen[1];
+    assert_eq!(path, "/v1/board");
+    assert_eq!(sent.get("id"), None, "a null field is left out");
+
+    // Turned off, the notes go with the room.
+    let old = FakeServer::start(room()).await;
+    office.update(connect(&old.url)).unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["board"], Value::Null);
+    let refused = office.use_board(note("selam")).await.unwrap().unwrap_err();
+    assert_eq!(refused.code, board::NO_BOARDS);
+}
+
+#[test]
+fn a_whiteboard_request_says_what_is_wrong() {
+    for (asked, wrong) in [
+        (json!({}), "action"),
+        (json!({ "action": "draw" }), "action"),
+        (json!({ "action": "write", "board": "7" }), "board"),
+        (json!({ "action": "write", "board": 7, "text": 5 }), "text"),
+        (
+            json!({ "action": "write", "board": 7, "text": "a", "pen": 1 }),
+            "pen",
+        ),
+        (json!({ "action": "erase", "id": 0 }), "id"),
+    ] {
+        let error = board::checked_board(&asked).unwrap_err();
+        assert!(error.starts_with(wrong), "{error}");
+    }
 }

@@ -37,7 +37,7 @@ import {
   readTheme,
   readViewGifts,
   readViewMusic,
-  readViewSnowmen,
+  readViewBoard, readViewPlow, readViewSnowmen,
   readVisitor,
   roomPeople,
   shownState,
@@ -67,10 +67,14 @@ import { lookKey, readChoice, type LookChoice } from './room/look';
 import { playingAt, songOf, waitingAt, type Song } from './room/music';
 import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick, VisitorTalk } from './room/OfficeScene';
 import type { SnowAction } from './room/snowman';
+import { WHITEBOARD, type BoardAction } from './room/whiteboard';
 import { VISITOR_ID, VISITOR_WORDS, visitWord } from './room/visitor';
 import { wearKey } from './room/wear';
 import { deskOffer, ShopPanel } from './ShopPanel';
 import { useOffice, type ShopOutcome } from './useOffice';
+import { useRoam } from './useRoam';
+import { promptLines, WalkBar } from './WalkBar';
+import { WhiteboardDialog } from './WhiteboardDialog';
 import { HISTORY_MAX, useOfficeChat, useOfficeChatHistory, type OfficeChatHistory as ChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
@@ -180,7 +184,7 @@ function VisitorLine({ visitor, locale }: { visitor: OfficeVisitor; locale: stri
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buyCoin, playSong, buildSnowman } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, switchRoomItem, sendGift, buyCoin, playSong, buildSnowman, askBoard } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
@@ -235,6 +239,13 @@ export function OfficePage() {
   // The snowmen at New Year, a new list only when one was rolled, moved, stacked, dressed or melted.
   const snowmenKey = JSON.stringify(readViewSnowmen(view));
   const snowmen = useMemo(() => readViewSnowmen(view), [snowmenKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plowKey = JSON.stringify(readViewPlow(view));
+  const plow = useMemo(() => readViewPlow(view), [plowKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What is written on the whiteboards, a new object only when a note came or went.
+  const boardKey = JSON.stringify(readViewBoard(view));
+  const board = useMemo(() => readViewBoard(view), [boardKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The whiteboard that is open, by the id of the thing.
+  const [openBoard, setOpenBoard] = useState<number | null>(null);
   // The music box, a new object only when a song or a coin came or went.
   const musicKey = JSON.stringify(readViewMusic(view));
   const music = useMemo(() => readViewMusic(view), [musicKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -465,6 +476,26 @@ export function OfficePage() {
   // A click in the room opens its menu; what the user can do there goes to the office server.
   const blocked = !connected ? t('acts.notConnected') : me === null ? t('acts.notInRoom') : arranging || placing ? t('acts.busy') : null;
   const deskUpClose = !(tab === 'office' || (tab === 'shop' && shopArea === 'room'));
+
+  // Walking about: the user's figure gets up and goes where the keys and clicks say (useRoam.ts).
+  const roam = useRoam({ scene, view, me, connected, still: still || playingHere !== null, place: placeRoomItem, toggle: switchRoomItem });
+  const walkBlocked = me === null ? t('acts.notInRoom') : still ? t('walk.still') : arranging || placing ? t('acts.busy') : null;
+  const { start: startRoam } = roam;
+  const walk = useCallback((target?: string, carry?: boolean) => {
+    if (!startRoam(target, carry)) return;
+    setMenu(null);
+    // The room as a whole again: the shop's and the figure's sides show the desk up close.
+    setTab('office');
+    setPreview(null);
+    setLookDraft(null);
+  }, [startRoam]);
+  // What is in reach is written over it, with its keys.
+  const nearTarget = roam.state?.near?.target;
+  const nearOff = nearTarget !== undefined && things?.some(thing => `item.${thing.id}` === nearTarget && thing.off === true) === true;
+  const prompt = JSON.stringify(promptLines(roam.state, nearOff, t));
+  useEffect(() => {
+    scene.current?.setPrompt(JSON.parse(prompt) as { key: string; text: string }[]);
+  }, [prompt]);
   const doAct = useCallback(async (kind: ActKind, target: string) => {
     // The desk shown up close keeps the figure in its chair: back to the room to see it go.
     if (deskUpClose) setTab('office');
@@ -483,7 +514,29 @@ export function OfficePage() {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }, [placeRoomItem, t]);
-  const onPick = useCallback((pick: RoomPick | null) => setMenu(pick), []);
+  const canWrite = board !== null;
+  const onPick = useCallback((pick: RoomPick | null) => {
+    // Walked up to, a whiteboard opens at once.
+    if (pick?.walked && pick.thing?.item === WHITEBOARD && canWrite) setOpenBoard(pick.thing.id);
+    else setMenu(pick);
+  }, [canWrite]);
+  const boardShown = board !== null && things?.some(thing => thing.id === openBoard && thing.item === WHITEBOARD) ? openBoard : null;
+  const writing = roam.state?.doing === 'write';
+  const { use: putPenDown } = roam;
+  const closeBoard = useCallback(() => {
+    setOpenBoard(null);
+    if (writing) putPenDown();
+  }, [writing, putPenDown]);
+  const boardAct = useCallback(async (action: BoardAction): Promise<string | null> => {
+    try {
+      const { refused } = await askBoard(action);
+      return refused
+        ? t(`whiteboard.refused.${refused}`, { defaultValue: t(`shop.refused.${refused}`, { defaultValue: t('shop.refused.other') }) })
+        : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }, [askBoard, t]);
   const owner = menu?.thing?.owner ?? menu?.snowman?.by ?? null;
   const ownerName = owner !== null ? people.find(person => person.id === owner)?.name ?? null : null;
 
@@ -677,7 +730,22 @@ export function OfficePage() {
             foosball={matches}
             onVisitorTalk={onVisitorTalk}
             snowmen={snowmen}
+            plow={plow}
+            board={board}
             onSnowman={blocked === null ? onSnowman : undefined}
+            walkBar={roam.state ? <WalkBar roam={roam} off={nearOff} /> : null}
+            walkButton={roam.state ? null : (
+              <Button
+                variant="primary"
+                shape="pill"
+                onClick={() => walk()}
+                disabled={walkBlocked !== null}
+                title={walkBlocked ?? t('walk.startTitle')}
+                data-office-walk
+              >
+                {t('walk.start')}
+              </Button>
+            )}
           />
           {menu && (
             <RoomMenu
@@ -691,9 +759,22 @@ export function OfficePage() {
               gifts={giftMenu}
               music={musicMenu}
               foosball={foosballMenu}
+              walk={{
+                blocked: walkBlocked,
+                carryAll: roam.carryAll,
+                onUse: target => walk(target),
+                onCarry: target => walk(target, true),
+                board: canWrite,
+                onBoard: setOpenBoard,
+                plowBy: plow?.by ? nameOf(plow.by) : null,
+                onPlow: () => onSnowman({ action: 'plow' }),
+              }}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
             />
+          )}
+          {board && boardShown !== null && (
+            <WhiteboardDialog board={board} id={boardShown} me={me} locale={locale} blocked={blocked} onAct={boardAct} onClose={closeBoard} />
           )}
           {choosingSong && music && (
             <MusicDialog
