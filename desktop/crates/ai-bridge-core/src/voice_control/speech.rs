@@ -208,6 +208,8 @@ pub enum Fit {
     Stranger,
     /// Any words.
     Text,
+    /// Words that name a program that is here.
+    Named,
     /// A command that holds words of the user: they may be misheard, or go on.
     Open,
     /// A whole command for something that is here, the same in whichever language it was said.
@@ -221,6 +223,10 @@ pub trait Reader: Send + Sync {
     fn commands(&self) -> bool {
         false
     }
+    /// The names that may be said.
+    fn names(&self) -> Vec<String> {
+        Vec::new()
+    }
     async fn fit(&self, _words: &str) -> Fit {
         Fit::Text
     }
@@ -231,9 +237,12 @@ pub struct Dictation;
 
 impl Reader for Dictation {}
 
-/// Whether the Turkish model's reading is taken without asking another model.
-fn enough(sure: bool, fit: Fit) -> bool {
-    fit == Fit::Command || (sure && fit != Fit::Stranger)
+/// Whether the Turkish model's reading is taken without asking another model. It knows no foreign
+/// names and writes something else for them, sure of it; so where `commands` are expected, words that
+/// are none are not enough.
+fn enough(sure: bool, fit: Fit, commands: bool) -> bool {
+    let least = if commands { Fit::Named } else { Fit::Text };
+    fit == Fit::Command || (sure && fit >= least)
 }
 
 /// Whether the other model's reading of the same Turkish sound is the better one.
@@ -681,7 +690,7 @@ impl Speech {
             return Ok(own.words);
         }
         let fit = reader.fit(&own.words).await;
-        if enough(own.sure, fit) {
+        if enough(own.sure, fit, reader.commands()) {
             *self.spoken.lock().unwrap() = Some("tr".into());
             return Ok(own.words);
         }
@@ -709,10 +718,17 @@ impl Speech {
     ) -> Result<Reading, String> {
         let url = self.address(name).await?;
         let commands = reader.commands();
+        let expect = |language: Option<&String>| {
+            let examples = language
+                .filter(|_| commands)
+                .and_then(|own| examples(own))?;
+            Some(expected(&reader.names(), examples))
+        };
         if languages.len() < 2 {
             let language = languages.first().cloned();
+            let expected = expect(language.as_ref());
             let answer = self
-                .read(&url, audio, language.as_ref(), false, commands)
+                .read(&url, audio, language.as_ref(), false, expected)
                 .await?;
             let words = words_of(&answer, commands)?;
             return Ok(Reading { words, language });
@@ -724,7 +740,9 @@ impl Speech {
             .unwrap_or(&languages[0]);
         let mut read = Reading {
             words: words_of(
-                &self.read(&url, audio, Some(first), false, commands).await?,
+                &self
+                    .read(&url, audio, Some(first), false, expect(Some(first)))
+                    .await?,
                 commands,
             )?,
             language: Some(first.clone()),
@@ -732,15 +750,17 @@ impl Speech {
         if read.words.is_empty() || reader.fit(&read.words).await == Fit::Command {
             return Ok(read);
         }
+        // Without the names: most are English words, whatever language they are said in.
+        let hint = examples(first).filter(|_| commands).map(str::to_owned);
         let likely = self
-            .read(&url, &opening(audio), Some(first), true, commands)
+            .read(&url, &opening(audio), Some(first), true, hint)
             .await?;
         let language = language_of(&likely, languages);
         if language != first {
             read = Reading {
                 words: words_of(
                     &self
-                        .read(&url, audio, Some(language), false, commands)
+                        .read(&url, audio, Some(language), false, expect(Some(language)))
                         .await?,
                     commands,
                 )?,
@@ -753,19 +773,18 @@ impl Speech {
         Ok(read)
     }
 
-    /// One reading; with `detect` only for how likely each language is.
+    /// One reading, after the words `expected`; with `detect` only for how likely each language is.
     async fn read(
         &self,
         url: &str,
         audio: &[u8],
         language: Option<&String>,
         detect: bool,
-        commands: bool,
+        expected: Option<String>,
     ) -> Result<Value, String> {
         let boundary = format!("aib-{}", uuid::Uuid::new_v4().simple());
         let language = language.map(String::as_str);
-        let examples = language.filter(|_| commands).and_then(examples);
-        let body = form(&boundary, audio, language, detect, examples);
+        let body = form(&boundary, audio, language, detect, expected.as_deref());
         // Plain HTTP to this computer, so not the client that insists on HTTPS.
         let client = reqwest::Client::builder()
             .no_proxy()
@@ -919,6 +938,14 @@ fn examples(language: &str) -> Option<&'static str> {
         "en" => Some("Open Notepad. Open Chrome. Open the calculator. Open settings. New tab. Scroll down. Minimize the window. Search Google for the weather. Volume down. Stop."),
         _ => None,
     }
+}
+
+/// What the model reads before the recording: the names that may be said, then commands.
+fn expected(names: &[String], examples: &str) -> String {
+    if names.is_empty() {
+        return examples.to_owned();
+    }
+    format!("{}. {examples}", names.join(", "))
 }
 
 fn form(
@@ -1137,6 +1164,13 @@ mod tests {
     }
 
     #[test]
+    fn the_programs_names_come_before_the_commands() {
+        let names = ["Outlook".to_owned(), "Teams".to_owned()];
+        assert_eq!(expected(&names, "Dur."), "Outlook, Teams. Dur.");
+        assert_eq!(expected(&[], "Dur."), "Dur.");
+    }
+
+    #[test]
     fn every_file_is_asked_for_at_the_apps_own_releases_first() {
         let mut names = std::collections::HashSet::new();
         let whisper = MODELS.iter().map(|(_, pinned)| *pinned).chain(ENGINE);
@@ -1213,14 +1247,20 @@ mod tests {
     #[test]
     fn another_model_is_asked_when_the_first_is_unsure_and_believed_when_it_fits_better() {
         use Fit::*;
-        // A whole command for something that is here needs no second opinion, nor do sure words.
-        assert!(enough(false, Command) && enough(true, Command));
-        assert!(enough(true, Text) && enough(true, Open));
-        assert!(!enough(false, Text) && !enough(false, Open));
-        // A program that is not here may be a misheard name, however sure it was.
-        assert!(!enough(true, Stranger));
+        for commands in [true, false] {
+            let enough = |sure, fit| enough(sure, fit, commands);
+            // A whole command for something that is here needs no second opinion, nor does a sure one.
+            assert!(enough(false, Command) && enough(true, Command));
+            assert!(enough(true, Open) && enough(true, Named));
+            assert!(!enough(false, Text) && !enough(false, Named) && !enough(false, Open));
+            // A program that is not here may be a misheard name, however sure it was.
+            assert!(!enough(true, Stranger));
+        }
+        // So may words that are no command, unless any words may be said.
+        assert!(!enough(true, Text, true) && enough(true, Text, false));
 
         assert!(better(Stranger, true, Command) && better(Text, false, Open));
+        assert!(better(Text, true, Named) && !better(Open, false, Named));
         // The Turkish model hears Turkish better, so words that fit as well stay.
         assert!(!better(Text, false, Text) && !better(Open, false, Open));
         assert!(!better(Open, false, Text) && !better(Stranger, true, Stranger));

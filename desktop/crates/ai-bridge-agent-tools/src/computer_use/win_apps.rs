@@ -230,7 +230,24 @@ fn front_window() -> HWND {
     unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) }
 }
 
-/// Opens the app `name` means and waits for its window.
+/// Whether the Start menu's entry `id` is a program somebody installed, and not one of Windows' own
+/// tools (their ids start with the system folder's), a web page or a text to read.
+fn is_program(id: &str) -> bool {
+    let id = id.to_lowercase();
+    let not = ["{1ac14e77-", "{d65231b0-", "microsoft.windows.", "http"];
+    let texts = [".txt", ".html", ".htm", ".pdf", ".chm", ".rtf", ".url"];
+    !not.iter().any(|start| id.starts_with(start)) && !texts.iter().any(|end| id.ends_with(end))
+}
+
+/// The names of the installed programs, as the Start menu has them.
+pub fn app_names() -> Vec<String> {
+    let listed = apps(false).unwrap_or_default().into_iter();
+    listed
+        .filter(|app| is_program(&app.id))
+        .map(|app| app.name)
+        .collect()
+}
+
 /// The first of `names` that names one installed app. The list is read again once when none does.
 pub fn find_app(names: &[String]) -> Option<String> {
     for fresh in [false, true] {
@@ -244,6 +261,7 @@ pub fn find_app(names: &[String]) -> Option<String> {
     None
 }
 
+/// Opens the app `name` means and waits for its window.
 pub fn open_app(name: &str) -> DriverResult<String> {
     let mut listed = apps(false)?;
     let mut pick = pick_app(&listed, name);
@@ -614,6 +632,25 @@ pub fn window_menu(query: &WindowQuery, path: &[String]) -> DriverResult<(String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_own_tools_pages_and_texts_are_no_programs() {
+        for id in [
+            "Microsoft.Office.OUTLOOK.EXE.15",
+            "MSTeams_8wekyb3d8bbwe!MSTeams",
+            "{6D809377-6AF0-444B-8957-A3773F02200E}\\Git\\git-bash.exe",
+        ] {
+            assert!(is_program(id), "{id}");
+        }
+        for id in [
+            "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\narrator.exe",
+            "Microsoft.Windows.Shell.RunDialog",
+            "https://nodejs.org/",
+            "{6D809377-6AF0-444B-8957-A3773F02200E}\\VideoLAN\\VLC\\NEWS.txt",
+        ] {
+            assert!(!is_program(id), "{id}");
+        }
+    }
 
     #[test]
     fn input_just_after_our_own_is_ours_and_older_input_has_an_age() {

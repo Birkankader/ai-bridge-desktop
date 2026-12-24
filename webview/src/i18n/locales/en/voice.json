@@ -220,7 +220,7 @@
     "languageAuto": "Find it out",
     "engineNone": "There is no speech engine for this computer. Use a provider's speech-to-text model.",
     "model_turkish": "Turkish",
-    "model_turkishHint": "Hears Turkish best and fastest. A Whisper model listens too for other languages and for names it is unsure of; it writes numbers as words.",
+    "model_turkishHint": "Hears Turkish best and fastest. A Whisper model listens too for other languages, names of programs and words that are no command; it writes numbers as words.",
     "model_base": "Quick",
     "model_baseHint": "For a slow computer; mishears more.",
     "model_small": "Balanced",

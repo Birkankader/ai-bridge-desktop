@@ -1073,6 +1073,12 @@ impl Driver for WindowsDriver {
             .flatten()
     }
 
+    async fn app_names(&self) -> Vec<String> {
+        blocking(|| Ok(super::win_apps::app_names()))
+            .await
+            .unwrap_or_default()
+    }
+
     async fn open_address(&self, address: &str) -> DriverResult<()> {
         let address = address.to_owned();
         blocking(move || super::win_apps::open_address(&address)).await

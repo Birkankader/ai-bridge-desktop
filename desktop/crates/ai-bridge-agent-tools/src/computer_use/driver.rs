@@ -378,11 +378,17 @@ pub trait Driver: Send + Sync {
         Err(NO_DESKTOP_READER.to_string())
     }
 
-    /// Opens a web address or a folder of the user's with the program Windows has for it.
     /// The first of `names` that is an installed app, without starting it.
     async fn find_app(&self, _names: Vec<String>) -> Option<String> {
         None
     }
+
+    /// The names of the installed apps.
+    async fn app_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Opens a web address or a folder of the user's with the program Windows has for it.
     async fn open_address(&self, _address: &str) -> DriverResult<()> {
         Err("Opening an address is not supported on this platform.".to_string())
     }

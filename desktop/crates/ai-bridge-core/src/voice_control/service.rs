@@ -293,6 +293,9 @@ impl VoiceControl {
             let _ = hands.call("setup", choices).await;
             let _ = hands.call("watch", json!({})).await;
             drop(hands);
+            // It takes a second, and the bar can be used meanwhile.
+            let learning = Arc::clone(&session);
+            tokio::spawn(async move { learning.learn_programs().await });
             while let Some(input) = inputs.recv().await {
                 session.user_did(&input);
             }

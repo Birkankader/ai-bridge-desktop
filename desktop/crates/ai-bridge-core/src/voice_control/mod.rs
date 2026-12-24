@@ -18,6 +18,7 @@ pub mod hands;
 pub mod live;
 pub mod mind;
 pub mod policy;
+mod programs;
 pub mod service;
 pub mod session;
 #[cfg(test)]

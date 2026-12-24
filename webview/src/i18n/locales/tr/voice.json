@@ -220,7 +220,7 @@
     "languageAuto": "Kendisi bulsun",
     "engineNone": "Bu bilgisayar için bir konuşma motoru yok. Sağlayıcının konuşmadan yazıya modelini kullanın.",
     "model_turkish": "Türkçe",
-    "model_turkishHint": "Türkçeyi en doğru ve en çabuk yazan. Başka dillerde ve emin olmadığı adlarda bir Whisper modeli de dinler; sayıları yazıyla yazar.",
+    "model_turkishHint": "Türkçeyi en doğru ve en çabuk yazan. Başka dillerde, program adlarında ve komuta benzemeyen sözlerde bir Whisper modeli de dinler; sayıları yazıyla yazar.",
     "model_base": "Hızlı",
     "model_baseHint": "Yavaş bilgisayarlar için; daha çok yanlış duyar.",
     "model_small": "Dengeli",

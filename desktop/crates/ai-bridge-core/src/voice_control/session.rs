@@ -11,6 +11,7 @@ use super::hands::{Hands, Seen};
 use super::live::VOICE;
 use super::mind::{self, Mind, Reply, Used};
 use super::policy::{self, Judged, Risk};
+use super::programs;
 use super::speech::{Fit, Reader};
 use super::store::{parse_shortcut, Config, Routine, Store};
 use async_trait::async_trait;
@@ -162,6 +163,8 @@ pub struct Session {
     outside: Arc<dyn Outside>,
     store: Arc<Store>,
     state: Mutex<State>,
+    /// The programs of this computer the ears are told of.
+    programs: Mutex<Vec<String>>,
     wake: Notify,
 }
 
@@ -202,11 +205,16 @@ impl Reader for Session {
         !self.dictating()
     }
 
+    fn names(&self) -> Vec<String> {
+        self.programs().clone()
+    }
+
     async fn fit(&self, words: &str) -> Fit {
         let whole = self.whole(words).filter(Command::holds_no_text);
         let Some(command) = whole else {
             return match self.makes_sense(words) {
                 None => Fit::Stranger,
+                Some(false) if programs::named(words, &self.programs()) => Fit::Named,
                 Some(false) => Fit::Text,
                 Some(true) => Fit::Open,
             };
@@ -232,8 +240,25 @@ impl Session {
                 phase: "idle",
                 ..State::default()
             }),
+            programs: Mutex::default(),
             wake: Notify::new(),
         })
+    }
+
+    fn programs(&self) -> MutexGuard<'_, Vec<String>> {
+        self.programs.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Asks the helper which programs are here, for the ears.
+    pub async fn learn_programs(&self) {
+        let Ok(seen) = self.hands.call("app_names", json!({})).await else {
+            return;
+        };
+        let names = seen.data["names"].as_array().into_iter().flatten();
+        let names: Vec<String> = names
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect();
+        *self.programs() = programs::to_tell(&names);
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

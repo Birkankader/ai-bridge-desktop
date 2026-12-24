@@ -45,6 +45,7 @@ impl Hands for FakeHands {
                 "look" | "glance" => self.look.lock().unwrap().clone(),
                 "has_app" => json!({ "found": arguments["name"].as_array()
                     .and_then(|names| names.iter().find(|name| *name == "outlook")) }),
+                "app_names" => json!({ "names": ["Outlook (classic)", "Uninstall Zeplin"] }),
                 "one_window" if arguments["on"] == true => json!({ "window": "Mail" }),
                 _ => json!({ "said": "ok" }),
             },
@@ -1209,12 +1210,22 @@ async fn a_reading_is_worth_what_can_be_done_with_it() {
     assert_eq!(fit("Bugün hava çok güzel").await, Fit::Text);
     // A page has an address, whatever is installed; asking changed nothing on the screen.
     assert_eq!(fit("YouTube'u aç").await, Fit::Command);
+
+    // Once the programs are known, the ears are told of them, and words that name one are worth more.
+    assert_eq!(fit("Outlook neden yavaş").await, Fit::Text);
+    rig.session.learn_programs().await;
+    assert_eq!(
+        rig.session.names(),
+        ["YouTube", "Gmail", "Google", "Outlook"]
+    );
+    assert_eq!(fit("Outlook neden yavaş").await, Fit::Named);
+    assert_eq!(fit("Autluk neden yavaş").await, Fit::Text);
     assert!(rig.acts().is_empty());
 
     rig.say("Dikte et");
     rig.until("dictating", |_| rig.session.dictating()).await;
     assert!(!rig.session.commands());
-    assert_eq!(fit("Outlook'u aç").await, Fit::Text);
+    assert_eq!(fit("Aşağı kaydır").await, Fit::Text);
 }
 
 #[tokio::test]

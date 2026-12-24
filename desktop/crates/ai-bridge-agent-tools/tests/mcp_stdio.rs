@@ -231,7 +231,7 @@ fn an_unknown_subcommand_or_none_prints_the_usage() {
         assert_eq!(code, Some(2));
         assert!(
             stderr.contains(
-                "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|web-mcp|run>"
+                "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|turkish-speech|web-mcp|run>"
             ),
             "{stderr}"
         );

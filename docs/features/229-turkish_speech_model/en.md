@@ -7,8 +7,7 @@ than a quarter of the size of **Balanced**, answers in a fraction of the time, a
 ## Turn it on
 
 Settings › Voice control › Speech to text lists it first, as **Turkish**. **Download** gets it, and you can use it right after.
-The sound of your voice stays on your computer; what
-the built-in commands do not know goes to your model as text, as before.
+The sound of your voice stays on your computer; what the built-in commands do not know goes to your model as text, as before.
 
 - If you never chose a model and your computer is set up for Turkish, voice control offers this one by itself.
 - If you chose **Balanced**, **Quick** or **Best** before, your choice stays. Press **Download** beside **Turkish** to change.
@@ -19,11 +18,16 @@ the built-in commands do not know goes to your model as text, as before.
 The Turkish model knows no other language, and it writes a foreign name the way it sounds. So it does not work alone. One of
 the other models listens to the same words again when:
 
-- the Turkish model is not sure of what it heard, or
+- the Turkish model is not sure of what it heard,
+- what it heard is no command: it can be quite sure of "avluk apar" when you said "Outlook'u kapat", or
 - what it heard is a command for a program that is not on your computer, such as "Fotoşop'u aç" for "Photoshop'u aç".
 
 The app then takes the reading that fits: a command for something that is there wins over one that is not, and a sentence in
-English stays English. That second look takes as long as the other model does, so such a command answers later than the rest.
+English stays English. That second look takes as long as the other model does, about a second with **Balanced**, so such words
+are answered later than the rest. While you dictate, words the Turkish model is sure of are taken at once.
+
+The other model is told the names of the programs you have, the well-known ones first, so it listens for "Outlook" and "Excel"
+instead of guessing a word that sounds like them. The names stay on your computer.
 
 If you have none of the other models, the download brings **Balanced** along, and the size you see includes it.
 
