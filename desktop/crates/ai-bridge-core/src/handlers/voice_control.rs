@@ -255,7 +255,7 @@ pub(super) async fn install_speech(ctx: Ctx, request: Envelope) -> HandlerResult
     let control = &ctx.services.voice_control;
     let name = request
         .payload_non_empty_str("model")
-        .map_or_else(|| control.store.config().local_model, str::to_owned);
+        .map_or_else(|| control.local_model(), str::to_owned);
     let result = control.speech.install(&name).await;
     if result.is_ok() {
         ctx.services
@@ -275,6 +275,8 @@ pub(super) async fn remove_speech(ctx: Ctx, request: Envelope) -> HandlerResult 
         .speech
         .remove(request.payload_non_empty_str("model"))
         .await;
+    ctx.services
+        .broadcast(MessageType::VOICE_CONTROL_EVENT, object(control.view()));
     done(
         &ctx,
         &request,

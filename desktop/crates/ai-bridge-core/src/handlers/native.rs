@@ -1847,6 +1847,7 @@ pub(super) async fn test(ctx: Ctx, request: Envelope) -> HandlerResult {
 /// The audio lives in memory for this one request; nothing is journaled or kept.
 pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
     use super::super::native::transcription::{Transcriber, MAX_AUDIO_BYTES};
+    use super::super::voice_control::speech::Dictation;
     use base64::Engine as _;
     let result = async {
         let audio = request
@@ -1879,15 +1880,10 @@ pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
             Ok(transcriber) => transcriber,
             Err(reason) => {
                 // No provider hears, but this computer can.
-                let model = control.store.config().local_model;
-                if !control.speech.installed(&model) {
+                if !control.speech.installed(&control.local_model()) {
                     return Err(reason);
                 }
-                let spoken: Vec<String> = language.map(str::to_owned).into_iter().collect();
-                return control
-                    .speech
-                    .transcribe(&model, &audio, &spoken, false, &|_| false)
-                    .await;
+                return control.read_here(&audio, language, &Dictation).await;
             }
         };
         let started = std::time::Instant::now();

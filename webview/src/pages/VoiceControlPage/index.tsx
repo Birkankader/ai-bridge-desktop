@@ -262,7 +262,7 @@ export function VoiceControlPage() {
   const working = !['idle', 'learning'].includes(phase);
   const question = session?.question ?? null;
   const speech = data?.speech;
-  const model = config?.localModel ?? 'small';
+  const model = state?.speechModel ?? 'small';
   const modelSize = speech?.models.find(entry => entry.name === model)?.size ?? 0;
   const installing = speech?.installing ?? null;
   const microphoneProblem = voice.problem === 'denied' ? t('bar.denied')

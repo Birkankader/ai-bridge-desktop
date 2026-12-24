@@ -24,7 +24,7 @@ const idle: VoiceSession = {
 const settings = {
   config: { mode: 'act', localModel: 'small', confirmByVoice: true, speak: false, wakeWord: '' },
   notice: null, history: [],
-  speech: { available: true, engine: false, models: [{ name: 'small', size: 190_000_000, installed: false }], installing: null, error: null },
+  speech: { available: true, models: [{ name: 'turkish', size: 259_000_000, installed: false }, { name: 'small', size: 199_000_000, installed: false }], installing: null, error: null },
 } as unknown as VoiceSettings;
 let state: VoiceState;
 let spoken = false;
@@ -47,7 +47,7 @@ beforeEach(() => {
   send.mockReset();
   listeners.clear();
   spoken = false;
-  state = { open: true, session: idle, speechReady: false, speechLocal: true, live: false };
+  state = { open: true, session: idle, speechReady: false, speechLocal: true, speechModel: 'small', live: false };
   send.mockImplementation((type: MessageType) => Promise.resolve(
     type === MessageType.START_VOICE_CONTROL ? state
       : type === MessageType.GET_VOICE_CONTROL ? { ...settings, config: { ...settings.config, speak: spoken } }

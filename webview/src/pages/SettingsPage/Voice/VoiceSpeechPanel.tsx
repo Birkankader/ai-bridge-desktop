@@ -40,8 +40,8 @@ export function VoiceSpeechPanel() {
           {!speech.available ? (
             <p className="py-3 text-sm text-text-secondary">{t('settings.engineNone')}</p>
           ) : speech.models.map(model => {
-            const chosen = config.localModel === model.name;
-            const ready = model.installed && speech.engine;
+            const chosen = data.state.speechModel === model.name;
+            const ready = model.installed;
             return (
               <SettingRow key={model.name} label={t(`settings.model_${model.name}`)}
                 description={(

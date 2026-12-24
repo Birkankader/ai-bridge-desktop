@@ -4,8 +4,8 @@ use super::hands::{Hands, HelperHands};
 use super::live::{self, LiveMind, Sound, Speaker};
 use super::mind::{Mind, ProfileMind};
 use super::session::{Outside, Session};
-use super::speech::Speech;
-use super::store::Store;
+use super::speech::{Dictation, Reader, Speech, TURKISH};
+use super::store::{Store, AUTO};
 use crate::cli::console_encoding::system_locale;
 use crate::cli::Env;
 use crate::harness::launch::{agent_tools_program, missing_helper, AgentMcpChoice};
@@ -141,6 +141,37 @@ impl VoiceControl {
         }
     }
 
+    /// The languages the user may speak, their own first; none when any. `page` is the language of the
+    /// app's pages.
+    fn spoken(&self, page: Option<&str>) -> Vec<String> {
+        match self.store.config().language.as_str() {
+            "app" => spoken_languages(&system_locale(), page, &keyboard_locales()),
+            "auto" => Vec::new(),
+            code => vec![code.to_owned()],
+        }
+    }
+
+    /// The model that reads speech on this computer: the user's choice, else the one that suits them.
+    pub fn local_model(&self) -> String {
+        let chosen = self.store.config().local_model;
+        if chosen != AUTO {
+            return chosen;
+        }
+        let turkish = self.spoken(None).first().is_some_and(|own| own == "tr");
+        self.speech.suited(turkish).to_owned()
+    }
+
+    /// The words of a recording, read on this computer.
+    pub async fn read_here(
+        &self,
+        audio: &[u8],
+        page: Option<&str>,
+        reader: &dyn Reader,
+    ) -> Result<String, String> {
+        let (model, spoken) = (self.local_model(), self.spoken(page));
+        self.speech.transcribe(&model, audio, &spoken, reader).await
+    }
+
     fn profile(&self) -> Result<Profile, String> {
         let id = self.store.config().profile_id;
         self.native.config.load_profile(id.as_deref())
@@ -188,24 +219,16 @@ impl VoiceControl {
         mime: &str,
         language: Option<&str>,
     ) -> Result<String, String> {
-        let config = self.store.config();
-        let spoken = match config.language.as_str() {
-            "app" => spoken_languages(&system_locale(), language, &keyboard_locales()),
-            "auto" => Vec::new(),
-            code => vec![code.to_owned()],
-        };
         if self.speech_is_local() {
             let session = self.session();
-            // What is dictated is any text.
-            let commands = !session.as_ref().is_some_and(|session| session.dictating());
-            let settle = |words: &str| session.as_ref().is_some_and(|s| s.settled(words));
+            let reader = session.as_deref().map(|session| session as &dyn Reader);
             return self
-                .speech
-                .transcribe(&config.local_model, audio, &spoken, commands, &settle)
+                .read_here(audio, language, reader.unwrap_or(&Dictation))
                 .await;
         }
         let profile = self.profile()?;
         let transcriber = crate::native::transcription::Transcriber::for_profile(&profile)?;
+        let spoken = self.spoken(language);
         let language = told(&spoken, transcriber.language(), audio);
         transcriber
             .transcribe(audio, mime, language)
@@ -216,12 +239,13 @@ impl VoiceControl {
     pub fn view(&self) -> Value {
         let session = self.session();
         let local = self.speech_is_local();
-        let config = self.store.config();
+        let model = self.local_model();
         json!({
             "open": session.is_some(),
             "session": session.map(|session| session.view()),
-            "speechReady": if local { self.speech.installed(&config.local_model) } else { self.provider_hears() },
+            "speechReady": if local { self.speech.installed(&model) } else { self.provider_hears() },
             "speechLocal": local,
+            "speechModel": model,
             "live": self.live().is_some(),
         })
     }
@@ -279,7 +303,7 @@ impl VoiceControl {
             }
         });
         if self.speech_is_local() {
-            let (speech, model) = (Arc::clone(&self.speech), self.store.config().local_model);
+            let (speech, model) = (Arc::clone(&self.speech), self.local_model());
             tokio::spawn(async move {
                 let _ = speech.warm(&model).await;
             });
@@ -442,8 +466,9 @@ impl Outside for Around {
     fn hearing(&self) -> Result<String, String> {
         let control = self.control()?;
         if control.speech_is_local() {
-            let model = control.store.config().local_model;
+            let model = control.local_model();
             return match control.speech.installed(&model) {
+                true if model == TURKISH => Ok("ufakzeka-kulak".into()),
                 true => Ok(format!("whisper {model}")),
                 false => Err("The speech engine is not downloaded yet.".into()),
             };

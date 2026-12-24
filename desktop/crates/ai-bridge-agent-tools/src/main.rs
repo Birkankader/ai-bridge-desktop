@@ -12,6 +12,9 @@
 //!     The same computer for the app's voice control, a private protocol between the two: looks as
 //!     data, single steps, and what the user does with the mouse and keyboard meanwhile.
 //!
+//! ai-bridge-agent-tools turkish-speech <engine folder> <model folder>
+//!     The Turkish speech model of the app's voice control: recordings in, their words out.
+//!
 //! ai-bridge-agent-tools launch-test-app TEST_ID PROFILE_ROOT [MODE ...] ABSOLUTE_EXE [ARG ...]
 //!     Windows only. The agent's command tool launches the test executable on the desktop
 //!     returned by prepare_app_test, with the command's existing permissions.
@@ -56,7 +59,7 @@ const DRAIN: Duration = Duration::from_secs(2);
 const WEB_DRAIN: Duration = Duration::from_secs(60);
 
 const USAGE: &str =
-    "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|web-mcp|run> [...]";
+    "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|turkish-speech|web-mcp|run> [...]";
 
 async fn run_computer_use(text_screenshots: bool) -> i32 {
     let driver = match create_driver() {
@@ -173,6 +176,7 @@ async fn main() {
         "acp-bridge" => ai_bridge_agent_tools::acp::run(rest).await,
         "computer-use-mcp" => run_computer_use(text_screenshots).await,
         "voice-control" => run_voice_control().await,
+        "turkish-speech" => ai_bridge_agent_tools::turkish_speech::run(rest),
         "web-mcp" => run_web(text_screenshots).await,
         "run" => ai_bridge_agent_tools::headless::run(rest).await,
         _ => {

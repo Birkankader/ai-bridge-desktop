@@ -11,6 +11,7 @@ use super::hands::{Hands, Seen};
 use super::live::VOICE;
 use super::mind::{self, Mind, Reply, Used};
 use super::policy::{self, Judged, Risk};
+use super::speech::{Fit, Reader};
 use super::store::{parse_shortcut, Config, Routine, Store};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -192,6 +193,32 @@ enum LocalEnd {
     /// Not understood here after all: the model's, with the reason.
     Model(String),
     Failed(String),
+}
+
+/// Which of two readings of the same sound to take.
+#[async_trait]
+impl Reader for Session {
+    fn commands(&self) -> bool {
+        !self.dictating()
+    }
+
+    async fn fit(&self, words: &str) -> Fit {
+        let whole = self.whole(words).filter(Command::holds_no_text);
+        let Some(command) = whole else {
+            return match self.makes_sense(words) {
+                None => Fit::Stranger,
+                Some(false) => Fit::Text,
+                Some(true) => Fit::Open,
+            };
+        };
+        for names in command.programs() {
+            let look = self.hands.call("has_app", json!({ "name": names })).await;
+            if look.is_ok_and(|seen| seen.data.get("found") == Some(&Value::Null)) {
+                return Fit::Stranger;
+            }
+        }
+        Fit::Command
+    }
 }
 
 impl Session {
@@ -492,12 +519,6 @@ impl Session {
         self.whole(text).is_some()
     }
 
-    /// Whether they are, and the same one in whichever language they were said.
-    pub fn settled(&self, text: &str) -> bool {
-        self.whole(text)
-            .is_some_and(|command| command.holds_no_text())
-    }
-
     fn whole(&self, text: &str) -> Option<Command> {
         let config = self.store.config();
         if self.state().dictating {
@@ -521,6 +542,16 @@ impl Session {
             },
             _ => true,
         })
+    }
+
+    /// Whether the grammar makes anything of these words; `None` when they were not said to the app.
+    fn makes_sense(&self, text: &str) -> Option<bool> {
+        let config = self.store.config();
+        if self.state().dictating {
+            return Some(false);
+        }
+        let text = self.addressed(text.trim(), true, &config)?;
+        Some(grammar::read(&text, &self.moment(&config)).is_some())
     }
 
     /// The words without the wake word; `None` when one is set and was not said.

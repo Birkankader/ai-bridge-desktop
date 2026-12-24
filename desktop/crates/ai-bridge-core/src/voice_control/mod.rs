@@ -9,7 +9,8 @@
 //! * [`hands`] is the helper program that sees and moves the desktop.
 //! * [`policy`] decides what needs the user's yes.
 //! * [`session`] ties them together while voice control is open; [`service`] opens and closes it.
-//! * [`speech`] turns speech into words on this computer when no provider does.
+//! * [`speech`] turns speech into words on this computer when no provider does; [`turkish`] is its model
+//!   for Turkish.
 //! * [`store`] keeps the user's choices, memories and routines.
 
 pub mod grammar;
@@ -24,6 +25,7 @@ mod session_tests;
 pub mod speech;
 pub mod steps;
 pub mod store;
+mod turkish;
 mod wire;
 
 pub use service::VoiceControl;

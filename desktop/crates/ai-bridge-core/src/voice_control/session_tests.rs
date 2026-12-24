@@ -1,6 +1,7 @@
 use super::hands::{Hands, Seen};
 use super::mind::{read_reply, Mind, Reply, StepSender, Used};
 use super::session::{Outside, Session};
+use super::speech::{Fit, Reader};
 use super::store::Store;
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -42,6 +43,8 @@ impl Hands for FakeHands {
         Ok(Seen {
             data: match tool {
                 "look" | "glance" => self.look.lock().unwrap().clone(),
+                "has_app" => json!({ "found": arguments["name"].as_array()
+                    .and_then(|names| names.iter().find(|name| *name == "outlook")) }),
                 "one_window" if arguments["on"] == true => json!({ "window": "Mail" }),
                 _ => json!({ "said": "ok" }),
             },
@@ -1190,4 +1193,35 @@ async fn a_live_model_costs_what_it_costs() {
     let view = rig.idle().await;
     assert_eq!(rig.requests().len(), 1);
     assert!(view["log"].to_string().contains("token_limit"));
+}
+
+/// What decides between two readings of the same sound: "Outlook'u aç" is a command for something
+/// that is here, "Autluk'u aç" is not, and words to type may be misheard.
+#[tokio::test]
+async fn a_reading_is_worth_what_can_be_done_with_it() {
+    let rig = rig(vec![]);
+    let fit = |words: &'static str| rig.session.fit(words);
+    assert!(rig.session.commands());
+    assert_eq!(fit("Outlook'u aç").await, Fit::Command);
+    assert_eq!(fit("Autluk'u aç").await, Fit::Stranger);
+    assert_eq!(fit("Aşağı kaydır").await, Fit::Command);
+    assert_eq!(fit("Merhaba dünya yaz").await, Fit::Open);
+    assert_eq!(fit("Bugün hava çok güzel").await, Fit::Text);
+    // A page has an address, whatever is installed; asking changed nothing on the screen.
+    assert_eq!(fit("YouTube'u aç").await, Fit::Command);
+    assert!(rig.acts().is_empty());
+
+    rig.say("Dikte et");
+    rig.until("dictating", |_| rig.session.dictating()).await;
+    assert!(!rig.session.commands());
+    assert_eq!(fit("Outlook'u aç").await, Fit::Text);
+}
+
+#[tokio::test]
+async fn words_without_the_wake_word_are_nobodys() {
+    let rig = rig(vec![]);
+    let wake = json!({ "wakeWord": "Jarvis" });
+    rig.store.patch(wake.as_object().unwrap()).unwrap();
+    assert_eq!(rig.session.fit("Aşağı kaydır").await, Fit::Stranger);
+    assert_eq!(rig.session.fit("Jarvis aşağı kaydır").await, Fit::Command);
 }

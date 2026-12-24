@@ -1050,13 +1050,13 @@ export enum MessageType {
   GET_VOICE_CONTROL = 'GET_VOICE_CONTROL',
   /** Inbound webview→core: change the choices `patch` names, or empty the history (`clearHistory`); answers like GET_VOICE_CONTROL, with `shortcutError` when another program holds the shortcut. */
   SAVE_VOICE_CONTROL = 'SAVE_VOICE_CONTROL',
-  /** Inbound webview→core: download the local speech engine and one `model` (`base`, `small`, `turbo`), each checked by its SHA-256; the progress comes as SPEECH_ENGINE_STATUS. */
+  /** Inbound webview→core: download the local speech engine and one `model` (`turkish`, `base`, `small`, `turbo`), each checked by its SHA-256; the progress comes as SPEECH_ENGINE_STATUS. */
   INSTALL_SPEECH_ENGINE = 'INSTALL_SPEECH_ENGINE',
   /** Inbound webview→core: delete one local speech `model`, or without it the engine and every model. */
   REMOVE_SPEECH_ENGINE = 'REMOVE_SPEECH_ENGINE',
-  /** Outbound core→webview: the state of voice control: `open`, `session` (phase, step, question, log, queue), `speechReady`, `speechLocal`, `live` (speech goes to a model that hears it). To the bar alone also `talk`: `down` while its shortcut is held, `up` when it is let go. */
+  /** Outbound core→webview: the state of voice control: `open`, `session` (phase, step, question, log, queue), `speechReady`, `speechLocal`, `speechModel`, `live` (speech goes to a model that hears it). To the bar alone also `talk`: `down` while its shortcut is held, `up` when it is let go. */
   VOICE_CONTROL_EVENT = 'VOICE_CONTROL_EVENT',
-  /** Outbound core→webview: the local speech engine: `available`, `engine`, `models`, `installing` with its progress, `error`. */
+  /** Outbound core→webview: the local speech engine: `available`, `models`, `installing` with its progress, `error`. */
   SPEECH_ENGINE_STATUS = 'SPEECH_ENGINE_STATUS',
   /** Inbound webview→core: list the indexes the built-in agent's `search_code` keeps under `~/.ai-bridge/code-index`, with their size. */
   GET_CODE_INDEXES = 'GET_CODE_INDEXES',

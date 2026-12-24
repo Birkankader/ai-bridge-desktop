@@ -2,6 +2,7 @@
 //! routines) and `voice-control-history.json` (the latest commands). Global only, never read from a
 //! project.
 
+use super::speech;
 use crate::settings::atomic_json::atomic_write_bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -11,6 +12,8 @@ use std::sync::Mutex;
 pub const FILE_NAME: &str = "voice-control.json";
 pub const HISTORY_FILE_NAME: &str = "voice-control-history.json";
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+J";
+/// The choice that leaves it to the app.
+pub const AUTO: &str = "auto";
 const MAX_MEMORIES: usize = 200;
 const MAX_ROUTINES: usize = 100;
 const MAX_ROUTINE_COMMANDS: usize = 40;
@@ -66,7 +69,8 @@ pub struct Config {
     /// `auto` (the profile's speech-to-text model when it has one, else this computer), `provider`
     /// or `local`.
     pub speech: String,
-    /// The local speech model: `base`, `small` or `turbo`.
+    /// The local speech model: `auto` (the one that suits the language the user speaks), or one of
+    /// [`speech::NAMES`].
     pub local_model: String,
     /// The keys that open and close it anywhere; empty is none.
     pub shortcut: String,
@@ -124,7 +128,7 @@ impl Default for Config {
             live_model: String::new(),
             language: "app".into(),
             speech: "auto".into(),
-            local_model: "small".into(),
+            local_model: AUTO.into(),
             shortcut: DEFAULT_SHORTCUT.into(),
             speak: false,
             wake_word: String::new(),
@@ -161,7 +165,9 @@ impl Config {
         };
         one_of(&self.mode, &["act", "confirm", "show", "dry"], "mode")?;
         one_of(&self.speech, &["auto", "provider", "local"], "speech")?;
-        one_of(&self.local_model, &["base", "small", "turbo"], "localModel")?;
+        if self.local_model != AUTO {
+            one_of(&self.local_model, &speech::NAMES, "localModel")?;
+        }
         one_of(&self.pace, &["fast", "calm"], "pace")?;
         one_of(&self.skin, &["app", "dark", "light", "colour"], "skin")?;
         one_of(&self.place, &PLACES.map(|(name, _)| name), "place")?;

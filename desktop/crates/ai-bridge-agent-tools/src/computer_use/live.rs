@@ -1025,6 +1025,7 @@ impl ToolServer for LiveControl {
             "record",
             "pointed",
             "windows",
+            "has_app",
             "one_window",
             "setup",
             "watch",
@@ -1094,6 +1095,10 @@ impl ToolServer for LiveControl {
             }
             "pointed" => self.pointed().await,
             "windows" => self.windows().await,
+            "has_app" => {
+                let found = self.driver.find_app(names(&args, "name")).await;
+                Ok(answer(json!({ "found": found })))
+            }
             "watch" => self.watch(),
             "learn" => {
                 let on = yes(&args, "on");

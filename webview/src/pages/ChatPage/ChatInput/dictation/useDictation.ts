@@ -71,8 +71,8 @@ export function useDictation(onText: (text: string) => void, chatProfileId?: str
     queryFn: () => send<VoiceSettings>(MessageType.GET_VOICE_CONTROL, {}),
     staleTime: 30_000,
   }).data;
-  const localModel = profile || !local?.speech?.engine ? undefined
-    : local.speech.models.find(model => model.name === local.config.localModel && model.installed)?.name;
+  const localModel = profile ? undefined
+    : local?.speech?.models.find(model => model.name === local.state.speechModel && model.installed)?.name;
   const available = (profile !== undefined || localModel !== undefined) && canListen();
 
   const [listening, setListening] = useState(false);
@@ -188,6 +188,6 @@ export function useDictation(onText: (text: string) => void, chatProfileId?: str
     toggle,
     start,
     stop,
-    model: profile?.transcriptionModel ?? (localModel ? `Whisper ${localModel}` : undefined),
+    model: profile?.transcriptionModel ?? (localModel === 'turkish' ? 'ufakzeka-kulak' : localModel && `Whisper ${localModel}`),
   };
 }

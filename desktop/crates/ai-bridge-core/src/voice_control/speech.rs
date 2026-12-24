@@ -1,5 +1,6 @@
-//! Speech to words on this computer: whisper.cpp's own server and one model, downloaded when the user
-//! asks for them and kept in `~/.ai-bridge/speech/`.
+//! Speech to words on this computer: whisper.cpp's own server and one model, or the Turkish model
+//! ([`super::turkish`]) with a Whisper model beside it, downloaded when the user asks for them and kept
+//! in `~/.ai-bridge/speech/`.
 //!
 //! * Every file is pinned by address, size and SHA-256; one that differs is never kept. It is asked
 //!   for at the app's own releases first, and where it was published only when that fails.
@@ -7,8 +8,12 @@
 //!   must name. It ends after some minutes without speech, and with the app.
 //! * The recording goes to that server in memory and is written nowhere.
 
+use super::turkish::{self, Ear, Heard};
+use crate::cli::Env;
+use crate::harness::launch::agent_tools_program;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::Sink;
+use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -23,70 +28,169 @@ const SERVER: &str = "whisper-server.exe";
 const IDLE: Duration = Duration::from_secs(10 * 60);
 const START_WITHIN: Duration = Duration::from_secs(40);
 const ANSWER_WITHIN: Duration = Duration::from_secs(60);
+const MISSING: &str =
+    "The speech model is not on this computer. Download it in Settings › Voice control.";
 
-/// The release that holds a copy of every pinned file under its own name, in the repository the app's
+/// The releases that hold a copy of every pinned file under its own name, in the repository the app's
 /// updates come from: a company's network that lets the app update lets these through too, while many
-/// close Hugging Face. Installed apps point here, so what it holds never changes: another engine or
-/// model goes into a new release (`speech-2`).
-const OURS: &str = "https://github.com/Birkankader/ai-bridge-releases/releases/download/speech-1/";
+/// close Hugging Face. Installed apps point here, so what one holds never changes: another engine or
+/// model goes into a new one (`speech-3`).
+const OURS: &str = "https://github.com/Birkankader/ai-bridge-releases/releases/download/";
 
 /// One pinned download.
 #[derive(Debug, Clone, Copy)]
 struct Pinned {
+    /// Which of the app's own releases has it.
+    release: &'static str,
     /// Where it was published.
     url: &'static str,
+    /// Its name here; of an archive, the folder it is unpacked into.
     file: &'static str,
     size: u64,
     sha256: &'static str,
+    /// What an archive must hold; nothing for a plain file.
+    holds: &'static [&'static str],
 }
 
 impl Pinned {
     /// Where to ask for it, in this order. The size and the hash decide what is kept, not the place.
     fn sources(&self) -> [String; 2] {
         let name = self.url.rsplit('/').next().unwrap_or_default();
-        [format!("{OURS}{name}"), self.url.to_owned()]
+        [
+            format!("{OURS}{}/{name}", self.release),
+            self.url.to_owned(),
+        ]
+    }
+
+    /// Whether it is in `dir`, whole.
+    fn is_in(&self, dir: &Path) -> bool {
+        let here = dir.join(self.file);
+        if self.holds.is_empty() {
+            // Whole files only have this name; the size catches one the user cut short.
+            return std::fs::metadata(here).is_ok_and(|file| file.len() == self.size);
+        }
+        self.holds.iter().all(|name| here.join(name).is_file())
     }
 }
 
-/// The engine for this computer, when there is one.
+/// The engine of the Whisper models for this computer, when there is one.
 const ENGINE: Option<Pinned> = if cfg!(all(windows, target_arch = "x86_64")) {
     Some(Pinned {
+        release: "speech-1",
         url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
         file: "engine-b5907",
         size: 9_168_428,
         sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+        holds: &[SERVER],
     })
 } else if cfg!(all(windows, target_arch = "aarch64")) {
     Some(Pinned {
+        release: "speech-1",
         url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cpu-arm64.zip",
         file: "engine-b5907",
         size: 4_379_517,
         sha256: "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd",
+        holds: &[SERVER],
     })
 } else {
     None
 };
 
+/// The engine of the Turkish model: sherpa-onnx's libraries, out of its Python package, which is a zip.
+const TURKISH_ENGINE: Option<Pinned> = if cfg!(all(windows, target_arch = "x86_64")) {
+    Some(Pinned {
+        release: "speech-2",
+        url: "https://files.pythonhosted.org/packages/94/38/64356ad97f68fffcf01fe7545407ad18a2ea86c1ffae5b0950f7fac73638/sherpa_onnx_core-1.13.8-py3-none-win_amd64.whl",
+        file: "engine-sherpa-1.13.8",
+        size: 16_903_581,
+        sha256: "5579e80196d516e6dae23c8f629292ce3142ab8869925d32b94612fd86f93733",
+        holds: SHERPA,
+    })
+} else if cfg!(all(windows, target_arch = "aarch64")) {
+    Some(Pinned {
+        release: "speech-2",
+        url: "https://files.pythonhosted.org/packages/e4/e0/236bde7b6b9909d2f7f4282b9e18f5fa8d64b841e63265b508a86c3687a8/sherpa_onnx_core-1.13.8-py3-none-win_arm64.whl",
+        file: "engine-sherpa-1.13.8",
+        size: 16_067_491,
+        sha256: "85e9b12e9e985d73ad9165a1122c396e2c9384256a4023cd7cf9c91bc8d32073",
+        holds: SHERPA,
+    })
+} else {
+    None
+};
+const SHERPA: &[&str] = &["onnxruntime.dll", "sherpa-onnx-c-api.dll"];
+
+/// The model that knows only Turkish ([`super::turkish`]).
+pub const TURKISH: &str = "turkish";
+const TURKISH_FOLDER: &str = "ufakzeka-kulak";
+const TURKISH_FILES: [Pinned; 4] = [
+    Pinned {
+        release: "speech-2",
+        url: "https://huggingface.co/ufakai/ufakzeka-kulak/resolve/886194bb06f71460169cd741e1fd8ed515fd9d1c/sherpa-onnx-tdt/encoder.int8.onnx",
+        file: "ufakzeka-kulak/encoder.int8.onnx",
+        size: 37_776_818,
+        sha256: "8b19aa33674fc55ef6a37f01569be19e1b7fed5057ec1bea483c19d3ef07e4ea",
+        holds: &[],
+    },
+    Pinned {
+        release: "speech-2",
+        url: "https://huggingface.co/ufakai/ufakzeka-kulak/resolve/886194bb06f71460169cd741e1fd8ed515fd9d1c/sherpa-onnx-tdt/decoder.int8.onnx",
+        file: "ufakzeka-kulak/decoder.int8.onnx",
+        size: 3_955_864,
+        sha256: "ef9ae1cc76112970f959da1351b702436ace8a3c94e7631952ba54cb4c806919",
+        holds: &[],
+    },
+    Pinned {
+        release: "speech-2",
+        url: "https://huggingface.co/ufakai/ufakzeka-kulak/resolve/886194bb06f71460169cd741e1fd8ed515fd9d1c/sherpa-onnx-tdt/joiner.int8.onnx",
+        file: "ufakzeka-kulak/joiner.int8.onnx",
+        size: 1_247_562,
+        sha256: "526499204410eb962dac609aed2140dbeff8d5f7e98037c187d735031ef80664",
+        holds: &[],
+    },
+    Pinned {
+        release: "speech-2",
+        url: "https://huggingface.co/ufakai/ufakzeka-kulak/resolve/886194bb06f71460169cd741e1fd8ed515fd9d1c/sherpa-onnx-tdt/tokens.txt",
+        file: "ufakzeka-kulak/tokens.txt",
+        size: 10_138,
+        sha256: "af3092629f214e420ee9a4b563663227cd1998cdd23e1a08a41d489142499c03",
+        holds: &[],
+    },
+];
+
+/// The Whisper models, which know every language.
 const MODELS: [(&str, Pinned); 3] = [
     ("base", Pinned {
+        release: "speech-1",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
         file: "ggml-base-q5_1.bin",
         size: 59_707_625,
         sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+        holds: &[],
     }),
     ("small", Pinned {
+        release: "speech-1",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
         file: "ggml-small-q5_1.bin",
         size: 190_085_487,
         sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+        holds: &[],
     }),
     ("turbo", Pinned {
+        release: "speech-1",
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
         file: "ggml-large-v3-turbo-q5_0.bin",
         size: 574_041_195,
         sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+        holds: &[],
     }),
 ];
+/// The Whisper models, the best company for the Turkish one first: it is asked only now and then, and
+/// then somebody waits.
+const COMPANY: [&str; 3] = ["small", "turbo", "base"];
+
+/// The model names a choice may have.
+pub const NAMES: [&str; 4] = [TURKISH, "base", "small", "turbo"];
 
 fn model(name: &str) -> Result<Pinned, String> {
     MODELS
@@ -94,6 +198,54 @@ fn model(name: &str) -> Result<Pinned, String> {
         .find(|(known, _)| *known == name)
         .map(|(_, pinned)| *pinned)
         .ok_or_else(|| format!("There is no speech model {name:?}."))
+}
+
+/// How well some words fit what the user may say to the app, the worst first: that decides between two
+/// readings of the same sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fit {
+    /// A command for a program that is not here, or words that were not said to the app.
+    Stranger,
+    /// Any words.
+    Text,
+    /// A command that holds words of the user: they may be misheard, or go on.
+    Open,
+    /// A whole command for something that is here, the same in whichever language it was said.
+    Command,
+}
+
+/// Who the words are for.
+#[async_trait]
+pub trait Reader: Send + Sync {
+    /// Whether commands are expected rather than any text.
+    fn commands(&self) -> bool {
+        false
+    }
+    async fn fit(&self, _words: &str) -> Fit {
+        Fit::Text
+    }
+}
+
+/// What is dictated: any text.
+pub struct Dictation;
+
+impl Reader for Dictation {}
+
+/// Whether the Turkish model's reading is taken without asking another model.
+fn enough(sure: bool, fit: Fit) -> bool {
+    fit == Fit::Command || (sure && fit != Fit::Stranger)
+}
+
+/// Whether the other model's reading of the same Turkish sound is the better one.
+fn better(own: Fit, sure: bool, other: Fit) -> bool {
+    other > own || (own == Fit::Stranger && other == own && !sure)
+}
+
+/// What a Whisper model made of a recording.
+struct Reading {
+    words: String,
+    /// `None` when it was not told which language to expect, and does not say.
+    language: Option<String>,
 }
 
 struct Server {
@@ -109,7 +261,7 @@ struct Server {
 /// A job that ends the engine when this app's last handle to it closes. The engine works without
 /// one, so a failure is only logged.
 #[cfg(windows)]
-fn held_by_this_app(child: &tokio::process::Child) -> Option<crate::cli::win_job::Job> {
+pub(super) fn held_by_this_app(child: &tokio::process::Child) -> Option<crate::cli::win_job::Job> {
     use std::os::windows::io::BorrowedHandle;
     let handle = child.raw_handle()?;
     // SAFETY: the child is alive for the whole call, and so is its handle.
@@ -133,6 +285,7 @@ pub struct Speech {
     sink: Arc<dyn Sink>,
     client: reqwest::Client,
     server: Arc<tokio::sync::Mutex<Option<Server>>>,
+    ear: Arc<tokio::sync::Mutex<Option<Ear>>>,
     progress: Mutex<Progress>,
     /// The language of the last words, tried first when the user may speak two.
     spoken: Mutex<Option<String>>,
@@ -151,6 +304,7 @@ impl Speech {
                 .build()
                 .unwrap_or_default(),
             server: Arc::default(),
+            ear: Arc::default(),
             progress: Mutex::default(),
             spoken: Mutex::default(),
         })
@@ -161,31 +315,66 @@ impl Speech {
     }
 
     fn engine(&self) -> Option<PathBuf> {
-        let program = self.dir.join(ENGINE?.file).join(SERVER);
-        program.is_file().then_some(program)
+        let engine = ENGINE.filter(|engine| engine.is_in(&self.dir))?;
+        Some(self.dir.join(engine.file).join(SERVER))
     }
 
     fn model_file(&self, name: &str) -> Option<PathBuf> {
         let pinned = model(name).ok()?;
-        let file = self.dir.join(pinned.file);
-        // Whole files only have this name; the size catches one the user cut short.
-        (std::fs::metadata(&file).ok()?.len() == pinned.size).then_some(file)
+        pinned.is_in(&self.dir).then(|| self.dir.join(pinned.file))
+    }
+
+    /// The files `name` works with, here or not. The Turkish model brings a Whisper model for what it
+    /// does not know when there is none.
+    fn parts(&self, name: &str) -> Result<Vec<Pinned>, String> {
+        const NONE: &str = "There is no local speech engine for this computer.";
+        if name == TURKISH {
+            let mut parts = vec![TURKISH_ENGINE.ok_or(NONE)?];
+            parts.extend(TURKISH_FILES);
+            if self.company().is_none() {
+                parts.extend(self.parts(COMPANY[0])?);
+            }
+            return Ok(parts);
+        }
+        Ok(vec![ENGINE.ok_or(NONE)?, model(name)?])
+    }
+
+    /// The Whisper model that is here to be asked beside the Turkish one.
+    fn company(&self) -> Option<&'static str> {
+        COMPANY.into_iter().find(|name| self.installed(name))
+    }
+
+    /// The model for a user who chose none: the Turkish one for somebody who speaks it, unless only
+    /// others are here.
+    pub fn suited(&self, turkish: bool) -> &'static str {
+        let own = turkish.then_some(TURKISH);
+        own.filter(|own| self.installed(own))
+            .or_else(|| self.company())
+            .or(own)
+            .unwrap_or(COMPANY[0])
     }
 
     pub fn installed(&self, name: &str) -> bool {
+        if name == TURKISH {
+            return TURKISH_ENGINE.is_some_and(|engine| engine.is_in(&self.dir))
+                && TURKISH_FILES.iter().all(|file| file.is_in(&self.dir));
+        }
         self.engine().is_some() && self.model_file(name).is_some()
     }
 
     pub fn view(&self) -> Value {
+        let size = |name| -> u64 {
+            let parts = self.parts(name).unwrap_or_default();
+            parts.iter().map(|part| part.size).sum()
+        };
         let progress = self.progress();
         json!({
             "available": ENGINE.is_some(),
-            "engine": self.engine().is_some(),
-            "models": MODELS.iter().map(|(name, pinned)| json!({
+            "models": NAMES.map(|name| json!({
                 "name": name,
-                "size": pinned.size,
-                "installed": self.model_file(name).is_some(),
-            })).collect::<Vec<_>>(),
+                "size": size(name),
+                "installed": self.installed(name),
+            })),
             "installing": progress.model.as_ref().map(|name| json!({
                 "model": name, "done": progress.done, "total": progress.total,
             })),
@@ -203,8 +392,8 @@ impl Speech {
 
     /// Downloads what is missing for `name`. One at a time.
     pub async fn install(&self, name: &str) -> Result<(), String> {
-        let engine = ENGINE.ok_or("There is no local speech engine for this computer.")?;
-        let wanted = model(name)?;
+        let mut missing = self.parts(name)?;
+        missing.retain(|part| !part.is_in(&self.dir));
         {
             let mut progress = self.progress();
             if progress.model.is_some() {
@@ -212,25 +401,22 @@ impl Speech {
             }
             *progress = Progress {
                 model: Some(name.to_owned()),
-                total: wanted.size + engine.size,
+                total: missing.iter().map(|part| part.size).sum(),
                 ..Progress::default()
             };
         }
         self.push();
         let result = async {
-            if self.engine().is_none() {
-                let archive = self
-                    .download(engine, "engine.zip", &engine.sources())
-                    .await?;
-                let folder = self.dir.join(engine.file);
-                let unpacked = tokio::task::spawn_blocking(move || unpack(&archive, &folder)).await;
-                unpacked.map_err(|e| e.to_string())??;
-            } else {
-                self.progress().done += engine.size;
-            }
-            if self.model_file(name).is_none() {
-                self.download(wanted, wanted.file, &wanted.sources())
-                    .await?;
+            for part in missing {
+                if part.holds.is_empty() {
+                    self.download(part, part.file, &part.sources()).await?;
+                    continue;
+                }
+                let archive = self.download(part, "engine.zip", &part.sources()).await?;
+                let folder = self.dir.join(part.file);
+                tokio::task::spawn_blocking(move || unpack(&archive, &folder, part.holds))
+                    .await
+                    .map_err(|e| e.to_string())??;
             }
             Ok(())
         }
@@ -256,10 +442,12 @@ impl Speech {
     ) -> Result<PathBuf, String> {
         let failed =
             |e: &dyn std::fmt::Display| format!("The speech engine could not be saved: {e}");
-        tokio::fs::create_dir_all(&self.dir)
-            .await
-            .map_err(|e| failed(&e))?;
         let part = self.dir.join(format!("{name}.part"));
+        if let Some(folder) = part.parent() {
+            tokio::fs::create_dir_all(folder)
+                .await
+                .map_err(|e| failed(&e))?;
+        }
         let before = self.progress().done;
         let mut reason = None;
         for source in sources {
@@ -335,27 +523,39 @@ impl Speech {
         }
         self.stop().await;
         let result = match name {
+            Some(TURKISH) => {
+                let engine = TURKISH_ENGINE.map(|engine| self.dir.join(engine.file));
+                let mut result = Ok(());
+                for folder in engine.into_iter().chain([self.dir.join(TURKISH_FOLDER)]) {
+                    result = result.and(removed(tokio::fs::remove_dir_all(folder).await));
+                }
+                result
+            }
             Some(name) => tokio::fs::remove_file(self.dir.join(model(name)?.file)).await,
             None => tokio::fs::remove_dir_all(&self.dir).await,
         };
         self.push();
-        match result {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                Err(format!("The files could not be deleted: {error}"))
-            }
-            _ => Ok(()),
-        }
+        removed(result).map_err(|error| format!("The files could not be deleted: {error}"))
     }
 
     pub async fn stop(&self) {
         if let Some(mut server) = self.server.lock().await.take() {
             let _ = server._child.kill().await;
         }
+        if let Some(ear) = self.ear.lock().await.take() {
+            ear.stop().await;
+        }
     }
 
     /// Has the engine ready before the first words come.
     pub async fn warm(self: &Arc<Self>, name: &str) -> Result<(), String> {
-        self.address(name).await.map(|_| ())
+        if name != TURKISH {
+            return self.address(name).await.map(|_| ());
+        }
+        if let Some(company) = self.company() {
+            let _ = self.address(company).await;
+        }
+        self.ready(&mut *self.ear.lock().await).await.map(|_| ())
     }
 
     /// The address of the running server for `name`, started when it is not running.
@@ -369,10 +569,7 @@ impl Speech {
         }
         *slot = None;
         let (Some(program), Some(file)) = (self.engine(), self.model_file(name)) else {
-            return Err(
-                "The speech model is not on this computer. Download it in Settings › Voice control."
-                    .into(),
-            );
+            return Err(MISSING.into());
         };
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|listener| listener.local_addr())
@@ -426,75 +623,134 @@ impl Speech {
             #[cfg(windows)]
             _job: job,
         });
-        let server = Arc::downgrade(&self.server);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(60)).await;
-                let Some(server) = server.upgrade() else {
-                    return;
-                };
-                let mut slot = server.lock().await;
-                match slot.as_ref() {
-                    Some(running) if running.used.elapsed() < IDLE => {}
-                    Some(_) => {
-                        *slot = None;
-                        return;
-                    }
-                    None => return,
-                }
-            }
-        });
+        end_when_idle(&self.server, |server| server.used);
         Ok(url)
     }
 
+    /// The Turkish model, started when it is not running.
+    async fn ready<'a>(&self, slot: &'a mut Option<Ear>) -> Result<&'a mut Ear, String> {
+        if !slot.as_mut().is_some_and(Ear::runs) {
+            *slot = None;
+            let engine = TURKISH_ENGINE.filter(|_| self.installed(TURKISH));
+            let engine = self.dir.join(engine.ok_or(MISSING)?.file);
+            let program = agent_tools_program(&Env::from_process());
+            let model = self.dir.join(TURKISH_FOLDER);
+            *slot = Some(Ear::start(&program, &engine, &model).await?);
+            end_when_idle(&self.ear, |ear| ear.used);
+        }
+        slot.as_mut().ok_or_else(|| MISSING.into())
+    }
+
+    /// What the Turkish model hears. One that fails is ended, and the next recording starts another.
+    async fn hear_turkish(&self, samples: &[u8]) -> Result<Heard, String> {
+        let mut slot = self.ear.lock().await;
+        self.ready(&mut slot).await?;
+        // Out of its place while it works: half an answer must not be there for the next recording.
+        let mut ear = slot.take().ok_or(MISSING)?;
+        let heard = ear.hear(samples).await?;
+        *slot = Some(ear);
+        Ok(heard)
+    }
+
     /// The words of a 16 kHz mono WAV recording, in one of the `languages`, or in whichever it is
-    /// when there are none. A model told the wrong language does not mishear, it translates; so with
-    /// two or more the likeliest is tried and the words are read again when it was another. Telling
-    /// the language takes as long as the reading, so words that `settle` it are taken as they are.
-    /// `commands` when a command is expected rather than any text.
+    /// when there are none, by the model `name`.
+    ///
+    /// The Turkish model reads first and is believed when it is sure, or when its words are a whole
+    /// command for something that is here. Otherwise a Whisper model reads the same sound: its words
+    /// are taken when the speech was in another language, or when they fit better.
     pub async fn transcribe(
         self: &Arc<Self>,
         name: &str,
         audio: &[u8],
         languages: &[String],
-        commands: bool,
-        settle: &(dyn Fn(&str) -> bool + Send + Sync),
+        reader: &dyn Reader,
     ) -> Result<String, String> {
+        if name != TURKISH {
+            let read = self.whisper(name, audio, languages, reader).await?;
+            return Ok(read.words);
+        }
+        let company = self.company();
+        let may_be_turkish = languages.is_empty() || languages.iter().any(|l| l == "tr");
+        let Some(samples) = turkish::samples(audio).filter(|_| may_be_turkish) else {
+            let name = company.ok_or(MISSING)?;
+            let read = self.whisper(name, audio, languages, reader).await?;
+            return Ok(read.words);
+        };
+        let own = self.hear_turkish(samples).await?;
+        if own.words.is_empty() {
+            return Ok(own.words);
+        }
+        let fit = reader.fit(&own.words).await;
+        if enough(own.sure, fit) {
+            *self.spoken.lock().unwrap() = Some("tr".into());
+            return Ok(own.words);
+        }
+        let Some(company) = company else {
+            return Ok(own.words);
+        };
+        let Ok(other) = self.whisper(company, audio, languages, reader).await else {
+            return Ok(own.words);
+        };
+        let turkish = other.language.as_deref() == Some("tr");
+        let taken = !other.words.is_empty()
+            && (!turkish || better(fit, own.sure, reader.fit(&other.words).await));
+        Ok(if taken { other.words } else { own.words })
+    }
+
+    /// The words by a Whisper model. One told the wrong language does not mishear, it translates; so
+    /// with two or more the likeliest is tried and the words are read again when it was another.
+    /// Telling the language takes as long as the reading, so a whole command is taken as it is.
+    async fn whisper(
+        self: &Arc<Self>,
+        name: &str,
+        audio: &[u8],
+        languages: &[String],
+        reader: &dyn Reader,
+    ) -> Result<Reading, String> {
         let url = self.address(name).await?;
+        let commands = reader.commands();
         if languages.len() < 2 {
+            let language = languages.first().cloned();
             let answer = self
-                .read(&url, audio, languages.first(), false, commands)
+                .read(&url, audio, language.as_ref(), false, commands)
                 .await?;
-            return words_of(&answer, commands);
+            let words = words_of(&answer, commands)?;
+            return Ok(Reading { words, language });
         }
         let last = self.spoken.lock().unwrap().clone();
         let first = languages
             .iter()
             .find(|language| Some(*language) == last.as_ref())
             .unwrap_or(&languages[0]);
-        let mut words = words_of(
-            &self.read(&url, audio, Some(first), false, commands).await?,
-            commands,
-        )?;
-        if words.is_empty() || settle(&words) {
-            return Ok(words);
+        let mut read = Reading {
+            words: words_of(
+                &self.read(&url, audio, Some(first), false, commands).await?,
+                commands,
+            )?,
+            language: Some(first.clone()),
+        };
+        if read.words.is_empty() || reader.fit(&read.words).await == Fit::Command {
+            return Ok(read);
         }
         let likely = self
             .read(&url, &opening(audio), Some(first), true, commands)
             .await?;
         let language = language_of(&likely, languages);
         if language != first {
-            words = words_of(
-                &self
-                    .read(&url, audio, Some(language), false, commands)
-                    .await?,
-                commands,
-            )?;
+            read = Reading {
+                words: words_of(
+                    &self
+                        .read(&url, audio, Some(language), false, commands)
+                        .await?,
+                    commands,
+                )?,
+                language: Some(language.clone()),
+            };
         }
-        if !words.is_empty() {
+        if !read.words.is_empty() {
             *self.spoken.lock().unwrap() = Some(language.clone());
         }
-        Ok(words)
+        Ok(read)
     }
 
     /// One reading; with `detect` only for how likely each language is.
@@ -532,6 +788,39 @@ impl Speech {
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .ok_or_else(|| "The speech engine's answer could not be read.".to_owned())
+    }
+}
+
+/// Ends what runs in `slot` once nothing was read for a while.
+fn end_when_idle<T: Send + 'static>(
+    slot: &Arc<tokio::sync::Mutex<Option<T>>>,
+    used: fn(&T) -> Instant,
+) {
+    let slot = Arc::downgrade(slot);
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let Some(slot) = slot.upgrade() else {
+                return;
+            };
+            let mut slot = slot.lock().await;
+            match slot.as_ref() {
+                Some(running) if used(running).elapsed() < IDLE => {}
+                Some(_) => {
+                    *slot = None;
+                    return;
+                }
+                None => return,
+            }
+        }
+    });
+}
+
+/// What is not there needs no deleting.
+fn removed(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
     }
 }
 
@@ -708,8 +997,8 @@ pub fn clean(text: &str) -> String {
     }
 }
 
-/// Unpacks the server and the libraries beside it, by their file names alone.
-fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
+/// Unpacks what an engine must hold and the server's libraries, by their file names alone.
+fn unpack(archive: &Path, folder: &Path, holds: &[&str]) -> Result<(), String> {
     let failed = |e: String| format!("The speech engine could not be unpacked: {e}");
     let file = std::fs::File::open(archive).map_err(|e| failed(e.to_string()))?;
     let mut zip = zip::ZipArchive::new(file).map_err(|e| failed(e.to_string()))?;
@@ -724,7 +1013,7 @@ fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
         else {
             continue;
         };
-        let wanted = name == SERVER
+        let wanted = holds.contains(&name.as_str())
             || (name.ends_with(".dll")
                 && ["ggml", "whisper"]
                     .iter()
@@ -736,8 +1025,8 @@ fn unpack(archive: &Path, folder: &Path) -> Result<(), String> {
                 .map_err(|e| failed(e.to_string()))?;
         }
     }
-    if !part.join(SERVER).is_file() {
-        return Err(failed("it holds no server".into()));
+    if !holds.iter().all(|name| part.join(name).is_file()) {
+        return Err(failed("it does not hold the engine".into()));
     }
     let _ = std::fs::remove_dir_all(folder);
     std::fs::rename(&part, folder).map_err(|e| failed(e.to_string()))?;
@@ -850,17 +1139,92 @@ mod tests {
     #[test]
     fn every_file_is_asked_for_at_the_apps_own_releases_first() {
         let mut names = std::collections::HashSet::new();
-        for pinned in MODELS.iter().map(|(_, pinned)| *pinned).chain(ENGINE) {
+        let whisper = MODELS.iter().map(|(_, pinned)| *pinned).chain(ENGINE);
+        let turkish = TURKISH_FILES.into_iter().chain(TURKISH_ENGINE);
+        let all = whisper.map(|pinned| ("speech-1", pinned));
+        for (release, pinned) in all.chain(turkish.map(|pinned| ("speech-2", pinned))) {
             let [ours, origin] = pinned.sources();
             let name = origin.rsplit('/').next().unwrap();
             // Installed apps ask for exactly these.
             assert_eq!(
                 ours,
-                format!("https://github.com/Birkankader/ai-bridge-releases/releases/download/speech-1/{name}")
+                format!("https://github.com/Birkankader/ai-bridge-releases/releases/download/{release}/{name}")
             );
             assert_eq!(origin, pinned.url);
             assert!(names.insert(name.to_owned()), "{name} is there twice");
         }
+    }
+
+    /// Puts a file of the right size where each of these belongs.
+    fn lay(speech: &Speech, parts: &[Pinned]) {
+        for part in parts {
+            let here = speech.dir.join(part.file);
+            for name in part.holds {
+                std::fs::create_dir_all(&here).unwrap();
+                std::fs::write(here.join(name), b"x").unwrap();
+            }
+            if part.holds.is_empty() {
+                std::fs::create_dir_all(here.parent().unwrap()).unwrap();
+                let file = std::fs::File::create(here).unwrap();
+                file.set_len(part.size).unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_turkish_model_brings_a_whisper_model_and_goes_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let sink = Arc::new(crate::testing::RecordingSink::default());
+        let speech = Speech::new(dir.path(), sink);
+        // Nothing is here: whoever speaks Turkish is offered it, with everything it works with.
+        assert_eq!(
+            (speech.suited(true), speech.suited(false)),
+            (TURKISH, "small")
+        );
+        let (Some(engine), Some(own)) = (ENGINE, TURKISH_ENGINE) else {
+            return assert!(speech.parts(TURKISH).is_err());
+        };
+        let small = model("small").unwrap();
+        let files: u64 = TURKISH_FILES.iter().map(|file| file.size).sum();
+        let size = |speech: &Speech| speech.view()["models"][0]["size"].as_u64().unwrap();
+        assert_eq!(size(&speech), own.size + files + engine.size + small.size);
+
+        // One who has a Whisper model keeps it until they get the Turkish one, which is then small.
+        lay(&speech, &speech.parts("turbo").unwrap());
+        assert_eq!(
+            (speech.suited(true), speech.suited(false)),
+            ("turbo", "turbo")
+        );
+        assert_eq!(size(&speech), own.size + files);
+        lay(&speech, &speech.parts(TURKISH).unwrap());
+        assert!(speech.installed(TURKISH));
+        assert_eq!(
+            (speech.suited(true), speech.suited(false)),
+            (TURKISH, "turbo")
+        );
+
+        // Deleting it leaves the other.
+        speech.remove(Some(TURKISH)).await.unwrap();
+        assert!(!speech.installed(TURKISH) && speech.installed("turbo"));
+        assert!(!speech.dir.join(own.file).exists() && !speech.dir.join(TURKISH_FOLDER).exists());
+        speech.remove(Some(TURKISH)).await.unwrap();
+    }
+
+    #[test]
+    fn another_model_is_asked_when_the_first_is_unsure_and_believed_when_it_fits_better() {
+        use Fit::*;
+        // A whole command for something that is here needs no second opinion, nor do sure words.
+        assert!(enough(false, Command) && enough(true, Command));
+        assert!(enough(true, Text) && enough(true, Open));
+        assert!(!enough(false, Text) && !enough(false, Open));
+        // A program that is not here may be a misheard name, however sure it was.
+        assert!(!enough(true, Stranger));
+
+        assert!(better(Stranger, true, Command) && better(Text, false, Open));
+        // The Turkish model hears Turkish better, so words that fit as well stay.
+        assert!(!better(Text, false, Text) && !better(Open, false, Open));
+        assert!(!better(Open, false, Text) && !better(Stranger, true, Stranger));
+        assert!(better(Stranger, false, Stranger));
     }
 
     /// Answers one request a connection: `/right` with the file, `/wrong` with as many other bytes,
@@ -898,10 +1262,12 @@ mod tests {
         speech.client = reqwest::Client::builder().no_proxy().build().unwrap();
         let shelf = shelf().await;
         let pinned = Pinned {
+            release: "speech-0",
             url: "https://example.com/model.bin",
             file: "model.bin",
             size: 9,
             sha256: "36cc7e3d6f6200756c81e18470827e9dac1c602fcd87761cbb0b8f015611c098",
+            holds: &[],
         };
         let at = |paths: &[&str]| -> Vec<String> {
             paths.iter().map(|path| format!("{shelf}/{path}")).collect()
@@ -945,7 +1311,7 @@ mod tests {
         }
         zip.finish().unwrap();
         let folder = dir.path().join("engine");
-        unpack(&archive, &folder).unwrap();
+        unpack(&archive, &folder, &[SERVER]).unwrap();
         let mut names: Vec<String> = std::fs::read_dir(&folder)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

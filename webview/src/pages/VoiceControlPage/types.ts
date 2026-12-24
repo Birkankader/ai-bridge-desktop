@@ -66,6 +66,8 @@ export interface VoiceState {
   session: VoiceSession | null;
   speechReady: boolean;
   speechLocal: boolean;
+  /** The model that reads speech on this computer: the chosen one, else the one that suits the user. */
+  speechModel: SpeechModelName;
   /** Speech goes to a model that hears it. */
   live: boolean;
 }
@@ -77,7 +79,8 @@ export const VOICE_PLACES = ['top-left', 'top', 'top-right', 'bottom-left', 'bot
 export const MARK_SIZES = ['small', 'normal', 'large'] as const;
 export const MARK_COLOURS = ['orange', 'blue', 'green', 'pink'] as const;
 export const MOUSE_LEVELS = ['low', 'normal', 'high'] as const;
-export type SpeechModelName = 'base' | 'small' | 'turbo';
+/** `turkish` knows only Turkish; the others are Whisper models. */
+export type SpeechModelName = 'turkish' | 'base' | 'small' | 'turbo';
 
 /** Something to remember; with `app`, the process of a program, only while that is in front. */
 export interface VoiceMemory { id: string; text: string; app?: string; createdAt: string }
@@ -93,7 +96,8 @@ export interface VoiceConfig {
   liveModel: string;
   language: string;
   speech: 'auto' | 'provider' | 'local';
-  localModel: SpeechModelName;
+  /** `auto` leaves it to the app (`VoiceState.speechModel`). */
+  localModel: SpeechModelName | 'auto';
   shortcut: string;
   speak: boolean;
   wakeWord: string;
@@ -126,7 +130,7 @@ export interface VoiceConfig {
 export interface SpeechEngine {
   /** False where there is no engine for this computer. */
   available: boolean;
-  engine: boolean;
+  /** `size` is of everything a model works with, its engine included. */
   models: { name: SpeechModelName; size: number; installed: boolean }[];
   installing: { model: SpeechModelName; done: number; total: number } | null;
   error: string | null;

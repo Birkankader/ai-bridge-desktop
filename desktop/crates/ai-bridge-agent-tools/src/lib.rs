@@ -11,6 +11,8 @@
 //!   Protocol while speaking the Claude CLI's stream-json on stdio ([`acp`]).
 //! * `run [claude -p flags...] [prompt]` - the built-in agent from a console ([`headless`]); the `aib`
 //!   command runs it.
+//! * `turkish-speech <engine folder> <model folder>` - the Turkish speech model of the app's voice control,
+//!   over a private protocol ([`turkish_speech`]).
 //!
 //! `--text-screenshots` is for a model that does not read images: screenshots and shader output then come
 //! back as a text description ([`ai_bridge_core::images`]).
@@ -28,4 +30,5 @@ pub mod layout;
 pub mod mcp;
 pub mod private_dir;
 pub mod stop;
+pub mod turkish_speech;
 pub mod web;

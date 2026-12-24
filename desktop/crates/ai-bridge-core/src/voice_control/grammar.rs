@@ -110,6 +110,18 @@ pub enum Local {
 }
 
 impl Command {
+    /// The programs it opens or goes to that have no address to go to instead, each by its names.
+    pub fn programs(&self) -> impl Iterator<Item = &Vec<String>> {
+        let steps = match self {
+            Command::Do(steps) => steps.as_slice(),
+            _ => &[],
+        };
+        steps.iter().filter_map(|step| match step {
+            Local::Open { names, url: None } | Local::Switch(names) => Some(names),
+            _ => None,
+        })
+    }
+
     /// Whether it holds no words of the user but an app's name. A speech model told the wrong language
     /// translates what it hears: that spoils a text or a button's name, but not one of these.
     pub fn holds_no_text(&self) -> bool {

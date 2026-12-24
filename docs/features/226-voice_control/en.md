@@ -96,8 +96,8 @@ there, unless your provider profile names a language. Pick one language in Setti
 English on a computer set up for another language.
 
 The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
-words alone are easily heard wrong. While you dictate it is not. If it still hears you wrong, choose a larger model in
-Settings. **Best** hears best but reads several times as long as **Balanced**: on a fast computer with no use of its
+words alone are easily heard wrong. While you dictate it is not. For Turkish there is a [model of its
+own](../229-turkish_speech_model/en.md), smaller, faster and better at it. Of the others, **Best** hears best but reads several times as long as **Balanced**: on a fast computer with no use of its
 graphics card about two seconds for a command such as "open Notepad" and four for a longer sentence, against half a
 second and just under one.
 

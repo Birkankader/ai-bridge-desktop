@@ -1,0 +1,37 @@
+# A speech model for Turkish
+
+The speech models of [voice control](../226-voice_control/en.md) know a hundred languages, and short Turkish sentences suffer
+for it: "Merhaba dünya yaz" could come out as "Malaba duyayas". There is now a model that knows only Turkish. It is less
+than a quarter of the size of **Balanced**, answers in a fraction of the time, and hears everyday Turkish better.
+
+## Turn it on
+
+Settings › Voice control › Speech to text lists it first, as **Turkish**. **Download** gets it, and you can use it right after.
+Nothing you say leaves your computer.
+
+- If you never chose a model and your computer is set up for Turkish, voice control offers this one by itself.
+- If you chose **Balanced**, **Quick** or **Best** before, your choice stays. Press **Download** beside **Turkish** to change.
+- The composer's microphone uses the same model when your provider profile has no speech-to-text model.
+
+## Names and other languages
+
+The Turkish model knows no other language, and it writes a foreign name the way it sounds. So it does not work alone. One of
+the other models listens to the same words again when:
+
+- the Turkish model is not sure of what it heard, or
+- what it heard is a command for a program that is not on your computer, such as "Fotoşop'u aç" for "Photoshop'u aç".
+
+The app then takes the reading that fits: a command for something that is there wins over one that is not, and a sentence in
+English stays English. That second look takes as long as the other model does, so such a command answers later than the rest.
+
+If you have none of the other models, the download brings **Balanced** along, and the size you see includes it.
+
+## Good to know
+
+- It writes numbers as words: "yirmi üç", not "23".
+- It was measured with recorded Turkish voices, without and with noise. Program names inside a Turkish sentence are the part
+  it is weakest at.
+- Windows only, like the rest of the speech engine on this computer.
+
+The model is [ufakzeka-kulak](https://huggingface.co/ufakai/ufakzeka-kulak) by ufakai, run by
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), both under the Apache 2.0 licence.
