@@ -3,13 +3,14 @@ import { cleanup, render } from '@testing-library/react';
 import { ThinkingStreamingMessage } from '../ThinkingStreamingMessage';
 
 vi.mock('@/i18n', () => ({
-  useTranslation: () => ({ t: (key: string) => ({ 'thinking.thoughtFor': 'Thought for {{seconds}}s', 'thinking.thinking': 'Thinking', 'thinking.thinkingEllipsis': 'Thinking…' }[key] ?? key) }),
+  useTranslation: () => ({ t: (key: string) => ({ 'thinking.thoughtFor': 'Thought for {{seconds}}s', 'thinking.thought': 'Thought', 'thinking.thinking': 'Thinking', 'thinking.thinkingEllipsis': 'Thinking…' }[key] ?? key) }),
 }));
 vi.mock('@/pages/ChatPage/message-renderers/ToolRenderers/common', () => ({
   ToolWrapper: ({ children }: { children: unknown }) => <>{children}</>,
 }));
+const expanded = vi.hoisted(() => ({ value: true }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
-  useThinkingExpanded: () => ({ isThinkingExpanded: true, toggleThinkingExpanded: vi.fn() }),
+  useThinkingExpanded: () => ({ isThinkingExpanded: expanded.value, toggleThinkingExpanded: vi.fn() }),
 }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => null }));
 vi.mock('../../hooks/useAnimatedThinkingTokens', () => ({ useAnimatedThinkingTokens: () => 0 }));
@@ -20,7 +21,10 @@ vi.mock('@/pages/ChatPage/message-renderers/components/CodeBlockWrapControls', (
   CodeBlockWrapControls: () => null,
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  expanded.value = true;
+});
 
 describe('ThinkingStreamingMessage', () => {
   it('draws nothing for a completed block that recorded no text', () => {
@@ -43,5 +47,24 @@ describe('ThinkingStreamingMessage', () => {
 
     const active = render(<ThinkingStreamingMessage thinking="" isStreaming estimatedTokens={12} />);
     expect(active.getByText(/Thinking/)).toBeInTheDocument();
+  });
+
+  it('says what a closed thought came to, and leaves that out once its text is open', () => {
+    expanded.value = false;
+    const thought = <ThinkingStreamingMessage thinking={'The user wants a build.\n\nNext I check the trust store.'} isStreaming={false} durationMillis={3100} />;
+    const { container, rerender } = render(thought);
+    expect(container.querySelector('[data-thinking-gist="done"]')).toHaveTextContent('Next I check the trust store.');
+    expanded.value = true;
+    rerender(<ThinkingStreamingMessage thinking={'The user wants a build.\n\nNext I check the trust store. '} isStreaming={false} durationMillis={3100} />);
+    expect(container.querySelector('[data-thinking-gist]')).toBeNull();
+  });
+
+  it('shows a thought while it is written, and gives one of no length no seconds', () => {
+    expanded.value = false;
+    const live = render(<ThinkingStreamingMessage thinking="Looking at the wrapper" isStreaming />);
+    expect(live.container.querySelector('[data-thinking-gist="live"]')).toHaveTextContent('Looking at the wrapper');
+    cleanup();
+    const brief = render(<ThinkingStreamingMessage thinking="Reading both files." isStreaming={false} durationMillis={300} />);
+    expect(brief.getByText('Thought')).toBeInTheDocument();
   });
 });

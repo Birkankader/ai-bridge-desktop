@@ -15,6 +15,7 @@ import { ledgerVerbKey, StepLine, STEP_TARGET_MARKER } from './StepLine';
 import { useLedgerView } from '@/hooks/useLedgerView';
 import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { NativeOutputPane } from './components/NativeOutputPane';
+import { OutputPeek } from './components/OutputPeek';
 import { NativeProcessOutput } from './components/NativeProcessOutput';
 import { hasWebSearchResult, WebSearchResult } from './WebSearchResult';
 import { CheckIcon, ClipboardDocumentIcon, DocumentMagnifyingGlassIcon } from '@heroicons/react/20/solid';
@@ -160,6 +161,9 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         bodyId={bodyId}
         onToggle={() => setToggled(!expanded)}
       />
+      {!expanded && !ledger && output && (
+        <OutputPeek text={output.stdout.trim() ? output.stdout : output.stderr} onOpen={() => setToggled(true)} />
+      )}
       {expanded && <div id={bodyId} data-step-detail className="space-y-2 border-t border-border-default/50 px-3 py-2 ps-[2.25rem]">
         {/* The raw tool name and the whole path: what the line shortened. */}
         <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-body-sm text-text-secondary">

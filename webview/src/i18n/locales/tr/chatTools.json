@@ -240,6 +240,8 @@
     "title": "Model resim görmediği için bu resim metin açıklaması olarak gönderildi. Göstermek için tıklayın."
   },
   "step": {
+    "earlierLines_one": "… önceki {{count}} satır",
+    "earlierLines_other": "… önceki {{count}} satır",
     "sentence": {
       "stage": "{{target}} hazırlandı",
       "stageActive": "{{target}} hazırlanıyor",

@@ -12,7 +12,7 @@ Nothing was deleted to do it. The original provider records, the tool arguments,
 
 ### Tool work is grouped, and titled by what it did
 
-Consecutive tool steps of one turn are folded into one line that counts what they did, such as **Read 3 files, edited 4 files, ran 2 commands**, with the operation count at the end. The same grouping covers the built-in agent's own tools (`read_file`, `list_files`, `search_files`, `edit_file`, `write_file`, `run_command`, the git readers). The line stays folded until you open it, and it says when something is running, failed or was declined; everything inside — the command, its output, the working directory, the path, the time — is in the card when you open it.
+Consecutive tool steps of one turn are folded into one line that counts what they did, such as **Read 3 files, edited 4 files, ran 2 commands**, with the operation count at the end. The same grouping covers the built-in agent's own tools (`read_file`, `list_files`, `search_files`, `edit_file`, `write_file`, `run_command`, the git readers). The line says when something is running, failed or was declined, and the steps are listed under it, each on its own line, unless you fold it (until [See what the agent does](../230-see_what_the_agent_does/en.md) it stayed folded); everything else about a step — the command, its output, the working directory, the path, the time — is there when you open the step.
 
 A run of **one** step is not a card. The step is drawn as its own row, so the only call in a turn is not hidden behind "Edited 1 file · 1 step", and its details still open on click.
 

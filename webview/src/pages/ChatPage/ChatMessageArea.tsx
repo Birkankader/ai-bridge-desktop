@@ -13,6 +13,7 @@ import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { StreamErrorBanner } from './StreamErrorBanner';
 import './streaming.css';
 import { ApiRetryIndicator } from "./StreamingIndicator/ApiRetryIndicator.tsx";
+import { useWorkingLabel } from './StreamingIndicator/useWorkingLabel';
 import { RecoveryIndicator } from "./StreamingIndicator/RecoveryIndicator.tsx";
 import { EmptyState } from './EmptyState';
 import { LoadedMessageDto, getTextContent } from '../../types';
@@ -86,6 +87,7 @@ export function ChatMessageArea(props: Props) {
   const sections = useMemo(() => groupIntoSendSections(mergedMessages), [mergedMessages]);
   // Runs of consecutive tool-only replies are drawn as one card of steps.
   const bodies = useMemo(() => sections.map(section => groupStepRuns(section.body)), [sections]);
+  const workingLabel = useWorkingLabel(mergedMessages, isStreaming);
   const fold = useSectionFold();
   // Rewind and fork are answered from the whole transcript, so they are worked
   // out here and handed down rather than recomputed inside each send's menu.
@@ -273,7 +275,7 @@ export function ChatMessageArea(props: Props) {
       )}
       {isStreaming
         ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}
-            label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : undefined} />
+            label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : workingLabel} />
         : recovery && <RecoveryIndicator status={recovery} lowResource={lowResource} />}
       <StreamErrorBanner />
       {checkpointTarget && <NativeCheckpointsDialog

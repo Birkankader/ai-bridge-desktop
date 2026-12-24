@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Children, useEffect, useRef, type ReactNode } from 'react';
 import { ChevronRightIcon } from '@heroicons/react/20/solid';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
@@ -19,31 +19,41 @@ interface Props {
   record?: LedgerRecordAttributes;
 }
 
+/** A run longer than this shows its latest steps only, so it keeps one height while it grows. */
+const MAX_SHOWN_STEPS = 8;
+
 /**
- * Consecutive tool steps as one line, as in Claude Code: "Read 3 files, edited 4
- * files, ran 2 commands". It counts up while the agent works and keeps its full
- * rows — commands, output, paths, timing — when opened.
+ * Consecutive tool steps, one line each: which file was read, what was searched for,
+ * which command ran and how it ended. The line above them counts the run ("Read 3
+ * files, edited 4 files, ran 2 commands") and folds it away.
  *
- * It stays folded until the reader opens it, also while it runs and when a call
- * fails: the line says how many failed, and an approval has its own card above
- * the composer. A group never claims the task succeeded: "completed" means only
+ * It is open unless the reader folds it, so the work can be followed as it happens.
+ * A long run draws its latest steps and says how many came before them; a click
+ * brings those back. A group never claims the task succeeded: "completed" means only
  * that every call has a successful result.
  *
  * The reader's fold survives leaving the chat and coming back (`rememberedOpen`).
- * Find in chat opens a group when it reaches a match inside.
+ * Find in chat opens a group, all of it, when it reaches a match inside.
  */
 export function StepGroup({ summary, entryId, children, record }: Props) {
   const { t, i18n } = useTranslation('chat');
   const [choice, setChoice] = useRememberedOpen(entryId && `steps-${entryId}`);
-  const open = choice ?? false;
+  const open = choice ?? true;
+  const [allChosen, setAllChosen] = useRememberedOpen(entryId && `steps-all-${entryId}`);
+  const steps = Children.toArray(children);
+  // The line that says how many are left out stands in for one step.
+  const leftOut = steps.length > MAX_SHOWN_STEPS && !allChosen ? steps.length - MAX_SHOWN_STEPS + 1 : 0;
   const details = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const element = details.current;
     if (!element) return;
-    const reveal = () => setChoice(true);
+    const reveal = () => {
+      setChoice(true);
+      setAllChosen(true);
+    };
     element.addEventListener(CHAT_FIND_REVEAL_EVENT, reveal);
     return () => element.removeEventListener(CHAT_FIND_REVEAL_EVENT, reveal);
-  }, [setChoice]);
+  }, [setChoice, setAllChosen]);
   const unhappy = summary.status === 'failed' || summary.status === 'declined';
   const parts = [
     summary.read.size > 0 && t('stepGroup.parts.read', { count: summary.read.size }),
@@ -70,7 +80,7 @@ export function StepGroup({ summary, entryId, children, record }: Props) {
             event.preventDefault();
             setChoice(!open);
           }}
-          className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-title text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
+          className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-body-sm text-text-secondary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
         >
           <ChevronRightIcon
             aria-hidden="true"
@@ -92,7 +102,23 @@ export function StepGroup({ summary, entryId, children, record }: Props) {
           </span>
         </summary>
         <div data-step-group-body className="border-t border-border-subtle">
-          <StepGroupContext.Provider value>{children}</StepGroupContext.Provider>
+          {leftOut > 0 && (
+            <button
+              type="button"
+              data-earlier-steps
+              onClick={() => setAllChosen(true)}
+              className="flex h-[30px] w-full items-center px-3 ps-[2.375rem] text-start text-body-sm text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+            >
+              {t('stepGroup.showEarlier', { count: leftOut })}
+            </button>
+          )}
+          {/* A step left out stays mounted, hidden: find in chat reaches it, and showing it again
+              brings back the detail the reader had open. */}
+          <StepGroupContext.Provider value>
+            {steps.map((step, index) => (
+              <div key={(step as { key?: string | null }).key ?? index} hidden={index < leftOut}>{step}</div>
+            ))}
+          </StepGroupContext.Provider>
         </div>
       </details>
     </EntryFrame>

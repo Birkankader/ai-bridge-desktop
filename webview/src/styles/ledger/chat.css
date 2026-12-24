@@ -157,11 +157,14 @@ html.ledger .workbench-thinking {
 }
 html.ledger .workbench-thinking > div > button {
   display: inline-flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   width: auto;
-  height: 28px;
+  max-width: 100%;
+  min-height: 28px;
   margin: 0 0 0 -8px;
-  padding: 0 8px;
+  padding: 3px 8px;
   border-radius: 6px;
   transition: background-color 0.25s var(--ledger-ease);
 }
@@ -171,6 +174,7 @@ html.ledger .workbench-thinking > div > button > div {
   font-size: var(--font-body);
   font-style: normal;
 }
+html.ledger .workbench-thinking > div > button > [data-thinking-gist] { font-size: var(--font-body-sm); }
 @media (hover: hover) {
   html.ledger .workbench-thinking > div > button:hover { background-color: rgb(var(--surface-hover-rgb)); }
 }

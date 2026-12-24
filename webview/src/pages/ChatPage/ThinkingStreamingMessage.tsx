@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import './streaming.css';
 import {ToolWrapper} from "@/pages/ChatPage/message-renderers/ToolRenderers/common";
 import {useThinkingExpanded} from '../../contexts/ChatStreamContext';
@@ -7,6 +7,7 @@ import {useTranslation} from '@/i18n';
 import {useAnimatedThinkingTokens} from '../../hooks/useAnimatedThinkingTokens';
 import {useWorkingDirOrNull} from '@/contexts/WorkingDirContext';
 import {MessageMarkdown} from './performance/MessageMarkdown';
+import {liveThought, thoughtGist} from './thoughtGist';
 import {CodeBlockWrapControls} from '@/pages/ChatPage/message-renderers/components/CodeBlockWrapControls';
 
 interface ThinkingStreamingMessageProps {
@@ -20,6 +21,11 @@ interface ThinkingStreamingMessageProps {
     message?: import('../../types').LoadedMessageDto;
 }
 
+/**
+ * One thought of the agent: how long it took and, while its text is closed, what it says. A thought
+ * still being written shows its last lines as they come, a finished one its closing sentences, so the
+ * work can be followed without opening every block. A click on either shows the whole text.
+ */
 export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> = ({
     thinking,
     isStreaming,
@@ -38,8 +44,9 @@ export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> =
 
     // The block is "still thinking" until its duration is stamped at content_block_stop.
     const isThinking = durationMillis === undefined && isStreaming;
+    const seconds = durationMillis === undefined ? 0 : Math.round(durationMillis / 1000);
     const label = durationMillis !== undefined
-        ? t('thinking.thoughtFor', { seconds: Math.round(durationMillis / 1000) })
+        ? seconds > 0 ? t('thinking.thoughtFor', { seconds }) : t('thinking.thought')
         : isThinking
             ? t('thinking.thinkingEllipsis')
             : t('thinking.thinking');
@@ -48,6 +55,11 @@ export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> =
     // scrolls smoothly (matching the Claude Code extension) instead of jumping.
     const animatedTokens = useAnimatedThinkingTokens(isThinking ? estimatedTokens : undefined);
     const tokenText = formatThinkingTokens(animatedTokens);
+
+    const gist = useMemo(
+        () => isThinkingExpanded ? '' : isThinking ? liveThought(thinking) : thoughtGist(thinking),
+        [isThinkingExpanded, isThinking, thinking],
+    );
 
     // Handle streaming animation
     useEffect(() => {
@@ -77,6 +89,11 @@ export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> =
                                 <span className="not-italic tabular-nums opacity-80">· {tokenText}</span>
                             )}
                         </div>
+                        {gist && (
+                            <div data-thinking-gist={isThinking ? 'live' : 'done'} dir="auto">
+                                <span>{gist}</span>
+                            </div>
+                        )}
                     </button>
 
                     <div

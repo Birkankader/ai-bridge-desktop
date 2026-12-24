@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import type { LoadedMessageDto } from '@/types';
 import { StepGroup } from '../StepGroup';
+import { CHAT_FIND_REVEAL_EVENT } from '../find/findInTranscript';
 import { summarizeStepRun } from '../groupStepRuns';
 
 function command(status: 'running' | 'failed' | 'unavailable'): LoadedMessageDto {
@@ -34,7 +35,7 @@ function running(name: string): LoadedMessageDto {
 }
 
 describe('StepGroup status', () => {
-  it('says running without asking for attention, and stays one line while it runs', () => {
+  it('says running without asking for attention, and shows its steps while they run', () => {
     const message = command('running');
     render(
       <StepGroup summary={summarizeStepRun([message])}>
@@ -43,13 +44,13 @@ describe('StepGroup status', () => {
     );
     const group = document.querySelector('[data-step-group]') as HTMLElement;
     expect(group).toHaveAttribute('data-status', 'running');
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
     expect(screen.getByText('Ran 1 command')).toBeInTheDocument();
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.queryByText(/failed/)).toBeNull();
   });
 
-  it('says how many failed without opening, and leaves the fold to the reader', () => {
+  it('says how many failed, and leaves the fold to the reader', () => {
     const running = command('running');
     const { rerender } = render(
       <StepGroup summary={summarizeStepRun([running])}>
@@ -64,16 +65,46 @@ describe('StepGroup status', () => {
       </StepGroup>,
     );
     expect(group).toHaveAttribute('data-status', 'failed');
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Ran 1 command'));
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
     rerender(
       <StepGroup summary={summarizeStepRun([running])}>
         <div>npm test</div>
       </StepGroup>,
     );
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
+  });
+
+  describe('a long run', () => {
+    const run = (count: number) => (
+      <StepGroup summary={summarizeStepRun(Array.from({ length: count }, (_, at) => running(`Read-${at}`)))}>
+        {Array.from({ length: count }, (_, at) => <div key={at}>{`step ${at}`}</div>)}
+      </StepGroup>
+    );
+    const shown = () => screen.getAllByText(/^step \d+$/).filter(step => !step.closest('[hidden]')).map(step => step.textContent);
+
+    it('shows every step up to eight', () => {
+      render(run(8));
+      expect(shown()).toHaveLength(8);
+      expect(screen.queryByRole('button', { name: /earlier/ })).toBeNull();
+    });
+
+    it('shows its latest steps and says how many came before, until the reader asks for them', () => {
+      const { rerender } = render(run(12));
+      expect(shown()).toEqual(['step 5', 'step 6', 'step 7', 'step 8', 'step 9', 'step 10', 'step 11']);
+      fireEvent.click(screen.getByRole('button', { name: 'Show 5 earlier steps' }));
+      expect(shown()).toHaveLength(12);
+      rerender(run(13));
+      expect(shown()).toHaveLength(13);
+    });
+
+    it('shows all of it when find in chat reaches a match in a step left out', () => {
+      render(run(12));
+      fireEvent(screen.getByText('step 0'), new CustomEvent(CHAT_FIND_REVEAL_EVENT, { bubbles: true }));
+      expect(shown()).toHaveLength(12);
+    });
   });
 
   it('writes the work in a fixed order, starting with a capital', () => {

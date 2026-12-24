@@ -90,31 +90,30 @@ describe('ChatMessageArea — steps', () => {
     expect(screen.getByTestId('bubble-p1').closest('[data-step-group]')).toBeNull();
   });
 
-  it('titles a completed group by its work, starts folded, and opens on demand with every row kept', () => {
+  it('titles a completed group by its work, shows its steps, and folds on demand with every row kept', () => {
     const { container } = renderArea([user('u1'), doneTools('a1', ['Read']), doneTools('a2', ['Read'])]);
     const group = container.querySelector('[data-step-group]') as HTMLElement;
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
     expect(group).toHaveAttribute('data-status', 'completed');
     expect(within(group).getByText('Read 2 files')).toBeInTheDocument();
     expect(within(group).getByText('2 steps')).toBeInTheDocument();
+    fireEvent.click(within(group).getByText('Read 2 files'));
+    expect(group).not.toHaveAttribute('open');
     // Folded is a view, not a deletion: both operations are still in the document.
     expect(within(group).getByTestId('bubble-a1')).toBeInTheDocument();
     expect(within(group).getByTestId('bubble-a2')).toBeInTheDocument();
-
     fireEvent.click(within(group).getByText('Read 2 files'));
     expect(group).toHaveAttribute('open');
-    fireEvent.click(within(group).getByText('Read 2 files'));
-    expect(group).not.toHaveAttribute('open');
   });
 
-  it('keeps a group holding a failure folded, says so on its line, and counts the mixed work', () => {
+  it('says on the line of a group that calls failed, folded or not, and counts the mixed work', () => {
     const { container } = renderArea([user('u1'), doneTools('a1', ['Read', 'Bash'], true)]);
     const group = container.querySelector('[data-step-group]') as HTMLElement;
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
     expect(within(group).getByText('Read 1 file, ran 1 command')).toBeInTheDocument();
     expect(within(group).getByText('2 failed')).toBeInTheDocument();
     fireEvent.click(within(group).getByText('Read 1 file, ran 1 command'));
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
     expect(within(group).getByText('2 failed')).toBeInTheDocument();
   });
 

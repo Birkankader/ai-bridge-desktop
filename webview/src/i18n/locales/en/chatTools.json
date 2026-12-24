@@ -352,6 +352,8 @@
     "title": "The model can't see images, so this image was sent as a text description. Click to show it."
   },
   "step": {
+    "earlierLines_one": "… {{count}} earlier line",
+    "earlierLines_other": "… {{count}} earlier lines",
     "sentence": {
       "stage": "Staged {{target}}",
       "stageActive": "Staging {{target}}",

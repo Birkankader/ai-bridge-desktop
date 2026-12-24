@@ -42,25 +42,25 @@ describe('what the reader opened', () => {
 
   it('a step group is as the reader left it after leaving the chat and coming back', () => {
     const first = group('chat-1');
-    expect(details(first).open).toBe(false);
-    toggle(first);
     expect(details(first).open).toBe(true);
+    toggle(first);
+    expect(details(first).open).toBe(false);
     first.unmount();
 
-    expect(details(group('chat-1')).open).toBe(true);
+    expect(details(group('chat-1')).open).toBe(false);
     cleanup();
-    // Closing it is a choice too, and it is kept the same way.
+    // Opening it again is a choice too, and it is kept the same way.
     const again = group('chat-1');
     toggle(again);
     again.unmount();
-    expect(details(group('chat-1')).open).toBe(false);
+    expect(details(group('chat-1')).open).toBe(true);
   });
 
   it('is kept per chat', () => {
     const first = group('chat-1');
     toggle(first);
     first.unmount();
-    expect(details(group('chat-2')).open).toBe(false);
+    expect(details(group('chat-2')).open).toBe(true);
   });
 
   it('survives a restart through the stored copy', () => {
@@ -78,9 +78,9 @@ describe('what the reader opened', () => {
     expect(recallOpen(null, 'tool-1')).toBeNull();
     const view = group(null);
     toggle(view);
-    expect(details(view).open).toBe(true);
+    expect(details(view).open).toBe(false);
     view.unmount();
-    expect(details(group(null)).open).toBe(false);
+    expect(details(group(null)).open).toBe(true);
   });
 
   it('an unreadable store means every card follows its default', () => {

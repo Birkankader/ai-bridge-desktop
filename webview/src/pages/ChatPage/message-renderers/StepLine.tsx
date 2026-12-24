@@ -240,7 +240,7 @@ function renderSentence(template: string, target: string, targetTitle?: string):
 
 function TargetText({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <b dir="ltr" title={title} className="font-mono text-body-sm font-semibold">
+    <b dir="ltr" title={title} className="font-mono text-body-sm font-medium">
       {children}
     </b>
   );

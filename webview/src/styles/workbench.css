@@ -78,8 +78,14 @@
 .message-navigator__dot:focus-visible { outline: none; }
 .message-navigator__dot:focus-visible::before { outline: 2px solid var(--border-focus); outline-offset: 1px; }
 .workbench-assistant-message .thinking-message { font-family: var(--ide-font-code); font-size: var(--font-label); }
-.workbench-thinking { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-raised); }
+/* A thought is a quiet aside, not a card: the steps it leads to are what stands out. */
+.workbench-thinking { margin: 0; padding: 0 0 0 2px; }
 .workbench-thinking > div > button { width: 100%; text-align: start; color: var(--text-secondary); }
+/* What it says while its text is closed: two lines of a finished thought, the last three of one
+   still being written, which is why that box holds its text at the foot. */
+[data-thinking-gist] { overflow: hidden; color: var(--text-secondary); font-size: var(--font-body-sm); line-height: 1.5; }
+[data-thinking-gist='done'] > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+[data-thinking-gist='live'] { display: flex; flex-direction: column; justify-content: flex-end; max-height: 4.5em; white-space: pre-line; }
 
 /* Restore the code-card header so language and copy controls have their own row. */
 .workbench-assistant-message [data-streamdown='code-block'] { border: 1px solid var(--border-default); border-radius: 7px; }

@@ -833,11 +833,15 @@
   },
   "streamingIndicator": {
     "thinking": "Thinking",
+    "writing": "Writing the reply",
+    "steps_one": "{{count}} step running",
+    "steps_other": "{{count}} steps running",
     "elapsedSeconds": "{{seconds}}s",
     "elapsedMinutes": "{{minutes}}m {{seconds}}s"
   },
   "thinking": {
     "thoughtFor": "Thought for {{seconds}}s",
+    "thought": "Thought",
     "thinkingEllipsis": "Thinking...",
     "thinking": "Thinking"
   },
@@ -999,6 +1003,8 @@
     "attachmentOnly": "Attachment"
   },
   "stepGroup": {
+    "showEarlier_one": "Show {{count}} earlier step",
+    "showEarlier_other": "Show {{count}} earlier steps",
     "parts": {
       "read_one": "read {{count}} file",
       "read_other": "read {{count}} files",

@@ -836,11 +836,15 @@
   },
   "streamingIndicator": {
     "thinking": "Düşünüyor",
+    "writing": "Yanıtı yazıyor",
+    "steps_one": "{{count}} adım çalışıyor",
+    "steps_other": "{{count}} adım çalışıyor",
     "elapsedSeconds": "{{seconds}} sn",
     "elapsedMinutes": "{{minutes}} dk {{seconds}} sn"
   },
   "thinking": {
     "thoughtFor": "{{seconds}} sn düşündü",
+    "thought": "Düşündü",
     "thinkingEllipsis": "Düşünüyor...",
     "thinking": "Düşünce"
   },
@@ -1002,6 +1006,8 @@
     "attachmentOnly": "Ek"
   },
   "stepGroup": {
+    "showEarlier_one": "Önceki {{count}} adımı göster",
+    "showEarlier_other": "Önceki {{count}} adımı göster",
     "parts": {
       "read_one": "{{count}} dosya okundu",
       "read_other": "{{count}} dosya okundu",

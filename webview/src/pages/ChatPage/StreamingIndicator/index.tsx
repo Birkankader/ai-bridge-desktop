@@ -7,7 +7,7 @@ import './streamingIndicator.css';
 
 interface StreamingIndicatorProps {
     lowResource?: boolean;
-    /** Replaces the default "Thinking" label, e.g. while a retry is pending. */
+    /** Replaces the default "Thinking" label: the step that runs, or a retry that is pending. */
     label?: string;
     /** Muted text after the label, such as the retry attempt. */
     detail?: string;
@@ -66,7 +66,7 @@ export const StreamingIndicator: React.FC<StreamingIndicatorProps> = ({
                     {animateGlyph ? ICON_FRAMES[frameIdx] : STATIC_GLYPH}
                 </span>
                 <div className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-2 gap-y-0.5" aria-hidden="true">
-                    <span className="ai-bridge-thinking__label text-text-secondary text-base" data-motion={motion}>
+                    <span className="ai-bridge-thinking__label min-w-0 break-words text-text-secondary text-base" data-motion={motion}>
                         {text}…
                     </span>
                     {(detail || elapsed) && (
