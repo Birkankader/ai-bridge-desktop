@@ -12,9 +12,9 @@ the screen and listens. It never takes the keyboard from the program you are in.
 - **Tap** the shortcut to open or close the bar. **Hold** it to talk only while you hold it.
 - Click the round button to turn the microphone off and on, or the pencil to write instead.
 - To understand speech on this computer the app needs a speech model (190 MB, one time). The bar offers the
-  download. If your provider profile has a speech-to-text model, that one is used instead. It only writes down what
-  you say: what the built-in commands do not know is worked out by the model of your provider profile, the one your
-  chats use, unless you choose another in Settings.
+  download, which comes from where the app's updates come from. If your provider profile has a speech-to-text model,
+  that one is used instead. It only writes down what you say: what the built-in commands do not know is worked out by
+  the model of your provider profile, the one your chats use, unless you choose another in Settings.
 
 ## What you can say
 

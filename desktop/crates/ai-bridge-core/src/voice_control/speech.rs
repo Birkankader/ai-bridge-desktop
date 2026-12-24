@@ -1,7 +1,8 @@
 //! Speech to words on this computer: whisper.cpp's own server and one model, downloaded when the user
 //! asks for them and kept in `~/.ai-bridge/speech/`.
 //!
-//! * Every file is pinned by address, size and SHA-256; one that differs is never kept.
+//! * Every file is pinned by address, size and SHA-256; one that differs is never kept. It is asked
+//!   for at the app's own releases first, and where it was published only when that fails.
 //! * The server listens on `127.0.0.1` only, on a free port, under a random path that every request
 //!   must name. It ends after some minutes without speech, and with the app.
 //! * The recording goes to that server in memory and is written nowhere.
@@ -23,13 +24,28 @@ const IDLE: Duration = Duration::from_secs(10 * 60);
 const START_WITHIN: Duration = Duration::from_secs(40);
 const ANSWER_WITHIN: Duration = Duration::from_secs(60);
 
+/// The release that holds a copy of every pinned file under its own name, in the repository the app's
+/// updates come from: a company's network that lets the app update lets these through too, while many
+/// close Hugging Face. Installed apps point here, so what it holds never changes: another engine or
+/// model goes into a new release (`speech-2`).
+const OURS: &str = "https://github.com/Birkankader/ai-bridge-releases/releases/download/speech-1/";
+
 /// One pinned download.
 #[derive(Debug, Clone, Copy)]
 struct Pinned {
+    /// Where it was published.
     url: &'static str,
     file: &'static str,
     size: u64,
     sha256: &'static str,
+}
+
+impl Pinned {
+    /// Where to ask for it, in this order. The size and the hash decide what is kept, not the place.
+    fn sources(&self) -> [String; 2] {
+        let name = self.url.rsplit('/').next().unwrap_or_default();
+        [format!("{OURS}{name}"), self.url.to_owned()]
+    }
 }
 
 /// The engine for this computer, when there is one.
@@ -203,7 +219,9 @@ impl Speech {
         self.push();
         let result = async {
             if self.engine().is_none() {
-                let archive = self.download(engine, "engine.zip").await?;
+                let archive = self
+                    .download(engine, "engine.zip", &engine.sources())
+                    .await?;
                 let folder = self.dir.join(engine.file);
                 let unpacked = tokio::task::spawn_blocking(move || unpack(&archive, &folder)).await;
                 unpacked.map_err(|e| e.to_string())??;
@@ -211,7 +229,8 @@ impl Speech {
                 self.progress().done += engine.size;
             }
             if self.model_file(name).is_none() {
-                self.download(wanted, wanted.file).await?;
+                self.download(wanted, wanted.file, &wanted.sources())
+                    .await?;
             }
             Ok(())
         }
@@ -227,68 +246,86 @@ impl Speech {
         result
     }
 
-    /// Downloads one pinned file beside its final name, checks it, and moves it there.
-    async fn download(&self, pinned: Pinned, name: &str) -> Result<PathBuf, String> {
+    /// Downloads one pinned file beside its final name from the first of the `sources` that has it,
+    /// checks it, and moves it there. When none does, the first one's reason is told.
+    async fn download(
+        &self,
+        pinned: Pinned,
+        name: &str,
+        sources: &[String],
+    ) -> Result<PathBuf, String> {
         let failed =
             |e: &dyn std::fmt::Display| format!("The speech engine could not be saved: {e}");
         tokio::fs::create_dir_all(&self.dir)
             .await
             .map_err(|e| failed(&e))?;
         let part = self.dir.join(format!("{name}.part"));
-        let result = async {
-            let mut response = self
-                .client
-                .get(pinned.url)
-                .send()
-                .await
-                .and_then(reqwest::Response::error_for_status)
-                .map_err(|e| {
-                    format!(
-                        "The speech engine could not be downloaded: {}",
-                        e.without_url()
-                    )
-                })?;
-            let mut file = tokio::fs::File::create(&part)
-                .await
-                .map_err(|e| failed(&e))?;
-            let (mut hash, mut size, mut told) = (Sha256::new(), 0u64, Instant::now());
-            while let Some(chunk) = response
-                .chunk()
-                .await
-                .map_err(|_| "The download was interrupted. Try again.".to_owned())?
-            {
-                size += chunk.len() as u64;
-                if size > pinned.size {
-                    break;
+        let before = self.progress().done;
+        let mut reason = None;
+        for source in sources {
+            self.progress().done = before;
+            match self.fetch(source, pinned, &part).await {
+                Ok(()) => {
+                    let file = self.dir.join(name);
+                    tokio::fs::rename(&part, &file)
+                        .await
+                        .map_err(|e| failed(&e))?;
+                    return Ok(file);
                 }
-                hash.update(&chunk);
-                file.write_all(&chunk).await.map_err(|e| failed(&e))?;
-                self.progress().done += chunk.len() as u64;
-                if told.elapsed() > Duration::from_millis(300) {
-                    told = Instant::now();
-                    self.push();
+                Err(error) => {
+                    tracing::warn!(%source, %error, "a speech file did not come from here");
+                    let _ = tokio::fs::remove_file(&part).await;
+                    reason.get_or_insert(error);
                 }
             }
-            file.flush().await.map_err(|e| failed(&e))?;
-            file.sync_all().await.map_err(|e| failed(&e))?;
-            let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if size != pinned.size || digest != pinned.sha256 {
-                return Err(
-                    "The download was not the expected file, so it was not kept.".to_owned(),
-                );
-            }
-            Ok(())
         }
-        .await;
-        if let Err(error) = result {
-            let _ = tokio::fs::remove_file(&part).await;
-            return Err(error);
-        }
-        let file = self.dir.join(name);
-        tokio::fs::rename(&part, &file)
+        Err(reason.unwrap_or_else(|| "The speech engine has no address.".into()))
+    }
+
+    /// Writes one pinned file from `source` to `part`; an error when it is not that file.
+    async fn fetch(&self, source: &str, pinned: Pinned, part: &Path) -> Result<(), String> {
+        let failed =
+            |e: &dyn std::fmt::Display| format!("The speech engine could not be saved: {e}");
+        let mut response = self
+            .client
+            .get(source)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|e| {
+                format!(
+                    "The speech engine could not be downloaded: {}",
+                    e.without_url()
+                )
+            })?;
+        let mut file = tokio::fs::File::create(part)
             .await
             .map_err(|e| failed(&e))?;
-        Ok(file)
+        let (mut hash, mut size, mut told) = (Sha256::new(), 0u64, Instant::now());
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| "The download was interrupted. Try again.".to_owned())?
+        {
+            size += chunk.len() as u64;
+            if size > pinned.size {
+                break;
+            }
+            hash.update(&chunk);
+            file.write_all(&chunk).await.map_err(|e| failed(&e))?;
+            self.progress().done += chunk.len() as u64;
+            if told.elapsed() > Duration::from_millis(300) {
+                told = Instant::now();
+                self.push();
+            }
+        }
+        file.flush().await.map_err(|e| failed(&e))?;
+        file.sync_all().await.map_err(|e| failed(&e))?;
+        let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if size != pinned.size || digest != pinned.sha256 {
+            return Err("The download was not the expected file, so it was not kept.".to_owned());
+        }
+        Ok(())
     }
 
     /// Deletes one model, or everything.
@@ -806,6 +843,86 @@ mod tests {
             }
         }
         assert_eq!(examples("de"), None);
+    }
+
+    #[test]
+    fn every_file_is_asked_for_at_the_apps_own_releases_first() {
+        let mut names = std::collections::HashSet::new();
+        for pinned in MODELS.iter().map(|(_, pinned)| *pinned).chain(ENGINE) {
+            let [ours, origin] = pinned.sources();
+            let name = origin.rsplit('/').next().unwrap();
+            // Installed apps ask for exactly these.
+            assert_eq!(
+                ours,
+                format!("https://github.com/Birkankader/ai-bridge-releases/releases/download/speech-1/{name}")
+            );
+            assert_eq!(origin, pinned.url);
+            assert!(names.insert(name.to_owned()), "{name} is there twice");
+        }
+    }
+
+    /// Answers one request a connection: `/right` with the file, `/wrong` with as many other bytes,
+    /// `/half` with a part of it, anything else with 404.
+    async fn shelf() -> String {
+        use tokio::io::AsyncReadExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut asked = vec![0; 4096];
+                let read = stream.read(&mut asked).await.unwrap_or(0);
+                let asked = String::from_utf8_lossy(&asked[..read]).into_owned();
+                let (status, body) = match asked.split(' ').nth(1) {
+                    Some("/right") => ("200 OK", "the model"),
+                    Some("/wrong") => ("200 OK", "THE MODEL"),
+                    Some("/half") => ("200 OK", "the m"),
+                    _ => ("404 Not Found", "nothing.."),
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: 9\r\nConnection: close\r\n\r\n{body}"
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        address
+    }
+
+    #[tokio::test]
+    async fn a_file_its_first_place_does_not_have_comes_from_the_next() {
+        let dir = tempfile::tempdir().unwrap();
+        let sink = Arc::new(crate::testing::RecordingSink::default());
+        let mut speech = Arc::into_inner(Speech::new(dir.path(), sink)).unwrap();
+        speech.client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let shelf = shelf().await;
+        let pinned = Pinned {
+            url: "https://example.com/model.bin",
+            file: "model.bin",
+            size: 9,
+            sha256: "36cc7e3d6f6200756c81e18470827e9dac1c602fcd87761cbb0b8f015611c098",
+        };
+        let at = |paths: &[&str]| -> Vec<String> {
+            paths.iter().map(|path| format!("{shelf}/{path}")).collect()
+        };
+        let part = speech.dir.join("model.bin.part");
+        for first in ["gone", "wrong", "half"] {
+            speech.progress().done = 5;
+            let file = speech
+                .download(pinned, "model.bin", &at(&[first, "right"]))
+                .await
+                .unwrap();
+            assert_eq!(std::fs::read(&file).unwrap(), b"the model", "{first}");
+            // What the first place sent does not count.
+            assert_eq!(speech.progress().done, 5 + 9, "{first}");
+            assert!(!part.exists(), "{first}");
+            std::fs::remove_file(file).unwrap();
+        }
+        let error = speech
+            .download(pinned, "model.bin", &at(&["gone", "wrong"]))
+            .await
+            .unwrap_err();
+        assert!(error.contains("404"), "{error}");
+        assert!(!part.exists() && !speech.dir.join("model.bin").exists());
     }
 
     #[test]
