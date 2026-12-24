@@ -7,7 +7,8 @@ than a quarter of the size of **Balanced**, answers in a fraction of the time, a
 ## Turn it on
 
 Settings › Voice control › Speech to text lists it first, as **Turkish**. **Download** gets it, and you can use it right after.
-Nothing you say leaves your computer.
+The sound of your voice stays on your computer; what
+the built-in commands do not know goes to your model as text, as before.
 
 - If you never chose a model and your computer is set up for Turkish, voice control offers this one by itself.
 - If you chose **Balanced**, **Quick** or **Best** before, your choice stays. Press **Download** beside **Turkish** to change.
