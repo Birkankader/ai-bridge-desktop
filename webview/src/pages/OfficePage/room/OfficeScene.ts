@@ -45,8 +45,8 @@ import { buildRoomItem, canSwitch, canWater, liesFlat, roomItemSlot, type RoomIt
 import { isFree, type Box, type Roamer, type RoamFloor, type RoamPose } from './roam';
 import { Roaming, type RoamHost, type RoamRefusal, type RoamState } from './Roaming';
 import type { OutsideView } from './chase';
-import { ITEM_BASES, LIGHT_IT, ruleOf, WRITE_ON, type Emote, type UsePlace, type UseRule } from './uses';
-import { notesOn, WHITEBOARD, type Board } from './whiteboard';
+import { ITEM_BASES, LIGHT_IT, ruleOf, WRITE_ON, WRITE_SIDES, type Emote, type UsePlace, type UseRule } from './uses';
+import { notesOn, WHITEBOARD, type Board, type BoardSide } from './whiteboard';
 import {
   buildBlob,
   buildBookshelf,
@@ -152,6 +152,8 @@ export interface RoomPick {
   snowman?: Snowman | null;
   /** The user's figure walked up to it: it opens at once, with no menu between. */
   walked?: boolean;
+  /** The face of a whiteboard that was clicked or walked up to. */
+  side?: BoardSide;
   /** Where it was clicked, in viewport pixels as the pointer event reports them. */
   x: number;
   y: number;
@@ -1124,7 +1126,11 @@ export class OfficeScene {
   }
 
   private writeBoards(): void {
-    for (const [id, drawn] of this.drawnThings) if (drawn.item === WHITEBOARD) drawn.part.write?.(this.board && notesOn(this.board, id));
+    for (const [id, drawn] of this.drawnThings) {
+      if (drawn.item !== WHITEBOARD) continue;
+      drawn.part.write?.('front', this.board && notesOn(this.board, id, 'front'));
+      drawn.part.write?.('back', this.board?.sides ? notesOn(this.board, id, 'back') : null);
+    }
   }
 
   /** What the user did with the snow and the server refused goes back as the server keeps it. */
@@ -1985,7 +1991,7 @@ export class OfficeScene {
       redrawThings: () => this.drawThings(),
       put: (id, place) => this.leave(id, { place }, this.roamListener?.put(id, place)),
       toggle: id => this.toggleThing(id),
-      open: target => this.openTarget(target),
+      open: (target, side) => this.openTarget(target, side),
       snowAt: at => this.snowField?.depthAt({ x: at.x + origin.x, z: at.z + origin.z }) ?? 0,
       mayBuild: () => this.mayBuild(),
       showBall: (id, ball) => {
@@ -2109,7 +2115,8 @@ export class OfficeScene {
       const box: Box = { ...stand, ...(ITEM_BASES[thing.item] ?? drawn.footprint) };
       if (!liesFlat(thing.item)) boxes.push(box);
       const cold = thing.item === 'furniture.fireplace' && this.thingNow(thing).off;
-      add(`item.${thing.id}`, box, cold ? LIGHT_IT : thing.item === WHITEBOARD && this.board ? WRITE_ON : ruleOf('item', thing.item), thing);
+      const written = thing.item === WHITEBOARD && this.board ? (this.board.sides ? WRITE_SIDES : WRITE_ON) : null;
+      add(`item.${thing.id}`, box, cold ? LIGHT_IT : written ?? ruleOf('item', thing.item), thing);
     }
     for (const snowman of this.snowField && this.snowmen ? this.snowmen : []) {
       const r = snowman.balls[0]?.r ?? 0.2;
@@ -2300,10 +2307,10 @@ export class OfficeScene {
   private roamClick(x: number, y: number): void {
     const now = this.now();
     const snowman = this.snowmanUnder(x, y);
-    const found = snowman ? { target: `snowman.${snowman.id}` } : this.pickableAt(x, y);
+    const found: Pick<RoomPick, 'target' | 'side'> | null = snowman ? { target: `snowman.${snowman.id}` } : this.pickableAt(x, y);
     // A ball is pushed to where one clicks, and on to a snowman; nothing else is used meanwhile.
     if (snowman || !this.roaming.pushing) {
-      if (found && this.roaming.use(found.target, now)) return;
+      if (found && this.roaming.use(found.target, now, false, found.side)) return;
       if (found && ruleOf(found.target) !== null) return;
     }
     const point = this.floorAt(x, y);
@@ -2313,8 +2320,8 @@ export class OfficeScene {
     this.roaming.walkTo({ x: point.x - b.minX, z: point.z - b.minZ }, now);
   }
 
-  /** Tells the page of a target as if it was clicked, where it shows on the page. */
-  private openTarget(target: string): void {
+  /** Tells the page of a target, or one face of it, as if it was clicked, where it shows on the page. */
+  private openTarget(target: string, side?: BoardSide): void {
     const place = [...this.walkable().places, ...this.snowPlaces(), ...this.peoplePlaces()].find(p => p.target === target);
     if (!place) return;
     const b = this.floorBounds(this.layout);
@@ -2326,7 +2333,7 @@ export class OfficeScene {
     const [name, id = ''] = [target.split('.')[0], target.slice(target.indexOf('.') + 1)];
     const thing = place.thing === undefined ? null : this.things.find(t => t.id === place.thing) ?? null;
     this.onPick?.({
-      target, act: actOf(target), thing, x, y, walked: true,
+      target, act: actOf(target), thing, x, y, walked: true, side,
       person: name === 'person' ? this.seated.get(id)?.person ?? null : null,
       snowman: name === 'snowman' ? this.snowmen?.find(found => found.id === Number(id)) ?? null : null,
     });
@@ -2373,9 +2380,15 @@ export class OfficeScene {
       }
       const thing = found.thing !== undefined ? this.things.find(t => t.id === found.thing) ?? null : null;
       const act = thing ? (canWater(thing.item) ? 'water' : null) : actOf(found.target);
-      return { target: found.target, act, thing };
+      return { target: found.target, act, thing, side: thing?.item === WHITEBOARD ? this.faceAt(thing.id, hit.point) : undefined };
     }
     return null;
+  }
+
+  /** The face of a thing a point of the room is on: a thing's front looks along its own +z. */
+  private faceAt(id: number, point: THREE.Vector3): BoardSide | undefined {
+    const object = this.drawnThings.get(id)?.object;
+    return object && (object.worldToLocal(point.clone()).z >= 0 ? 'front' : 'back');
   }
 
   /** Where a point of the page falls on the floor, in the room's coordinates. */

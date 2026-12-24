@@ -1,8 +1,9 @@
 /**
  * What people wrote on the office's whiteboards: short notes the office server keeps for everyone, each
- * with who wrote it, drawn on the board in the room as if by hand. The rules against abuse are the
- * server's; a board is read here as this version draws it, and laid out in rows and columns so that
- * every note can be read from in front of it. Pure numbers but for {@link drawNotes}.
+ * with who wrote it, drawn on the board in the room as if by hand. A board has two faces, each with notes
+ * of its own. The rules against abuse are the server's; a board is read here as this version draws it, and
+ * laid out in rows and columns so that every note can be read from in front of it. Pure numbers but for
+ * {@link drawNotes}.
  */
 
 /** The catalog's id of the thing people write on. */
@@ -12,10 +13,15 @@ export const PENS = ['black', 'blue', 'red', 'green'] as const;
 export type Pen = typeof PENS[number];
 export const PEN_COLORS: Readonly<Record<Pen, string>> = { black: '#23262d', blue: '#2458c9', red: '#c93a34', green: '#23854a' };
 
+/** The faces of a whiteboard: the front looks the way the thing is turned. */
+export const SIDES = ['front', 'back'] as const;
+export type BoardSide = typeof SIDES[number];
+
 export interface BoardNote {
   id: number;
-  /** The id of the whiteboard it is on. */
+  /** The id of the whiteboard it is on, and which of its faces. */
   board: number;
+  side: BoardSide;
   /** The person id and the name of whoever wrote it. */
   by: string;
   name: string;
@@ -30,17 +36,19 @@ export interface BoardNote {
 /** The whiteboards of the office, and what the server lets on them. */
 export interface Board {
   maxChars: number;
-  /** The most notes on one whiteboard, and of one person on all of them. */
+  /** The most notes on one face of a whiteboard, and of one person on all of them. */
   maxNotes: number;
   maxEach: number;
   /** Days a note stays. */
   days: number;
+  /** Whether both faces are written on; an older server keeps notes on the front alone. */
+  sides: boolean;
   notes: BoardNote[];
 }
 
 /** What the user does at a whiteboard, as the office server is asked it. */
 export type BoardAction =
-  | { action: 'write'; board: number; text: string; pen: Pen }
+  | { action: 'write'; board: number; side: BoardSide; text: string; pen: Pen }
   | { action: 'erase' | 'report'; id: number };
 
 function whole(value: unknown, otherwise: number): number {
@@ -50,25 +58,29 @@ function whole(value: unknown, otherwise: number): number {
 /** The view's whiteboards, or null while nobody can write: an older server, or one whose admin turned it off. */
 export function readBoard(value: unknown): Board | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { maxChars, maxNotes, maxEach, days, notes } = value as Record<string, unknown>;
+  const { maxChars, maxNotes, maxEach, days, notes, back } = value as Record<string, unknown>;
   return {
     maxChars: whole(maxChars, 80), maxNotes: whole(maxNotes, 8), maxEach: whole(maxEach, 3), days: whole(days, 7),
-    notes: (Array.isArray(notes) ? notes : []).flatMap((entry: unknown): BoardNote[] => {
-      if (!entry || typeof entry !== 'object') return [];
-      const { id, board, by, name, text, pen, at, erasable } = entry as Record<string, unknown>;
-      if (whole(id, 0) === 0 || whole(board, 0) === 0 || typeof text !== 'string' || text === '') return [];
-      const who = typeof by === 'string' ? by : '';
-      return [{
-        id: id as number, board: board as number, by: who, name: typeof name === 'string' && name ? name : who, text,
-        pen: PENS.find(known => known === pen) ?? 'black', at: typeof at === 'number' ? at : 0, erasable: erasable === true,
-      }];
-    }),
+    sides: Array.isArray(back), notes: [...readNotes(notes, 'front'), ...readNotes(back, 'back')],
   };
 }
 
-/** The notes on one whiteboard, the oldest first. */
-export function notesOn(board: Board, id: number): BoardNote[] {
-  return board.notes.filter(note => note.board === id).sort((a, b) => a.at - b.at || a.id - b.id);
+function readNotes(value: unknown, side: BoardSide): BoardNote[] {
+  return (Array.isArray(value) ? value : []).flatMap((entry: unknown): BoardNote[] => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { id, board, by, name, text, pen, at, erasable } = entry as Record<string, unknown>;
+    if (whole(id, 0) === 0 || whole(board, 0) === 0 || typeof text !== 'string' || text === '') return [];
+    const who = typeof by === 'string' ? by : '';
+    return [{
+      id: id as number, board: board as number, side, by: who, name: typeof name === 'string' && name ? name : who, text,
+      pen: PENS.find(known => known === pen) ?? 'black', at: typeof at === 'number' ? at : 0, erasable: erasable === true,
+    }];
+  });
+}
+
+/** The notes on one face of a whiteboard, the oldest first. */
+export function notesOn(board: Board, id: number, side: BoardSide): BoardNote[] {
+  return board.notes.filter(note => note.board === id && note.side === side).sort((a, b) => a.at - b.at || a.id - b.id);
 }
 
 /** The board's face as it is drawn, in pixels: as wide to its height as the panel in the room. */

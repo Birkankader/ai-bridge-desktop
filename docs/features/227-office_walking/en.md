@@ -41,10 +41,14 @@ Buy a whiteboard in **Shop › Office** and it is a real one. Click it, or press
 to 80 characters in black, blue, red or green. It stands on the board in the room, in handwriting, for everyone who
 looks at it.
 
+It has two faces, and each has notes of its own. Click the face you want to write on, walk round the whiteboard and
+press `E` on the other side, or choose **Front** or **Back** at the top of its dialog.
+
 So that it stays a nice place:
 
 - Your name stands beside what you write.
-- A whiteboard holds eight notes, three of them yours at most, and a note wipes itself off after seven days.
+- Each face holds eight notes, three on the whole whiteboard are yours at most, and a note wipes itself off after
+  seven days.
 - Swear words are refused, also when their letters are set apart or swapped for signs.
 - Click the flag on a note to report it. You no longer see it, and once two people reported it nobody does, until the
   office's admin has looked.
@@ -96,6 +100,8 @@ thing can move it, as before. Lamps can still be turned on and off by everyone.
 
 - Walking for others to see, carrying other people's things, switching lamps, the whiteboard, the plough and pushed
   snowballs need an office server of this version. With an older one you can still walk about, and the bar says that only you see it.
+- The back of the whiteboard needs an office server that knows it. With an older one only the front is written on, as
+  before.
 - After ten minutes without a key or a click your figure goes back to its desk by itself. So it does when you open
   the Shop or the Figure tab.
 - If you walk in one window and then start in another, the first one stops.

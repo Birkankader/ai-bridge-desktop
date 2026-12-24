@@ -631,6 +631,29 @@ async fn the_admin_intervenes_and_the_clients_meet_it() {
     assert_eq!(nobody.status, 303);
     assert!(nobody.header("location").unwrap().starts_with("/?err="));
 
+    // One computer deleted: ada keeps her page and her tokens. Someone with neither tokens nor things
+    // has no page once their only computer is gone.
+    let delete = |user: &'static str, install: &'static str| {
+        act(vec![
+            ("id", user),
+            ("action", "forgetInstall"),
+            ("install", install),
+        ])
+    };
+    let to = delete("ada", "install-of-ada").await;
+    let to = to.header("location").unwrap();
+    assert!(to.starts_with("/admin/person?id=ada&ok="), "{to}");
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(person(&admin, "ada")["installs"], json!([]));
+    assert_eq!(person(&admin, "ada")["balance"], 1_500_000);
+    let to = delete("ada", "install-of-ada").await;
+    let to = to.header("location").unwrap();
+    assert!(to.starts_with("/admin/person?id=ada&err="), "{to}");
+    beat(address, "eve", "0.84.0", 0).await;
+    let to = delete("eve", "install-of-eve").await;
+    let to = to.header("location").unwrap();
+    assert!(to.starts_with("/?ok="), "{to}");
+
     // Forgetting bob lets him in again, as someone new.
     let forgot = act(vec![("id", "bob"), ("action", "forget")]).await;
     assert!(forgot.header("location").unwrap().starts_with("/?ok="));

@@ -934,6 +934,11 @@ pub struct AdminPerson {
     /// `true` for someone who left the office or was never in it: only what is kept of them (a
     /// wallet, things, a standing) is known.
     pub left: bool,
+    /// The newest day `YYYY-MM-DD` with tokens from a computer of theirs that has left the office
+    /// since, when it is newer than every day the computers still here reported. `last_seen` and
+    /// `installs` say nothing of that computer, so without this the person looks long gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gone_until: Option<String>,
     /// What looks off about their tokens (`Flag::code`), for the admin to look into.
     pub flags: Vec<Flag>,
 }
@@ -2377,8 +2382,31 @@ impl State {
             standing: self.standing(id),
             admin: self.is_admin(id),
             left: person.is_none(),
+            gone_until: self.gone_until(id),
             flags: self.flags(id, today),
         }
+    }
+
+    /// See [`AdminPerson::gone_until`]. A computer that leaves takes its totals with it while the
+    /// wallet keeps what its days were credited, so a day credited more than the computers still
+    /// here report had tokens of one that left. Nothing is kept for this beyond the wallet.
+    fn gone_until(&self, id: &str) -> Option<String> {
+        let person = self.people.get(id)?;
+        let (gone, _) = self
+            .wallets
+            .get(id)?
+            .credited
+            .iter()
+            .rev()
+            .find(|(day, credited)| **credited > person.tokens_between(day, day))?;
+        let here = person
+            .installs
+            .values()
+            .flat_map(|install| &install.usage)
+            .filter(|(_, usage)| usage.tokens() > 0)
+            .map(|(day, _)| day)
+            .max();
+        here.is_none_or(|here| gone > here).then(|| gone.clone())
     }
 }
 
@@ -2931,6 +2959,47 @@ mod tests {
         let admin = state.admin_view(later, today);
         let old = admin.people.iter().find(|p| p.id == "old").unwrap();
         assert!(!old.listed);
+    }
+
+    #[test]
+    fn a_computer_that_left_after_the_others_were_last_here_is_told_to_the_admin() {
+        const DAY: u64 = 86_400_000;
+        let on = |state: &mut State, install: &str, date: &str, days: serde_json::Value, now| {
+            state.presence(&presence("a", "A", install, "idle", days), now, day(date));
+        };
+        let gone = |state: &State| state.admin_person("a", T0, "2026-12-24").gone_until;
+        let tokens = || json!({ "input": 100, "output": 5 });
+        let mut state = State::default();
+        on(
+            &mut state,
+            "old",
+            "2026-12-11",
+            json!({ "2026-12-11": tokens() }),
+            T0,
+        );
+        // The new computer reports a day the old one did too, and days of its own.
+        let new = json!({ "2026-12-11": tokens(), "2026-12-21": tokens(), "2026-12-22": tokens() });
+        on(&mut state, "new", "2026-12-22", new.clone(), T0 + 11 * DAY);
+        assert_eq!(gone(&state), None, "both computers are here");
+
+        assert_eq!(state.leave("a", "new", T0 + 11 * DAY), Left::Install);
+        let person = state.admin_person("a", T0 + 12 * DAY, "2026-12-23");
+        assert_eq!(person.last_seen, T0, "only the old computer is left");
+        assert_eq!(person.gone_until.as_deref(), Some("2026-12-22"));
+
+        // It comes back with the same days: nothing is missing, and nothing is credited twice.
+        let earned = state.wallets["a"].earned;
+        on(&mut state, "new", "2026-12-23", new, T0 + 12 * DAY);
+        assert_eq!(gone(&state), None);
+        assert_eq!(state.wallets["a"].earned, earned);
+
+        // The other way round: the old one leaves while the new one is in use.
+        assert_eq!(state.leave("a", "old", T0 + 12 * DAY), Left::Install);
+        assert_eq!(
+            gone(&state),
+            None,
+            "the computer still here is the newer one"
+        );
     }
 
     #[test]

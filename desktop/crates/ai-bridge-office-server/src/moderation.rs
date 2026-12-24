@@ -206,6 +206,9 @@ pub enum Act {
     },
     /// Empty the wallet: tokens, what was spent, the things.
     ResetWallet,
+    /// Forget one computer of theirs, by its install id. Their tokens and things stay, and a
+    /// computer still in the office is back at its next presence.
+    ForgetInstall(String),
     /// Forget the person altogether.
     Forget,
 }
@@ -280,6 +283,12 @@ impl Act {
                 refund: refund(),
             },
             "resetWallet" => Act::ResetWallet,
+            "forgetInstall" => Act::ForgetInstall(
+                Some(get("install"))
+                    .filter(|install| !install.is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(|| "Bilgisayar seçilmedi.".to_owned())?,
+            ),
             "forget" => Act::Forget,
             other => return Err(format!("\"{other}\" diye bir işlem yok.")),
         })
@@ -735,6 +744,19 @@ impl State {
                 self.arrangements.remove(target);
                 self.room_items.retain(|thing| thing.owner != target);
                 "Cüzdanı sıfırlandı: tokenları ve eşyaları gitti.".to_owned()
+            }
+            Act::ForgetInstall(install) => {
+                let app = self
+                    .people
+                    .get(target)
+                    .and_then(|person| person.installs.get(&install))
+                    .map(|install| install.app.as_deref().unwrap_or("sürüm yok").to_owned());
+                let Some(app) = app else {
+                    return Err("Bu bilgisayar artık listede yok.".to_owned());
+                };
+                // The same as when the computer leaves by itself.
+                self.leave(target, &install, now);
+                format!("Bilgisayarı silindi: {install} ({app}).")
             }
             Act::Forget => {
                 self.people.remove(target);
@@ -1427,6 +1449,48 @@ mod tests {
         state.act("ada", Act::Forget, NOW).unwrap();
         assert!(state.admin_detail("ada", NOW, today()).is_none());
         assert!(state.wallet("ada").is_none());
+    }
+
+    #[test]
+    fn the_admin_deletes_one_computer_and_the_tokens_stay() {
+        let mut state = State::default();
+        let beat = |state: &mut State, install: &str, app: &str, now: u64| {
+            let body = json!({
+                "protocol": 1, "user": "ada", "name": "Ada", "install": install, "state": "idle",
+                "app": app, "usage": { "2026-12-08": { "input": 1_000, "output": 0 } }
+            });
+            let presence = crate::protocol::parse_presence(body.to_string().as_bytes()).unwrap();
+            state.presence(&presence, now, today());
+        };
+        let left = |state: &mut State| -> Vec<String> {
+            let detail = state.admin_detail("ada", NOW, today()).unwrap();
+            let installs = detail.person.installs.into_iter();
+            installs.map(|install| install.install).collect()
+        };
+        let delete = |install: &str| Act::ForgetInstall(install.into());
+        beat(&mut state, "old", "0.80.0", NOW - 1_000);
+        beat(&mut state, "new", "0.96.0", NOW);
+        assert_eq!(state.wallet("ada").unwrap().balance(), 2_000);
+
+        let done = state.act("ada", delete("old"), NOW).unwrap();
+        assert!(done.contains("old") && done.contains("0.80.0"), "{done}");
+        assert_eq!(left(&mut state), ["new"]);
+        assert!(state.act("ada", delete("old"), NOW).is_err(), "it is gone");
+
+        // The last one: they are out of the room, and what they have stays theirs.
+        state.act("ada", delete("new"), NOW).unwrap();
+        assert!(left(&mut state).is_empty());
+        assert!(state.admin_detail("ada", NOW, today()).unwrap().person.left);
+        assert_eq!(state.wallet("ada").unwrap().balance(), 2_000);
+
+        // Still in the office: back at its next presence, and nothing is credited twice.
+        beat(&mut state, "new", "0.96.0", NOW + 1_000);
+        assert_eq!(left(&mut state), ["new"]);
+        assert_eq!(state.wallet("ada").unwrap().balance(), 2_000);
+
+        let form = [("action", "forgetInstall"), ("install", " new ")];
+        assert_eq!(Act::parse(&fields(&form)), Ok(delete("new")));
+        assert!(Act::parse(&fields(&form[..1])).is_err());
     }
 
     #[test]

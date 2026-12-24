@@ -9,6 +9,8 @@
 //! [`REPORTS_TO_HIDE`] people reported is hidden until the admin has looked at it. The one who
 //! reported it no longer sees it from then on.
 //!
+//! A whiteboard has two faces ([`Side`]), each with notes and room of its own.
+//!
 //! Notes are kept in `office.json`, so they outlive a restart, and wipe themselves after
 //! [`KEEP_MS`]. They belong to their whiteboard: put away they wait with it, and they go when it is
 //! gone.
@@ -25,7 +27,8 @@ use crate::state::{Refusal, State};
 pub const WHITEBOARD: &str = "furniture.whiteboard";
 /// The most characters of one note.
 pub const MAX_TEXT_CHARS: usize = 80;
-/// The most notes on one whiteboard, everyone's together, and one person's.
+/// The most notes on one face of a whiteboard, everyone's together, and one person's on both of its
+/// faces.
 pub const MAX_NOTES: usize = 8;
 pub const MAX_NOTES_EACH: usize = 3;
 /// How long a note stays before it wipes itself.
@@ -63,6 +66,29 @@ impl Pen {
             "green" => Some(Pen::Green),
             _ => None,
         }
+    }
+}
+
+/// The face of a whiteboard a note is on. A note from before both could be written on is on the front.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    #[default]
+    Front,
+    Back,
+}
+
+impl Side {
+    fn parse(text: &str) -> Option<Side> {
+        match text {
+            "front" => Some(Side::Front),
+            "back" => Some(Side::Back),
+            _ => None,
+        }
+    }
+
+    fn is_front(&self) -> bool {
+        *self == Side::Front
     }
 }
 
@@ -108,8 +134,10 @@ impl Rules {
 pub struct Note {
     /// Its own id, given when it was written and never given again.
     pub id: u64,
-    /// The office's thing it is on, a whiteboard.
+    /// The office's thing it is on, a whiteboard, and which of its faces.
     pub board: u64,
+    #[serde(default, skip_serializing_if = "Side::is_front")]
+    pub side: Side,
     /// Who wrote it, the person id the room uses.
     pub by: String,
     pub text: String,
@@ -196,12 +224,16 @@ pub struct NoteView {
 #[serde(rename_all = "camelCase")]
 pub struct BoardView {
     pub max_chars: usize,
-    /// How many notes one whiteboard holds, and one person may have on it.
+    /// How many notes one face of a whiteboard holds, and one person may have on both of its faces.
     pub max_notes: usize,
     pub max_each: usize,
     /// How long a note stays, in days.
     pub days: u64,
+    /// The notes on the fronts.
     pub notes: Vec<NoteView>,
+    /// The ones on the backs, a list of their own: an app from before them would draw them on the
+    /// front, and one that knows them reads from it that this server keeps them.
+    pub back: Vec<NoteView>,
 }
 
 /// A note as the admin sees it.
@@ -215,9 +247,18 @@ pub struct NoteAdmin {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BoardAction {
-    Write { board: u64, text: String, pen: Pen },
-    Erase { id: u64 },
-    Report { id: u64 },
+    Write {
+        board: u64,
+        side: Side,
+        text: String,
+        pen: Pen,
+    },
+    Erase {
+        id: u64,
+    },
+    Report {
+        id: u64,
+    },
 }
 
 impl BoardAction {
@@ -248,6 +289,13 @@ pub fn parse_board(body: &[u8]) -> Result<UseBoard, String> {
     let action = match map.get("action").and_then(Value::as_str) {
         Some("write") => BoardAction::Write {
             board: id(&map, "board")?,
+            side: match map.get("side") {
+                None | Some(Value::Null) => Side::default(),
+                Some(side) => side
+                    .as_str()
+                    .and_then(Side::parse)
+                    .ok_or("side: must be front or back")?,
+            },
             text: clean(
                 map.get("text")
                     .and_then(Value::as_str)
@@ -598,30 +646,32 @@ impl State {
         if !self.boards.rules.on {
             return None;
         }
-        let notes = self
-            .boards
-            .notes
-            .iter()
-            .filter(|note| now.saturating_sub(note.at) < KEEP_MS)
-            .filter(|note| !note.hidden() && !note.reports.contains(caller))
-            .filter(|note| !self.is_banned(&note.by) && self.whiteboard(note.board).is_some())
-            .map(|note| NoteView {
-                id: note.id,
-                board: note.board,
-                by: note.by.clone(),
-                name: self.name_on_board(&note.by),
-                text: note.text.clone(),
-                pen: note.pen,
-                at: note.at,
-                erasable: self.may_erase(note, caller),
-            })
-            .collect();
+        let on = |side: Side| {
+            self.boards
+                .notes
+                .iter()
+                .filter(|note| note.side == side && now.saturating_sub(note.at) < KEEP_MS)
+                .filter(|note| !note.hidden() && !note.reports.contains(caller))
+                .filter(|note| !self.is_banned(&note.by) && self.whiteboard(note.board).is_some())
+                .map(|note| NoteView {
+                    id: note.id,
+                    board: note.board,
+                    by: note.by.clone(),
+                    name: self.name_on_board(&note.by),
+                    text: note.text.clone(),
+                    pen: note.pen,
+                    at: note.at,
+                    erasable: self.may_erase(note, caller),
+                })
+                .collect()
+        };
         Some(BoardView {
             max_chars: MAX_TEXT_CHARS,
             max_notes: MAX_NOTES,
             max_each: MAX_NOTES_EACH,
             days: KEEP_MS / (24 * 60 * 60 * 1000),
-            notes,
+            notes: on(Side::Front),
+            back: on(Side::Back),
         })
     }
 
@@ -676,9 +726,12 @@ impl State {
         }
         self.prune_notes(now);
         match &asked.action {
-            BoardAction::Write { board, text, pen } => {
-                self.write_note(user, *board, text, *pen, now)
-            }
+            BoardAction::Write {
+                board,
+                side,
+                text,
+                pen,
+            } => self.write_note(user, (*board, *side), text, *pen, now),
             BoardAction::Erase { id } => {
                 let note = self.note(*id)?;
                 if !self.may_erase(note, user) {
@@ -730,7 +783,7 @@ impl State {
     fn write_note(
         &mut self,
         user: &str,
-        board: u64,
+        (board, side): (u64, Side),
         text: &str,
         pen: Pen,
         now: u64,
@@ -761,8 +814,9 @@ impl State {
         if on_it().filter(|note| note.by == user).count() >= MAX_NOTES_EACH {
             return Err(Refusal::TooManyNotes);
         }
-        // One nobody sees takes no place of those everyone does.
-        if on_it().filter(|note| !note.hidden()).count() >= MAX_NOTES {
+        // Each face has room of its own, and a note nobody sees takes no place of those everyone does.
+        let on_face = on_it().filter(|note| note.side == side && !note.hidden());
+        if on_face.count() >= MAX_NOTES {
             return Err(Refusal::BoardFull);
         }
         let id = self.boards.next.max(1);
@@ -770,6 +824,7 @@ impl State {
         self.boards.notes.push(Note {
             id,
             board,
+            side,
             by: user.to_owned(),
             text: text.to_owned(),
             pen,
@@ -917,8 +972,19 @@ mod tests {
     }
 
     fn write(state: &mut State, user: &str, text: &str, now: u64) -> Result<(), Refusal> {
+        write_on(state, Side::Front, user, text, now)
+    }
+
+    fn write_on(
+        state: &mut State,
+        side: Side,
+        user: &str,
+        text: &str,
+        now: u64,
+    ) -> Result<(), Refusal> {
         let action = BoardAction::Write {
             board: BOARD,
+            side,
             text: text.to_owned(),
             pen: Pen::Blue,
         };
@@ -959,6 +1025,41 @@ mod tests {
         assert_eq!(write(&mut state, "c", "merhaba", T0), Err(Refusal::NoBoard));
         state.room_items.clear();
         assert_eq!(state.board_admin(T0).1.len(), 0);
+    }
+
+    #[test]
+    fn each_face_has_notes_and_room_of_its_own() {
+        let mut state = office();
+        for (at, user) in ["a", "a", "a", "b", "b", "b", "c", "c"]
+            .into_iter()
+            .enumerate()
+        {
+            write(&mut state, user, "ön", T0 + at as u64 * WRITE_GAP_MS).unwrap();
+        }
+        let later = T0 + 10 * WRITE_GAP_MS;
+        assert_eq!(write(&mut state, "d", "ön", later), Err(Refusal::BoardFull));
+        write_on(&mut state, Side::Back, "d", "arka", later).unwrap();
+        // What one person may have counts on both faces together.
+        assert_eq!(
+            write_on(&mut state, Side::Back, "a", "arka", later),
+            Err(Refusal::TooManyNotes)
+        );
+        // Saved and read again, a note is still on its face, and the front's list holds only the
+        // front's, as an app from before the back reads it.
+        let read = State::from_file(&state.to_file()).unwrap();
+        let seen = read.board_for("c", later).unwrap();
+        assert_eq!(seen.notes.len(), 8);
+        assert!(seen.notes.iter().all(|note| note.text == "ön"));
+        assert_eq!(seen.back.len(), 1);
+        assert_eq!(seen.back[0].text, "arka");
+        let told = serde_json::to_value(&seen).unwrap();
+        assert_eq!(told["back"][0]["board"], BOARD);
+        // A note of a file from before both faces is on the front.
+        let old: Note = serde_json::from_value(json!({
+            "id": 1, "board": BOARD, "by": "b", "text": "eski", "at": T0,
+        }))
+        .unwrap();
+        assert_eq!(old.side, Side::Front);
     }
 
     #[test]
@@ -1211,10 +1312,22 @@ mod tests {
             good.action,
             BoardAction::Write {
                 board: 7,
+                side: Side::Front,
                 text: "selam".into(),
                 pen: Pen::Red
             }
         );
+        let back = parse_board(&body(
+            json!({ "action": "write", "board": 7, "side": "back", "text": "selam" }),
+        ))
+        .unwrap();
+        assert!(matches!(
+            back.action,
+            BoardAction::Write {
+                side: Side::Back,
+                ..
+            }
+        ));
         for (fields, wrong) in [
             (json!({}), "action"),
             (json!({ "action": "draw" }), "action"),
@@ -1224,6 +1337,10 @@ mod tests {
             (
                 json!({ "action": "write", "board": 7, "text": "a", "pen": "pink" }),
                 "pen",
+            ),
+            (
+                json!({ "action": "write", "board": 7, "side": "top", "text": "a" }),
+                "side",
             ),
             (json!({ "action": "erase", "id": 0 }), "id"),
             (json!({ "action": "report" }), "id"),

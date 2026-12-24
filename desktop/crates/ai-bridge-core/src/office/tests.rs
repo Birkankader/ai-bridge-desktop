@@ -282,7 +282,7 @@ fn with_no_file_it_is_on_and_without_a_built_in_address_there_is_no_server() {
     assert_eq!(view["informed"], false);
     assert_eq!(view["customUrl"], Value::Null);
     assert_eq!(view["url"], BUILT_IN_URL);
-    // The address is a constant that a build may fill in, so the test holds for both.
+    // The address is the organization's, which a build may fill in, so the test holds for both.
     #[allow(clippy::const_is_empty)]
     let expected = if BUILT_IN_URL.is_empty() {
         "noServer"
@@ -1707,8 +1707,7 @@ async fn a_note_goes_to_the_server_and_the_whiteboards_are_kept_as_it_answers() 
     };
     office.update(connect(&server.url)).unwrap();
     let note = |text: &str| {
-        let asked =
-            json!({ "action": "write", "board": 7, "text": text, "pen": "red", "id": null });
+        let asked = json!({ "action": "write", "board": 7, "side": "back", "text": text, "pen": "red", "id": null });
         board::checked_board(&asked).unwrap()
     };
     assert!(
@@ -1732,6 +1731,7 @@ async fn a_note_goes_to_the_server_and_the_whiteboards_are_kept_as_it_answers() 
     let (path, sent) = &seen[1];
     assert_eq!(path, "/v1/board");
     assert_eq!(sent.get("id"), None, "a null field is left out");
+    assert_eq!(sent["side"], "back");
 
     // Turned off, the notes go with the room.
     let old = FakeServer::start(room()).await;
@@ -1753,6 +1753,7 @@ fn a_whiteboard_request_says_what_is_wrong() {
             json!({ "action": "write", "board": 7, "text": "a", "pen": 1 }),
             "pen",
         ),
+        (json!({ "action": "write", "board": 7, "side": 2 }), "side"),
         (json!({ "action": "erase", "id": 0 }), "id"),
     ] {
         let error = board::checked_board(&asked).unwrap_err();

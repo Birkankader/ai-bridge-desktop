@@ -67,7 +67,7 @@ import { lookKey, readChoice, type LookChoice } from './room/look';
 import { playingAt, songOf, waitingAt, type Song } from './room/music';
 import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick, VisitorTalk } from './room/OfficeScene';
 import type { SnowAction } from './room/snowman';
-import { WHITEBOARD, type BoardAction } from './room/whiteboard';
+import { WHITEBOARD, type BoardAction, type BoardSide } from './room/whiteboard';
 import { VISITOR_ID, VISITOR_WORDS, visitWord } from './room/visitor';
 import { wearKey } from './room/wear';
 import { deskOffer, ShopPanel } from './ShopPanel';
@@ -244,8 +244,8 @@ export function OfficePage() {
   // What is written on the whiteboards, a new object only when a note came or went.
   const boardKey = JSON.stringify(readViewBoard(view));
   const board = useMemo(() => readViewBoard(view), [boardKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The whiteboard that is open, by the id of the thing.
-  const [openBoard, setOpenBoard] = useState<number | null>(null);
+  // The whiteboard that is open, by the id of the thing, and which of its faces.
+  const [openBoard, setOpenBoard] = useState<{ id: number; side: BoardSide } | null>(null);
   // The music box, a new object only when a song or a coin came or went.
   const musicKey = JSON.stringify(readViewMusic(view));
   const music = useMemo(() => readViewMusic(view), [musicKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -517,10 +517,10 @@ export function OfficePage() {
   const canWrite = board !== null;
   const onPick = useCallback((pick: RoomPick | null) => {
     // Walked up to, a whiteboard opens at once.
-    if (pick?.walked && pick.thing?.item === WHITEBOARD && canWrite) setOpenBoard(pick.thing.id);
+    if (pick?.walked && pick.thing?.item === WHITEBOARD && canWrite) setOpenBoard({ id: pick.thing.id, side: pick.side ?? 'front' });
     else setMenu(pick);
   }, [canWrite]);
-  const boardShown = board !== null && things?.some(thing => thing.id === openBoard && thing.item === WHITEBOARD) ? openBoard : null;
+  const boardShown = board !== null && things?.some(thing => thing.id === openBoard?.id && thing.item === WHITEBOARD) ? openBoard : null;
   const writing = roam.state?.doing === 'write';
   const { use: putPenDown } = roam;
   const closeBoard = useCallback(() => {
@@ -765,7 +765,7 @@ export function OfficePage() {
                 onUse: target => walk(target),
                 onCarry: target => walk(target, true),
                 board: canWrite,
-                onBoard: setOpenBoard,
+                onBoard: (id, side) => setOpenBoard({ id, side }),
                 plowBy: plow?.by ? nameOf(plow.by) : null,
                 onPlow: () => onSnowman({ action: 'plow' }),
               }}
@@ -774,7 +774,17 @@ export function OfficePage() {
             />
           )}
           {board && boardShown !== null && (
-            <WhiteboardDialog board={board} id={boardShown} me={me} locale={locale} blocked={blocked} onAct={boardAct} onClose={closeBoard} />
+            <WhiteboardDialog
+              board={board}
+              id={boardShown.id}
+              side={board.sides ? boardShown.side : 'front'}
+              me={me}
+              locale={locale}
+              blocked={blocked}
+              onSide={side => setOpenBoard({ id: boardShown.id, side })}
+              onAct={boardAct}
+              onClose={closeBoard}
+            />
           )}
           {choosingSong && music && (
             <MusicDialog

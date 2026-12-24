@@ -306,6 +306,13 @@ fn marks(person: &AdminPerson) -> String {
     if person.left && !standing.banned {
         out.push_str("<span class=\"tag grey\">ofiste değil</span>");
     }
+    if let Some(until) = &person.gone_until {
+        let _ = write!(
+            out,
+            "<span class=\"tag grey\" title=\"{} gününde token bildiren bilgisayarı ofisten ayrıldı ya da silindi\">bilgisayarı ayrıldı</span>",
+            day(until)
+        );
+    }
     out
 }
 
@@ -619,15 +626,24 @@ pub fn person_page(
         for install in &person.installs {
             let _ = writeln!(
                 page,
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td title=\"{}\">{}</td></tr>",
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td title=\"{}\">{}</td>\
+                 <td class=\"act num\">{}<button class=\"small danger\">Sil</button></form></td></tr>",
                 escape(&install.install),
                 escape(install.app.as_deref().unwrap_or("sürüm yok")),
                 if install.online { "odada" } else { "kapalı" },
                 clock(install.last_seen, tz),
                 ago(now, install.last_seen),
+                act_form(id, csrf, "forgetInstall", &[("install", &install.install)], "inline"),
             );
         }
-        page.push_str("</table>\n");
+        page.push_str("</table>\n<p class=\"hint\">Silinen bilgisayarın yalnızca kaydı gider; kişinin tokenları ve eşyaları kalır. Hâlâ ofise bağlı bir bilgisayar silinirse kısa süre sonra kendiliğinden geri gelir. Son bilgisayarı da silinen kişi, yeniden bağlanana kadar odada ve sıralamada görünmez.</p>\n");
+    }
+    if let Some(until) = &person.gone_until {
+        let _ = writeln!(
+            page,
+            "<p class=\"hint\">Listede olmayan bir bilgisayarı daha var: {} gününe kadar token bildirdi. Ya bu sayfadan silindi ya da ofisten ayrıldı: o bilgisayarda ofis kapatılmış veya sunucunun adresi değiştirilmiş. Son görülme ve sürüm, listede kalan bilgisayarlarındır; öteki, ofise yeniden bağlanınca burada görünür.</p>",
+            day(until)
+        );
     }
     page.push_str("</section>\n");
 
@@ -1037,8 +1053,13 @@ pub fn board_page(
         }
         let _ = writeln!(
             page,
-            "<tr><td>{}</td><td>{} ({})</td><td>{}</td><td>{told}</td><td>{}{}</td></tr>",
+            "<tr><td>{}{}</td><td>{} ({})</td><td>{}</td><td>{told}</td><td>{}{}</td></tr>",
             escape(&note.text),
+            if note.side == board::Side::Back {
+                " <small>(arka yüz)</small>"
+            } else {
+                ""
+            },
             escape(&row.name),
             escape(&note.by),
             clock(note.at, tz),
@@ -1685,6 +1706,38 @@ mod tests {
     }
 
     #[test]
+    fn the_pages_say_that_the_newest_computer_left() {
+        let (mut state, now, today) = office();
+        let body = serde_json::json!({
+            "protocol": 1, "user": "evil", "name": "E", "install": "old", "state": "idle",
+            "app": "0.80.0", "usage": { "2026-12-06": { "input": 10, "output": 0 } }
+        });
+        let presence = parse_presence(body.to_string().as_bytes()).unwrap();
+        state.presence(&presence, now, today);
+        let pages = |state: &mut State| {
+            let detail = state.admin_detail("evil", now, today).unwrap();
+            let person = person_page(&detail, now, &TimeZone::UTC, "t", true, &Notice::default());
+            let view = state.admin_view(now, today);
+            let office = dashboard(&view, &TimeZone::UTC, "t", true, &Notice::default());
+            (office, person)
+        };
+        let (office, person) = pages(&mut state);
+        assert!(!office.contains("bilgisayarı ayrıldı") && !person.contains("ofisten ayrıldı"));
+        for install in ["i", "old"] {
+            assert!(person.contains(&format!("name=\"install\" value=\"{install}\"")));
+        }
+
+        state.leave("evil", "i", now);
+        let (office, person) = pages(&mut state);
+        assert!(office.contains("bilgisayarı ayrıldı"), "{office}");
+        assert!(
+            person.contains("08.12.2026 gününe kadar token bildirdi"),
+            "{person}"
+        );
+        assert!(person.contains("0.80.0"));
+    }
+
+    #[test]
     fn the_page_without_people_or_snapshot() {
         let today = jiff::civil::Date::new(2026, 12, 8).unwrap();
         let page = dashboard(
@@ -1740,6 +1793,7 @@ mod tests {
             "giveItem",
             "clearDesk",
             "resetLook",
+            "forgetInstall",
             "forget",
         ] {
             assert!(

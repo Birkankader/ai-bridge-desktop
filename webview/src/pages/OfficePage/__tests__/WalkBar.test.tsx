@@ -125,7 +125,10 @@ describe('the menu of a thing', () => {
     const entries = roomMenuEntries(board, 'me', 'Can', null, t, none, null, null, null, walk);
     expect(entries.map(({ id }) => id)).toEqual(['thing', 'board']);
     (entries[1] as { onSelect: () => void }).onSelect();
-    expect(walk.onBoard).toHaveBeenCalledWith(12);
+    expect(walk.onBoard).toHaveBeenCalledWith(12, 'front');
+    const behind = roomMenuEntries({ ...board, side: 'back' }, 'me', 'Can', null, t, none, null, null, null, walk);
+    (behind[1] as { onSelect: () => void }).onSelect();
+    expect(walk.onBoard).toHaveBeenLastCalledWith(12, 'back');
     // With an older server one still walks up to it.
     expect(roomMenuEntries(board, 'me', 'Can', null, t, none, null, null, null, { ...walk, board: false }).map(({ id }) => id)).toEqual(['thing', 'use.write']);
     const plow = roomMenuEntries({ x: 0, y: 0, act: null, target: 'plow', thing: null }, 'me', null, null, t, none, null, null, null, walk);

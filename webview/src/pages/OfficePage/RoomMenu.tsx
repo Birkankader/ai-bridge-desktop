@@ -12,7 +12,7 @@ import type { RoomPick } from './room/OfficeScene';
 import { MOST_BALLS } from './room/snowfall';
 import { SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
 import { ruleOf } from './room/uses';
-import { WHITEBOARD } from './room/whiteboard';
+import { WHITEBOARD, type BoardSide } from './room/whiteboard';
 import { wordsFor } from './WalkBar';
 
 /** What a click on a person offers: the gifts the shop sells and what stands in the way of each. */
@@ -72,9 +72,9 @@ export interface WalkMenu {
   /** Gets up, goes to the target and uses it, or takes it up. */
   onUse: (target: string) => void;
   onCarry: (target: string) => void;
-  /** Whether a whiteboard can be written on, and opening the one with that id. */
+  /** Whether a whiteboard can be written on, and opening the one with that id at the face clicked. */
   board?: boolean;
-  onBoard?: (id: number) => void;
+  onBoard?: (id: number, side: BoardSide) => void;
   /** Who last sent the snow plough out, and sending it. */
   plowBy?: string | null;
   onPlow?: () => void;
@@ -323,7 +323,7 @@ export function roomMenuEntries(
       id: 'board',
       label: t('whiteboard.open'),
       icon: <PencilSquareIcon className="h-4 w-4" />,
-      onSelect: () => onBoard?.(thing.id),
+      onSelect: () => onBoard?.(thing.id, pick.side ?? 'front'),
     });
   }
   if (pick.target === 'plow') {

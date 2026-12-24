@@ -1590,9 +1590,9 @@ export enum MessageType {
    */
   BUILD_OFFICE_SNOWMAN = 'BUILD_OFFICE_SNOWMAN',
   /**
-   * inbound webview→backend. Use a whiteboard that stands in the office. `{ action: 'write', board, text,
-   * pen? }` writes a note of at most 80 characters on the whiteboard `board` (the thing's id) in `black`,
-   * `blue`, `red` or `green`; `{ action: 'erase', id }` wipes a note off, for who wrote it, who bought the
+   * inbound webview→backend. Use a whiteboard that stands in the office. `{ action: 'write', board, side?,
+   * text, pen? }` writes a note of at most 80 characters on the whiteboard `board` (the thing's id), on its
+   * `front` or `back`, in `black`, `blue`, `red` or `green`; `{ action: 'erase', id }` wipes a note off, for who wrote it, who bought the
    * whiteboard and an admin; `{ action: 'report', id }` reports one, which the caller then sees no more
    * and nobody once two people did, until the office's admin has looked. The office server keeps the
    * notes and applies the rules. The answer is the view, its `board` as the server now has it, or with

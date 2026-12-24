@@ -11,8 +11,9 @@ import {
   type Body, type Doing, type Roamer, type RoamFloor, type RoamPose, type Track,
 } from './roam';
 import {
-  ballOf, ballTarget, EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
+  ballOf, ballTarget, EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, sideAt, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
 } from './uses';
+import type { BoardSide } from './whiteboard';
 import { angleTo, poseAt, walkHome, type Follower, type Home, type Point, type Pose, type Walk } from './wander';
 
 /**
@@ -71,8 +72,8 @@ export interface RoamHost {
   put(id: number, place: RoomPlace): void;
   /** Turns a lamp or the fire on or off for everyone. */
   toggle(id: number): void;
-  /** Opens what the page has for a target: the songs, a match, the gifts for a person. */
-  open(target: string): void;
+  /** Opens what the page has for a target: the songs, a match, the gifts for a person, one face of a whiteboard. */
+  open(target: string, side?: BoardSide): void;
   /** How deep the snow lies at a point, metres; 0 for none. */
   snowAt(at: Point): number;
   /** Whether the user can build with the snow now. */
@@ -199,7 +200,7 @@ interface Mine {
   run: boolean;
   way: Point[];
   /** What it does once it is there. */
-  then: { target: string; spot: UseSpot; carry: boolean } | null;
+  then: { target: string; spot: UseSpot; carry: boolean; side?: BoardSide } | null;
   /** Set once it stands at the spot and turns to the thing. */
   aligning: number;
   using: Using | null;
@@ -437,8 +438,11 @@ export class Roaming {
     this.setWay(way, null, now);
   }
 
-  /** Walks to what is at `target`, if it is not in reach yet, and uses it, or with `carry` takes it up. */
-  use(target: string, now: number, carry = false): boolean {
+  /**
+   * Walks to what is at `target`, if it is not in reach yet, and uses it, or with `carry` takes it up. Of a
+   * whiteboard with two faces it is `side`, else the one the figure comes to.
+   */
+  use(target: string, now: number, carry = false, side?: BoardSide): boolean {
     const me = this.me;
     if (!me) return false;
     const place = this.host.places().find(p => p.target === target);
@@ -452,26 +456,32 @@ export class Roaming {
     if (me.push && place.rule.menu !== 'snowman') this.letBallGo();
     this.standUp();
     const floor = this.host.floor();
-    const spot = spotOf(place, me.body, floor, this.seatsTaken());
+    const spot = spotOf(place, me.body, floor, this.seatsTaken(), side);
+    const face = place.rule.from === 'sides' ? side ?? sideAt(place.box, spot ?? me.body) : undefined;
     // What the page opens needs nobody to stand there: a whiteboard in a full corner is still read and written on.
     const opens = place.rule.menu !== undefined && !carry && !me.push;
     if (!spot) {
-      if (opens) this.host.open(target);
+      if (opens) this.open(target, face);
       else this.host.refuse(place.rule.seats ? 'taken' : 'blocked');
       return opens;
     }
     if (place.rule.menu && !place.rule.kind && !carry && !me.push && Math.hypot(spot.x - me.body.x, spot.z - me.body.z) < 1) {
-      this.host.open(target);
+      this.open(target, face);
       return true;
     }
     const way = findWay(floor, me.body, spot);
     if (!way) {
-      if (opens) this.host.open(target);
+      if (opens) this.open(target, face);
       else this.host.refuse('blocked');
       return opens;
     }
-    this.setWay(way, { target, spot, carry }, now);
+    this.setWay(way, { target, spot, carry, side: face }, now);
     return true;
+  }
+
+  private open(target: string, side?: BoardSide): void {
+    if (side) this.host.open(target, side);
+    else this.host.open(target);
   }
 
   /** Uses what is in reach; what the figure does already ends instead. */
@@ -1011,7 +1021,7 @@ export class Roaming {
       this.rollBall(now, HEAP_BALL);
       return;
     }
-    if (rule.menu) this.host.open(place.target);
+    if (rule.menu) this.open(place.target, then.side);
     if (!rule.kind) return;
     me.seat = then.spot.seat ?? null;
     me.using = { kind: rule.kind, target: place.target, started: now, seconds: secondsOf(rule.kind, rule), fired: false };

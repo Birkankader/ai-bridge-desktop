@@ -3,6 +3,7 @@ import type { Footprint } from './places';
 import { roomItemSlot } from './roomItems';
 import { BALL_MAX, BALL_MIN } from './snowfall';
 import type { Point } from './wander';
+import type { BoardSide } from './whiteboard';
 
 /**
  * What a figure that walks freely does with everything in the office: sit in the armchairs, play the
@@ -43,8 +44,8 @@ export interface UseRule {
   menu?: UseMenu;
   /** Seconds it takes; absent for as long as one stays. */
   seconds?: number;
-  /** Where one stands: before the thing's front, anywhere around it, or on it. */
-  from: 'front' | 'around' | 'on';
+  /** Where one stands: before the thing's front, before its front or its back, anywhere around it, or on it. */
+  from: 'front' | 'sides' | 'around' | 'on';
   /** How far from the thing one stands, past the figure's own radius. */
   off?: number;
   seats?: readonly SeatSpot[];
@@ -62,6 +63,8 @@ export const LIGHT_IT: UseRule = { kind: 'switch', seconds: 0.9, from: 'front', 
 
 /** A whiteboard people can write on: the page opens it, and the figure writes at it meanwhile. */
 export const WRITE_ON: UseRule = { kind: 'write', menu: 'board', from: 'front', off: 0.02 };
+/** One both faces of which are written on. */
+export const WRITE_SIDES: UseRule = { ...WRITE_ON, from: 'sides' };
 
 /** What of a thing stands on the floor, when that is less than its outline: one walks under an arc lamp. */
 export const ITEM_BASES: Readonly<Record<string, Footprint>> = {
@@ -172,11 +175,17 @@ export function seatNear(place: UsePlace, point: Point): (Point & { y: number; h
   return seats.reduce((best, seat) => (far(seat) < far(best) ? seat : best));
 }
 
+/** The face of a thing someone at `at` is before. */
+export function sideAt(box: Box, at: Point): BoardSide {
+  return toBox(box, at).z >= (box.minZ + box.maxZ) / 2 ? 'front' : 'back';
+}
+
 /**
  * Where someone at `from` goes to use `place`: the free spot that suits it nearest them. Null when
- * nothing around it is free, or `others` sit in all its seats.
+ * nothing around it is free, or `others` sit in all its seats. Of a thing with two faces it is before
+ * `side`, or without one before the face they are at already, else the other.
  */
-export function spotOf(place: UsePlace, from: Point, floor: RoamFloor, others: readonly Point[] = []): UseSpot | null {
+export function spotOf(place: UsePlace, from: Point, floor: RoamFloor, others: readonly Point[] = [], side?: BoardSide): UseSpot | null {
   const { box, rule } = place;
   const off = ROAM_RADIUS + 0.04 + (rule.off ?? 0);
   if (rule.from === 'on') {
@@ -202,17 +211,21 @@ export function spotOf(place: UsePlace, from: Point, floor: RoamFloor, others: r
     return null;
   }
   const middle = { x: (box.minX + box.maxX) / 2, z: (box.minZ + box.maxZ) / 2 };
-  const spots: Point[] = [];
-  if (rule.from === 'front') {
+  const faces: BoardSide[] = rule.from === 'front' ? ['front']
+    : rule.from !== 'sides' ? []
+      : side ? [side] : sideAt(box, from) === 'front' ? ['front', 'back'] : ['back', 'front'];
+  for (const face of faces) {
+    const spots: Point[] = [];
     const half = Math.max(0, (box.maxX - box.minX) / 2 - 0.25);
     // Where one stands already, then the middle, then along the front; a little further off when that is taken.
     const wanted = Math.min(Math.max(near.x, middle.x - half), middle.x + half);
     for (const more of [0, 0.25, 0.5]) {
-      for (const x of [wanted, middle.x, middle.x - half / 2, middle.x + half / 2, middle.x - half, middle.x + half]) spots.push({ x, z: box.maxZ + off + more });
+      const z = face === 'front' ? box.maxZ + off + more : box.minZ - off - more;
+      for (const x of [wanted, middle.x, middle.x - half / 2, middle.x + half / 2, middle.x - half, middle.x + half]) spots.push({ x, z });
     }
     const spot = spots.find(at => isFree(floor, fromBox(box, at)));
-    // Facing straight at it, wherever along its front.
-    if (spot) return { ...fromBox(box, spot), heading: facing(spot, { x: spot.x, z: box.minZ }) };
+    // Facing straight at it, wherever along that face.
+    if (spot) return { ...fromBox(box, spot), heading: facing(spot, { x: spot.x, z: middle.z }) };
   }
   // Around it, the side one comes from first.
   const first = Math.atan2(near.x - middle.x, near.z - middle.z);

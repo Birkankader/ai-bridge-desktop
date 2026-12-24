@@ -80,6 +80,9 @@ look: people walk about in it, carry its things, and can do something with every
 2026-12-10 had it: everyone may carry it to another place, unless the office's admin leaves that to its buyer. Only
 its buyer puts it away.
 
+User decision, 2026-12-24 (Turkish, paraphrased): the whiteboard is written on on both of its faces, not only on one
+([The whiteboard](#the-whiteboard)).
+
 ## The pieces
 
 | Piece | Where | What it does |
@@ -354,8 +357,11 @@ Answer `200`:
   on the server's clock. From these every app, one opened later included, works out the same snow. In
   memory only.
 - `board`: what is written on the office's whiteboards,
-  `{ "maxChars": 80, "maxNotes": 8, "maxEach": 3, "days": 7, "notes": [ … ] }`, absent while the admin has
-  writing turned off and from a server from before it. Each note is
+  `{ "maxChars": 80, "maxNotes": 8, "maxEach": 3, "days": 7, "notes": [ … ], "back": [ … ] }`, absent while the
+  admin has writing turned off and from a server from before it. `notes` are the ones on the whiteboards'
+  fronts and `back` the ones on their backs, a list of its own so that an app from before the backs does not
+  draw them on the front; a server from before them sends no `back`, and an app then offers the front alone.
+  `maxNotes` is for one face, `maxEach` for one person on both faces of a whiteboard. Each note is
   `{ "id": 4, "board": 12, "by": "bkader", "name": "Birkan Kader", "text": "…", "pen": "blue", "at": <ms>, "erasable": true }`:
   `board` the number of the thing it is written on, `pen` `black`, `blue`, `red` or `green`, `erasable`
   whether the caller may wipe it off (absent when not). A note is left out for the one who reported it, for
@@ -490,8 +496,8 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 | `plowBusy` | 409 | The snow plough was sent out less than five minutes ago |
 | `boardOff` | 409 | The admin turned writing on the whiteboards off |
 | `noBoard` | 404 | No whiteboard that stands in the office has that number |
-| `boardFull` | 409 | Eight notes are on the whiteboard |
-| `tooManyNotes` | 409 | Three of them are the caller's |
+| `boardFull` | 409 | Eight notes are on that face of the whiteboard |
+| `tooManyNotes` | 409 | Three notes on the whiteboard, both faces together, are the caller's |
 | `badWords` | 409 | The note has a word that does not go on the whiteboard, or says what a hidden note says |
 | `unknownNote` | 404 | No note has that number |
 
@@ -811,8 +817,8 @@ only and never written to the data file, so they cost nothing to save; everyone 
 `{ "protocol": 1, "user": "bkader", "install": "…", "action": "write", "board": 12, "text": "…", "pen": "blue" }`
 → `200 { "protocol": 1, "board": { … } }`, the whiteboards as a presence answer has them. `action` is one of:
 
-- `write` with `board` (the number of a whiteboard that stands in the office), `text` and `pen` (`black` when
-  absent, `blue`, `red` or `green`): a note of 1 to 80 characters on one line. Control, invisible and
+- `write` with `board` (the number of a whiteboard that stands in the office), `side` (`front` when absent, or
+  `back`), `text` and `pen` (`black` when absent, `blue`, `red` or `green`): a note of 1 to 80 characters on one line. Control, invisible and
   direction-changing characters are taken out and runs of blanks made one, as in the chat.
 - `erase` with `id`: wipes a note off. Its writer may, and whoever bought the whiteboard, and an admin of the
   office, whose doing it goes to the person's list of acts; anyone else gets `notYours`.
@@ -820,7 +826,7 @@ only and never written to the data file, so they cost nothing to save; everyone 
   admin keeps it or removes it. Reporting it again, or one's own, does nothing.
 
 What keeps it kind: a note is always shown with its writer's name; one person writes at most one note in ten
-seconds, ten an hour and three on one whiteboard, and reports at most ten an hour (`tooFast`, `tooManyNotes`);
+seconds, ten an hour and three on one whiteboard, its two faces together, and reports at most ten an hour (`tooFast`, `tooManyNotes`);
 someone the admin muted does not write (`muted`), and the notes of someone closed out are not shown; a note
 with a word of the server's list or the admin's own is refused (`badWords`), compared word by word from its
 beginning, so an ordinary word that only contains one is fine, also when its letters are set apart, stretched
@@ -909,6 +915,7 @@ a line in the log):
 | Clear the desk, reset the figure | Everything off the desk and back in its standard place; the look forgotten and the clothes taken off (both stay theirs) |
 | Take a thing out of the office | One of the things they placed in the lounge, with or without the tokens back |
 | Empty the wallet | Tokens, the tokens that came with gifts, what was spent and every thing |
+| Delete a computer | Forgets one of their computers, as if it had left (`forgetInstall`, `install`): its last visit, version and totals. Their tokens, things and seat stay, and what was credited is not credited again. A computer still in the office is back at its next presence; without any computer the person is out of the room and the leaderboard until one comes |
 | Forget the person | Everything the server keeps of them. They come back as a newcomer at their next presence |
 
 Being an admin is a fact of the server (`admins` in `office.json`), set here and nowhere else: the first
@@ -1232,8 +1239,15 @@ that has no `office-server-v<ver>` yet.
 - `office.json` that cannot be read means off with a notice in Settings, never rewritten until the user
   changes something. `office-usage.json` that cannot be read is kept as `office-usage.json.bad` and
   counting starts again.
-- The built-in address is `office::BUILT_IN_URL`. While it is empty and the user has set none, nothing is
-  sent and the page says there is no server.
+- The built-in address is `office::BUILT_IN_URL`, the `AI_BRIDGE_ORG_OFFICE_URL` of an organization's build
+  (AGENTS.md "Organization builds"). While it is empty and the user has set none, nothing is sent and the page
+  says there is no server. The user's own address is in `office.json` on that computer only, so with no built-in
+  one a person's new computer is not in the office until they type it there: the office then goes on showing
+  their old computer, with its last visit and version.
+- A computer that left (`/v1/leave`) is forgotten, but its days stay credited in the wallet. While the newest of
+  them is newer than every day the person's other computers reported, the admin pages say so (`goneUntil`, worked
+  out from the wallet when the page is drawn, `State::gone_until`): a tag beside the name, and on the person's page
+  the day and why the last visit and the version are an older computer's. So does one the admin deleted. Nothing more is kept of the computer.
 - Messages: `GET_OFFICE` and `UPDATE_OFFICE { enabled?, url?, shareStatus?, informed? }` answer the view
   (with `shareStatus`);
   `OFFICE_CHANGED` pushes it to every window when it changes. `BUY_OFFICE_ITEM { item }` and
@@ -1274,7 +1288,7 @@ that has no `office-server-v<ver>` yet.
   answered 404 with no code). `EXCHANGE_OFFICE_FOOSBALL_FRAME { match, after?, frame?, score?, over? }` answers
   only what the server answered. The core tells of a new invitation with an OS notification unless an Office
   page has the focus.
-- The whiteboard: `USE_OFFICE_BOARD { action, board?, text?, pen?, id? }` checks only the shape of each field
+- The whiteboard: `USE_OFFICE_BOARD { action, board?, side?, text?, pen?, id? }` checks only the shape of each field
   (`action` one of `write`, `erase`, `report`) and answers the view with the server's `board` kept at once, or
   with `refused` and `reason` (the codes of `/v1/board`, and `noBoards` when the server answered 404 with no
   code). The view's `board` is the presence answer's as it sent it, null while the server sends none. A
@@ -1738,6 +1752,11 @@ about, opens it (`WhiteboardDialog`): every note in handwriting and its pen's co
 when, a box for a new one with four pens and a count, and on each note a bin (one's own, or on one's own
 whiteboard) or a flag that reports it. In a corner no figure can get into it opens all the same. While it is
 open the figure that walked there stands writing.
+
+It has two faces, each with notes and room of its own. It opens at the face that was clicked
+(`OfficeScene.faceAt`) or that the figure stands before (`uses.ts`, `sideAt`): someone who walks round it writes
+on its back. Two tabs over the notes, **Front** and **Back**, turn to the other face without walking. A server
+from before the backs has the front alone, and then so has the dialog.
 
 The notes stand on the board in the room as well (`room/whiteboard.ts`, drawn on a canvas in two columns, the
 letters as large as they fit), so everyone who looks at it reads them, by day and at night. What a refusal

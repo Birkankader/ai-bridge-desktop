@@ -864,6 +864,12 @@
     "subtitle_one": "Everyone in the office reads it, with your name on what you write. A note stays {{count}} day.",
     "subtitle_other": "Everyone in the office reads it, with your name on what you write. A note stays {{count}} days.",
     "empty": "The board is empty. Write the first note.",
+    "emptySide": "Nothing is written on this side. Write the first note.",
+    "side": "Side of the board",
+    "sides": {
+      "front": "Front",
+      "back": "Back"
+    },
     "you": "You",
     "placeholder": "Write something for everyone",
     "write": "Write",
@@ -886,7 +892,7 @@
       "tooFast": "Wait a little before the next note.",
       "tooManyNotes_one": "You have {{count}} note on the boards already. Wipe one off first.",
       "tooManyNotes_other": "You have {{count}} notes on the boards already. Wipe one off first.",
-      "boardFull": "This board is full. It has room again once a note is wiped off or gets old.",
+      "boardFull": "There is no room left here. There is again once a note is wiped off or gets old.",
       "muted": "The office's admin has muted you, so you cannot write on the board.",
       "noBoard": "That whiteboard is not in the office any more.",
       "unknownNote": "That note is gone already.",

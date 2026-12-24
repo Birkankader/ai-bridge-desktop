@@ -3,7 +3,7 @@ import { RODS, type Game } from '../foosball/sim';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
 import { buildBookshelf, buildRug, mesh, seeded } from './props';
-import { drawNotes, FACE, type BoardNote } from './whiteboard';
+import { drawNotes, FACE, type BoardNote, type BoardSide } from './whiteboard';
 
 /**
  * What can be bought for the office itself and stood in its lounge (the office server's `catalog.json`
@@ -29,8 +29,8 @@ export interface RoomPart {
   update?(time: number): void;
   /** The foosball table: the game played on it as it is now, or null for none. */
   show?(game: Game | null): void;
-  /** The whiteboard: the notes on it, or null while nobody can write on it. */
-  write?(notes: readonly BoardNote[] | null): void;
+  /** The whiteboard: the notes on one of its faces, or null while nobody can write there. */
+  write?(side: BoardSide, notes: readonly BoardNote[] | null): void;
   /** A lamp, the light reindeer or the fire: lit, or turned off ({@link canSwitch}). It is built lit. */
   setOn?(on: boolean): void;
 }
@@ -257,46 +257,58 @@ function coffeeTable({ materials: m, geometries: g, palette }: RoomItemContext):
   return { object };
 }
 
-function whiteboard({ materials: m, geometries: g, own }: RoomItemContext): RoomPart {
+/** What is written on one face of the whiteboard, on a canvas made once someone can write there. */
+function writtenFace({ geometries: g, own }: RoomItemContext, object: THREE.Group, side: BoardSide): (notes: readonly BoardNote[] | null) => void {
+  let face: { mesh: THREE.Mesh; context: CanvasRenderingContext2D | null; texture: THREE.CanvasTexture } | null = null;
+  let drawn: string | null = null;
+  return notes => {
+    const key = JSON.stringify(notes?.map(({ id, text, pen, name }) => [id, text, pen, name]) ?? null);
+    if (key === drawn) return;
+    drawn = key;
+    if (notes !== null && !face) {
+      const canvas = document.createElement('canvas');
+      canvas.width = FACE.width;
+      canvas.height = FACE.height;
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      const plane = g.get('whiteboard:face', () => new THREE.PlaneGeometry(1.42, 0.87));
+      const sheet = mesh(plane, own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 })), false);
+      face = { mesh: at(sheet, 0, 1.3, side === 'front' ? 0.039 : -0.039), context: canvas.getContext('2d'), texture };
+      // The back is turned about, so it reads from left to right for who stands behind the board.
+      if (side === 'back') sheet.rotation.y = Math.PI;
+      object.add(sheet);
+    }
+    if (!face) return;
+    face.mesh.visible = notes !== null;
+    if (notes === null || !face.context) return;
+    drawNotes(face.context, notes);
+    face.texture.needsUpdate = true;
+  };
+}
+
+function whiteboard(ctx: RoomItemContext): RoomPart {
+  const { materials: m, geometries: g } = ctx;
   const object = new THREE.Group();
   const frame = m.matte('#c9ccd2');
   object.add(at(mesh(g.roundBox(1.5, 0.95, 0.06, 0.02), frame), 0, 1.3, 0));
-  object.add(at(mesh(g.box(1.42, 0.87, 0.01), m.matte('#fbfbf8'), false), 0, 1.3, 0.032));
+  for (const z of [0.032, -0.032]) object.add(at(mesh(g.box(1.42, 0.87, 0.01), m.matte('#fbfbf8'), false), 0, 1.3, z));
   const marks = [['#4c7be8', -0.35, 1.5, 0.5], ['#e0625c', 0.2, 1.38, 0.6], ['#3fb468', -0.2, 1.2, 0.4], ['#2b2f36', 0.3, 1.05, 0.35]] as const;
   // Nobody can write on it: a few lines of its own.
   const lines = new THREE.Group();
   for (const [color, x, y, w] of marks) lines.add(at(mesh(g.box(w, 0.025, 0.006), m.matte(color), false), x, y, 0.04));
   object.add(lines);
-  object.add(at(mesh(g.box(0.9, 0.03, 0.08), frame), 0, 0.81, 0.05));
+  for (const z of [0.05, -0.05]) object.add(at(mesh(g.box(0.9, 0.03, 0.08), frame), 0, 0.81, z));
   for (const side of [-1, 1]) {
     object.add(at(mesh(g.box(0.05, 1.8, 0.05), frame), side * 0.72, 0.9, -0.02));
     object.add(at(mesh(g.roundBox(0.08, 0.05, 0.55, 0.02), frame), side * 0.72, 0.025, -0.02));
   }
-  let face: { mesh: THREE.Mesh; context: CanvasRenderingContext2D | null; texture: THREE.CanvasTexture } | null = null;
-  let drawn: string | null = null;
+  const faces = { front: writtenFace(ctx, object, 'front'), back: writtenFace(ctx, object, 'back') };
   return {
     object,
-    write(notes) {
-      const key = JSON.stringify(notes?.map(({ id, text, pen, name }) => [id, text, pen, name]) ?? null);
-      if (key === drawn) return;
-      drawn = key;
-      lines.visible = notes === null;
-      if (notes !== null && !face) {
-        const canvas = document.createElement('canvas');
-        canvas.width = FACE.width;
-        canvas.height = FACE.height;
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.colorSpace = THREE.SRGBColorSpace;
-        texture.anisotropy = 8;
-        const plane = g.get('whiteboard:face', () => new THREE.PlaneGeometry(1.42, 0.87));
-        face = { mesh: at(mesh(plane, own(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.55 })), false), 0, 1.3, 0.039), context: canvas.getContext('2d'), texture };
-        object.add(face.mesh);
-      }
-      if (!face) return;
-      face.mesh.visible = notes !== null;
-      if (notes === null || !face.context) return;
-      drawNotes(face.context, notes);
-      face.texture.needsUpdate = true;
+    write(side, notes) {
+      if (side === 'front') lines.visible = notes === null;
+      faces[side](notes);
     },
   };
 }

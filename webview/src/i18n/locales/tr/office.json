@@ -864,6 +864,12 @@
     "subtitle_one": "Ofisteki herkes okur, yazdığınızın yanında adınız görünür. Bir not {{count}} gün kalır.",
     "subtitle_other": "Ofisteki herkes okur, yazdığınızın yanında adınız görünür. Bir not {{count}} gün kalır.",
     "empty": "Tahta boş. İlk notu siz yazın.",
+    "emptySide": "Bu yüzde yazı yok. İlk notu siz yazın.",
+    "side": "Tahtanın yüzü",
+    "sides": {
+      "front": "Ön yüz",
+      "back": "Arka yüz"
+    },
     "you": "Siz",
     "placeholder": "Herkes için bir şey yazın",
     "write": "Yaz",
@@ -886,7 +892,7 @@
       "tooFast": "Yeni bir not için biraz bekleyin.",
       "tooManyNotes_one": "Tahtalarda zaten {{count}} notunuz var. Önce birini silin.",
       "tooManyNotes_other": "Tahtalarda zaten {{count}} notunuz var. Önce birini silin.",
-      "boardFull": "Bu tahta dolu. Bir not silinince ya da eskiyince yer açılır.",
+      "boardFull": "Burada yer kalmadı. Bir not silinince ya da eskiyince yer açılır.",
       "muted": "Ofis yöneticisi sizi susturdu, tahtaya yazamazsınız.",
       "noBoard": "Bu beyaz tahta artık ofiste değil.",
       "unknownNote": "Bu not zaten silinmiş.",

@@ -52,9 +52,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-/// The office server every install talks to unless the user set another. Empty until the office's
-/// server has an address: then nothing is sent and the page says there is no server.
-pub const BUILT_IN_URL: &str = "";
+/// The office server every install talks to unless the user set another: the organization's
+/// ([`crate::organization::OFFICE_URL`]), so a new computer finds the office by itself. Empty in a
+/// build that names none: then nothing is sent and the page says there is no server.
+pub const BUILT_IN_URL: &str = crate::organization::OFFICE_URL;
 
 pub const FILE_NAME: &str = "office.json";
 const NOTICE: &str = "office.json cannot be read. The office is off until you change it here.";

@@ -249,6 +249,12 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
 
 - **No office server yet**: this version has no built-in address and you set none. Ask who runs the
   office server for its address and put it in **Office server**.
+- **You have a new computer and the office still shows you as you last were on the old one**: the address you
+  typed is kept on each computer, so the new one may have none. Open the Office page there; if it says there is
+  no office server yet, put the address in **Office server**. You are the same person as long as you sign in to
+  Windows with the same user name: your seat, wallet and things come along by themselves. With another user
+  name you are someone new to the office. If the Office page says the office is off, turn it on there: a computer
+  that left the office is forgotten, and the office goes back to your old one.
 - **The office server cannot be reached**: the server is down or the address is wrong. The app keeps
   trying, a little less often each time (at most every two minutes), and the room keeps the last people
   it heard about.

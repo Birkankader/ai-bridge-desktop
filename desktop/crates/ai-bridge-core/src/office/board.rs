@@ -44,8 +44,8 @@ impl Office {
 }
 
 /// The fields of a whiteboard request as the page sent them, their shapes checked: `action` one of
-/// [`ACTIONS`], `text` and `pen` text, `board` and `id` positive whole numbers. Absent and null ones
-/// are left out; the server checks the rest.
+/// [`ACTIONS`], `side`, `text` and `pen` text, `board` and `id` positive whole numbers. Absent and null
+/// ones are left out; the server checks the rest.
 pub fn checked_board(payload: &Value) -> Result<Map<String, Value>, String> {
     let mut fields = Map::new();
     let action = payload.get("action").and_then(Value::as_str);
@@ -53,12 +53,12 @@ pub fn checked_board(payload: &Value) -> Result<Map<String, Value>, String> {
         return Err("action must be write, erase or report".to_owned());
     };
     fields.insert("action".to_owned(), action.into());
-    for key in ["board", "text", "pen", "id"] {
+    for key in ["board", "side", "text", "pen", "id"] {
         let Some(value) = payload.get(key).filter(|value| !value.is_null()) else {
             continue;
         };
         let (fits, what) = match key {
-            "text" | "pen" => (value.is_string(), "must be text"),
+            "side" | "text" | "pen" => (value.is_string(), "must be text"),
             _ => (
                 value.as_u64().is_some_and(|id| id > 0),
                 "must be a positive whole number",

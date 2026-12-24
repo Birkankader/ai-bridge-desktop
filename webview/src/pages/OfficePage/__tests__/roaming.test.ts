@@ -5,7 +5,7 @@ import { lookOf } from '../room/look';
 import { Geometries, Materials } from '../room/materials';
 import { Roaming, type RoamFigure, type RoamHost, type RoamState } from '../room/Roaming';
 import type { Box, RoamFloor } from '../room/roam';
-import { ruleOf, WRITE_ON, type UsePlace } from '../room/uses';
+import { ruleOf, WRITE_ON, WRITE_SIDES, type UsePlace } from '../room/uses';
 import type { Home } from '../room/wander';
 
 beforeAll(() => {
@@ -303,6 +303,28 @@ describe('the walk of the user', () => {
     expect(r.roaming.sent()?.doing).toEqual({ kind: 'write', target: 'item.7' });
     r.roaming.useNear(r.now);
     expect(r.roaming.sent()?.doing).toBeUndefined();
+  });
+
+  it('writes on the face of a whiteboard it is behind, or on the one asked for', () => {
+    const box = { x: 4, z: 3.5, turn: 0, minX: -0.7, maxX: 0.7, minZ: -0.2, maxZ: 0.2 };
+    r.extra.push({ target: 'item.7', rule: WRITE_SIDES, box });
+    for (const side of ['back', 'front', 'back'] as const) {
+      r.told.open.mockClear();
+      expect(r.roaming.use('item.7', r.now, false, side)).toBe(true);
+      expect(r.run(12, () => r.told.open.mock.calls.length > 0)).toBe(true);
+      expect(r.told.open.mock.calls).toEqual([['item.7', side]]);
+      r.run(1);
+      const at = r.roaming.sent();
+      expect(Math.sign((at?.z ?? 0) - box.z)).toBe(side === 'front' ? 1 : -1);
+      // It looks at the board: the front from +z, so towards -z, and the back the other way about.
+      expect(Math.sign(Math.cos(at?.heading ?? 0))).toBe(side === 'front' ? -1 : 1);
+    }
+    // With no face asked for, the one it stands before.
+    r.roaming.useNear(r.now);
+    r.told.open.mockClear();
+    r.roaming.useNear(r.now);
+    expect(r.run(8, () => r.told.open.mock.calls.length > 0)).toBe(true);
+    expect(r.told.open.mock.calls).toEqual([['item.7', 'back']]);
   });
 
   it('takes up nothing the user may not carry', () => {

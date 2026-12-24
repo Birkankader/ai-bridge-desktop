@@ -998,12 +998,16 @@ fn act(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now)
         Ok(act) => act,
         Err(reason) => return redirect(&noticed(&page, "err", &reason)),
     };
-    let forgot = act == Act::Forget;
-    let done = office.state().act(id, act, now.ms);
+    let (done, forgot) = {
+        let mut state = office.state();
+        let done = state.act(id, act, now.ms);
+        (done, !state.known_ids().contains(id))
+    };
     match done {
         Ok(what) => {
             info!(target = %id, %what, %peer, "admin");
-            // Someone forgotten has no page left to go back to.
+            // Someone forgotten has no page left to go back to, nor has someone with neither tokens
+            // nor things whose last computer was.
             let back = if forgot { "/" } else { page.as_str() };
             redirect(&noticed(back, "ok", &what))
         }
