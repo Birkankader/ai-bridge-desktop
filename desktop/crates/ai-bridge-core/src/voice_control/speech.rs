@@ -482,11 +482,12 @@ impl Speech {
         let likely = self
             .read(&url, &opening(audio), Some(first), true, commands)
             .await?;
-        let mut language = first;
-        if let Some(other) = other_language(&likely, first, languages) {
-            language = other;
+        let language = language_of(&likely, languages);
+        if language != first {
             words = words_of(
-                &self.read(&url, audio, Some(other), false, commands).await?,
+                &self
+                    .read(&url, audio, Some(language), false, commands)
+                    .await?,
                 commands,
             )?;
         }
@@ -571,39 +572,40 @@ fn once(text: &str) -> String {
     }
 }
 
-/// The language the recording is in rather than `first`, when that is clear. A short word is often
-/// taken for English, so leaving the user's own language, the first of `languages`, takes much more
-/// than coming back to it.
-fn other_language<'a>(
-    answer: &Value,
-    first: &String,
-    languages: &'a [String],
-) -> Option<&'a String> {
+/// The language the recording is in: the user's own, the first of `languages`, unless it is clearly
+/// another. A few words are easily taken for English, and are then written by their sound (`Not after
+/// natch` for `Not defterini aç`): the models give English 0.99 and more when it is English, and up to
+/// 0.96 to Turkish commands.
+fn language_of<'a>(answer: &Value, languages: &'a [String]) -> &'a String {
     let likely = |language: &String| {
         answer["language_probabilities"][language.as_str()]
             .as_f64()
             .unwrap_or(0.0)
     };
-    languages
+    languages[1..]
         .iter()
-        .filter(|language| *language != first)
         .max_by(|a, b| likely(a).total_cmp(&likely(b)))
-        .filter(|other| {
-            let enough = if **other == languages[0] { 0.4 } else { 0.9 };
-            likely(other) > enough
-        })
+        .filter(|other| likely(other) > 0.97)
+        .unwrap_or(&languages[0])
+}
+
+const HEADER: usize = 44;
+/// The seconds that are enough to tell the language of a recording, in its bytes.
+const OPENING: usize = 4 * 32_000;
+
+/// Whether a recording is too short for a model to tell its language by itself.
+pub fn brief(audio: &[u8]) -> bool {
+    audio.len() < HEADER + OPENING
 }
 
 /// The first seconds of a recording: enough to tell its language.
 fn opening(audio: &[u8]) -> Vec<u8> {
-    const HEADER: usize = 44;
-    const BYTES: usize = 4 * 32_000;
-    if audio.len() <= HEADER + BYTES || &audio[36..40] != b"data" {
+    if audio.len() <= HEADER + OPENING || &audio[36..40] != b"data" {
         return audio.to_vec();
     }
-    let mut opening = audio[..HEADER + BYTES].to_vec();
-    opening[4..8].copy_from_slice(&((HEADER - 8 + BYTES) as u32).to_le_bytes());
-    opening[40..44].copy_from_slice(&(BYTES as u32).to_le_bytes());
+    let mut opening = audio[..HEADER + OPENING].to_vec();
+    opening[4..8].copy_from_slice(&((HEADER - 8 + OPENING) as u32).to_le_bytes());
+    opening[40..44].copy_from_slice(&(OPENING as u32).to_le_bytes());
     opening
 }
 
@@ -958,9 +960,11 @@ mod tests {
         let both = ["tr".to_owned(), "en".to_owned()];
         let heard = |tr: f64, en: f64| json!({"language_probabilities": {"tr": tr, "en": en}});
         let (own, page) = (&both[0], &both[1]);
-        assert_eq!(other_language(&heard(0.001, 0.87), own, &both), None);
-        assert_eq!(other_language(&heard(0.0, 0.98), own, &both), Some(page));
-        assert_eq!(other_language(&heard(0.58, 0.04), page, &both), Some(own));
-        assert_eq!(other_language(&json!({}), page, &both), None);
+        // What the models answered for Turkish commands, and for English ones.
+        assert_eq!(language_of(&heard(0.001, 0.87), &both), own);
+        assert_eq!(language_of(&heard(0.0, 0.96), &both), own);
+        assert_eq!(language_of(&heard(0.0, 0.99), &both), page);
+        assert_eq!(language_of(&heard(0.58, 0.04), &both), own);
+        assert_eq!(language_of(&json!({}), &both), own);
     }
 }

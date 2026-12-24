@@ -130,6 +130,11 @@ impl Transcriber {
         &self.model
     }
 
+    /// The language the profile names for its speech, if it does.
+    pub fn language(&self) -> Option<&str> {
+        self.language.as_deref()
+    }
+
     /// The words of one recording. `language` (an ISO 639-1 code) overrides the profile's own.
     pub async fn transcribe(
         &self,

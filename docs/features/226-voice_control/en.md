@@ -88,8 +88,12 @@ once as before, and only the rest waits for the live model.
 
 ## The language you speak
 
-It listens for the language of your computer's region and the language of the app, so you can speak Turkish while the
-app is in English. Pick one language in Settings if it mixes them up.
+It listens for the language of your computer's region, of the app and of your keyboard, so you can speak Turkish while
+the app, or all of Windows, is in English. A few words are easily taken for English and then written by their sound
+("not after natch" for "Not defterini aç"), so they count as English only when the speech model is very sure. A
+provider's speech model does not say how sure it is: anything shorter than four seconds is read in your own language
+there, unless your provider profile names a language. Pick one language in Settings if it mixes them up, or if you speak
+English on a computer set up for another language.
 
 The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
 words alone are easily heard wrong. While you dictate it is not. If it still hears you wrong, choose a larger model in

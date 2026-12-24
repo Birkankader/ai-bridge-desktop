@@ -46,20 +46,56 @@ pub struct VoiceControl {
     bar: Mutex<String>,
 }
 
-/// The languages the user may speak when they chose none: the one of the computer's region, and the
-/// one the app's pages are in. Many use programs in English and speak their own language.
-fn spoken_languages(locale: &str, page: Option<&str>) -> Vec<String> {
-    let code = |name: &str| {
-        name.split(['-', '_'])
-            .next()
-            .unwrap_or_default()
-            .to_lowercase()
-    };
-    let mut all = vec![code(locale)];
-    all.extend(page.map(code));
-    all.retain(|language| (2..=3).contains(&language.len()));
-    all.dedup();
+/// The languages the user may speak when they chose none, their own first: the one of the computer's
+/// region, the one the app's pages are in and the ones of the keyboard. Many use a computer in English
+/// and speak their own language, so English is their own only when nothing names another.
+fn spoken_languages(locale: &str, page: Option<&str>, keyboard: &[String]) -> Vec<String> {
+    let named = [locale].into_iter().chain(page);
+    let mut all: Vec<String> = Vec::new();
+    for name in named.chain(keyboard.iter().map(String::as_str)) {
+        let code = name.split(['-', '_']).next().unwrap_or_default();
+        let code = code.to_lowercase();
+        if (2..=3).contains(&code.len()) && !all.contains(&code) {
+            all.push(code);
+        }
+    }
+    all.sort_by_key(|language| language == "en");
     all
+}
+
+/// The locale names of the user's keyboard: of the language they type in, and of the layout of its
+/// keys, which stays Turkish on a computer that was set up in English.
+fn keyboard_locales() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::LCIDToLocaleName;
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+        // SAFETY: 0 is the calling thread, which has the user's own layout.
+        let layout = unsafe { GetKeyboardLayout(0) } as usize as u32;
+        [layout & 0xffff, layout >> 16]
+            .into_iter()
+            // From 0xe000 it is the number of a layout and names no language.
+            .filter(|language| (1..0xe000).contains(language))
+            .filter_map(|language| {
+                let mut name = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
+                                           // SAFETY: the buffer is writable for the stated length.
+                let written =
+                    unsafe { LCIDToLocaleName(language, name.as_mut_ptr(), name.len() as i32, 0) };
+                (written > 1).then(|| String::from_utf16_lossy(&name[..written as usize - 1]))
+            })
+            .collect()
+    }
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// The language a provider's model is told, which takes one and says nothing of how sure it is. One
+/// that is told none takes a few words for English, so they are in the user's own; longer speech it
+/// can tell apart, and a profile that names a language has decided.
+fn told<'a>(spoken: &'a [String], profile: Option<&str>, audio: &[u8]) -> Option<&'a str> {
+    let own = spoken.first()?;
+    let named = spoken.len() == 1 || (profile.is_none() && super::speech::brief(audio));
+    named.then_some(own.as_str())
 }
 
 impl VoiceControl {
@@ -154,7 +190,7 @@ impl VoiceControl {
     ) -> Result<String, String> {
         let config = self.store.config();
         let spoken = match config.language.as_str() {
-            "app" => spoken_languages(&system_locale(), language),
+            "app" => spoken_languages(&system_locale(), language, &keyboard_locales()),
             "auto" => Vec::new(),
             code => vec![code.to_owned()],
         };
@@ -169,13 +205,10 @@ impl VoiceControl {
                 .await;
         }
         let profile = self.profile()?;
-        // One language can be named; which of two it was is the model's to work out.
-        let only = match spoken.as_slice() {
-            [only] => Some(only.as_str()),
-            _ => None,
-        };
-        crate::native::transcription::Transcriber::for_profile(&profile)?
-            .transcribe(audio, mime, only)
+        let transcriber = crate::native::transcription::Transcriber::for_profile(&profile)?;
+        let language = told(&spoken, transcriber.language(), audio);
+        transcriber
+            .transcribe(audio, mime, language)
             .await
             .map(|text| super::speech::clean(&text))
     }
@@ -445,13 +478,43 @@ impl Outside for Around {
 
 #[cfg(test)]
 mod tests {
-    use super::spoken_languages;
+    use super::{spoken_languages, told};
 
     #[test]
     fn the_regions_language_and_the_pages_language_are_both_listened_for() {
-        assert_eq!(spoken_languages("tr-TR", Some("en")), ["tr", "en"]);
-        assert_eq!(spoken_languages("en-US", Some("en")), ["en"]);
-        assert_eq!(spoken_languages("de_DE", None), ["de"]);
-        assert_eq!(spoken_languages("", Some("tr")), ["tr"]);
+        assert_eq!(spoken_languages("tr-TR", Some("en"), &[]), ["tr", "en"]);
+        assert_eq!(spoken_languages("en-US", Some("en"), &[]), ["en"]);
+        assert_eq!(spoken_languages("de_DE", None, &[]), ["de"]);
+        assert_eq!(spoken_languages("", Some("tr"), &[]), ["tr"]);
+    }
+
+    #[test]
+    fn a_turkish_keyboard_on_a_computer_in_english_is_a_user_who_speaks_turkish() {
+        let keyboard = ["en-US".to_owned(), "tr-TR".to_owned()];
+        assert_eq!(
+            spoken_languages("en-US", Some("en"), &keyboard),
+            ["tr", "en"]
+        );
+        assert_eq!(spoken_languages("tr-TR", None, &keyboard), ["tr", "en"]);
+        assert_eq!(
+            spoken_languages("en-US", Some("en"), &keyboard[..1]),
+            ["en"]
+        );
+        #[cfg(windows)]
+        assert!(super::keyboard_locales()
+            .iter()
+            .all(|name| name.len() >= 2 && !name.contains('\0')));
+    }
+
+    #[test]
+    fn a_provider_is_told_the_users_own_language_for_a_few_words() {
+        let both = ["tr".to_owned(), "en".to_owned()];
+        let (few, many) = (vec![0; 2 * 32_000], vec![0; 6 * 32_000]);
+        assert_eq!(told(&both, None, &few), Some("tr"));
+        assert_eq!(told(&both, None, &many), None);
+        // The profile's own language is used when none is given.
+        assert_eq!(told(&both, Some("de"), &few), None);
+        assert_eq!(told(&both[1..], Some("tr"), &many), Some("en"));
+        assert_eq!(told(&[], None, &few), None);
     }
 }
