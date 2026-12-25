@@ -8,7 +8,7 @@ The context window follows the same order: the number you typed, then what the g
 
 ## Thinking depth
 
-Settings › Agents & models has a **Reasoning effort** row, and the model picker has a quick choice: Default, Low, High or Max. It belongs to the profile, so it applies to every chat on that profile, and a new profile starts at High ([New defaults](../127-new_defaults/en.md)). If your gateway refuses a level, choose Default. It applies to the OpenAI-compatible protocol only.
+Settings › Agents & models has a **Reasoning effort** row, and the model picker has a quick choice: Default, Low, High or Max. It belongs to the profile, so it applies to every chat on that profile, and a new profile starts at Default: no level is sent and the model thinks as much as its provider means it to. Up to version 0.98.0 a new profile started at High, and one saved then keeps it; choose Default there for quicker answers, or a higher level when the work is hard. If your gateway refuses a level, choose Default too. It applies to the OpenAI-compatible protocol only.
 
 ## Advanced request options
 

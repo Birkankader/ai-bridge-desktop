@@ -12,7 +12,6 @@ always on, and the switch that hid the bypass mode is gone too.
 | Default input mode | Bypass permissions | Ask before edits |
 | Command sandbox (Windows) | Off | On |
 | Side model | The cheaper model the build names (`AI_BRIDGE_ORG_SIDE_MODEL`), else empty | Empty |
-| Reasoning effort | High | Default |
 | Computer use | On | Off |
 | Full control of the computer | On | Off |
 | Respect .gitignore in the @ file list | Shown on when unset, which is Claude Code's own default | Shown off when unset |
@@ -104,6 +103,7 @@ stay in the project.
 - The side model is one of the gateway the build is made for. On another gateway, clear
   the **Side model** row or pick one from that gateway's list; until then a title the side model
   cannot write stays the first words of the first message.
-- High reasoning effort is sent on the OpenAI-compatible protocol only. A model that refuses it
-  needs **Default** in the model picker.
+- Reasoning effort is not one of them any more. New profiles started at High up to version 0.98.0,
+  which made even a short answer wait for the thinking; they start at **Default** again
+  ([Request options](../106-gateway_models_and_request_options/en.md)).
 - No change to the permission modes of OpenCode or DeepSeek, which follow their own.

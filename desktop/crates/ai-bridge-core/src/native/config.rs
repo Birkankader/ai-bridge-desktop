@@ -77,8 +77,6 @@ pub const DEFAULT_MODEL: &str = crate::organization::MODEL;
 /// gateway, for titles, commit messages and other small requests; none when it is empty. Editable and
 /// clearable like the rest.
 pub const DEFAULT_SIDE_MODEL: &str = crate::organization::SIDE_MODEL;
-/// The `reasoning_effort` a new profile starts with.
-const DEFAULT_REASONING_EFFORT: &str = "high";
 /// The gateway a new profile starts on: the one of the organization the build is made for
 /// ([`crate::organization::GATEWAY`]), so a new install there needs only a key, and empty in a build
 /// for no organization, where the setup starts at the endpoint. Visible in the field and always
@@ -257,8 +255,11 @@ fn named(model: &str) -> Option<&str> {
 /// Nor does it name a `contextWindow`: that field is the user's own number (`contextWindowSource`
 /// `user`) and would outrank the gateway's for every model the profile is moved to. The window of
 /// [`DEFAULT_MODEL`] is the build's ([`crate::organization::window_of`]) when nothing names one.
+///
+/// Nor a `reasoningEffort`: a new profile asked for `high` until 0.98, and a thinking model then
+/// thought for seconds before the shortest answer. The model's own default is the start now.
 fn empty_profile(id: &str, name: &str) -> Value {
-    let mut profile = json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]});
+    let mut profile = json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]});
     if let Some(side) = named(DEFAULT_SIDE_MODEL) {
         profile["sideModel"] = json!(side);
     }
@@ -2102,8 +2103,8 @@ mod tests {
     fn reasoning_effort_takes_the_documented_levels_and_null_clears_it() {
         let d = tempfile::tempdir().unwrap();
         let c = ProviderConfig::new(&Paths::new(d.path()));
-        // A new profile asks for high effort.
-        assert_eq!(c.get().unwrap()["reasoningEffort"], "high");
+        // A new profile names none, so the model thinks as much as its provider means it to.
+        assert!(c.get().unwrap().get("reasoningEffort").is_none());
         for effort in ["low", "high", "max"] {
             let public = c.update(&json!({"reasoningEffort":effort})).unwrap();
             assert_eq!(public["reasoningEffort"], effort);
