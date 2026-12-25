@@ -11,7 +11,7 @@ import { MessageType } from '@/shared';
 import {
   MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, MAX_TITLE_CHARS,
   formatSize, readFile, sessionIdOf,
-  type BugReportAnswer, type BugReportFile,
+  type BugReportAnswer, type BugReportFile, type BugReportTarget,
 } from './bugReport';
 
 type Severity = 'low' | 'medium' | 'high';
@@ -26,9 +26,10 @@ const SEND_TIMEOUT_MS = 240_000;
 /**
  * The bug report form: what happened, how to make it happen again and how bad it is, with files (a
  * screenshot can be pasted) and the ends of the app's logs. The core mails it from the user's own
- * Outlook account to the one address it holds; there is nothing to set.
+ * Outlook account to the one address it holds; there is nothing to set. In a build with no address
+ * the core opens it as a filled-in issue on GitHub instead, which is public: no files, no logs.
  */
-export function BugReportDialog({ onClose }: { onClose: () => void }) {
+export function BugReportDialog({ target, onClose }: { target: BugReportTarget; onClose: () => void }) {
   const { t, i18n } = useTranslation('shell');
   const { send } = useBridge();
   const location = useLocation();
@@ -43,7 +44,8 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const [files, setFiles] = useState<BugReportFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [sent, setSent] = useState<{ to: string; queued: boolean } | null>(null);
+  const [sent, setSent] = useState<Extract<BugReportAnswer, { status: 'ok' }> | null>(null);
+  const [copied, setCopied] = useState(false);
   const [touched, setTouched] = useState(false);
 
   const fileBytes = files.reduce((total, file) => total + file.size, 0);
@@ -52,6 +54,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
     description: description.trim() === '' ? t('bugReport.required') : null,
   };
   const valid = !problems.title && !problems.description;
+  const byMail = target === 'mail';
 
   const addFiles = async (list: File[]) => {
     if (list.length === 0) return;
@@ -76,7 +79,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
   // A screenshot on the clipboard is added as a file; text pastes as text.
   const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
     const images = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'));
-    if (images.length === 0) return;
+    if (!byMail || images.length === 0) return;
     event.preventDefault();
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     void addFiles(images.map((image, index) => new File(
@@ -98,7 +101,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         description: description.trim(),
         steps: steps.trim(),
         severity,
-        includeLogs,
+        includeLogs: byMail && includeLogs,
         language: i18n.language?.startsWith('en') ? 'en' : 'tr',
         context: {
           route: location.pathname,
@@ -108,7 +111,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         attachments: files.map(({ name, type, data }) => ({ name, type, data })),
       }, { timeout: SEND_TIMEOUT_MS });
       if (answer.status === 'ok') {
-        setSent({ to: answer.to, queued: answer.queued === true });
+        setSent(answer);
       } else {
         const reason = t(`bugReport.failure.${answer.reason}`, { defaultValue: t('bugReport.failure.unknown') });
         setError(answer.detail ? `${reason} (${answer.detail})` : reason);
@@ -125,18 +128,31 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const close = () => { if (!busy) onClose(); };
 
   if (sent) {
+    const report = sent.target === 'issue' ? sent.text : null;
+    const copy = () => {
+      void navigator.clipboard?.writeText(report ?? '').then(() => setCopied(true), () => setCopied(false));
+    };
     return (
       <Dialog label={heading} onClose={onClose}
         className="flex w-full max-w-md flex-col overflow-hidden rounded-[14px] border border-border-default bg-surface-raised shadow-lg">
         <div className="flex flex-col items-center gap-3 px-6 pb-5 pt-7 text-center" role="status">
           <CheckCircleIcon aria-hidden="true" className="h-10 w-10 text-state-success-fg" />
-          <h2 className="text-base font-semibold text-text-primary">{t('bugReport.sentTitle')}</h2>
+          <h2 className="text-base font-semibold text-text-primary">
+            {t(sent.target === 'issue' ? 'bugReport.openedTitle' : 'bugReport.sentTitle')}
+          </h2>
           <p className="text-sm text-text-secondary">
-            {t(sent.queued ? 'bugReport.sentQueuedBody' : 'bugReport.sentBody', { to: sent.to })}
+            {sent.target === 'issue'
+              ? t(report ? 'bugReport.openedLongBody' : 'bugReport.openedBody')
+              : t(sent.queued ? 'bugReport.sentQueuedBody' : 'bugReport.sentBody', { to: sent.to })}
           </p>
         </div>
-        <footer className="flex justify-end border-t border-border-subtle px-5 py-3">
-          <Button variant="primary" size="lg" autoFocus onClick={onClose}>{t('bugReport.close')}</Button>
+        <footer className="flex justify-end gap-2 border-t border-border-subtle px-5 py-3">
+          <Button variant={report ? 'quiet' : 'primary'} size="lg" autoFocus={!report} onClick={onClose}>{t('bugReport.close')}</Button>
+          {report && (
+            <Button variant="primary" size="lg" autoFocus onClick={copy}>
+              {t(copied ? 'bugReport.copied' : 'bugReport.copyReport')}
+            </Button>
+          )}
         </footer>
       </Dialog>
     );
@@ -152,7 +168,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold leading-snug text-text-primary">{heading}</h2>
-            <p className="mt-0.5 text-xs text-text-tertiary">{t('bugReport.subtitle')}</p>
+            <p className="mt-0.5 text-xs text-text-tertiary">{t(byMail ? 'bugReport.subtitle' : 'bugReport.issueSubtitle')}</p>
           </div>
           <button type="button" className={ICON_BUTTON_CLASS} onClick={close} aria-label={t('bugReport.close')} title={t('bugReport.close')}>
             <XMarkIcon className="h-4 w-4" aria-hidden="true" />
@@ -201,7 +217,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div>
+          {byMail && <div>
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="line" size="sm" onClick={() => fileInput.current?.click()} disabled={files.length >= MAX_FILES}>
                 <PaperClipIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -230,24 +246,27 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
                 ))}
               </ul>
             )}
-          </div>
+          </div>}
 
-          <label className="flex items-start gap-2 text-sm text-text-primary">
+          {byMail && <label className="flex items-start gap-2 text-sm text-text-primary">
             <input type="checkbox" className="mt-0.5" checked={includeLogs} onChange={(event) => setIncludeLogs(event.target.checked)} />
             <span>
               {t('bugReport.includeLogs')}
               <span className="block text-xs text-text-tertiary">{t('bugReport.includeLogsHint')}</span>
             </span>
-          </label>
+          </label>}
+          {!byMail && <p className="text-xs text-text-tertiary">{t('bugReport.issueHint')}</p>}
 
           {error && <p role="alert" className="rounded-lg bg-state-error-bg px-3 py-2 text-xs text-state-error-fg">{error}</p>}
         </div>
 
         <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border-subtle px-5 py-3">
-          <span className="min-w-0 flex-1 text-xs text-text-tertiary">{t('bugReport.sendsFrom')}</span>
+          <span className="min-w-0 flex-1 text-xs text-text-tertiary">{t(byMail ? 'bugReport.sendsFrom' : 'bugReport.issueFrom')}</span>
           <Button variant="quiet" size="lg" onClick={close} disabled={busy}>{t('bugReport.cancel')}</Button>
           <Button variant="primary" size="lg" type="submit" disabled={busy}>
-            {busy ? t('bugReport.sending') : t('bugReport.send')}
+            {byMail
+              ? t(busy ? 'bugReport.sending' : 'bugReport.send')
+              : t(busy ? 'bugReport.opening' : 'bugReport.openIssue')}
           </Button>
         </footer>
       </form>

@@ -103,7 +103,7 @@
       },
       "bugReport": {
         "label": "Hata bildirimi",
-        "text": "Gönderdiğiniz bildirim kendi Outlook hesabınızdan AI Bridge geliştiricisine e-postayla gider ve Gönderilmiş Öğeler'de kalır; siz çıkarmadıkça logların sonu da eklenir."
+        "text": "Bildirim, tarayıcınızda GitHub'da herkese açık bir kayıt olarak açılır; içinde yazdıklarınız, uygulamanın sürümü, sisteminiz ve web görünümü bulunur, kaydı orada siz oluşturursunuz. Bir kuruma özel derleme ise bildirimi kendi Outlook hesabınızdan kurumun adresine e-postayla gönderir; siz çıkarmadıkça logların sonu da eklenir."
       },
       "updates": {
         "label": "Güncellemeler",

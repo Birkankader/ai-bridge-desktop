@@ -1,6 +1,9 @@
-//! Bug reports by mail: what the form in the window sends (`SEND_BUG_REPORT`) becomes one mail to
+//! Bug reports: what the form in the window sends (`SEND_BUG_REPORT`) becomes one mail to
 //! [`RECIPIENT`], sent from the user's own Outlook account, with the app's version, the system and
 //! the ends of the logs attached when the user leaves that on.
+//!
+//! A build made for no organization has no address. There the same form becomes a public issue on
+//! GitHub that waits in the user's browser, filled in, for them to create ([`issue`]).
 //!
 //! The mail goes out the way the team's `pr-watch` scripts send theirs: through Outlook's COM
 //! object (`Outlook.Application`), so it leaves from the account the user is signed in to, with no
@@ -10,6 +13,7 @@
 //! system's temp directory that is removed when the send ends; the log says only that a report was
 //! sent, or why not.
 
+pub mod issue;
 pub mod outlook;
 
 use async_trait::async_trait;
@@ -17,19 +21,34 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 /// Where every report goes: the address of the organization the build is made for
-/// ([`crate::organization::BUG_REPORT_TO`]). Empty in a build for no organization, which sends
-/// nothing ([`recipient`]).
+/// ([`crate::organization::BUG_REPORT_TO`]). Empty in a build for no organization, whose reports
+/// become issues on GitHub ([`Target::of`]).
 pub const RECIPIENT: &str = crate::organization::BUG_REPORT_TO;
 
-/// The address a report goes to, or why none can: a build with no address ([`Reason::NoRecipient`]).
-pub fn recipient(address: &'static str) -> Result<&'static str, Failure> {
-    if address.trim().is_empty() {
-        Err(Failure::new(
-            Reason::NoRecipient,
-            "this build was made without an address for bug reports",
-        ))
-    } else {
-        Ok(address)
+/// Where the reports of a build go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    /// By mail to the build's address.
+    Mail,
+    /// To an issue on GitHub the user creates in their browser.
+    Issue,
+}
+
+impl Target {
+    /// By mail when the build has an address.
+    pub fn of(address: &str) -> Self {
+        if address.trim().is_empty() {
+            Self::Issue
+        } else {
+            Self::Mail
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Mail => "mail",
+            Self::Issue => "issue",
+        }
     }
 }
 
@@ -62,8 +81,8 @@ pub enum Reason {
     NoOutlook,
     /// Outlook was there but did not send: its own words are the detail.
     Outlook,
-    /// The build has no address to send reports to ([`RECIPIENT`] is empty).
-    NoRecipient,
+    /// The browser that shows the issue could not be started.
+    NoBrowser,
 }
 
 impl Reason {
@@ -74,7 +93,7 @@ impl Reason {
             Self::Unsupported => "unsupported",
             Self::NoOutlook => "noOutlook",
             Self::Outlook => "outlook",
-            Self::NoRecipient => "noRecipient",
+            Self::NoBrowser => "noBrowser",
         }
     }
 }

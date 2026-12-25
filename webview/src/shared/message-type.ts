@@ -297,12 +297,19 @@ export enum MessageType {
   /** Read the app/host version info. */
   GET_VERSION = 'GET_VERSION',
   /**
-   * Mail a bug report from the form behind the rail's bug button: { title, description, steps?,
-   * severity: 'low' | 'medium' | 'high', reporter, includeLogs, language: 'tr' | 'en',
-   * context?: { route?, sessionId?, workingDir? }, attachments?: [{ name, type, data (base64) }] }.
-   * The recipients and the mail server come from the global settings only.
-   * inbound webview→host; ACK `{ status: 'ok', recipients }` or `{ status: 'error', reason, detail }`,
-   * reason one of notConfigured, invalidSetting, invalid, unreachable, tls, rejected, tooLarge.
+   * Where this build's bug reports go: by mail to the address it was made with, or to an issue on
+   * GitHub when it has none. inbound webview→host; ACK `{ status: 'ok', target: 'mail' | 'issue' }`.
+   */
+  GET_BUG_REPORT_TARGET = 'GET_BUG_REPORT_TARGET',
+  /**
+   * Send the bug report form: { title, description, steps?, severity: 'low' | 'medium' | 'high',
+   * includeLogs, language: 'tr' | 'en', context?: { route?, sessionId?, workingDir? },
+   * attachments?: [{ name, type, data (base64) }] }. It goes by mail from the user's Outlook, or
+   * opens in the browser as a filled-in GitHub issue without the context, the files and the logs.
+   * inbound webview→host; ACK `{ status: 'ok', target: 'mail', to, queued }`,
+   * `{ status: 'ok', target: 'issue', text }` (`text`: the whole report when it was too long for the
+   * page, else null) or `{ status: 'error', reason, detail }`, reason one of invalid, tooLarge,
+   * unsupported, noOutlook, outlook, noBrowser.
    */
   SEND_BUG_REPORT = 'SEND_BUG_REPORT',
   /** Detect the CLI install method + query npm for available versions (stable/latest). inbound webview→backend */

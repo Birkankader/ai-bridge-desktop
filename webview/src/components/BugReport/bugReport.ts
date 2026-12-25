@@ -58,15 +58,22 @@ export function formatSize(bytes: number): string {
 }
 
 /** Why the core did not send a report: the reasons the form has words for. */
-export type BugReportFailure = 'invalid' | 'tooLarge' | 'unsupported' | 'noOutlook' | 'outlook' | 'noRecipient';
+export type BugReportFailure = 'invalid' | 'tooLarge' | 'unsupported' | 'noOutlook' | 'outlook' | 'noBrowser';
 
 /**
- * The core's answer. `to` is where the report went (the core holds the one recipient); `queued`
- * means it still waits in the Outbox of an Outlook that was not running, and goes when Outlook next
- * runs.
+ * Where this build's reports go: by mail to the address it was made with, or, in a build with none
+ * (every published release), to an issue on GitHub that opens filled in in the user's browser.
+ */
+export type BugReportTarget = 'mail' | 'issue';
+
+/**
+ * The core's answer. For a mail, `to` is where the report went (the core holds the one recipient)
+ * and `queued` means it still waits in the Outbox of an Outlook that was not running, and goes when
+ * Outlook next runs. For an issue, `text` is the whole report when it was too long for the page.
  */
 export type BugReportAnswer =
-  | { status: 'ok'; to: string; queued?: boolean }
+  | { status: 'ok'; target: 'mail'; to: string; queued?: boolean }
+  | { status: 'ok'; target: 'issue'; text: string | null }
   | { status: 'error'; reason: BugReportFailure; detail?: string };
 
 /** The chat the window shows, from its path (`/sessions/<id>`); none for a new chat or a page. */

@@ -792,7 +792,8 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::AUTHENTICATE_NATIVE_MCP_SERVER,
             MessageType::SIGN_IN_NATIVE_PROVIDER,
             // Outlook sends the report, and it can stop to ask on the desktop (its account
-            // setup, its prompt about a program sending mail).
+            // setup, its prompt about a program sending mail); without an address for reports the
+            // computer's browser opens.
             MessageType::SEND_BUG_REPORT,
         ],
         "desktop",

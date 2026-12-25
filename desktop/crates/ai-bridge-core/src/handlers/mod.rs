@@ -660,6 +660,10 @@ pub fn register_all(router: &mut Router) {
         )
         // about
         .register(MessageType::GET_VERSION, version::get_version)
+        .register(
+            MessageType::GET_BUG_REPORT_TARGET,
+            bug_report::get_bug_report_target,
+        )
         .register(MessageType::SEND_BUG_REPORT, bug_report::send_bug_report)
         // updating the CLI, and whether the account can still select Fable
         .register(

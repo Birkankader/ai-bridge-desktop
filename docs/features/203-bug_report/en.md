@@ -1,13 +1,31 @@
-# Report a bug by mail
+# Report a bug
 
-A bug button at the foot of the session rail opens a short form. What is filled in there goes by mail
-from your own Outlook account to the address the build was made with (`AI_BRIDGE_ORG_BUG_REPORT_TO`,
-see "Organization builds" in `AGENTS.md`), with the app's version, the system and, unless left out,
-the end of the app's logs. There is nothing to set up: no address to type, no mail server, no
-setting. Nothing goes to a ticket system or to the original project. A build made without an
-address sends nothing and says so; report the problem on the project's issue tracker instead.
+A bug button at the foot of the session rail opens a short form. Where it goes depends on the build:
 
-Last updated 2026-11-27.
+- **The published app** opens the report as a filled-in issue on
+  [GitHub](https://github.com/Birkankader/ai-bridge-desktop/issues) in your browser.
+- **A build made for an organization** (`AI_BRIDGE_ORG_BUG_REPORT_TO`, see "Organization builds" in
+  `AGENTS.md`) sends it by mail from your own Outlook account to that organization's address.
+
+There is nothing to set up in either: no address to type, no mail server, no setting.
+
+Last updated 2026-12-25.
+
+## On GitHub
+
+1. Click the **bug** beside your name at the foot of the rail, or choose **Report a bug** in the
+   command palette (Ctrl+K).
+2. Fill in **Title** and **What happened?**; **Steps to reproduce** is optional. Pick a **Severity**.
+3. **Continue on GitHub** opens a new issue in your browser with all of it filled in. Read it, paste
+   screenshots into it if you have any, and create it there. You need a GitHub account.
+
+An issue is public. It holds what you wrote, the app's version, the operating system and the web view.
+The chat, its folder, the page you were on and the logs are left out.
+
+An address can carry about 2,000 characters. When the report is longer, the page that opens says so
+and the form offers **Copy the report**: paste it over the text on the page.
+
+The rest of this page is about a build that sends reports by mail.
 
 ## What it needs
 
@@ -36,8 +54,8 @@ you, and Outlook keeps it in **Sent Items**. When Outlook was closed and the mai
 **Outbox**; it goes the next time Outlook is open and connected.
 
 The bug button is not shown on a [paired device](../116-access_from_another_device/en.md): Outlook
-on the computer sends the report and can stop there to ask something, where nobody on the phone
-would see it.
+or the browser on the computer takes the report and can stop there to ask something, where nobody on
+the phone would see it.
 
 ## What the mail holds
 
@@ -60,6 +78,8 @@ would see it.
 
 ## How it works
 
+- The form asks the core with `GET_BUG_REPORT_TARGET` where reports go. Without an address,
+  `bug_report/issue.rs` builds the address of the issue page and the Host opens it.
 - The window sends `SEND_BUG_REPORT` with the form; the core (`ai-bridge-core::bug_report`) checks
   it, builds the subject and the text, and hands the mail to the `Mailer` of the services. The
   recipient is the constant `bug_report::RECIPIENT`; nothing is read from the settings, so no

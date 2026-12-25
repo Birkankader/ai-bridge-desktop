@@ -143,6 +143,7 @@
     "button": "Hata bildir",
     "title": "Hata bildir",
     "subtitle": "Rapor, kendi Outlook hesabınızdan e-postayla gider.",
+    "issueSubtitle": "Rapor, tarayıcınızda GitHub'da yeni bir kayıt olarak açılır.",
     "fields": {
       "title": "Başlık",
       "titlePlaceholder": "Kısaca ne bozuk?",
@@ -169,10 +170,19 @@
     "includeLogs": "Uygulama loglarını ekle",
     "includeLogsHint": "desktop.log ve webview.log dosyalarının son 256 KiB'ı. Sohbet içerikleri ve dosya yolları bulunabilir.",
     "sendsFrom": "Outlook raporu sizin hesabınızdan gönderir ve Gönderilmiş Öğeler'de saklar.",
+    "issueHint": "Kayıtlar herkese açıktır: parola ve özel bilgi yazmayın. Ekran görüntülerini açılan sayfaya yapıştırabilirsiniz.",
+    "issueFrom": "GitHub hesabı gerekir.",
     "cancel": "Vazgeç",
     "send": "Gönder",
     "sending": "Gönderiliyor…",
+    "openIssue": "GitHub'da devam et",
+    "opening": "Açılıyor…",
     "close": "Kapat",
+    "openedTitle": "GitHub'da tamamlayın",
+    "openedBody": "Raporunuz, tarayıcınızda açılan sayfada dolu olarak duruyor. Göndermek için kaydı orada oluşturun.",
+    "openedLongBody": "Raporunuz, tarayıcınızda açılan sayfaya sığmayacak kadar uzun. Kopyalayıp oradaki yazının yerine yapıştırın, sonra kaydı oluşturun.",
+    "copyReport": "Raporu kopyala",
+    "copied": "Kopyalandı",
     "sentTitle": "Rapor gönderildi",
     "sentBody": "Teşekkürler. Outlook raporu {{to}} adresine gönderdi.",
     "sentQueuedBody": "Teşekkürler. Rapor Outlook'un Giden Kutusu'nda bekliyor; Outlook açık ve bağlı olduğunda {{to}} adresine gidecek.",
@@ -182,7 +192,7 @@
       "unsupported": "Rapor yalnızca Windows'ta, Outlook ile gönderilebilir.",
       "noOutlook": "Windows için Outlook (klasik) yüklü değil. Yeni Outlook başka uygulamalar adına posta gönderemez.",
       "outlook": "Outlook raporu göndermedi. Posta hesabınızın Outlook'ta kurulu olduğundan emin olup yeniden deneyin.",
-      "noRecipient": "Bu sürümde hata raporları için bir adres yok. Lütfen sorunu projenin hata takip sayfasında bildirin.",
+      "noBrowser": "Tarayıcınız açılamadı. Sorunu github.com/Birkankader/ai-bridge-desktop/issues adresinde bildirebilirsiniz.",
       "unknown": "Rapor gönderilemedi."
     }
   }

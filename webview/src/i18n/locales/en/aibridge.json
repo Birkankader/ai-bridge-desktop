@@ -103,7 +103,7 @@
       },
       "bugReport": {
         "label": "Bug report",
-        "text": "A report you send goes by mail from your own Outlook account to the AI Bridge developer and stays in your Sent Items, with the end of the logs unless you leave them out."
+        "text": "A report opens in your browser as a public issue on GitHub, with what you wrote, the app's version, your system and the web view, and you create it there. A build made for an organization mails it from your own Outlook account to that organization's address instead, with the end of the logs unless you leave them out."
       },
       "updates": {
         "label": "Updates",

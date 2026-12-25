@@ -28,13 +28,72 @@ fn environment() -> Environment {
 }
 
 #[test]
-fn a_build_without_an_address_has_no_recipient() {
-    assert_eq!(recipient(RECIPIENT), Ok(RECIPIENT));
+fn a_build_with_an_address_mails_and_one_without_opens_an_issue() {
+    assert_eq!(Target::of(RECIPIENT), Target::Mail);
     for empty in ["", "  "] {
-        let failure = recipient(empty).unwrap_err();
-        assert_eq!(failure.reason, Reason::NoRecipient);
-        assert_eq!(failure.reason.as_str(), "noRecipient");
+        assert_eq!(Target::of(empty), Target::Issue);
     }
+}
+
+/// The title and the text an issue address carries, as GitHub reads them.
+fn read_issue(address: &str) -> (String, String) {
+    let url = url::Url::parse(address).unwrap();
+    assert_eq!(url.host_str(), Some("github.com"));
+    assert_eq!(url.path(), "/Birkankader/ai-bridge-desktop/issues/new");
+    let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
+    let keys: Vec<&str> = pairs.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(keys, ["title", "body"]);
+    (pairs[0].1.clone(), pairs[1].1.clone())
+}
+
+#[test]
+fn an_issue_holds_what_was_written_and_the_app_and_nothing_private() {
+    let mut payload = report_payload();
+    payload["context"]["sessionId"] = json!("chat-42");
+    payload["includeLogs"] = json!(true);
+    let report = parse_report(&object(payload)).unwrap();
+    let issue = issue::issue(&report, &environment());
+    let (title, body) = read_issue(&issue.url);
+    assert_eq!(title, "Kaydet düğmesi çalışmıyor");
+    assert_eq!(
+        body,
+        "**Önem:** Yüksek\n\n\
+         ### Ne oldu?\n\nAyarlar'da Kaydet'e basınca bir şey olmuyor.\n\n\
+         ### Nasıl tekrarlanır?\n\n1. Ayarlar'ı açın\n2. Kaydet'e basın\n\n\
+         ### Ortam\n\n\
+         - Sürüm: 0.54.0\n\
+         - İşletim sistemi: Windows 11 Pro (10.0.26300)\n\
+         - Web görünümü: WebView2 142\n"
+    );
+    // An issue is public: no chat, folder, page, file or log goes into it.
+    for private in ["chat-42", "Projects", "/settings/about", "ekran.png", "log"] {
+        assert!(!body.contains(private), "{private}");
+    }
+    assert_eq!(issue.text, None);
+}
+
+#[test]
+fn an_issue_too_long_for_an_address_asks_for_the_copied_report() {
+    let mut payload = report_payload();
+    payload["title"] = json!("ğ".repeat(200));
+    payload["description"] = json!("Şöyle oldu. ".repeat(400).trim());
+    let report = parse_report(&object(payload.clone())).unwrap();
+    let long = issue::issue(&report, &environment());
+    assert!(long.url.len() <= issue::MAX_URL_CHARS, "{}", long.url.len());
+    let (title, body) = read_issue(&long.url);
+    assert_eq!(title, "ğ".repeat(200));
+    assert!(body.contains("Raporu kopyala"), "{body}");
+    let text = long.text.unwrap();
+    assert!(text.contains(report.description.as_str()));
+    assert!(text.contains("- Sürüm: 0.54.0"));
+
+    // A title of nothing but wide characters is cut between two of them.
+    payload["title"] = json!("🐛".repeat(200));
+    let report = parse_report(&object(payload)).unwrap();
+    let wide = issue::issue(&report, &environment());
+    assert!(wide.url.len() <= issue::MAX_URL_CHARS, "{}", wide.url.len());
+    let (title, _) = read_issue(&wide.url);
+    assert!(title.ends_with('…') && title.starts_with("🐛🐛"), "{title}");
 }
 
 #[test]

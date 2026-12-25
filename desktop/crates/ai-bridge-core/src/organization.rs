@@ -78,7 +78,8 @@ pub const OFFICE_URL: &str = given(option_env!("AI_BRIDGE_ORG_OFFICE_URL"));
 #[cfg(test)]
 pub const OFFICE_URL: &str = "";
 
-/// Where every bug report goes (`AI_BRIDGE_ORG_BUG_REPORT_TO`); empty when the build has no address.
+/// Where every bug report goes (`AI_BRIDGE_ORG_BUG_REPORT_TO`); empty when the build has no address
+/// and its reports become issues on GitHub (`bug_report::issue`).
 #[cfg(not(test))]
 pub const BUG_REPORT_TO: &str = given(option_env!("AI_BRIDGE_ORG_BUG_REPORT_TO"));
 #[cfg(test)]
