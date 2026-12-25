@@ -2,7 +2,7 @@
 # Tests of scripts/release-office-server.sh (`office-server-release`) and of the installer it publishes,
 # scripts/office-server/install.sh, against temporary git repositories standing in for this one and a
 # stand-in for GitHub (release_desktop_gh and release_desktop_fetch are replaced by functions that keep
-# releases in a temporary folder). The build and the source zip are replaced too, so nothing here
+# releases in a temporary folder). The build is replaced too, so nothing here
 # builds, needs Docker or the network, and nothing reaches GitHub. The installer itself installs only
 # on x86-64 Linux; here it is checked for what it does before that. Run: bash ./scripts/build.sh script-test
 #
@@ -38,7 +38,7 @@ git_quiet() { git -c user.name=test -c user.email=test@example.invalid -c commit
 INSTALLER_SOURCE="$REPO/$OFFICE_RELEASE_INSTALLER_SOURCE"
 FAKE_VERSION="0.81.0"
 
-# A repository standing in for this one: the installer, and nothing untracked.
+# A repository standing in for this one: the installer, all of it committed.
 new_root() {
   local root="$TMP/root-$1"
   mkdir -p "$root/scripts/office-server"
@@ -58,17 +58,15 @@ fake_program() {
   printf 'the office server, ai-bridge-office-server %s\n' "$2" >> "$1"
 }
 
-# The stand-ins for the build and the source zip; each writes a line into $TMP/calls. FAKE_BUILT=0 leaves
-# no program; FAKE_BUILT_VERSION is the version the program carries.
+# The stand-in for the build; it writes a line into $TMP/calls. FAKE_BUILT=0 leaves no program;
+# FAKE_BUILT_VERSION is the version the program carries; FAKE_BUILD_COMMITS=1 commits to the checkout
+# meanwhile, as another session would.
 office_release_build() {
   echo build >> "$TMP/calls"
   if [[ "${FAKE_BUILT:-1}" == 1 ]]; then
     fake_program "$1/$OFFICE_RELEASE_BUILT" "${FAKE_BUILT_VERSION:-$FAKE_VERSION}"
   fi
-}
-office_release_source_zip() {
-  echo zip >> "$TMP/calls"
-  echo "zip bytes" > "$2"
+  if [[ "${FAKE_BUILD_COMMITS:-0}" == 1 ]]; then git_quiet -C "$1" commit --allow-empty -m meanwhile; fi
 }
 
 # ─── A stand-in for GitHub ──────────────────────────────────────────────────
@@ -80,10 +78,15 @@ office_release_source_zip() {
 #                       tag's commit), move (move a tag)
 #   GH_TAMPER           a file name whose bytes GitHub stores changed
 #   GH_LATEST_ANYWAY=1  `release edit --latest=false` makes the release Latest all the same
+#   GH_SOURCE_STATUS    how the source commit compares with main of the source repository (identical,
+#                       behind, ahead, diverged), or "missing": GitHub does not know the commit
+#   GH_SOURCE_PRIVATE=1 its page does not open without an account
 GH_STORE=""
 GH_FAIL_ON=""
 GH_TAMPER=""
 GH_LATEST_ANYWAY=""
+GH_SOURCE_STATUS="identical"
+GH_SOURCE_PRIVATE=""
 RELEASE_DESKTOP_READBACK_TRIES=2
 RELEASE_DESKTOP_READBACK_WAIT=0
 GH_FIRST_COMMIT="$(printf '%040d' 1)"
@@ -174,6 +177,10 @@ gh_fake_api() {
   local repo="repos/$RELEASE_DESKTOP_REPO" all="$*" head sha message tag dir n
   head="$(gh_head)"
   case "$all" in
+    "repos/$OFFICE_RELEASE_SOURCE_REPO/compare/main..."*" --jq .status")
+      if [[ "$GH_SOURCE_STATUS" == missing ]]; then echo "HTTP 404: Not Found (fake)" >&2; return 1; fi
+      echo "$GH_SOURCE_STATUS"
+      ;;
     "$repo --jq .default_branch") echo main ;;
     "$repo/commits/main --jq .sha + \" \" + .commit.tree.sha") echo "$head $GH_TREE" ;;
     "-X POST $repo/git/commits -f message=Release "*" -f tree=$GH_TREE -f parents[]=$head --jq .sha")
@@ -309,6 +316,10 @@ gh_fake_delete() { # <tag> --repo R --yes
 release_desktop_fetch() {
   local path="${1#"$RELEASE_DESKTOP_BASE_URL"/}" dir="" name="" rest
   echo "fetch $1" >> "$GH_STORE/log"
+  if [[ "$1" == "$OFFICE_RELEASE_SOURCE_URL/tree/"* && "$GH_SOURCE_PRIVATE" != 1 ]]; then
+    echo "the page of the commit" > "$2"
+    return 0
+  fi
   case "$path" in
     latest/download/*)
       name="${path#latest/download/}"
@@ -328,7 +339,7 @@ release_desktop_fetch() {
 }
 
 # run_office <root> [args...]: a run as build.sh makes it, under `set -e`, in a subshell. Output in $OUT,
-# status in $STATUS, the builds in $BUILD_CALLS and $ZIP_CALLS.
+# status in $STATUS, the builds in $BUILD_CALLS.
 run_office() {
   local root="$1"
   shift
@@ -340,7 +351,6 @@ run_office() {
   STATUS=$?
   OUT="$(cat "$TMP/run.out")"
   BUILD_CALLS="$(grep -c '^build$' "$TMP/calls")"
-  ZIP_CALLS="$(grep -c '^zip$' "$TMP/calls")"
 }
 
 PROGRAM_NAME="ai-bridge-office-server-$FAKE_VERSION-linux-x64"
@@ -452,14 +462,21 @@ run_office "$ROOT_A"
 FOLDER="$ROOT_A/dist/office-server-$FAKE_VERSION"
 check "a prepare run succeeds" test "$STATUS" -eq 0
 check "... building once" test "$BUILD_CALLS" -eq 1
-check "... and packing the source once" test "$ZIP_CALLS" -eq 1
 check "the folder holds exactly the four files" \
   test "$(cd "$FOLDER" && ls -A | LC_ALL=C sort)" = "$(office_release_files "$FAKE_VERSION")"
 check "the program is the built one" cmp -s "$FOLDER/$PROGRAM_NAME" "$ROOT_A/$OFFICE_RELEASE_BUILT"
 check "the .sha256 is its hash and name, as sha256sum -c reads it" \
   test "$(cat "$FOLDER/$PROGRAM_NAME.sha256")" = "$(office_release_sha256 "$FOLDER/$PROGRAM_NAME")  $PROGRAM_NAME"
 check "the installer installs the version" grep -qx "OFFICE_VERSION=\"$FAKE_VERSION\"" "$FOLDER/$OFFICE_RELEASE_INSTALLER"
-check "the source zip is there" test -s "$FOLDER/ai-bridge-office-server-$FAKE_VERSION-source.zip"
+SOURCE_NAME="ai-bridge-office-server-$FAKE_VERSION-source.txt"
+ROOT_A_HEAD="$(git -C "$ROOT_A" rev-parse HEAD)"
+check "the source file links to the commit it was built from" \
+  grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/tree/$ROOT_A_HEAD" "$FOLDER/$SOURCE_NAME"
+check "... and to its download" grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/archive/$ROOT_A_HEAD.zip" "$FOLDER/$SOURCE_NAME"
+check "... names the licence" grep -q "GNU Affero General Public License, version 3" "$FOLDER/$SOURCE_NAME"
+check "... and is read back as that commit" test "$(office_release_source_commit "$FOLDER/$SOURCE_NAME" "$FAKE_VERSION")" = "$ROOT_A_HEAD"
+check "no source is packed" test -z "$(find "$ROOT_A/dist" -name '*.zip')"
+check "it says where the source is" contains "$OUT" "/tree/$ROOT_A_HEAD"
 check "nothing was uploaded" test "$(grep -c '^gh release' "$GH_STORE/log")" -eq 0
 check "it says how to publish" contains "$OUT" "office-server-release --publish"
 check "an app release of the same version is no obstacle" not_contains "$OUT" "already has"
@@ -479,7 +496,36 @@ ROOT_B="$(new_root untracked)"
 new_github untracked
 echo "stray" > "$ROOT_B/stray.txt"
 run_office "$ROOT_B"
-expect_prepare_refused "an untracked file" "This repository has untracked files"
+expect_prepare_refused "an untracked file" "changes that are not committed"
+check "... naming it" contains "$OUT" "stray.txt"
+
+ROOT_B="$(new_root changed)"
+new_github changed
+echo "# changed" >> "$ROOT_B/$OFFICE_RELEASE_INSTALLER_SOURCE"
+run_office "$ROOT_B"
+expect_prepare_refused "a changed file" "changes that are not committed"
+
+ROOT_B="$(new_root not-pushed)"
+for GH_SOURCE_STATUS in missing ahead diverged; do
+  new_github "not-pushed-$GH_SOURCE_STATUS"
+  run_office "$ROOT_B"
+  expect_prepare_refused "a commit that is not on the public main ($GH_SOURCE_STATUS)" "Push it there first"
+done
+GH_SOURCE_STATUS="identical"
+
+ROOT_B="$(new_root private-source)"
+new_github private-source
+GH_SOURCE_PRIVATE=1
+run_office "$ROOT_B"
+GH_SOURCE_PRIVATE=""
+expect_prepare_refused "a source that needs an account" "does not open without an account"
+
+ROOT_B="$(new_root older-commit)"
+new_github older-commit
+GH_SOURCE_STATUS="behind"
+run_office "$ROOT_B"
+GH_SOURCE_STATUS="identical"
+check "an older commit of main is public too" test "$STATUS" -eq 0
 
 ROOT_B="$(new_root exists)"
 new_github exists
@@ -516,7 +562,12 @@ new_github other-version
 FAKE_BUILT_VERSION=0.79.0 run_office "$ROOT_B"
 check "a program of another version is refused" test "$STATUS" -ne 0
 check "... saying so" contains "$OUT" "is not an x86-64 Linux program of version $FAKE_VERSION"
-check "... and packs no source" test "$ZIP_CALLS" -eq 0
+ROOT_B="$(new_root moved)"
+new_github moved
+FAKE_BUILD_COMMITS=1 run_office "$ROOT_B"
+check "a checkout that moved during the build is refused" test "$STATUS" -ne 0
+check "... saying so" contains "$OUT" "while the program was built"
+check "... and does not call the release prepared" not_contains "$OUT" "Prepared the office server"
 
 # ─── Publish ────────────────────────────────────────────────────────────────
 
@@ -548,6 +599,7 @@ check "... holding exactly the four files" \
 check "... the program byte for byte" cmp -s "$RELEASE/assets/$PROGRAM_NAME" "$P_FOLDER/$PROGRAM_NAME"
 check "... titled with the version" test "$(cat "$RELEASE/title")" = "AI Bridge office server $FAKE_VERSION"
 check "... with the install command in its notes" grep -qF "curl -fsSL $OFFICE_RELEASE_INSTALLER_URL | bash" "$RELEASE/notes"
+check "... and the link to its source" grep -qF "$OFFICE_RELEASE_SOURCE_URL/tree/$(git -C "$P_ROOT" rev-parse HEAD)" "$RELEASE/notes"
 check "the app's release is still Latest" test "$(cat "$GH_STORE/latest")" = "$APP_LATEST"
 check "release $OFFICE_RELEASE_INSTALLER_TAG exists" test -n "$INSTALLER_RELEASE"
 check "... a published prerelease" test "$(cat "$INSTALLER_RELEASE/draft") $(cat "$INSTALLER_RELEASE/prerelease")" = "false true"
@@ -630,6 +682,19 @@ sed -i 's/$/\r/' "$P_FOLDER/$OFFICE_RELEASE_INSTALLER"
 : > "$GH_STORE/log"
 run_office "$P_ROOT" --publish
 expect_publish_refused "an installer with CRLF line endings" "CRLF line endings"
+
+prepared changed-source
+sed -i 's|/tree/[0-9a-f]*|/tree/0000000000000000000000000000000000000000|' "$P_FOLDER/$SOURCE_NAME"
+: > "$GH_STORE/log"
+run_office "$P_ROOT" --publish
+expect_publish_refused "a source file changed after the prepare run" "is not the link to the source"
+
+prepared source-gone
+: > "$GH_STORE/log"
+GH_SOURCE_STATUS="missing"
+run_office "$P_ROOT" --publish
+GH_SOURCE_STATUS="identical"
+expect_publish_refused "a source commit that is not public any more" "Push it there first"
 
 prepared not-prerelease
 gh_seed "$TAG" false false

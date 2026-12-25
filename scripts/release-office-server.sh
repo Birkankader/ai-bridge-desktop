@@ -8,8 +8,10 @@
 # What goes where, in the releases repository of the app (RELEASE_DESKTOP_REPO, public):
 #
 #   office-server-v<ver>   one prerelease a version: ai-bridge-office-server-<ver>-linux-x64 (the static
-#                          program), its .sha256, ai-bridge-office-server-<ver>-source.zip (the AGPL
-#                          corresponding source) and install-office-server.sh, which installs <ver>.
+#                          program), its .sha256, ai-bridge-office-server-<ver>-source.txt (where its
+#                          AGPL corresponding source is: the commit it was built from, in the public
+#                          repository OFFICE_RELEASE_SOURCE_REPO) and install-office-server.sh, which
+#                          installs <ver>.
 #   office-server          a prerelease that holds only install-office-server.sh, the newest one: the
 #                          address the install command names. Every publish replaces it.
 #
@@ -22,7 +24,7 @@
 # Two runs, with the user's review between them, as release-desktop:
 #
 #   office-server-release            PREPARE: the program (office-server-build, in Docker), its .sha256,
-#                                    the installer with the version written in, and the source zip, into
+#                                    the installer with the version written in, and the link to the source, into
 #                                    dist/office-server-<ver>/. Nothing is uploaded.
 #   office-server-release --publish  PUBLISH exactly what that folder holds: release office-server-v<ver>
 #                                    as a draft, every file read back and compared, then published, then
@@ -37,6 +39,10 @@ OFFICE_RELEASE_INSTALLER_TAG="office-server"
 OFFICE_RELEASE_INSTALLER="install-office-server.sh"
 OFFICE_RELEASE_INSTALLER_SOURCE="scripts/office-server/install.sh"
 OFFICE_RELEASE_INSTALLER_URL="$RELEASE_DESKTOP_BASE_URL/download/$OFFICE_RELEASE_INSTALLER_TAG/$OFFICE_RELEASE_INSTALLER"
+# The public repository the source link names, and the branch its commits are on.
+OFFICE_RELEASE_SOURCE_REPO="Birkankader/ai-bridge-desktop"
+OFFICE_RELEASE_SOURCE_BRANCH="main"
+OFFICE_RELEASE_SOURCE_URL="https://github.com/$OFFICE_RELEASE_SOURCE_REPO"
 # Where office-server-build leaves the program.
 OFFICE_RELEASE_BUILT="desktop/target/office-server-linux/ai-bridge-office-server"
 
@@ -47,14 +53,14 @@ office_release_usage() {
 
 office_release_dir() { echo "$1/dist/office-server-$2"; }
 office_release_program() { echo "ai-bridge-office-server-$1-linux-x64"; }
-office_release_zip() { echo "ai-bridge-office-server-$1-source.zip"; }
+office_release_source() { echo "ai-bridge-office-server-$1-source.txt"; }
 office_release_asset_url() { echo "$RELEASE_DESKTOP_BASE_URL/download/$OFFICE_RELEASE_TAG_PREFIX$1/$2"; }
 
 # The names of the files a prepared folder holds, sorted, one a line.
 office_release_files() {
   local program
   program="$(office_release_program "$1")"
-  printf '%s\n' "$program" "$program.sha256" "$(office_release_zip "$1")" "$OFFICE_RELEASE_INSTALLER" | LC_ALL=C sort
+  printf '%s\n' "$program" "$program.sha256" "$(office_release_source "$1")" "$OFFICE_RELEASE_INSTALLER" | LC_ALL=C sort
 }
 
 # office_release_build <root>: the static Linux program, in <root>/$OFFICE_RELEASE_BUILT.
@@ -62,9 +68,70 @@ office_release_build() {
   bash "$1/scripts/build.sh" office-server-build
 }
 
-# office_release_source_zip <root> <zip>: the corresponding source of this checkout, as <zip>.
-office_release_source_zip() {
-  bash "$1/scripts/build.sh" source-zip "$2"
+# office_release_source_text <version> <commit>: the file that says where the corresponding source is. A
+# link to the exact commit is enough (AGPL section 6d), and it can hold nothing git ignores: the server is
+# compiled from tracked files alone, nothing of desktop/organization/ among them.
+office_release_source_text() {
+  cat <<SOURCE
+The AI Bridge office server $1 is free software under the GNU Affero General Public License, version 3.
+
+Its corresponding source is the commit it was built from:
+
+    $OFFICE_RELEASE_SOURCE_URL/tree/$2
+
+The same as a download:
+
+    $OFFICE_RELEASE_SOURCE_URL/archive/$2.zip
+
+The server is in desktop/crates/ai-bridge-office-server; it is built with Docker by:
+
+    bash ./scripts/build.sh office-server-build
+SOURCE
+}
+
+# office_release_source_commit <file> <version>: the commit <file> links to. Fails when the file is not,
+# byte for byte, the one a prepare run writes for that commit and version.
+office_release_source_commit() {
+  local commit
+  commit="$(grep -oE '/tree/[0-9a-f]{40}$' "$1" 2> /dev/null | head -1)"
+  commit="${commit#/tree/}"
+  if [[ -z "$commit" ]] || ! cmp -s "$1" <(office_release_source_text "$2" "$commit"); then
+    echo "${1##*/} is not the link to the source that a prepare run writes for $2." >&2
+    return 1
+  fi
+  echo "$commit"
+}
+
+# office_release_head <root>: the commit this checkout is, when it is exactly that commit: no changed and no
+# untracked file, or the link would name other source than what is built.
+office_release_head() {
+  local changed
+  changed="$(git -C "$1" status --porcelain)" || return 1
+  if [[ -n "$changed" ]]; then
+    echo "This repository has changes that are not committed. An office server is published with a link to the commit it was built from, so commit them (or put them away) first:" >&2
+    printf '%s\n' "$changed" | head -20 >&2
+    return 1
+  fi
+  git -C "$1" rev-parse HEAD
+}
+
+# office_release_check_source_public <commit>: the commit is on the public repository's main branch, so it
+# stays there, and its page opens without an account.
+office_release_check_source_public() {
+  local commit="$1" status page
+  # Compared with main: "identical" is its head, "behind" an older commit of it.
+  if ! status="$(release_desktop_gh api "repos/$OFFICE_RELEASE_SOURCE_REPO/compare/$OFFICE_RELEASE_SOURCE_BRANCH...$commit" --jq .status)" \
+    || [[ "${status//$'\r'/}" != identical && "${status//$'\r'/}" != behind ]]; then
+    echo "Commit $commit is not on the $OFFICE_RELEASE_SOURCE_BRANCH branch of $OFFICE_RELEASE_SOURCE_REPO, and the release links to it as the source. Push it there first." >&2
+    return 1
+  fi
+  page="$(mktemp)" || return 1
+  if ! release_desktop_fetch "$OFFICE_RELEASE_SOURCE_URL/tree/$commit" "$page" 2> /dev/null; then
+    rm -f "$page"
+    echo "$OFFICE_RELEASE_SOURCE_URL/tree/$commit does not open without an account, and it is the source the release links to. $OFFICE_RELEASE_SOURCE_REPO must be public." >&2
+    return 1
+  fi
+  rm -f "$page"
 }
 
 office_release_sha256() {
@@ -163,24 +230,20 @@ office_release() {
 
 # office_release_prepare <root> <version>, in this order; every check that can refuse comes before the
 # build, and nothing is uploaded:
-#   1. this repository has no untracked file the source zip would pick up;
+#   1. this checkout is exactly one commit (office_release_head), which the release links to as its source;
 #   2. the releases repository can be published to, has no release office-server-v<ver> yet and no newer
-#      office server;
-#   3. office-server-build, and the program it leaves is an x86-64 ELF of this version;
-#   4. the program, its .sha256, the installer that installs <ver> and the source zip, in
+#      office server, and the commit is public (office_release_check_source_public);
+#   3. office-server-build, the program it leaves is an x86-64 ELF of this version, and the checkout is
+#      still that commit;
+#   4. the program, its .sha256, the installer that installs <ver> and the link to the source, in
 #      dist/office-server-<ver>/, which is made anew.
 office_release_prepare() {
-  local root="$1" version="$2" folder program built untracked hash zip
+  local root="$1" version="$2" folder program built hash commit after
   folder="$(office_release_dir "$root" "$version")"
   program="$(office_release_program "$version")"
   built="$root/$OFFICE_RELEASE_BUILT"
 
-  untracked="$(git -C "$root" ls-files --others --exclude-standard)"
-  if [[ -n "$untracked" ]]; then
-    echo "This repository has untracked files. The source zip would include them; commit or remove them first:" >&2
-    printf '%s\n' "$untracked" | head -20 >&2
-    return 1
-  fi
+  commit="$(office_release_head "$root")" || return 1
 
   release_desktop_check_repository || return 1
   release_desktop_list_releases || return 1
@@ -193,6 +256,7 @@ office_release_prepare() {
     return 1
   fi
   office_release_check_not_older "$version" || return 1
+  office_release_check_source_public "$commit" || return 1
 
   rm -rf "$folder"
   mkdir -p "$folder"
@@ -207,19 +271,20 @@ office_release_prepare() {
     echo "$OFFICE_RELEASE_BUILT is not an x86-64 Linux program of version $version." >&2
     return 1
   fi
+  after="$(office_release_head "$root")" || return 1
+  if [[ "$after" != "$commit" ]]; then
+    echo "This checkout moved from $commit to $after while the program was built, so it is not known which of them it is. Prepare the office server again." >&2
+    return 1
+  fi
   cp "$built" "$folder/$program"
   hash="$(office_release_sha256 "$folder/$program")"
   printf '%s  %s\n' "$hash" "$program" > "$folder/$program.sha256"
   office_release_write_installer "$root" "$version" "$folder/$OFFICE_RELEASE_INSTALLER" || return 1
-  zip="$folder/$(office_release_zip "$version")"
-  office_release_source_zip "$root" "$zip" || return 1
-  if [[ ! -f "$zip" ]]; then
-    echo "source-zip left no ${zip##*/}." >&2
-    return 1
-  fi
+  office_release_source_text "$version" "$commit" > "$folder/$(office_release_source "$version")"
 
   echo "Prepared the office server $version in ${folder#"$root"/}/:"
   office_release_files "$version" | sed 's/^/  /'
+  echo "Its source: $OFFICE_RELEASE_SOURCE_URL/tree/$commit"
   echo "Nothing was uploaded. Review the files, then publish exactly these (no build) with:"
   echo "  bash ./scripts/build.sh office-server-release --publish"
   echo "Keep the folder as it is until then: the publish run checks these files and uploads them."
@@ -259,16 +324,17 @@ office_release_check_prepared() {
     echo "Prepare the office server again." >&2
     return 1
   }
-  if [[ ! -s "$folder/$(office_release_zip "$version")" ]]; then
-    echo "$(office_release_zip "$version") is empty. Prepare the office server again." >&2
+  office_release_source_commit "$folder/$(office_release_source "$version")" "$version" > /dev/null || {
+    echo "Prepare the office server again." >&2
     return 1
-  fi
+  }
 }
 
 # office_release_publish <root> <version>. In this order, and the first thing wrong refuses it:
 #   1. the folder holds what the prepare run left (office_release_check_prepared);
-#   2. the releases repository can be published to, no office server there is newer, and a release
-#      office-server-v<ver> that exists already is one prerelease;
+#   2. the releases repository can be published to, no office server there is newer, a release
+#      office-server-v<ver> that exists already is one prerelease, and the commit the source file links
+#      to is public;
 #   3. release office-server-v<ver> is made, a draft prerelease that only the owner sees, with the four
 #      files, its tag to be put on a commit of its own (release_desktop_dated_commit, so GitHub lists it
 #      by its date and not on the last page); one that exists is taken up as it is;
@@ -280,10 +346,11 @@ office_release_check_prepared() {
 #   7. the installer's address and the program's are read back as the installer and a user read them,
 #      and the app's update feed must still answer if it did before.
 office_release_publish() {
-  local root="$1" version="$2" folder tag scratch created=0 feed_before=0 target files=() name
+  local root="$1" version="$2" folder tag scratch created=0 feed_before=0 target files=() name commit
   office_release_check_prepared "$root" "$version" || return 1
   folder="$(office_release_dir "$root" "$version")"
   tag="$OFFICE_RELEASE_TAG_PREFIX$version"
+  commit="$(office_release_source_commit "$folder/$(office_release_source "$version")" "$version")" || return 1
   while IFS= read -r name; do files+=("$folder/$name"); done < <(office_release_files "$version")
 
   release_desktop_check_repository || return 1
@@ -298,6 +365,7 @@ office_release_publish() {
     echo "$RELEASE_DESKTOP_REPO already has a release $tag, $FOUND_STATE, and an office server is always a prerelease (one that is not can be Latest, and the app's update feed reads Latest). Put it right on GitHub, then publish again." >&2
     return 1
   fi
+  office_release_check_source_public "$commit" || return 1
 
   if ! scratch="$(mktemp -d)"; then
     echo "This run could not make a temp folder: check TMPDIR. Nothing was uploaded." >&2
@@ -312,7 +380,7 @@ office_release_publish() {
   # 3. The draft.
   if [[ "$FOUND_COUNT" == 0 ]]; then
     created=1
-    office_release_notes "$version" > "$scratch/notes.md"
+    office_release_notes "$version" "$commit" > "$scratch/notes.md"
     if ! target="$(release_desktop_dated_commit "$tag")"; then
       rm -rf "$scratch"
       return 1
@@ -369,8 +437,9 @@ office_release_publish() {
   echo "  $RELEASE_DESKTOP_BASE_URL/tag/$tag"
 }
 
+# office_release_notes <version> <commit>
 office_release_notes() {
-  local version="$1"
+  local version="$1" commit="$2"
   cat <<NOTES
 The AI Bridge office server $version, for x86-64 Linux.
 
@@ -383,6 +452,8 @@ That address always installs the newest office server. This release's own instal
     curl -fsSL $(office_release_asset_url "$version" "$OFFICE_RELEASE_INSTALLER") | bash
 
 On a machine that cannot reach GitHub, copy $(office_release_program "$version") and its .sha256 there and run the installer with \`--from <file>\`. \`--help\` lists every option.
+
+Free software under the GNU AGPL v3. The source of this version: $OFFICE_RELEASE_SOURCE_URL/tree/$commit
 NOTES
 }
 

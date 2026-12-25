@@ -187,8 +187,10 @@ Office server (docs/desktop/OFFICE.md; its own binary, never part of the app's r
   office-server-release
                  PREPARE: office-server-build, then into dist/office-server-<ver>/ the program
                    (ai-bridge-office-server-<ver>-linux-x64), its .sha256, install-office-server.sh
-                   (scripts/office-server/install.sh with the version written in) and the source zip.
-                   Uploads nothing. Refuses on untracked files here, when
+                   (scripts/office-server/install.sh with the version written in) and
+                   ai-bridge-office-server-<ver>-source.txt, the link to its source: the commit it is
+                   built from. Uploads nothing. Refuses on changes here that are not committed, when that
+                   commit is not on the public main of github.com/Birkankader/ai-bridge-desktop, and when
                    github.com/Birkankader/ai-bridge-releases is missing, not public or empty, or already
                    has a release office-server-v<ver> or a newer one (all before the build). Needs
                    Docker, and gh logged in as the owner.
@@ -531,7 +533,7 @@ case "${1:-}" in
   # --- Source ---
   source-zip)
     version="$(desktop_semver)"
-    # The app's release takes the default; office-server-release names its own zip.
+    # The app's release takes the default.
     zip_out="${2:-$ROOT/dist/ai-bridge-desktop-$version-source.zip}"
     resolve_python
     # The files to pack: tracked and not-yet-tracked files that git does not ignore (source_zip_files).

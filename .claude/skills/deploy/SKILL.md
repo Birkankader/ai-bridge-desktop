@@ -9,7 +9,8 @@ description: Release AI Bridge Desktop through its own update feed on GitHub Rel
 
 AI Bridge Desktop ships from its own feed on GitHub Releases. `release-desktop` builds the signed Windows installer and the
 source zip and publishes them as a release of the public repository `Birkankader/ai-bridge-releases`, which holds only
-release assets (this repository stays private; the source zip attached to every release is the AGPL corresponding source).
+release assets (the source zip attached to every release is the AGPL corresponding source; this repository is public too,
+but it does not hold `desktop/organization/`, which a build made with it carries and its source zip packs).
 Installed apps poll `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`, the
 `latest.json` of the release GitHub marks Latest, and offer the update when its `version` is higher than theirs. An app on
 the beta channel also reads `https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json`, the

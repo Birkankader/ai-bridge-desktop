@@ -97,7 +97,7 @@ User decision, 2026-12-24 (Turkish, paraphrased): the whiteboard is written on o
 | Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it and walking about in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 | Installer | `scripts/office-server/install.sh`, published as `install-office-server.sh` | Installs, updates and removes the server for the user who runs it, without root, and keeps it running with that user's crontab ([Installing the server](#installing-the-server)) |
-| Release | `scripts/release-office-server.sh` (`build.sh office-server-release`) | Publishes the program, its checksum, the installer and the source as prereleases of the app's releases repository |
+| Release | `scripts/release-office-server.sh` (`build.sh office-server-release`) | Publishes the program, its checksum, the installer and the link to the source as prereleases of the app's releases repository |
 
 The app only ever connects out. No window, port or listener is opened on the user's computer for this.
 
@@ -1214,13 +1214,16 @@ What it cannot do without an administrator: open the port in the firewall, give 
 let the user use crontab, or run programs from a home folder that is `noexec`.
 
 **Publishing it.** `bash ./scripts/build.sh office-server-release` prepares and `--publish` publishes, as
-`release-desktop` does: the prepare run refuses on untracked files and when the releases repository
-already has `office-server-v<ver>` or a newer one, then builds with `office-server-build` (Docker), checks
-that the program is an x86-64 ELF of the version, and writes into `dist/office-server-<ver>/`:
+`release-desktop` does: the prepare run refuses on changes that are not committed, when that commit is not
+on the public `main` of `Birkankader/ai-bridge-desktop` or its page needs an account, and when the releases
+repository already has `office-server-v<ver>` or a newer one, then builds with `office-server-build`
+(Docker), checks that the program is an x86-64 ELF of the version and that the checkout is still the same
+commit, and writes into `dist/office-server-<ver>/`:
 `ai-bridge-office-server-<ver>-linux-x64`, its `.sha256` (`sha256sum` format), `install-office-server.sh`
 (the installer with `OFFICE_VERSION="<ver>"` written into its one empty line) and
-`ai-bridge-office-server-<ver>-source.zip` (`source-zip <zip>`, the AGPL corresponding source). The publish
-run checks the folder holds exactly those, makes release `office-server-v<ver>` a draft prerelease with
+`ai-bridge-office-server-<ver>-source.txt`, the AGPL corresponding source as a link to that commit and to its
+download; the release's notes name it too. The publish
+run checks the folder holds exactly those and that the commit is still public, makes release `office-server-v<ver>` a draft prerelease with
 them, its tag to go on an empty commit of its own that it first adds to the releases repository's
 default branch, downloads them back and compares them, publishes it with `--latest=false`, replaces
 `install-office-server.sh` in the release tagged `office-server` (a published prerelease that holds only
