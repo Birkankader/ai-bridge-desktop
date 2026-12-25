@@ -35,6 +35,15 @@ pub use service::VoiceControl;
 /// word on the bar is an answer to the agent, not the user taking the computer.
 pub const BAR_TITLE: &str = "AI Bridge Voice Control";
 
+/// The title of the window that shows a longer answer. The helper never lists it, and what it clicks
+/// goes through it to the program below.
+pub const CARD_TITLE: &str = "AI Bridge Voice Card";
+
+/// Whether a window is one of voice control's own.
+pub fn is_own_window(title: &str) -> bool {
+    [BAR_TITLE, CARD_TITLE].contains(&title.trim())
+}
+
 /// What the helper says when no installed app has the name.
 pub const NO_SUCH_APP: &str = "No installed app has that name.";
 

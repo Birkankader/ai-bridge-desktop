@@ -32,6 +32,8 @@ mod win_apps;
 #[cfg(windows)]
 mod win_browser;
 #[cfg(windows)]
+mod win_card;
+#[cfg(windows)]
 pub mod win_driver;
 #[cfg(windows)]
 mod win_frame;

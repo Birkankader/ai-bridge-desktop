@@ -107,6 +107,9 @@ pub enum Local {
     /// The latest answer, on the clipboard or typed at the cursor.
     CopyAnswer,
     TypeAnswer,
+    /// The card with a longer answer.
+    CopyCard,
+    CloseCard,
 }
 
 impl Command {
@@ -142,7 +145,9 @@ impl Command {
             | Local::OneWindow(_)
             | Local::Check
             | Local::CopyAnswer
-            | Local::TypeAnswer => true,
+            | Local::TypeAnswer
+            | Local::CopyCard
+            | Local::CloseCard => true,
             _ => false,
         };
         match self {
@@ -811,7 +816,7 @@ fn step(words: &Words, moment: &Moment) -> Option<Local> {
 }
 
 /// Commands that are always said whole.
-fn whole() -> [(&'static str, Local); 6] {
+fn whole() -> [(&'static str, Local); 8] {
     [
         ("izlemeyi birak|izlemeyi durdur|izlemeyi kes|takibi birak|takip etmeyi birak|haber verme|stop watching|stop looking out", Local::StopWatching),
         ("yalniz bu pencereyi kullan|yalnizca bu pencereyi kullan|sadece bu pencereyi kullan|yalniz bu pencerede calis|yalnizca bu pencerede calis|sadece bu pencerede calis|sadece bu pencerede kal|bu pencerede kal|bu pencereden cikma|use only this window|only use this window|work only in this window|only work in this window|stay in this window", Local::OneWindow(true)),
@@ -819,6 +824,8 @@ fn whole() -> [(&'static str, Local); 6] {
         ("kendini kontrol et|kendini denetle|kendini test et|sesli kontrolu kontrol et|sesli kontrolu denetle|sesli kontrolu test et|check yourself|check voice control|test voice control|run a self check|self check", Local::Check),
         ("yaniti kopyala|cevabi kopyala|son yaniti kopyala|son cevabi kopyala|yanitini kopyala|cevabini kopyala|copy the answer|copy your answer|copy that answer|copy the last answer", Local::CopyAnswer),
         ("yaniti yaz|cevabi yaz|yaniti buraya yaz|cevabi buraya yaz|son yaniti yaz|son cevabi yaz|type the answer|type your answer|type the answer here|write the answer here", Local::TypeAnswer),
+        ("karti kopyala|karttakini kopyala|karttakileri kopyala|ozeti kopyala|copy the card|copy the summary", Local::CopyCard),
+        ("karti kapat|karti gizle|karti kaldir|karti sil|ozeti kapat|ozeti gizle|ozeti kaldir|close the card|hide the card|dismiss the card|close the summary|hide the summary", Local::CloseCard),
     ]
 }
 
@@ -1730,6 +1737,9 @@ mod tests {
         assert_eq!(one("kendini kontrol et"), Local::Check);
         assert_eq!(one("yanıtı kopyala"), Local::CopyAnswer);
         assert_eq!(one("type the answer"), Local::TypeAnswer);
+        assert_eq!(one("özeti kopyala"), Local::CopyCard);
+        assert_eq!(one("Kartı kapat."), Local::CloseCard);
+        assert_eq!(one("close the summary"), Local::CloseCard);
         assert_eq!(one("ayrı tarayıcı aç"), Local::OwnBrowser(None));
         for (text, url) in [
             ("ayrı tarayıcıda YouTube'u aç", "https://www.youtube.com/"),

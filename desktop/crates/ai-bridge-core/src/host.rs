@@ -579,6 +579,24 @@ pub trait Host: Send + Sync {
         Ok(())
     }
 
+    /// Show the card with a longer answer of voice control, a window of its own beside the bar that
+    /// never takes the keyboard; an open one stays where it is.
+    async fn open_voice_card(&self) -> HostResult<()> {
+        Err(HostError::Rejected(
+            "Voice control needs the Windows build.".into(),
+        ))
+    }
+
+    /// Take the card away.
+    async fn close_voice_card(&self) -> HostResult<()> {
+        Ok(())
+    }
+
+    /// Make the card this high, in logical pixels, as far as the screen has room for it.
+    async fn resize_voice_card(&self, _height: f64) -> HostResult<()> {
+        Ok(())
+    }
+
     /// Give the keyboard to the bar's text box, or back to the program that had it.
     async fn focus_voice_control(&self, _wanted: bool) -> HostResult<()> {
         Ok(())

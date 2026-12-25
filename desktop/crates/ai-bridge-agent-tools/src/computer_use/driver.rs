@@ -402,6 +402,22 @@ pub trait Driver: Send + Sync {
     /// step at no place. Only Windows does so far.
     fn show_pointer(&self, _at: Option<(i64, i64)>) {}
 
+    /// Lets the mouse through voice control's card to the program below until the answer is dropped;
+    /// none when no card is open. Only Windows has one so far.
+    fn reach_through_card(&self) -> Option<Box<dyn Send>> {
+        None
+    }
+
+    /// All the text of a window, what is scrolled out of sight included: at most `most` characters,
+    /// and whether there is more. Never what a password field holds.
+    async fn read_words(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+        _most: usize,
+    ) -> DriverResult<(String, bool)> {
+        Err("The text of a window cannot be read on this system.".into())
+    }
+
     /// How marks look: their size, 1 being the usual one, and their colour by name.
     fn mark_style(&self, _size: f64, _colour: &str) {}
 

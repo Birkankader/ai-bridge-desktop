@@ -26,6 +26,7 @@ mod preview;
 mod remote;
 mod start_with_system;
 mod system_dictation;
+mod voice_card;
 mod voice_control;
 mod window_state;
 mod windows;
@@ -233,6 +234,9 @@ pub fn run() {
                 tracing::info!(window = %label, "window closed");
                 if voice_control::is_bar_label(&label) {
                     voice_control::closed(window.app_handle());
+                }
+                if voice_card::is_card_label(&label) {
+                    voice_card::closed(window.app_handle());
                 }
                 if let Some(last) = window.app_handle().try_state::<windows::LastMaximized>() {
                     windows::forget_maximize(&label, &last);

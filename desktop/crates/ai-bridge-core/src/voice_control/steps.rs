@@ -1,7 +1,11 @@
 //! Steps read out of a tool call while the model is still writing it, so the first one runs long
 //! before the reply has ended.
 
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+/// How often a card that is still being written is given again.
+const CARD_EVERY: Duration = Duration::from_millis(120);
 
 /// The `steps` array of one call's arguments, as they arrive.
 #[derive(Debug, Default)]
@@ -11,10 +15,13 @@ pub struct StepStream {
     at: usize,
     inside: bool,
     ended: bool,
+    /// When the card that is being written was last given.
+    shown: Option<Instant>,
 }
 
 impl StepStream {
-    /// Takes the next piece of the arguments and gives the steps it completed.
+    /// Takes the next piece of the arguments and gives the steps it completed. A `card` comes earlier
+    /// too, as far as it is written and marked `writing`, so the user reads along.
     pub fn push(&mut self, piece: &str) -> Vec<Value> {
         self.text.push_str(piece);
         let mut steps = Vec::new();
@@ -25,7 +32,47 @@ impl StepStream {
             let Some(step) = self.next() else { break };
             steps.push(step);
         }
+        if self.shown.is_none_or(|at| at.elapsed() >= CARD_EVERY) {
+            if let Some(card) = self.card_so_far() {
+                self.shown = Some(Instant::now());
+                steps.push(card);
+            }
+        }
         steps
+    }
+
+    /// The step that is being written, when it is a card with words in it.
+    fn card_so_far(&self) -> Option<Value> {
+        if !self.inside {
+            return None;
+        }
+        let rest = self.text[self.at..].trim_start_matches([' ', '\n', '\r', '\t', ',']);
+        if !rest.starts_with('{') {
+            return None;
+        }
+        let (mut quoted, mut escaped) = (false, false);
+        for byte in rest.bytes() {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = quoted,
+                b'"' => quoted = !quoted,
+                _ => {}
+            }
+        }
+        // Cut inside an escape or between two fields it is no JSON: the next piece will do.
+        if escaped {
+            return None;
+        }
+        let end = if quoted { "\"}" } else { "}" };
+        let mut card: Value = serde_json::from_str(&format!("{rest}{end}")).ok()?;
+        let written = card["text"]
+            .as_str()
+            .is_some_and(|text| !text.trim().is_empty());
+        if card["do"] != "card" || !written {
+            return None;
+        }
+        card["writing"] = json!(true);
+        Some(card)
     }
 
     /// Finds the `[` after the top-level key `"steps"`.
@@ -115,6 +162,23 @@ mod tests {
     use super::*;
 
     const CALL: &str = r#"{"say":"the \"steps\" [","steps": [ {"do":"click","element":3}, {"do":"type","text":"a } ] \" ğ{"},{"do":"keys","keys":"enter"} ], "finish":"x {\"do\":1}"}"#;
+
+    #[test]
+    fn a_card_comes_while_it_is_written_and_then_whole() {
+        let mut stream = StepStream::default();
+        let mut push = |piece: &str| {
+            // As if the time between two of them had passed.
+            stream.shown = None;
+            stream.push(piece)
+        };
+        assert!(push(r#"{"steps":[{"do":"card","title":"Öz"#).is_empty());
+        let card = |text: &str| json!({"do":"card","title":"Özet","text":text,"writing":true});
+        assert_eq!(push(r#"et","text":"Ali \"ya"#), [card("Ali \"ya")]);
+        assert!(push(r"zar\").is_empty(), "cut inside an escape");
+        assert_eq!(push(r"nve"), [card("Ali \"yazar\nve")]);
+        let whole = json!({"do":"card","title":"Özet","text":"Ali \"yazar\nve"});
+        assert_eq!(push(r#""},{"do":"type","text":"b"#), [whole]);
+    }
 
     #[test]
     fn every_split_gives_the_same_steps_and_each_as_soon_as_it_is_whole() {

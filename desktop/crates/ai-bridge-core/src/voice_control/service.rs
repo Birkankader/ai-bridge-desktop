@@ -428,6 +428,20 @@ impl Outside for Around {
         }
     }
 
+    /// Asks for what is wanted when it runs, so a card closed and opened at once ends up open.
+    fn card_changed(&self) {
+        let Ok(control) = self.control() else { return };
+        tokio::spawn(async move {
+            let result = match control.session().is_some_and(|session| session.has_card()) {
+                true => control.host.open_voice_card().await,
+                false => control.host.close_voice_card().await,
+            };
+            if let Err(error) = result {
+                tracing::warn!(%error, "the voice control card could not be shown or closed");
+            }
+        });
+    }
+
     fn changed(&self, _view: Value) {
         if let Ok(control) = self.control() {
             control.push();

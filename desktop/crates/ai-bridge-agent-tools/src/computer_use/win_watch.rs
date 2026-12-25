@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use super::driver::{MouseButton, UserInput};
 use super::win_driver::OWN_INPUT;
-use ai_bridge_core::voice_control::BAR_TITLE;
+use ai_bridge_core::voice_control::is_own_window;
 
 /// A hand on the desk moves the mouse a pixel or two; a hand on the mouse moves it further.
 static REAL_MOVE: AtomicI32 = AtomicI32::new(14);
@@ -99,9 +99,9 @@ fn listen() {
     }
 }
 
-/// Whether a window is the voice control bar, where a click or a word typed is an answer to the
+/// Whether a window is voice control's own, where a click or a word typed is an answer to the
 /// agent and not the user taking the computer.
-/// The bar, or the X of a drawing: a click there is no work of the user in their programs.
+/// The bar, its card, or the X of a drawing: a click there is no work of the user in their programs.
 fn is_bar(hwnd: HWND) -> bool {
     let mut title = [0u16; 64];
     // SAFETY: a plain window query into a local.
@@ -111,7 +111,7 @@ fn is_bar(hwnd: HWND) -> bool {
     }
     // SAFETY: plain window queries; the title of another process's window comes from the system.
     let length = unsafe { GetWindowTextW(GetAncestor(hwnd, GA_ROOT), &mut title) };
-    String::from_utf16_lossy(&title[..length.max(0) as usize]) == BAR_TITLE
+    is_own_window(&String::from_utf16_lossy(&title[..length.max(0) as usize]))
 }
 
 fn tell(watch: &mut Watch, input: UserInput) {

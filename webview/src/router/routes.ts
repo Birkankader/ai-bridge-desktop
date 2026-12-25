@@ -609,9 +609,9 @@ export function isBoardRoute(route: Route): boolean {
 }
 
 /** The paths of the small windows over other programs: they show one page and need no project. */
-const SMALL_WINDOW_PATHS: ReadonlySet<string> = new Set(['/dictation', '/voice-control']);
+const SMALL_WINDOW_PATHS: ReadonlySet<string> = new Set(['/dictation', '/voice-control', '/voice-card']);
 
-/** Whether [pathname] is the dictation window's or the voice control bar's. */
+/** Whether [pathname] is the dictation window's, the voice control bar's or its card's. */
 export function isSmallWindowPath(pathname: string): boolean {
   return SMALL_WINDOW_PATHS.has(pathname.replace(/\/+$/, ''));
 }

@@ -957,6 +957,7 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::CLOSE_VOICE_CONTROL, voice_control::close)
         .register(MessageType::RESIZE_VOICE_CONTROL, voice_control::resize)
         .register(MessageType::FOCUS_VOICE_CONTROL, voice_control::focus)
+        .register(MessageType::RESIZE_VOICE_CARD, voice_control::resize_card)
         .register(MessageType::START_VOICE_CONTROL, voice_control::start)
         .register(MessageType::SEND_VOICE_COMMAND, voice_control::command)
         .register(MessageType::SEND_VOICE_AUDIO, voice_control::audio)

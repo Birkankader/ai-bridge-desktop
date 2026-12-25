@@ -219,6 +219,7 @@ impl Session {
             };
             instructions.push_str(&format!("\nUser: {said}\nYou: {answered}"));
         }
+        instructions.push_str(&self.card_note());
         self.outside.open_line(&instructions)
     }
 

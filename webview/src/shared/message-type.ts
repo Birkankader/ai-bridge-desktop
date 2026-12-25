@@ -1036,6 +1036,8 @@ export enum MessageType {
   RESIZE_VOICE_CONTROL = 'RESIZE_VOICE_CONTROL',
   /** Inbound webview→core, from the bar only: `focused` gives its text box the keyboard; false gives it back to the program that had it. */
   FOCUS_VOICE_CONTROL = 'FOCUS_VOICE_CONTROL',
+  /** Inbound webview→core, from the card's window only: make it `height` logical pixels high, as high as what it shows; the host keeps it on the screen. */
+  RESIZE_VOICE_CARD = 'RESIZE_VOICE_CARD',
   /** Inbound webview→core, from the bar only: start the helper that sees and moves the desktop; answers the state VOICE_CONTROL_EVENT carries. */
   START_VOICE_CONTROL = 'START_VOICE_CONTROL',
   /** Inbound webview→core: what the user said or typed (`text`, `spoken`, `beganAgoMs` and `endedAgoMs`: how long ago they began to speak and were silent again); answers `taken`, false when a wake word is set and was not said. */
@@ -1044,7 +1046,7 @@ export enum MessageType {
   SEND_VOICE_AUDIO = 'SEND_VOICE_AUDIO',
   /** Outbound core→webview, to the bar alone: play the next of the live model's voice (`audio`: 16-bit samples, 24,000 a second, base64), or be silent now (`stop`). */
   PLAY_VOICE_AUDIO = 'PLAY_VOICE_AUDIO',
-  /** Inbound webview→core: a button of the bar: `action` `stop`, `pause`, `resume`, `listening` (the user began to speak, so look at the screen now), `clear` (the conversation), or `yes` / `no` with the question's `id`. */
+  /** Inbound webview→core: a button of the bar: `action` `stop`, `pause`, `resume`, `listening` (the user began to speak, so look at the screen now), `clear` (the conversation), `copy_card` and `close_card` (the card with a longer answer), or `yes` / `no` with the question's `id`. */
   CONTROL_VOICE = 'CONTROL_VOICE',
   /** Inbound webview→core: voice control's `config` (choices, memories, routines), `notice`, `state`, `history` and the local `speech` engine. */
   GET_VOICE_CONTROL = 'GET_VOICE_CONTROL',

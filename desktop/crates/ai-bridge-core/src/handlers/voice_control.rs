@@ -43,16 +43,33 @@ pub(super) async fn close(ctx: Ctx, request: Envelope) -> HandlerResult {
     )
 }
 
+/// A length in logical pixels that a page asks its window to have.
+fn length(request: &Envelope, key: &str, most: f64) -> Option<f64> {
+    request
+        .payload_value(key)
+        .and_then(Value::as_f64)
+        .filter(|n| n.is_finite())
+        .map(|n| n.clamp(40.0, most))
+}
+
+/// `RESIZE_VOICE_CARD`: the card is as high as what it shows.
+pub(super) async fn resize_card(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(height) = length(&request, "height", 4_000.0) else {
+        ctx.error(&request, "height is required");
+        return Ok(());
+    };
+    let result = ctx.services.host.resize_voice_card(height).await;
+    done(
+        &ctx,
+        &request,
+        result.map(|()| Map::new()).map_err(|e| e.to_string()),
+    )
+}
+
 /// `RESIZE_VOICE_CONTROL`: the bar is as large as what it shows.
 pub(super) async fn resize(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let size = |key: &str, most: f64| {
-        request
-            .payload_value(key)
-            .and_then(Value::as_f64)
-            .filter(|n| n.is_finite())
-            .map(|n| n.clamp(40.0, most))
-    };
-    let (Some(width), Some(height)) = (size("width", 900.0), size("height", 900.0)) else {
+    let size = |key: &str| length(&request, key, 900.0);
+    let (Some(width), Some(height)) = (size("width"), size("height")) else {
         ctx.error(&request, "width and height are required");
         return Ok(());
     };
@@ -171,6 +188,15 @@ pub(super) async fn control(ctx: Ctx, request: Envelope) -> HandlerResult {
         "stop_watching" => session.stop_watching(),
         "all_windows" => {
             if let Err(error) = session.one_window(false).await {
+                ctx.error(&request, error);
+                return Ok(());
+            }
+        }
+        "close_card" => {
+            session.close_card();
+        }
+        "copy_card" => {
+            if let Err(error) = session.copy_card().await {
                 ctx.error(&request, error);
                 return Ok(());
             }

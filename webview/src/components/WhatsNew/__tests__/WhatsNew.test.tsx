@@ -73,6 +73,16 @@ describe('the kept notes', () => {
 });
 
 describe('release notes', () => {
+  it('numbers a list, and no line of a paragraph that only starts with a number', () => {
+    expect(parseNotes('Adımlar:\n1. Aç\n2) Kaydet\n\n- not\n\n3. Kapat')).toEqual([
+      { kind: 'paragraph', text: 'Adımlar:' },
+      { kind: 'list', items: ['Aç', 'Kaydet'], from: 1 },
+      { kind: 'list', items: ['not'] },
+      { kind: 'list', items: ['Kapat'], from: 3 },
+    ]);
+    expect(parseNotes('Bu düzeltme\n12. sürümde geldi')).toEqual([{ kind: 'paragraph', text: 'Bu düzeltme 12. sürümde geldi' }]);
+  });
+
   it('are cut into paragraphs, headings and lists, with a wrapped line joined to what it continues', () => {
     expect(parseNotes(`## Fixed\r\n${NOTES}`)).toEqual([
       { kind: 'heading', text: 'Fixed' },

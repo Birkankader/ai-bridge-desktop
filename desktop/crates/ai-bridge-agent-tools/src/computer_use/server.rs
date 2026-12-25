@@ -1781,6 +1781,17 @@ pub(crate) mod fake {
         ) -> DriverResult<Option<String>> {
             Ok(self.value.lock().unwrap().clone())
         }
+        async fn read_words(
+            &self,
+            window: &crate::computer_use::desktop::DesktopWindow,
+            _most: usize,
+        ) -> DriverResult<(String, bool)> {
+            self.push(format!("words {}", window.title));
+            Ok((
+                self.value.lock().unwrap().clone().unwrap_or_default(),
+                false,
+            ))
+        }
         async fn picture(
             &self,
             area: Rect,

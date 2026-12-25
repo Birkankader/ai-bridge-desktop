@@ -131,10 +131,19 @@
     "copy_screen": "Copies a screenshot",
     "record_plain": "Records the screen",
     "record": "Records the screen",
+    "card_plain": "Writes a card",
+    "card": "Writes the card “{{target}}”",
     "read_window_plain": "Reads the window",
     "read_window": "Reads {{target}}",
     "open_own_browser": "Opens {{target}} in a separate browser",
     "open_own_browser_plain": "Opens a separate browser"
+  },
+  "card": {
+    "untitled": "Answer",
+    "copy": "Copy",
+    "copied": "Copied",
+    "close": "Close the card",
+    "writing": "Being written"
   },
   "trouble": {
     "no_model": "No model is ready for this, so only the built-in commands work. Connect one in Settings › Agents & models.",

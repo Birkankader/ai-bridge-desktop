@@ -64,12 +64,13 @@ pub fn all_facts(app: &AppHandle) -> Vec<(String, WindowFacts)> {
     let mut facts: Vec<_> = app
         .webview_windows()
         .into_iter()
-        // A preview shows someone else's page and is never brought back, nor are the dictation window
-        // and the voice control bar.
+        // A preview shows someone else's page and is never brought back, nor are the dictation window,
+        // the voice control bar and its card.
         .filter(|(label, _)| {
             !crate::preview::is_preview_label(label)
                 && !crate::system_dictation::is_dictation_label(label)
                 && !crate::voice_control::is_bar_label(label)
+                && !crate::voice_card::is_card_label(label)
         })
         .filter_map(|(label, window)| {
             let facts = facts_of(&window)?;
@@ -180,6 +181,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if crate::preview::is_preview_label(window.label())
         || crate::system_dictation::is_dictation_label(window.label())
         || crate::voice_control::is_bar_label(window.label())
+        || crate::voice_card::is_card_label(window.label())
     {
         return;
     }

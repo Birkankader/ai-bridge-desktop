@@ -39,6 +39,7 @@ const BoardPage = createDeferredView<Record<string, never>>(() => import('./page
 const GuidePage = createDeferredView<Record<string, never>>(() => import('./pages/GuidePage').then(module => ({ default: module.GuidePage })));
 const OfficePage = createDeferredView<Record<string, never>>(() => import('./pages/OfficePage').then(module => ({ default: module.OfficePage })));
 const SystemDictationPage = createDeferredView<Record<string, never>>(() => import('./pages/SystemDictationPage').then(module => ({ default: module.SystemDictationPage })));
+const VoiceCardPage = createDeferredView<Record<string, never>>(() => import('./pages/VoiceControlPage/VoiceCardPage').then(module => ({ default: module.VoiceCardPage })));
 const VoiceControlPage = createDeferredView<Record<string, never>>(() => import('./pages/VoiceControlPage').then(module => ({ default: module.VoiceControlPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
@@ -124,6 +125,7 @@ function AppContent() {
         <Route path="/dictation" element={<SystemDictationPage />} />
         {/* The voice control bar: a small window over every program. */}
         <Route path="/voice-control" element={<VoiceControlPage />} />
+        <Route path="/voice-card" element={<VoiceCardPage />} />
         <Route path="/settings" element={<Navigate to="/settings/model" replace />} />
         <Route path="/switch-account" element={<Navigate to={"/settings/model" + location.search} state={{ ...location.state, agent: 'claude' }} replace />} />
         <Route path="*" element={<Navigate to="/sessions/new" replace />} />

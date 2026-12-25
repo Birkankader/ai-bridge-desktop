@@ -212,7 +212,8 @@ mod tests {
                 "w-*",
                 "diff-*",
                 "dictation",
-                "voice-control"
+                "voice-control",
+                "voice-card"
             ])
         );
         assert!(capability["windows"].is_null());

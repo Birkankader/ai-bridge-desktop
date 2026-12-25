@@ -375,8 +375,9 @@ impl Host for DesktopHost {
         if let Err(error) = window.set_theme(Some(theme)) {
             tracing::debug!(%error, "the window frame theme was not set");
         }
-        // The voice control bar is clear around its rounded card; a colour would fill its corners.
-        if panel_id == crate::voice_control::LABEL {
+        // The voice control bar and its card are clear around their rounded corners; a colour would
+        // fill them.
+        if [crate::voice_control::LABEL, crate::voice_card::LABEL].contains(&panel_id) {
             return Ok(());
         }
         window
@@ -746,6 +747,18 @@ impl Host for DesktopHost {
 
     async fn resize_voice_control(&self, width: f64, height: f64) -> HostResult<()> {
         crate::voice_control::resize(&self.app, width, height).map_err(failed)
+    }
+
+    async fn open_voice_card(&self) -> HostResult<()> {
+        crate::voice_card::open(&self.app).map_err(failed)
+    }
+
+    async fn close_voice_card(&self) -> HostResult<()> {
+        crate::voice_card::close(&self.app).map_err(failed)
+    }
+
+    async fn resize_voice_card(&self, height: f64) -> HostResult<()> {
+        crate::voice_card::resize(&self.app, height).map_err(failed)
     }
 
     async fn focus_voice_control(&self, wanted: bool) -> HostResult<()> {

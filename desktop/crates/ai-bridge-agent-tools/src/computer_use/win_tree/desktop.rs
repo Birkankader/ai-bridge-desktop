@@ -31,6 +31,7 @@ use crate::computer_use::desktop::{
     WindowStatus,
 };
 use crate::computer_use::driver::{DriverResult, Located, PointedAt, Rect};
+use ai_bridge_core::voice_control::CARD_TITLE;
 
 /// The process names of the app the agent runs in: the installed app and a development build.
 const OWN_APP: [&str; 2] = ["ai-bridge-desktop", "ai bridge"];
@@ -386,7 +387,13 @@ pub(in crate::computer_use) fn read_desktop(query: &DesktopQuery) -> DriverResul
                     let occluders: Vec<Rect> = all
                         .iter()
                         .enumerate()
-                        .filter(|(i, c)| over(*i) && c.z < candidate.z && !c.minimized)
+                        // The app's mouse goes through its card.
+                        .filter(|(i, c)| {
+                            over(*i)
+                                && c.z < candidate.z
+                                && !c.minimized
+                                && c.top.trimmed_title() != CARD_TITLE
+                        })
                         .map(|(_, c)| c.visible)
                         .collect();
                     let deadline = Instant::now() + Duration::from_millis(time);

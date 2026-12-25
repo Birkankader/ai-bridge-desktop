@@ -20,6 +20,7 @@ what they do is as their source and documents say.
 | One model that hears your voice and sees the screen itself while you speak, and answers aloud | S D | the live model, when your provider has one; off at first |
 | Steps run while the model still writes its answer | S F | each step as its line is complete |
 | Several steps in one answer, and an answer that ends the task itself | O F D | up to 12 steps, `finish` |
+| A longer answer as text on the screen | S | a card beside the bar, for summaries, lists and steps; the whole page or mail is read for it |
 | Correct it or add to it while it works; "then …" waits | S O L | both |
 | Stop by word, by button, by Escape twice; by three claps | S O F D L; D | all of them |
 | Your own mouse and keyboard win, and it goes on afterwards | S O F L | yes, how soon is a setting |

@@ -39,6 +39,7 @@ In English or Turkish these run at once, with no model and nothing sent anywhere
 | "use only this window", "use all windows" | keeps to one window and refuses every step that would leave it |
 | "open github in a separate browser" | a browser with an empty profile: none of your sign-ins, history or cookies |
 | "copy the answer", "type the answer" | what it just told you, on the clipboard or where the cursor is |
+| "copy the card", "close the card" (or "the summary") | the card with a longer answer, see below |
 | "check voice control" | tries the screen, the microphone, the speech model and the model, and says what is wrong |
 | "wait 5 seconds" | lets that much time pass, for the next command or in a routine |
 | "stop", "wait", "go on", "yes", "no", "again", "then open the calendar" | steers what is running |
@@ -48,6 +49,23 @@ that I will be ten minutes late", "make this table bold". It draws on the screen
 mouse on a drawing and an X takes it away, or say "clear the drawings". You
 can go on talking while it works, to correct it or to add the next thing. A second pointer, an arrow in the colour of
 the drawings, glides to where it clicks and goes away once it is done.
+
+### A summary opens on a card
+
+Say "summarize this page", "what does this mail want from me?" or "compare these two plans", and the answer is
+written on a **card** at the side of the screen, while the bar says one short sentence. The same goes for a list, steps
+to follow, a translation and any other answer that is too long to listen to.
+
+- For a page, a mail or a document it reads **the whole text first**, not only the part you see (up to about 40,000
+  characters; it tells you when there was more). A program that gives its text to nobody, such as a game or a scanned
+  picture, is summarized from what is on the screen.
+- The card fills while the model writes it. It is as high as its text, up to most of the screen; the rest scrolls.
+- Go on talking about it: "make it shorter", "in English", "add the dates". A new card takes the place of the last one.
+- **Copy** puts it on the clipboard as plain text, **X** closes it, and dragging its head moves it; the next card opens
+  where you left it. Closing the bar closes the card.
+- It lies over your programs without being in the way: it never takes the keyboard, is not in screenshots, and when the
+  app clicks something under it, the click goes through.
+- Links and pictures are left out, because a text on your screen could have put them there.
 
 A short pause does not cut a text in two. In Turkish the word that asks for typing comes last ("Merhaba, adım Sam …
 nasılsınız yaz"), so what you said just before the pause is typed with the rest.

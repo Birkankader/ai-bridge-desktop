@@ -41,13 +41,43 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         crate::system_dictation::show_without_focus(&window);
         return Ok(());
     }
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(ROUTE.into()));
+    let window = build(app, LABEL, ROUTE, BAR_TITLE, SIZE)?;
+    crate::microphone::allow_for_app_page(&window);
+    // Where the user looks: the screen the pointer is on.
+    let monitor = pointed_monitor(app);
+    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
+    let size = tauri::PhysicalSize::new(
+        (SIZE.0 * scale).round() as u32,
+        (SIZE.1 * scale).round() as u32,
+    );
+    let _ = put(&window, place, monitor, size);
+    crate::system_dictation::show_without_focus(&window);
+    Ok(())
+}
+
+/// The screen the pointer is on.
+pub(crate) fn pointed_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    app.cursor_position()
+        .ok()
+        .and_then(|at| app.monitor_from_point(at.x, at.y).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// A clear window over every program that no picture shows, not visible yet.
+pub(crate) fn build(
+    app: &AppHandle,
+    label: &str,
+    route: &str,
+    title: &str,
+    size: (f64, f64),
+) -> tauri::Result<WebviewWindow> {
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(route.into()));
     // A clear window on macOS needs a private API this app does not use.
     #[cfg(not(target_os = "macos"))]
     let builder = builder.transparent(true);
     let window = builder
-        .title(BAR_TITLE)
-        .inner_size(SIZE.0, SIZE.1)
+        .title(title)
+        .inner_size(size.0, size.1)
         .resizable(false)
         .decorations(false)
         .shadow(false)
@@ -59,22 +89,8 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .on_new_window(crate::windows::new_window_guard)
         .build()?;
     crate::key_reentry::guard(&window);
-    crate::microphone::allow_for_app_page(&window);
     leave_out_of_pictures(&window);
-    // Where the user looks: the screen the pointer is on.
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|at| app.monitor_from_point(at.x, at.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let scale = monitor.as_ref().map_or(1.0, |m| m.scale_factor());
-    let size = tauri::PhysicalSize::new(
-        (SIZE.0 * scale).round() as u32,
-        (SIZE.1 * scale).round() as u32,
-    );
-    let _ = put(&window, place, monitor, size);
-    crate::system_dictation::show_without_focus(&window);
-    Ok(())
+    Ok(window)
 }
 
 pub fn close(app: &AppHandle) -> tauri::Result<()> {
@@ -83,7 +99,7 @@ pub fn close(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// The place the user chose.
-fn place(app: &AppHandle) -> Place {
+pub(crate) fn place(app: &AppHandle) -> Place {
     app.try_state::<Arc<ai_bridge_core::Services>>()
         .map(|services| Place::named(&services.voice_control.store.config().place))
         .unwrap_or_default()
@@ -298,7 +314,7 @@ pub fn focus(app: &AppHandle, wanted: bool) -> tauri::Result<()> {
     }
 }
 
-/// Screenshots and recordings show what is behind the bar.
+/// Screenshots and recordings show what is behind the window.
 #[cfg(windows)]
 fn leave_out_of_pictures(window: &WebviewWindow) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{

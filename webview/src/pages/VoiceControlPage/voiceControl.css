@@ -46,7 +46,7 @@ html.voice-control-window #root { background: transparent !important; overflow: 
 .voice-bar__log li[data-kind='note'] { font-style: italic; }
 
 /* The bar's own looks. Each sets the theme's colours again, so everything inside follows. */
-.voice-bar:is([data-skin='dark'], [data-skin='colour']) {
+:is(.voice-bar, .voice-card):is([data-skin='dark'], [data-skin='colour']) {
   --surface-overlay-rgb: 24 25 30;
   --surface-hover-rgb: 46 48 56;
   --text-primary-rgb: 243 244 247;
@@ -56,7 +56,7 @@ html.voice-control-window #root { background: transparent !important; overflow: 
   --border-control-rgb: 82 86 98;
   --state-error-fg: #ff8f8f;
 }
-.voice-bar[data-skin='light'] {
+:is(.voice-bar, .voice-card)[data-skin='light'] {
   --surface-overlay-rgb: 255 255 255;
   --surface-hover-rgb: 235 237 241;
   --text-primary-rgb: 27 29 35;
@@ -66,14 +66,30 @@ html.voice-control-window #root { background: transparent !important; overflow: 
   --border-control-rgb: 176 182 193;
   --state-error-fg: #b3261e;
 }
-.voice-bar[data-skin='colour'] {
+:is(.voice-bar, .voice-card)[data-skin='colour'] {
   --text-secondary-rgb: 226 228 240;
   --text-tertiary-rgb: 205 208 226;
   --surface-hover-rgb: 88 82 150;
   --border-default-rgb: 132 126 196;
   --accent-primary-rgb: 255 255 255;
 }
-.voice-bar[data-skin='colour'] .voice-bar__card { background: linear-gradient(120deg, #3b3a8f, #6a3f97 60%, #8a3f7f); }
+:is(.voice-bar, .voice-card)[data-skin='colour'] :is(.voice-bar__card, .voice-card__sheet) { background: linear-gradient(120deg, #3b3a8f, #6a3f97 60%, #8a3f7f); }
+
+/* The card with a longer answer, in a window of its own that is as high as the text. */
+.voice-card { box-sizing: border-box; height: 100vh; padding: 6px 10px 14px; color: rgb(var(--text-primary-rgb)); }
+.voice-card__sheet {
+  display: flex; flex-direction: column; height: 100%; overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb)); border-radius: 18px;
+  background: rgb(var(--surface-overlay-rgb)); box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.45);
+}
+.voice-card__head { display: flex; flex: none; align-items: center; gap: 2px; padding: 9px 8px 5px 18px; cursor: default; user-select: none; }
+.voice-card__head h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-body); font-weight: 600; line-height: 1.5; }
+.voice-card__body { flex: 1; min-height: 0; overflow-y: auto; }
+.voice-card__text { padding: 2px 18px 16px; overflow-wrap: anywhere; user-select: text; }
+.voice-card__writing { display: inline-block; width: 8px; height: 8px; margin-top: 10px; border-radius: 999px; background: linear-gradient(135deg, var(--brand-from), var(--brand-to)); animation: voice-card-writing 1s ease-in-out infinite alternate; }
+@keyframes voice-card-writing { from { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .voice-card__writing { animation: none; } }
+.low-resource .voice-card__writing { animation: none; }
 
 /* The orb: the microphone, and at a glance what the app is doing. */
 .voice-orb {

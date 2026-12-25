@@ -777,6 +777,8 @@ where
 
 /// How long finding a control of a snapshot again may take before its snapshot position is used.
 const LOCATE_LIMIT: Duration = Duration::from_millis(2_500);
+/// All the text of a long page.
+const WORDS_LIMIT: Duration = Duration::from_secs(12);
 /// How long a window may take to draw itself for window_picture.
 const PICTURE_LIMIT: Duration = Duration::from_secs(4);
 /// How long an action through accessibility, or a menu, may take before it is called unknown. A
@@ -889,6 +891,23 @@ impl Driver for WindowsDriver {
         })
         .await
         .unwrap_or(Ok(None))
+    }
+
+    fn reach_through_card(&self) -> Option<Box<dyn Send>> {
+        super::win_card::through()
+    }
+
+    async fn read_words(
+        &self,
+        window: &DesktopWindow,
+        most: usize,
+    ) -> DriverResult<(String, bool)> {
+        let handle = window.handle;
+        on_own_thread(WORDS_LIMIT, move || {
+            super::win_tree::read_words(handle, most)
+        })
+        .await
+        .unwrap_or(Err("The window took too long to give its text.".into()))
     }
 
     async fn window_picture(

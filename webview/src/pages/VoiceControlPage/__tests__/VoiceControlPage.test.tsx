@@ -19,7 +19,7 @@ import { VoiceControlPage } from '..';
 
 const idle: VoiceSession = {
   phase: 'idle', command: '', step: null, answer: '', log: [], question: null, queue: [], held: false,
-  dictating: false, learning: null, numbered: false, watching: null, oneWindow: null, tokens: 0, cost: null,
+  dictating: false, learning: null, numbered: false, watching: null, oneWindow: null, card: null, tokens: 0, cost: null,
 };
 const settings = {
   config: { mode: 'act', localModel: 'small', confirmByVoice: true, speak: false, wakeWord: '' },

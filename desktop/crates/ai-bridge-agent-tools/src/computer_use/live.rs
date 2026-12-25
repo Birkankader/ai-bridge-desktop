@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ai_bridge_core::voice_control::BAR_TITLE;
+use ai_bridge_core::voice_control::is_own_window;
 use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
@@ -36,6 +36,10 @@ const READ_BUDGET_MS: u64 = 1_200;
 const MAX_TEXT: usize = 8_000;
 /// How long the mark of a click stays.
 const CLICK_MARK: Duration = Duration::from_millis(650);
+/// How long the card lets the mouse through after a step.
+const CLICK_LANDS: Duration = Duration::from_millis(40);
+/// The most characters of a window's whole text that are given at once.
+const MAX_WORDS: usize = 40_000;
 /// The method of the notifications that tell what the user did.
 pub const USER_INPUT: &str = "notifications/ai-bridge/user_input";
 
@@ -246,13 +250,14 @@ impl LiveControl {
                 .is_none_or(|display| displays[display].contains(x, y))
         };
         let elsewhere = read.windows.first().is_some_and(|w| !there(&w.rect));
-        let own = read.windows.first().filter(|w| {
-            w.status == WindowStatus::OwnApp || w.title.trim() == BAR_TITLE || elsewhere
-        });
+        let own = read
+            .windows
+            .first()
+            .filter(|w| w.status == WindowStatus::OwnApp || is_own_window(&w.title) || elsewhere);
         let Some(own) = own else { return Ok(read) };
         // This app itself is read like any other program when the user works in it. Behind the bar
         // it is the next window that matters.
-        let query = if own.title.trim() == BAR_TITLE || elsewhere {
+        let query = if is_own_window(&own.title) || elsewhere {
             let all = self
                 .driver
                 .desktop(&DesktopQuery {
@@ -263,7 +268,7 @@ impl LiveControl {
                 .await?;
             let next = all.windows.iter().find(|w| {
                 !w.taskbar
-                    && w.title.trim() != BAR_TITLE
+                    && !is_own_window(&w.title)
                     && !matches!(w.status, WindowStatus::Minimized)
                     && there(&w.rect)
             });
@@ -341,6 +346,24 @@ impl LiveControl {
         shown["handle"] = json!(window.map(|w| w.handle));
         content.insert(0, answer(shown).remove(0));
         Ok(content)
+    }
+
+    /// All the text of the window the user works in, or of the only one that may be used.
+    async fn read(&self) -> Result<Vec<Value>, String> {
+        if self.driver.screen_locked() {
+            return Err("The screen is locked.".into());
+        }
+        let home = { self.state.lock().await.home.clone() };
+        let window = match home {
+            Some(home) => Some(home),
+            None => self.read_window().await?.windows.into_iter().next(),
+        };
+        let window = window.ok_or("There is no window to read.")?;
+        let (text, more) = self.driver.read_words(&window, MAX_WORDS).await?;
+        if text.trim().is_empty() {
+            return Err("This window gives no text: use the picture, and scroll.".into());
+        }
+        Ok(answer(json!({ "text": text, "more": more })))
     }
 
     /// Keeps to the window the user works in, or lets every window be used again.
@@ -519,7 +542,7 @@ impl LiveControl {
         let windows: Vec<Value> = all
             .windows
             .iter()
-            .filter(|w| !w.taskbar && !w.title.trim().is_empty() && w.title.trim() != BAR_TITLE)
+            .filter(|w| !w.taskbar && !w.title.trim().is_empty() && !is_own_window(&w.title))
             .map(|w| {
                 json!({
                     "title": w.title.trim(),
@@ -603,7 +626,7 @@ impl LiveControl {
     /// window is brought to the front first.
     async fn give_keyboard_to_target(&self, state: &State) -> Result<(), String> {
         let (front, _) = self.driver.foreground().await.unwrap_or_default();
-        if front.trim() != BAR_TITLE {
+        if !is_own_window(&front) {
             return Ok(());
         }
         let target = state
@@ -651,7 +674,13 @@ impl LiveControl {
         if let Some(view) = &state.view {
             state.before = self.driver.thumbnail(view.area()).await.ok();
         }
+        let through = self.driver.reach_through_card();
         let done = self.step(&state, args).await;
+        if through.is_some() {
+            // The system hands a click out a moment after it was sent.
+            tokio::time::sleep(CLICK_LANDS).await;
+        }
+        drop(through);
         state.acted = true;
         done.map(|said| answer(json!({ "said": said })))
     }
@@ -1024,6 +1053,7 @@ impl ToolServer for LiveControl {
             "copy_text",
             "record",
             "pointed",
+            "read",
             "windows",
             "has_app",
             "app_names",
@@ -1049,6 +1079,7 @@ impl ToolServer for LiveControl {
         match name {
             "look" => self.look(&args).await,
             "glance" => self.glance(&args).await,
+            "read" => self.read().await,
             "one_window" => self.one_window(yes(&args, "on")).await,
             // The user's choices (`Config::for_helper`).
             "setup" => {
@@ -1124,6 +1155,7 @@ impl ToolServer for LiveControl {
 mod tests {
     use super::super::server::fake::{FakeDriver, SCREEN};
     use super::*;
+    use ai_bridge_core::voice_control::CARD_TITLE;
 
     fn args(value: Value) -> Args {
         value.as_object().cloned().unwrap()
@@ -1187,6 +1219,28 @@ mod tests {
             driver.log().contains(&"cover 300,300 200x30".to_owned()),
             "the picture must not show it either"
         );
+    }
+
+    #[tokio::test]
+    async fn the_whole_text_of_the_window_behind_the_card_is_read() {
+        let mut open = mail();
+        let mut card =
+            DesktopWindow::new(9, CARD_TITLE, "ai-bridge-desktop", Rect::new(0, 0, 9, 9));
+        card.foreground = true;
+        open.windows[0].foreground = false;
+        open.windows.insert(0, card);
+        let driver = FakeDriver::with_desktop(vec![open.clone(), open, mail()]);
+        *driver.value.lock().unwrap() = Some("Merhaba, teklif ektedir.".into());
+        let live = LiveControl::new(driver.clone());
+        let read = data(&live.call("read", Args::new()).await.unwrap());
+        assert_eq!(
+            read,
+            json!({ "text": "Merhaba, teklif ektedir.", "more": false })
+        );
+        assert!(driver.log().contains(&"words Mail".to_owned()));
+        *driver.value.lock().unwrap() = None;
+        let error = live.call("read", Args::new()).await.unwrap_err();
+        assert!(error.contains("no text"), "{error}");
     }
 
     #[tokio::test]

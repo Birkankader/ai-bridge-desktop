@@ -39,6 +39,16 @@ export interface VoiceQuestion {
   window?: string | null;
 }
 
+/** A longer answer, shown in a window of its own beside the bar. */
+export interface VoiceCard {
+  id: number;
+  title: string;
+  /** Simple Markdown. */
+  text: string;
+  /** The model is still writing it. */
+  writing: boolean;
+}
+
 export interface VoiceSession {
   phase: VoicePhase;
   command: string;
@@ -55,6 +65,7 @@ export interface VoiceSession {
   watching: string | null;
   /** The title of the only window that may be used. */
   oneWindow: string | null;
+  card: VoiceCard | null;
   /** The tokens the model used since the bar opened. */
   tokens: number;
   /** What they cost by the user's prices; null while they gave none. */

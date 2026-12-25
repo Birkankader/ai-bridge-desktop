@@ -24,9 +24,11 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
+mod card;
 mod fields;
 mod voice;
 
+use card::{Card, NO_CARD};
 use voice::{next_of, Utterance, Words};
 
 /// The most replies one command may take, and how long it may last.
@@ -81,6 +83,8 @@ pub trait Outside: Send + Sync {
     }
     /// Ends what the app says aloud.
     fn hush(&self) {}
+    /// The card was opened or taken away ([`Session::has_card`]).
+    fn card_changed(&self) {}
 }
 
 struct Question {
@@ -153,6 +157,11 @@ struct State {
     lookout: Option<Lookout>,
     /// The title of the only window that may be used.
     one_window: Option<String>,
+    card: Option<Card>,
+    /// How many cards there were.
+    cards: u64,
+    /// The user closed the card while it was written: the rest of it opens no other.
+    card_shut: bool,
     /// The tokens the model used since the bar opened.
     used: Used,
 }
@@ -285,6 +294,7 @@ impl Session {
             "numbered": !state.numbers.is_empty(),
             "watching": state.lookout.as_ref().map(|lookout| lookout.what.clone()),
             "oneWindow": state.one_window,
+            "card": state.card.as_ref().map(Card::view),
             "tokens": state.used.total(),
             // In the user's currency; `null` while they gave no price.
             "cost": cost,
@@ -686,6 +696,7 @@ impl Session {
             lookout.cancel.store(true, Ordering::Release);
         }
         self.stop();
+        self.close_card();
     }
 
     pub fn stop_watching(&self) {
@@ -813,6 +824,7 @@ impl Session {
     ) {
         loop {
             let started = Instant::now();
+            let cards = self.state().cards;
             let end = self.command(&words, steps.take(), &cancel, 0).await;
             let text = self.words_of(&words);
             let spoke = std::mem::take(&mut self.state().spoke);
@@ -838,6 +850,9 @@ impl Session {
             }
             let next = {
                 let mut state = self.state();
+                if !answer.is_empty() {
+                    Self::answered_since(&mut state, cards);
+                }
                 state.answer = answer.clone();
                 state.step = Value::Null;
                 state.question = None;
@@ -1289,6 +1304,12 @@ impl Session {
                 Ok(()) => LocalEnd::Done,
                 Err(reason) => LocalEnd::Failed(reason),
             },
+            Local::CopyCard => match self.copy_card().await {
+                Ok(()) => LocalEnd::Done,
+                Err(reason) => LocalEnd::Failed(reason),
+            },
+            Local::CloseCard if self.close_card() => LocalEnd::Done,
+            Local::CloseCard => LocalEnd::Failed(NO_CARD.into()),
             Local::TypeAnswer => match self.latest_answer() {
                 Some(text) => {
                     self.local_act(json!({ "do": "type", "text": text }), cancel)
@@ -1378,6 +1399,9 @@ impl Session {
     }
 
     fn latest_answer(&self) -> Option<String> {
+        if let Some(card) = self.card_text(true) {
+            return Some(card);
+        }
         let state = self.state();
         let answers = state.past.iter().rev().map(|(_, answer)| answer);
         answers.clone().find(|answer| !answer.is_empty()).cloned()
@@ -1386,6 +1410,10 @@ impl Session {
     /// Puts the latest answer on the clipboard.
     pub async fn copy_answer(&self) -> Result<(), String> {
         let text = self.latest_answer().ok_or(NO_ANSWER)?;
+        self.copy(&text).await
+    }
+
+    async fn copy(&self, text: &str) -> Result<(), String> {
         self.hands
             .call("copy_text", json!({ "text": text }))
             .await?;
@@ -1824,9 +1852,10 @@ impl Session {
             Err(reason) => return End::Failed(reason),
         };
         let mut look = seen.data.clone();
+        let card = self.card_note();
         let ask = |text: &str| {
             mind::user_message(
-                format!("{text}\n{told}\n{}", mind::show(&seen.data, &config)),
+                format!("{text}\n{told}{card}\n{}", mind::show(&seen.data, &config)),
                 seen.picture.as_deref(),
             )
         };
@@ -1880,6 +1909,7 @@ impl Session {
                 mind.reply(&self.id, messages.clone(), steps, request),
                 self.execute(coming, &look, &config, cancel),
             );
+            self.settle_card();
             self.count(mind.as_ref(), &mut counted);
             if let (Some(heard), Some(voice)) = (mind.heard(), &words.voice) {
                 self.write_down(voice.entry, &heard);
@@ -1919,7 +1949,13 @@ impl Session {
                     continue;
                 }
             };
-            match self.settle_calls(&mut messages, &reply, &ran).await {
+            let ended = match self.settle_calls(&mut messages, &reply, &ran).await {
+                Some(End::Done(answer)) if !reply.spoken => {
+                    Some(End::Done(self.shortened(&answer, &self.words_of(words))))
+                }
+                ended => ended,
+            };
+            match ended {
                 Some(End::Done(answer)) if !self.state().said.is_empty() => {
                     // Words arrived as it ended: they go on in the same task.
                     let spoke = std::mem::take(&mut self.state().spoke);
@@ -2076,11 +2112,24 @@ impl Session {
         // The window the elements were read in may not be the one in front any more.
         let mut stale = false;
         while let Some((act, step)) = coming.recv().await {
+            let kind = step["do"].as_str().unwrap_or_default().to_owned();
+            if step["writing"] == true {
+                if !ran.failed && ran.halt.is_none() && !Self::cancelled(cancel) {
+                    let _ = self.write_card(&step, true);
+                }
+                continue;
+            }
             if ran.failed || ran.halt.is_some() {
                 ran.lines.push((act, format!("{}: not run.", step["do"])));
                 continue;
             }
-            if let Err(halt) = self.clear_to_go(cancel).await {
+            // A card touches nothing the user works in, and neither does reading.
+            let apart = matches!(kind.as_str(), "card" | "read_window");
+            let clear = match apart && !Self::cancelled(cancel) {
+                true => Ok(()),
+                false => self.clear_to_go(cancel).await,
+            };
+            if let Err(halt) = clear {
                 ran.halt = Some(halt);
                 ran.lines.push((
                     act,
@@ -2104,7 +2153,6 @@ impl Session {
                 ));
                 continue;
             }
-            let kind = step["do"].as_str().unwrap_or_default().to_owned();
             stale |= matches!(
                 kind.as_str(),
                 "open_app"
@@ -2124,7 +2172,9 @@ impl Session {
                 }
             }
             let between = match (config.pace.as_str(), kind.as_str()) {
-                (_, "wait" | "wait_for" | "show" | "clear_marks") => Duration::ZERO,
+                (_, "wait" | "wait_for" | "show" | "clear_marks" | "card" | "read_window") => {
+                    Duration::ZERO
+                }
                 ("calm", _) => Duration::from_millis(700),
                 (_, "click" | "keys" | "double_click" | "right_click") => {
                     Duration::from_millis(120)
@@ -2157,6 +2207,18 @@ impl Session {
             "clear_marks" => {
                 self.hands.call("clear", json!({})).await?;
                 return Ok("cleared".into());
+            }
+            "card" => {
+                let said = self.write_card(step, false)?;
+                self.record(json!({ "do": "card", "target": step["title"] }));
+                return Ok(said);
+            }
+            "read_window" => {
+                let target = &look["window"]["title"];
+                self.record(json!({ "do": "read_window", "target": target }));
+                let seen = self.hands.call("read", json!({})).await?;
+                let text = seen.data["text"].as_str().unwrap_or_default();
+                return Ok(mind::read_note(text, seen.data["more"] == true));
             }
             "wait" => {
                 let seconds = self.wait(step, cancel).await;

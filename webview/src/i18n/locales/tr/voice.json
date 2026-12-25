@@ -131,10 +131,19 @@
     "copy_screen": "Ekran görüntüsünü kopyalıyor",
     "record_plain": "Ekranı kaydediyor",
     "record": "Ekranı kaydediyor",
+    "card_plain": "Kart yazıyor",
+    "card": "“{{target}}” kartını yazıyor",
     "read_window_plain": "Pencereyi okuyor",
     "read_window": "{{target}} penceresini okuyor",
     "open_own_browser": "{{target}} ayrı bir tarayıcıda açılıyor",
     "open_own_browser_plain": "Ayrı bir tarayıcı açıyor"
+  },
+  "card": {
+    "untitled": "Yanıt",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "close": "Kartı kapat",
+    "writing": "Yazılıyor"
   },
   "trouble": {
     "no_model": "Bunun için hazır bir model yok, yalnız yerleşik komutlar çalışıyor. Ayarlar › Ajanlar ve modeller bölümünden bağlayın.",

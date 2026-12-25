@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +47,7 @@ impl Hands for FakeHands {
                     .and_then(|names| names.iter().find(|name| *name == "outlook")) }),
                 "app_names" => json!({ "names": ["Outlook (classic)", "Uninstall Zeplin"] }),
                 "one_window" if arguments["on"] == true => json!({ "window": "Mail" }),
+                "read" => json!({ "text": "Teklif 3 Ocak'ta biter.", "more": true }),
                 _ => json!({ "said": "ok" }),
             },
             picture: (arguments["picture"] == true).then(|| "data:image/jpeg;base64,AA".into()),
@@ -117,8 +118,11 @@ impl Mind for Arc<FakeMind> {
         if let Some(text) = next.as_str() {
             return Ok(read_reply(json!({ "role": "assistant", "content": text })));
         }
-        for step in next["steps"].as_array().into_iter().flatten() {
-            let _ = steps.send((0, step.clone()));
+        // `early` is what comes of a card while it is still written.
+        for list in ["early", "steps"] {
+            for step in next[list].as_array().into_iter().flatten() {
+                let _ = steps.send((0, step.clone()));
+            }
         }
         let (name, arguments) = match next["tool"].as_str() {
             Some(name) => (name.to_owned(), next["arguments"].clone()),
@@ -143,6 +147,8 @@ struct App {
     /// What the next lines say they heard.
     heard: Mutex<Option<String>>,
     hushed: AtomicBool,
+    /// How often the card was opened or taken away.
+    cards: AtomicUsize,
 }
 
 /// A line to a model that hears: the replies are `FakeMind`'s.
@@ -239,6 +245,9 @@ impl Outside for App {
     fn close(&self) {
         self.closed.store(true, Ordering::Relaxed);
     }
+    fn card_changed(&self) {
+        self.cards.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 struct Rig {
@@ -278,6 +287,7 @@ fn rig(replies: Vec<Value>) -> Rig {
         lines: Mutex::default(),
         heard: Mutex::default(),
         hushed: AtomicBool::new(false),
+        cards: AtomicUsize::new(0),
     });
     let store = Arc::new(Store::new(dir.path()));
     Rig {
@@ -408,6 +418,100 @@ async fn the_rest_goes_to_the_model_and_ends_with_its_words() {
     rig.idle().await;
     let last = rig.requests().pop().unwrap();
     assert!(last.iter().any(|m| m["content"] == "Yazdım."));
+}
+
+#[tokio::test]
+async fn a_summary_is_a_card_that_the_user_copies_changes_and_closes() {
+    let rig = rig(vec![
+        json!({"early":[{"do":"card","title":"Teklif","text":"**Ali** yanıt","writing":true}],
+            "steps":[{"do":"card","title":"Teklif","text":"**Ali** yanıt bekliyor."}],"finish":"Özet ekranda."}),
+        json!({"steps":[{"do":"card","title":"Teklif","text":"Ali bekliyor."}],"finish":"Kısalttım."}),
+    ]);
+    rig.say("bu yazışmayı özetler misin");
+    let view = rig.idle().await;
+    assert_eq!(
+        view["card"],
+        json!({"id":1,"title":"Teklif","text":"**Ali** yanıt bekliyor.","writing":false})
+    );
+    assert_eq!(view["answer"], "Özet ekranda.");
+    assert!(rig.acts().is_empty(), "it touches no program");
+    assert_eq!(rig.app.cards.load(Ordering::Relaxed), 1);
+
+    rig.say("özeti kopyala");
+    rig.idle().await;
+    let copied = rig.hands.calls.lock().unwrap().last().unwrap().clone();
+    assert_eq!(
+        copied,
+        (
+            "copy_text".to_owned(),
+            json!({ "text": "Teklif\n\nAli yanıt bekliyor." })
+        )
+    );
+
+    rig.say("bunu biraz kısaltır mısın");
+    let view = rig.idle().await;
+    assert_eq!(view["card"]["id"], 2);
+    let told = json!(rig.requests().pop().unwrap()).to_string();
+    assert!(told.contains("<card>\\n**Ali** yanıt bekliyor."), "{told}");
+
+    rig.say("kartı kapat");
+    assert!(rig.idle().await["card"].is_null());
+    assert_eq!(rig.requests().len(), 2, "closing it needs no model");
+    assert_eq!(rig.app.cards.load(Ordering::Relaxed), 2);
+}
+
+#[tokio::test]
+async fn the_whole_text_of_a_window_is_read_before_it_is_summarized() {
+    let rig = rig(vec![
+        json!({"steps":[{"do":"read_window"}]}),
+        json!({"steps":[{"do":"card","title":"Teklif","text":"3 Ocak'ta biter."}],"finish":"Hazır."}),
+    ]);
+    rig.say("bu sayfayı özetler misin");
+    let view = rig.idle().await;
+    assert_eq!(view["card"]["text"], "3 Ocak'ta biter.");
+    let told = json!(rig.requests().pop().unwrap()).to_string();
+    assert!(told.contains("Teklif 3 Ocak'ta biter."), "{told}");
+    assert!(told.contains("It goes on"), "{told}");
+}
+
+#[tokio::test]
+async fn an_answer_too_long_to_hear_is_a_card_also_when_the_model_did_not_think_of_one() {
+    let long = format!(
+        "Üç konu var. {}",
+        "Bu konu uzun uzun anlatılıyor. ".repeat(20)
+    );
+    let rig = rig(vec![json!({ "finish": long }), json!("Evet, öyle.")]);
+    rig.say("bu sayfada neler anlatılıyor");
+    let view = rig.idle().await;
+    assert_eq!(view["answer"], "Üç konu var.");
+    assert_eq!(view["card"]["text"], long.trim());
+    // A later short answer is the latest one; the card stays for the user to close.
+    rig.say("emin misin peki sen buna");
+    assert!(rig.idle().await["card"].is_object());
+    rig.say("yanıtı kopyala");
+    rig.idle().await;
+    let copied = rig.hands.calls.lock().unwrap().last().unwrap().1.clone();
+    assert_eq!(copied, json!({ "text": "Evet, öyle." }));
+}
+
+#[tokio::test]
+async fn a_card_closed_while_it_is_written_stays_closed() {
+    let rig = rig(vec![]);
+    let card = json!({"do":"card","title":"Teklif","text":"Ali"});
+    rig.session.write_card(&card, true).unwrap();
+    assert!(rig.session.close_card());
+    rig.session.write_card(&card, true).unwrap();
+    assert!(rig
+        .session
+        .write_card(&card, false)
+        .unwrap()
+        .contains("closed"));
+    assert!(!rig.session.has_card() && !rig.session.close_card());
+    // The next one is another card.
+    rig.session.write_card(&card, false).unwrap();
+    assert!(rig.session.has_card());
+    rig.session.end();
+    assert!(!rig.session.has_card());
 }
 
 #[tokio::test]

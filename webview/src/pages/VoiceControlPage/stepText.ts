@@ -3,7 +3,7 @@ import type { VoiceStep } from './types';
 
 const KNOWN = new Set([
   'click', 'double_click', 'triple_click', 'right_click', 'middle_click', 'move', 'drag', 'scroll', 'type', 'keys',
-  'open_app', 'open_url', 'open_own_browser', 'switch_window', 'window', 'find', 'wait', 'wait_for', 'show', 'clear', 'copy_screen', 'record', 'read_window',
+  'open_app', 'open_url', 'open_own_browser', 'switch_window', 'window', 'find', 'wait', 'wait_for', 'show', 'clear', 'copy_screen', 'record', 'read_window', 'card',
 ]);
 
 /** One step in a few words, such as "Clicks “Save”". */
