@@ -45,6 +45,7 @@ impl Hands for FakeHands {
                 "look" | "glance" => self.look.lock().unwrap().clone(),
                 "has_app" => json!({ "found": arguments["name"].as_array()
                     .and_then(|names| names.iter().find(|name| *name == "outlook")) }),
+                "page" => json!({ "url": self.look.lock().unwrap()["page"] }),
                 "app_names" => json!({ "names": ["Outlook (classic)", "Uninstall Zeplin"] }),
                 "one_window" if arguments["on"] == true => json!({ "window": "Mail" }),
                 "read" => json!({ "text": "Teklif 3 Ocak'ta biter.", "more": true }),
@@ -247,6 +248,9 @@ impl Outside for App {
     }
     fn card_changed(&self) {
         self.cards.fetch_add(1, Ordering::Relaxed);
+    }
+    fn sites(&self) -> Vec<(String, String)> {
+        vec![("Bitbucket".into(), "https://git.example.com".into())]
     }
 }
 
@@ -1342,7 +1346,7 @@ async fn a_reading_is_worth_what_can_be_done_with_it() {
     rig.session.learn_programs().await;
     assert_eq!(
         rig.session.names(),
-        ["YouTube", "Gmail", "Google", "Outlook"]
+        ["YouTube", "Gmail", "Google", "Outlook", "Bitbucket"]
     );
     assert_eq!(fit("Outlook neden yavaş").await, Fit::Named);
     assert_eq!(fit("Autluk neden yavaş").await, Fit::Text);
@@ -1364,4 +1368,76 @@ async fn words_without_the_wake_word_are_nobodys() {
     rig.store.patch(wake.as_object().unwrap()).unwrap();
     assert_eq!(rig.session.fit("Aşağı kaydır").await, Fit::Stranger);
     assert_eq!(rig.session.fit("Jarvis aşağı kaydır").await, Fit::Command);
+}
+
+#[tokio::test]
+async fn a_page_that_got_a_name_is_gone_to_by_it() {
+    let rig = rig(vec![]);
+    rig.hands.look.lock().unwrap()["page"] = json!("http://ci.example.com/job/Main");
+    rig.say("buraya Jenkins de");
+    assert!(notes(&rig.idle().await).contains(&"site_named".to_owned()));
+    rig.say("Jenkins'e git");
+    rig.idle().await;
+    let gone = rig.acts().pop().unwrap();
+    assert_eq!(gone["do"], "open_url");
+    assert_eq!(gone["url"], "http://ci.example.com/job/Main");
+    // The name goes to another page, and is no second entry.
+    rig.hands.look.lock().unwrap()["page"] = json!("https://new.example.com/");
+    rig.say("bu sayfaya jenkins de");
+    rig.idle().await;
+    let kept = rig.store.config().memories;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].text, "jenkins: https://new.example.com/");
+    rig.say("Jenkins'i unut");
+    rig.idle().await;
+    assert!(rig.store.config().memories.is_empty());
+    // A window without a page has no address to keep.
+    rig.hands.look.lock().unwrap()["page"] = Value::Null;
+    rig.say("buraya Jenkins de");
+    assert!(notes(&rig.idle().await).contains(&"no_page".to_owned()));
+    assert!(rig.store.config().memories.is_empty());
+}
+
+#[tokio::test]
+async fn the_model_names_a_new_site_and_gives_no_name_away() {
+    let remember = |text: &str| json!({ "tool": "remember", "arguments": { "text": text } });
+    let rig = rig(vec![
+        remember("Nexus: https://nexus.example.com"),
+        json!("Tamam."),
+        remember("Bitbucket: https://git.example.net"),
+        json!("Tamam."),
+    ]);
+    for _ in 0..2 {
+        rig.say("bana bir şeyler hazırla");
+        rig.idle().await;
+    }
+    assert_eq!(rig.requests().len(), 4);
+    let sites = rig.store.config().named_sites();
+    assert_eq!(
+        sites,
+        [("Nexus".into(), "https://nexus.example.com".into())]
+    );
+}
+
+#[tokio::test]
+async fn a_server_the_app_knows_is_gone_to_unless_the_user_gave_its_name_away() {
+    let rig = rig(vec![json!("Tamam.")]);
+    for (text, url) in [
+        ("Bitbucket'a git", "https://git.example.com"),
+        (
+            "Bitbucket'ın adresi https://mine.example.com",
+            "https://mine.example.com",
+        ),
+    ] {
+        rig.say(text);
+        rig.idle().await;
+        rig.say("Bitbucket'ı aç");
+        rig.idle().await;
+        assert_eq!(rig.acts().pop().unwrap()["url"], url);
+    }
+    rig.store.forget("Bitbucket").unwrap();
+    rig.say("bana bir şeyler hazırla");
+    rig.idle().await;
+    let asked = Value::from(rig.requests().remove(0)).to_string();
+    assert!(asked.contains("Bitbucket: https://git.example.com"));
 }

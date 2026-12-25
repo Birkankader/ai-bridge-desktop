@@ -91,7 +91,7 @@
       },
       "speechModel": {
         "label": "Speech model",
-        "text": "Comes once, when you ask for it: from the app's own releases on GitHub, or from its publishers on GitHub, Hugging Face and PyPI when that fails."
+        "text": "Turkish and Balanced come once by themselves, the others when you ask for them: from the app's own releases on GitHub, or from its publishers on GitHub, Hugging Face and PyPI when that fails."
       },
       "plugins": {
         "label": "Plugins",

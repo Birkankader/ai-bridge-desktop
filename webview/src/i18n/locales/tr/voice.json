@@ -48,7 +48,7 @@
     "oneWindowEnd": "Bütün pencereleri kullan"
   },
   "setup": {
-    "missing": "AI Bridge'in konuşmanızı bu bilgisayarda anlaması için bir konuşma modeli gerekiyor (bir kez, {{size}} MB). O zamana kadar yazabilirsiniz.",
+    "missing": "AI Bridge'in konuşmanızı bu bilgisayarda anlaması için bir konuşma modeli gerekiyor (bir kez, {{size}} MB). Kendiliğinden iner; o zamana kadar yazabilirsiniz.",
     "noModel": "Konuşmadan yazıya bir model seçilmemiş. Ayarlar › $t(settings:nav.voice) sayfasından seçin. O zamana kadar yazabilirsiniz.",
     "download": "İndir",
     "downloading": "Konuşma modeli indiriliyor: {{done}} / {{total}} MB"
@@ -168,6 +168,8 @@
     "forgotten": "Unuttum.",
     "nothing_to_forget": "Unutulacak böyle bir şey yoktu.",
     "routine_saved": "Rutin kaydedildi.",
+    "site_named": "Bu siteyi hatırlayacağım: {{text}}",
+    "no_page": "Öndeki pencerede bir web sayfası bulamadım. Sayfayı açıp yeniden söyleyin.",
     "learning": "Nasıl yapıldığını gösterin, sonra “bitti” deyin.",
     "numbered": "Tıklanacak yerin numarasını söyleyin.",
     "choose_number": "Birden fazla var. Numarasını söyleyin.",
@@ -222,7 +224,7 @@
     "speech_local": "Bu bilgisayar",
     "speech_provider": "Sağlayıcının modeli",
     "speechNowLocal": "Şu an: bu bilgisayarda.",
-    "speechMissingLocal": "Şu an yazıya çevrilmiyor: aşağıdan bir konuşma modeli indirin.",
+    "speechMissingLocal": "Şu an yazıya çevrilmiyor: konuşma modelleri kendiliğinden iniyor. Beklemek istemezseniz aşağıdan indirin.",
     "speechNowProvider": "Şu an: profilin konuşmadan yazıya modeli.",
     "speechNowLive": "Şu an: canlı model sizi kendisi duyuyor.",
     "speechMissingProvider": "Şu an yazıya çevrilmiyor: profilde anahtar ve konuşmadan yazıya modeli olmalı (Ayarlar › $t(settings:nav.model)).",
@@ -270,7 +272,7 @@
     "routinesHint": "Adını söyleyince çalışır. Öğretmek için “öğren: rapor aç” deyip adımları gösterin.",
     "routinesNone": "Henüz rutin yok.",
     "memories": "Hatırlananlar",
-    "memoriesHint": "“Şunu hatırla: …” ya da “… unut” deyin.",
+    "memoriesHint": "“Şunu hatırla: …” ya da “… unut” deyin. Bir site açıkken “buraya Jenkins de” deyin; sonra “Jenkins'e git” orayı açar.",
     "memoriesNone": "Henüz bir şey yok.",
     "history": "Geçmiş",
     "historyHint": "İstedikleriniz, yalnızca bu bilgisayarda. Ses ve görüntü saklanmaz.",

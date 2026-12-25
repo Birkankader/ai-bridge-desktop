@@ -418,6 +418,14 @@ pub trait Driver: Send + Sync {
         Err("The text of a window cannot be read on this system.".into())
     }
 
+    /// The web address of the page a window shows; none when it shows no page.
+    async fn page_address(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+    ) -> DriverResult<Option<String>> {
+        Err("The address of a page cannot be read on this system.".into())
+    }
+
     /// How marks look: their size, 1 being the usual one, and their colour by name.
     fn mark_style(&self, _size: f64, _colour: &str) {}
 

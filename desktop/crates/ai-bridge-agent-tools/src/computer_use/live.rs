@@ -348,8 +348,8 @@ impl LiveControl {
         Ok(content)
     }
 
-    /// All the text of the window the user works in, or of the only one that may be used.
-    async fn read(&self) -> Result<Vec<Value>, String> {
+    /// The window the user works in, or the only one that may be used.
+    async fn window_to_read(&self) -> Result<DesktopWindow, String> {
         if self.driver.screen_locked() {
             return Err("The screen is locked.".into());
         }
@@ -358,7 +358,19 @@ impl LiveControl {
             Some(home) => Some(home),
             None => self.read_window().await?.windows.into_iter().next(),
         };
-        let window = window.ok_or("There is no window to read.")?;
+        Ok(window.ok_or("There is no window to read.")?)
+    }
+
+    /// The address of the page the user looks at; null when there is none.
+    async fn page(&self) -> Result<Vec<Value>, String> {
+        let window = self.window_to_read().await?;
+        let url = self.driver.page_address(&window).await?;
+        Ok(answer(json!({ "url": url })))
+    }
+
+    /// All the text of that window.
+    async fn read(&self) -> Result<Vec<Value>, String> {
+        let window = self.window_to_read().await?;
         let (text, more) = self.driver.read_words(&window, MAX_WORDS).await?;
         if text.trim().is_empty() {
             return Err("This window gives no text: use the picture, and scroll.".into());
@@ -1054,6 +1066,7 @@ impl ToolServer for LiveControl {
             "record",
             "pointed",
             "read",
+            "page",
             "windows",
             "has_app",
             "app_names",
@@ -1080,6 +1093,7 @@ impl ToolServer for LiveControl {
             "look" => self.look(&args).await,
             "glance" => self.glance(&args).await,
             "read" => self.read().await,
+            "page" => self.page().await,
             "one_window" => self.one_window(yes(&args, "on")).await,
             // The user's choices (`Config::for_helper`).
             "setup" => {

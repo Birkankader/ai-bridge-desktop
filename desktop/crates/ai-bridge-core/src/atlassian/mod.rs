@@ -555,6 +555,11 @@ impl Atlassian {
         Ok(self.view())
     }
 
+    /// The address of one product's server, when it is connected. Its token is not looked up.
+    pub fn address(&self, product: Product) -> Option<String> {
+        Self::url_in(&self.read().ok()?, product)
+    }
+
     /// What a request to one product needs right now, or why there is nothing to ask.
     pub fn server(&self, product: Product) -> Result<Server, String> {
         let file = self.read()?;

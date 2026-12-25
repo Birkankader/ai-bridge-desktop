@@ -6,12 +6,12 @@ than a quarter of the size of **Balanced**, answers in a fraction of the time, a
 
 ## Turn it on
 
-Settings › Voice control › Speech to text lists the speech models under **Where speech is read**, this one first, as
-**Turkish**. **Download** gets it, and you can use it right after.
+There is nothing to turn on: the app downloads this model and **Balanced** by itself, and voice control uses it. Settings ›
+Voice control › Speech to text lists the speech models under **Where speech is read**, this one first, as **Turkish**.
 The sound of your voice stays on your computer; what the built-in commands do not know goes to your model as text, as before.
 
-- If you never chose a model and your computer is set up for Turkish, voice control offers this one by itself.
-- If you chose **Balanced**, **Quick** or **Best** before, your choice stays. Press **Download** beside **Turkish** to change.
+- If you chose another model, a provider's model or another language before, the update that brings this changes it to
+  Turkish on this computer, once. What you choose in Settings after that stays.
 - The composer's microphone uses the same model when your provider profile has no speech-to-text model.
 
 ## Names and other languages
@@ -38,7 +38,7 @@ are answered later than the rest. While you dictate, words the Turkish model is 
 The other model is told the names of the programs you have, the well-known ones first, so it listens for "Outlook" and "Excel"
 instead of guessing a word that sounds like them. The names stay on your computer.
 
-If you have none of the other models, the download brings **Balanced** along, and the size you see includes it.
+That other model is **Balanced**, which every computer gets with this one.
 
 ## Good to know
 

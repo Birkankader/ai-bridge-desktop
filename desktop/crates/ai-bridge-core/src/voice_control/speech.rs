@@ -1,6 +1,6 @@
 //! Speech to words on this computer: whisper.cpp's own server and one model, or the Turkish model
-//! ([`super::turkish`]) with a Whisper model beside it, downloaded when the user asks for them and kept
-//! in `~/.ai-bridge/speech/`.
+//! ([`super::turkish`]) with a Whisper model beside it, which the app downloads by itself, and other
+//! models when the user asks for them; kept in `~/.ai-bridge/speech/`.
 //!
 //! * Every file is pinned by address, size and SHA-256; one that differs is never kept. It is asked
 //!   for at the app's own releases first, and where it was published only when that fails.
@@ -188,6 +188,11 @@ const MODELS: [(&str, Pinned); 3] = [
 /// The Whisper models, the best company for the Turkish one first: it is asked only now and then, and
 /// then somebody waits.
 const COMPANY: [&str; 3] = ["small", "turbo", "base"];
+
+/// Whether there are engines for this computer.
+pub const HERE: bool = ENGINE.is_some() && TURKISH_ENGINE.is_some();
+/// The models every computer gets without being asked: the Turkish one, and the one beside it.
+const KEPT: [&str; 2] = [TURKISH, COMPANY[0]];
 
 /// The model names a choice may have.
 pub const NAMES: [&str; 4] = [TURKISH, "base", "small", "turbo"];
@@ -400,6 +405,7 @@ impl Speech {
                 "name": name,
                 "size": size(name),
                 "installed": self.installed(name),
+                "kept": KEPT.contains(&name),
             })),
             "installing": progress.model.as_ref().map(|name| json!({
                 "model": name, "done": progress.done, "total": progress.total,
@@ -414,6 +420,16 @@ impl Speech {
             MessageType::SPEECH_ENGINE_STATUS,
             payload,
         ));
+    }
+
+    /// Downloads what is missing of the models every computer has.
+    pub async fn install_kept(&self) -> Result<(), String> {
+        for name in KEPT {
+            if !self.installed(name) {
+                self.install(name).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Downloads what is missing for `name`. One at a time.

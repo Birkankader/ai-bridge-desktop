@@ -48,7 +48,7 @@
     "oneWindowEnd": "Use all windows"
   },
   "setup": {
-    "missing": "To understand speech on this computer, AI Bridge needs a speech model ({{size}} MB, one time). Until then you can write.",
+    "missing": "To understand speech on this computer, AI Bridge needs a speech model ({{size}} MB, one time). It downloads by itself; until then you can write.",
     "noModel": "No speech-to-text model is set. Choose one in Settings › $t(settings:nav.voice). Until then you can write.",
     "download": "Download",
     "downloading": "Downloading the speech model: {{done}} of {{total}} MB"
@@ -167,6 +167,8 @@
     "forgotten": "Forgotten.",
     "nothing_to_forget": "I had nothing like that to forget.",
     "routine_saved": "The routine is saved.",
+    "site_named": "I will remember this site: {{text}}",
+    "no_page": "I found no web page in the window in front. Open the page and say it again.",
     "learning": "Show me how it goes, then say “done”.",
     "numbered": "Say a number to click there.",
     "choose_number": "There is more than one. Say its number.",
@@ -222,7 +224,7 @@
     "speech_local": "This computer",
     "speech_provider": "The provider's model",
     "speechNowLocal": "Now: on this computer.",
-    "speechMissingLocal": "Speech is not read yet: download a speech model below.",
+    "speechMissingLocal": "Speech is not read yet: the speech models download by themselves. If you would rather not wait, download one below.",
     "speechNowProvider": "Now: the speech-to-text model of the profile.",
     "speechNowLive": "Now: the live model hears you itself.",
     "speechMissingProvider": "Speech is not read yet: the profile needs a key and a speech-to-text model (Settings › $t(settings:nav.model)).",
@@ -270,7 +272,7 @@
     "routinesHint": "Say its name and it runs. To teach one, say “learn: open the report” and show the steps.",
     "routinesNone": "No routines yet.",
     "memories": "Remembered",
-    "memoriesHint": "Say “remember that …” or “forget …”.",
+    "memoriesHint": "Say “remember that …” or “forget …”. On a site, say “call this page Jenkins”; “go to Jenkins” then opens it.",
     "memoriesNone": "Nothing remembered yet.",
     "history": "History",
     "historyHint": "What you asked for, kept on this computer only. No sound and no pictures are kept.",

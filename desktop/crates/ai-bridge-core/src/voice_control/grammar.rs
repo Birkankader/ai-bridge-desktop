@@ -9,6 +9,7 @@
 use serde_json::{json, Value};
 
 mod fields;
+pub mod sites;
 
 /// What the user said, when it was understood here.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,6 +41,13 @@ pub enum Local {
     /// An app by one of these names, else this address.
     Open {
         names: Vec<String>,
+        url: Option<String>,
+    },
+    /// A site of the user's own, by its address.
+    Site(String),
+    /// A name for the page in front, or for this address.
+    NameSite {
+        name: String,
         url: Option<String>,
     },
     /// A window by one of these names.
@@ -134,6 +142,7 @@ impl Command {
                 Some("keys" | "scroll" | "window" | "click" | "double_click" | "right_click")
             ),
             Local::Open { .. }
+            | Local::Site(_)
             | Local::Switch(_)
             | Local::Number(..)
             | Local::ShowNumbers
@@ -165,6 +174,8 @@ pub struct Moment {
     pub routines: Vec<String>,
     /// Those of them that take more words after the name.
     pub open_routines: Vec<String>,
+    /// The user's own sites: each by its name, with its address.
+    pub sites: Vec<(String, String)>,
     pub dictating: bool,
     pub learning: bool,
     /// Numbers are on the screen, so a number alone is a click.
@@ -547,6 +558,7 @@ fn bare(words: &Words) -> Words {
             "kaydirir" | "kaydirabilir" | "kaydirsana" => Some("kaydir"),
             "arar" | "arayabilir" | "arasana" | "arat" => Some("ara"),
             "gecer" | "gecebilir" | "gecsene" => Some("gec"),
+            "gider" | "gidebilir" | "gitsene" | "gidelim" => Some("git"),
             _ => None,
         };
         if let Some(plain) = plain {
@@ -623,6 +635,7 @@ fn sentences(words: &Words, moment: &Moment) -> Option<Vec<Local>> {
                 | (Some(Local::Switch(before)), Local::Switch(names)) => {
                     names.iter().any(|name| before.contains(name))
                 }
+                (Some(Local::Site(before)), Local::Site(url)) => before == url,
                 _ => false,
             };
             if !again {
@@ -831,7 +844,8 @@ fn step(words: &Words, moment: &Moment) -> Option<Local> {
     if is("ekran goruntusu|ekran goruntusu al|ekrani kopyala|screenshot|take a screenshot|copy the screen", &said) {
         return Some(Local::CopyScreen);
     }
-    record(words)
+    sites::name(words)
+        .or_else(|| record(words))
         .or_else(|| wait(words))
         .or_else(|| scroll(words))
         .or_else(|| one_key(words, moment))
@@ -839,7 +853,9 @@ fn step(words: &Words, moment: &Moment) -> Option<Local> {
         .or_else(|| search(words))
         .or_else(|| find(words))
         .or_else(|| keep(words))
-        .or_else(|| own_browser(words))
+        .or_else(|| sites::told(words))
+        .or_else(|| own_browser(words, moment))
+        .or_else(|| sites::go(words, moment))
         .or_else(|| open(words))
         .or_else(|| point(words))
         .or_else(|| type_text(words))
@@ -860,7 +876,7 @@ fn whole() -> [(&'static str, Local); 8] {
 }
 
 /// `ayrı tarayıcıda youtube'u aç`, `open github.com in a separate browser`.
-fn own_browser(words: &Words) -> Option<Local> {
+fn own_browser(words: &Words, moment: &Moment) -> Option<Local> {
     const THERE: &[&str] = &["ayri tarayicida", "ayri bir tarayicida", "temiz tarayicida"];
     const IN_IT: &[&str] = &[
         "in a separate browser",
@@ -878,15 +894,11 @@ fn own_browser(words: &Words) -> Option<Local> {
         .before("ac")
         .and_then(|rest| rest.after_any(THERE).or_else(|| rest.before_any(THERE)))
         .or_else(|| words.after_any(&["open the", "open"])?.before_any(IN_IT))?;
-    let url = address(&what).or_else(|| site(&names(&what.joined())))?;
+    let names = names(&what.joined());
+    let url = address(&what)
+        .or_else(|| sites::own(&names, &moment.sites))
+        .or_else(|| sites::known(&names))?;
     Some(Local::OwnBrowser(Some(url)))
-}
-
-fn site(names: &[String]) -> Option<String> {
-    SITES
-        .iter()
-        .find(|(site, _)| names.iter().any(|name| name == site))
-        .map(|(_, url)| (*url).to_owned())
 }
 
 fn record(words: &Words) -> Option<Local> {
@@ -1175,7 +1187,7 @@ fn keep(words: &Words) -> Option<Local> {
         ])
         .or_else(|| words.before_any(&["aklinda tut", "bunu hatirla"]))
     {
-        return some(what).map(Local::Remember);
+        return sites::told(&what).or_else(|| some(what).map(Local::Remember));
     }
     if let Some(what) = words
         .after_any(&["sunu unut", "forget that", "forget about", "forget"])
@@ -1221,13 +1233,24 @@ fn keep(words: &Words) -> Option<Local> {
 fn address(words: &Words) -> Option<String> {
     let joined = words.joined().replace(" nokta ", ".").replace(" dot ", ".");
     let name = joined.split('\'').next().unwrap_or_default();
-    if name.starts_with("http://") || name.starts_with("https://") {
-        return Some(name.to_owned());
-    }
     if name.contains(' ') {
         return None;
     }
+    let schemes = ["https://", "http://"];
+    let scheme = schemes.into_iter().find(|s| name.starts_with(s));
+    let name = &name[scheme.map_or(0, str::len)..];
     let host = name.split('/').next()?;
+    // Behind the host capital letters count.
+    let typed = words.raw.first()?.trim_matches(EDGE);
+    let typed = typed.split(['\'', '’', '‘', '`']).next()?;
+    let typed = typed.split_once("://").map_or(typed, |(_, rest)| rest);
+    let path = match words.len() {
+        1 => &typed[typed.find('/').unwrap_or(typed.len())..],
+        _ => &name[host.len()..],
+    };
+    if let Some(scheme) = scheme {
+        return (!host.is_empty()).then(|| format!("{scheme}{host}{path}"));
+    }
     let (left, end) = host.rsplit_once('.')?;
     const ENDS: [&str; 16] = [
         "com", "org", "net", "io", "dev", "ai", "tr", "app", "co", "tv", "gov", "edu", "me", "uk",
@@ -1238,7 +1261,7 @@ fn address(words: &Words) -> Option<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
         && ENDS.contains(&end);
-    fits.then(|| format!("https://{name}"))
+    fits.then(|| format!("https://{host}{path}"))
 }
 
 /// Words that make an `open` more than the name of an app: which one is meant takes a look.
@@ -1303,8 +1326,7 @@ fn open(words: &Words) -> Option<Local> {
             "ac",
             "baslat",
         ])
-        .or_else(|| words.after_any(&["open up", "open the", "open", "launch", "start"]))
-        .or_else(|| words.after("go to").filter(|w| address(w).is_some()));
+        .or_else(|| words.after_any(&["open up", "open the", "open", "launch", "start"]));
     let (rest, switching) = match (switch, opened) {
         (Some(rest), _) => (rest, true),
         (_, Some(rest)) => (rest, false),
@@ -1318,11 +1340,6 @@ fn open(words: &Words) -> Option<Local> {
         .before_any(&["yi", "yu", "ni", "nu"])
         .filter(|name| !name.is_empty())
         .unwrap_or(rest);
-    if !switching {
-        if let Some(url) = address(&rest) {
-            return act(json!({ "do": "open_url", "url": url }));
-        }
-    }
     if rest
         .folded
         .iter()
@@ -1334,8 +1351,8 @@ fn open(words: &Words) -> Option<Local> {
     if switching {
         return Some(Local::Switch(names));
     }
-    let url = site(&names);
-    Some(Local::Open { names, url })
+    // A site was looked for before ([`sites::go`]).
+    Some(Local::Open { names, url: None })
 }
 
 fn point(words: &Words) -> Option<Local> {

@@ -141,8 +141,8 @@ export interface VoiceConfig {
 export interface SpeechEngine {
   /** False where there is no engine for this computer. */
   available: boolean;
-  /** `size` is of everything a model works with, its engine included. */
-  models: { name: SpeechModelName; size: number; installed: boolean }[];
+  /** `size` is of everything a model works with, its engine included. A `kept` one the app downloads by itself. */
+  models: { name: SpeechModelName; size: number; installed: boolean; kept?: boolean }[];
   installing: { model: SpeechModelName; done: number; total: number } | null;
   error: string | null;
 }

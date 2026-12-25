@@ -147,7 +147,7 @@
     "voiceControl": {
       "title": "Bilgisayarı konuşarak kullanın",
       "body": "Ne istediğinizi söyleyin, AI Bridge onu Windows bilgisayarınızda, herhangi bir programda yapsın: uygulama açar, tıklar, yazar, ekranda bir şey bulur ya da önünüzdekini açıklar.",
-      "how": "Kenar çubuğunda Sesle kontrol'e tıklayın ya da herhangi bir programda Ctrl+Alt+J'ye basın; tuşları basılı tutarsanız yalnızca o sürece dinler. İlk seferde konuşma modelini indirin. Hemen durdurmak için “dur” deyin ya da iki kez Esc'ye basın. Göndermeden, ödemeden ve silmeden önce sorar.",
+      "how": "Kenar çubuğunda Sesle kontrol'e tıklayın ya da herhangi bir programda Ctrl+Alt+J'ye basın; tuşları basılı tutarsanız yalnızca o sürece dinler. Konuşma modeli kendiliğinden iner. Hemen durdurmak için “dur” deyin ya da iki kez Esc'ye basın. Göndermeden, ödemeden ve silmeden önce sorar.",
       "try": "$t(settings:nav.voice) ayarlarını aç"
     },
     "dictation": {

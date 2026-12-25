@@ -50,7 +50,7 @@ beforeEach(() => {
 describe('where speech is read', () => {
   it('says that nothing reads it yet while no model is downloaded', async () => {
     show(<VoiceSpeechRow />);
-    expect(await screen.findByText(/Speech is not read yet: download a speech model below/)).toBeInTheDocument();
+    expect(await screen.findByText(/Speech is not read yet: the speech models download by themselves/)).toBeInTheDocument();
     expect(screen.queryByText('Now: on this computer.')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Download: / })).toHaveLength(4);
   });

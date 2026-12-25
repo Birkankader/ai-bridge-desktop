@@ -695,7 +695,7 @@ pub(super) use desktop::{
 };
 // All the text of one window, for voice control. Uses controls' apartment.
 mod words;
-pub(super) use words::read_words;
+pub(super) use words::{page_address, read_words};
 // press_control, set_control_text and scroll_control. Uses controls' apartment.
 mod background;
 pub(super) use background::act as background;

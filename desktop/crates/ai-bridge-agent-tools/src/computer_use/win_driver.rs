@@ -910,6 +910,13 @@ impl Driver for WindowsDriver {
         .unwrap_or(Err("The window took too long to give its text.".into()))
     }
 
+    async fn page_address(&self, window: &DesktopWindow) -> DriverResult<Option<String>> {
+        let handle = window.handle;
+        on_own_thread(WORDS_LIMIT, move || super::win_tree::page_address(handle))
+            .await
+            .unwrap_or(Err("The window took too long to give its address.".into()))
+    }
+
     async fn window_picture(
         &self,
         window: &DesktopWindow,

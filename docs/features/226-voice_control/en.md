@@ -11,9 +11,9 @@ the screen and listens. It never takes the keyboard from the program you are in.
 
 - **Tap** the shortcut to open or close the bar. **Hold** it to talk only while you hold it.
 - Click the round button to turn the microphone off and on, or the pencil to write instead.
-- To understand speech on this computer the app needs a speech model (190 MB, one time). The bar offers the
-  download, which comes from where the app's updates come from. If your provider profile has a speech-to-text model,
-  that one is used instead. It only writes down what you say: what the built-in commands do not know is worked out by
+- Speech is read on this computer. The app downloads the two speech models it needs, **Turkish** and **Balanced**, by
+  itself a little after it starts (about 260 MB, one time), from where its updates come from, and the bar shows how far
+  it is. In Settings you can have a provider's speech-to-text model read it instead. It only writes down what you say: what the built-in commands do not know is worked out by
   the model of your provider profile, the one your chats use, unless you choose another in Settings.
 
 ## What you can say
@@ -106,12 +106,15 @@ once as before, and only the rest waits for the live model.
 
 ## The language you speak
 
-It listens for the language of your computer's region, of the app and of your keyboard, so you can speak Turkish while
-the app, or all of Windows, is in English. A few words are easily taken for English and then written by their sound
+It listens for Turkish. An update that brings this sets it for everyone, with speech read on this computer by the
+**Turkish** model, whatever was chosen before; what you choose after that stays. To speak another language, pick it under
+**Language you speak to voice control** in Settings.
+
+**The computer's or the app's language** there listens for the language of your computer's region, of the app and of your
+keyboard, so you can speak two of them. A few words are easily taken for English and then written by their sound
 ("not after natch" for "Not defterini aç"), so they count as English only when the speech model is very sure. A
 provider's speech model does not say how sure it is: anything shorter than four seconds is read in your own language
-there, unless your provider profile names a language. Pick one under **Language you speak to voice control** in Settings
-if it mixes them up, or if you speak English on a computer set up for another language.
+there, unless your provider profile names a language. Pick one language if it mixes them up.
 
 The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
 words alone are easily heard wrong, and the names of the programs you have, so "Outlook" is not taken for a word of your
@@ -128,6 +131,12 @@ second and just under one.
   command on each line. A command with a blank, such as "type {text}", takes the words you say after the name.
 - "Remember that my browser is Edge", "forget Edge". "In this app remember that dates go day first" is kept for the
   program in front, and the model is told it only while that program is in front.
+- With a site open in your browser, say "call this page Jenkins". From then on "go to Jenkins" and "open Jenkins" open
+  that address. Or say the address: "the address of Jenkins is ci.example.com". "Forget Jenkins" takes it back, and
+  naming another page Jenkins moves the name there. In Turkish: "buraya Jenkins de", "Jenkins'e git", "Jenkins'i unut".
+
+"Go to Bitbucket" and "open Jira" need no teaching: they open the servers you connected in Settings › Jira, Bitbucket &
+Office, not the public sites of the same name.
 
 All of it is in **Settings › Voice control**, with the shortcut, the microphone, the language, the speech model, the
 model that thinks, answers said aloud, and the history of what you asked for. The rest waits in its **Advanced** box: a

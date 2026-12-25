@@ -21,7 +21,7 @@ export function SpeechModels({ engine, local, chosen, onUse, onInstall, onRemove
   const { available, installing, models } = engine;
   if (!available) return local ? <p className="py-3 text-sm text-text-secondary">{t('settings.engineNone')}</p> : null;
   const named = (word: string, name: SpeechModelName) => `${word}: ${t(`settings.model_${name}`)}`;
-  return models.filter(({ name, installed }) => local || installed || installing?.model === name).map(({ name, size, installed }) => (
+  return models.filter(({ name, installed }) => local || installed || installing?.model === name).map(({ name, size, installed, kept }) => (
     <SettingRow key={name} label={t(`settings.model_${name}`)}
       description={(
         <>
@@ -35,7 +35,8 @@ export function SpeechModels({ engine, local, chosen, onUse, onInstall, onRemove
         {local && installed && (chosen === name
           ? <span className="text-sm text-text-secondary">{t('settings.inUse')}</span>
           : !isRemotePage() && <Button size="sm" aria-label={named(t('settings.use'), name)} onClick={() => onUse(name)}>{t('settings.use')}</Button>)}
-        {isRemotePage() ? null : installed
+        {/* What the app downloads by itself would only come back. */}
+        {isRemotePage() || (installed && kept) ? null : installed
           ? <Button variant="quiet" size="sm" aria-label={named(t('settings.remove'), name)} disabled={Boolean(installing)} onClick={() => onRemove(name)}>{t('settings.remove')}</Button>
           : <Button size="sm" aria-label={named(t('setup.download'), name)} disabled={Boolean(installing)} onClick={() => onInstall(name)}>{t('setup.download')}</Button>}
       </div>

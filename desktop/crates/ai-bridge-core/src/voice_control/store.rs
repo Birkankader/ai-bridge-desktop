@@ -2,6 +2,8 @@
 //! routines) and `voice-control-history.json` (the latest commands). Global only, never read from a
 //! project.
 
+use super::grammar::fold;
+use super::grammar::sites::{self, kept};
 use super::speech;
 use crate::settings::atomic_json::atomic_write_bytes;
 use serde::{Deserialize, Serialize};
@@ -14,7 +16,10 @@ pub const HISTORY_FILE_NAME: &str = "voice-control-history.json";
 pub const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+J";
 /// The choice that leaves it to the app.
 pub const AUTO: &str = "auto";
+/// Since 2 every install has Turkish, read on this computer ([`Config::brought_up`]).
+const SCHEMA: u32 = 2;
 const MAX_MEMORIES: usize = 200;
+const MAX_MEMORY: usize = 500;
 const MAX_ROUTINES: usize = 100;
 const MAX_ROUTINE_COMMANDS: usize = 40;
 const MAX_ROUTINE_COMMAND: usize = 1_000;
@@ -120,14 +125,14 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            schema_version: 1,
+            schema_version: SCHEMA,
             mode: "act".into(),
             profile_id: None,
             model: None,
             live_profile_id: None,
             live_model: String::new(),
-            language: "app".into(),
-            speech: "auto".into(),
+            language: "tr".into(),
+            speech: if speech::HERE { "local" } else { "auto" }.into(),
             local_model: AUTO.into(),
             shortcut: DEFAULT_SHORTCUT.into(),
             speak: false,
@@ -156,6 +161,26 @@ impl Default for Config {
 }
 
 impl Config {
+    /// The sites the user gave a name, each with its address.
+    pub fn named_sites(&self) -> Vec<(String, String)> {
+        let kept = self.memories.iter().filter_map(|m| kept(&m.text));
+        kept.map(|(name, url)| (name.to_owned(), url.to_owned()))
+            .collect()
+    }
+
+    /// A file of an older release gets the language and the speech model every install has since,
+    /// whatever was chosen in it. What the user chooses after that stays.
+    fn brought_up(mut self) -> Self {
+        if self.schema_version < SCHEMA {
+            let now = Self::default();
+            self.schema_version = SCHEMA;
+            self.language = now.language;
+            self.speech = now.speech;
+            self.local_model = now.local_model;
+        }
+        self
+    }
+
     fn check(&self) -> Result<(), String> {
         let one_of = |value: &str, known: &[&str], what: &str| {
             known
@@ -377,7 +402,7 @@ fn read(file: &Path) -> State {
         notice: Some(NOTICE),
     };
     match std::fs::read(file) {
-        Ok(bytes) => match serde_json::from_slice::<Config>(&bytes) {
+        Ok(bytes) => match serde_json::from_slice(&bytes).map(Config::brought_up) {
             Ok(config) if config.check().is_ok() => State {
                 config,
                 notice: None,
@@ -462,10 +487,18 @@ impl Store {
     /// Keeps something, for the program `app` alone when there is one.
     pub fn remember(&self, text: &str, app: Option<&str>) -> Result<(), String> {
         let text = text.trim();
-        if text.is_empty() || text.chars().count() > 500 {
+        if text.is_empty() || text.chars().count() > MAX_MEMORY {
             return Err("A thing to remember has 1 to 500 characters.".into());
         }
+        // A name leads to one site: the newest address takes the place of the one before.
+        let site = kept(text).filter(|_| app.is_none());
+        let site = site.map(|(name, _)| fold(name));
         self.update(|config| {
+            if let Some(site) = site {
+                config.memories.retain(|m| {
+                    m.text == text || kept(&m.text).is_none_or(|(name, _)| fold(name) != site)
+                });
+            }
             if !config
                 .memories
                 .iter()
@@ -480,6 +513,16 @@ impl Store {
             }
             Ok(())
         })
+    }
+
+    /// Keeps the address of a site under a name. One with a password in it is not kept.
+    pub fn name_site(&self, name: &str, url: &str) -> Result<(), String> {
+        let text = format!("{}: {url}", name.trim());
+        let signs_in = sites::host(url).contains('@');
+        if signs_in || kept(&text).is_none() || text.chars().count() > MAX_MEMORY {
+            return Err("This address is too long to be kept, or it is not a web address.".into());
+        }
+        self.remember(&text, None)
     }
 
     /// Forgets the memories that hold `text`; says how many.
@@ -629,6 +672,25 @@ mod tests {
         let store = Store::new(dir.path());
         store.remember("y", None).unwrap();
         assert!(std::fs::read_to_string(&file).unwrap().contains("newer"));
+    }
+
+    #[test]
+    fn an_older_file_gets_turkish_on_this_computer_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(FILE_NAME);
+        let older = r#"{"schemaVersion":1,"language":"en","speech":"provider","localModel":"turbo","speak":true}"#;
+        std::fs::write(&file, older).unwrap();
+        let store = Store::new(dir.path());
+        let config = store.config();
+        assert_eq!(config.language, "tr");
+        assert_eq!(config.speech, Config::default().speech);
+        assert_eq!(config.local_model, AUTO);
+        assert!(config.speak);
+        // What is chosen from then on stays.
+        let chosen = json!({ "language": "en", "speech": "provider" });
+        store.patch(chosen.as_object().unwrap()).unwrap();
+        let config = Store::new(dir.path()).config();
+        assert_eq!((&*config.language, &*config.speech), ("en", "provider"));
     }
 
     #[test]

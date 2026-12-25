@@ -534,6 +534,8 @@ impl Services {
         tokio::spawn(crate::handlers::watch_pull_requests(Arc::clone(self)));
         // The office: a presence every few seconds while it is on, nothing sent while it is off.
         tokio::spawn(crate::office::run(Arc::clone(self)));
+        // The speech models of voice control, when they are not on this computer yet.
+        self.voice_control.keep_speech();
         // The one automatic update check of this run (it does nothing when the setting is off or
         // the build has no update feed).
         self.app_updates.spawn_startup_check(STARTUP_CHECK_DELAY);

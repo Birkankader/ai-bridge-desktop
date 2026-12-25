@@ -6,6 +6,7 @@ use super::mind::{Mind, ProfileMind};
 use super::session::{Outside, Session};
 use super::speech::{Dictation, Reader, Speech, TURKISH};
 use super::store::{Store, AUTO};
+use crate::atlassian::{Atlassian, Product};
 use crate::cli::console_encoding::system_locale;
 use crate::cli::Env;
 use crate::harness::launch::{agent_tools_program, missing_helper, AgentMcpChoice};
@@ -25,6 +26,10 @@ use std::time::{Duration, Instant};
 
 /// A helper that ends by itself is started again, but not one that ends as soon as it starts.
 const RESTART_AFTER: Duration = Duration::from_secs(15);
+/// The speech models are downloaded this long after the start, out of the way of what a start needs,
+/// and again after a while when that failed.
+const SPEECH_AFTER: Duration = Duration::from_secs(20);
+const SPEECH_AGAIN: Duration = Duration::from_secs(30 * 60);
 
 struct Open {
     session: Arc<Session>,
@@ -261,6 +266,26 @@ impl VoiceControl {
         ));
     }
 
+    /// Downloads the speech models every computer has, a little after the start, and tries again
+    /// until they are here.
+    pub fn keep_speech(self: &Arc<Self>) {
+        if !super::speech::HERE {
+            return;
+        }
+        let control = Arc::downgrade(self);
+        tokio::spawn(async move {
+            tokio::time::sleep(SPEECH_AFTER).await;
+            while let Some(control) = control.upgrade() {
+                match control.speech.install_kept().await {
+                    Ok(()) => return control.push(),
+                    Err(error) => tracing::warn!(%error, "the speech models are not here yet"),
+                }
+                drop(control);
+                tokio::time::sleep(SPEECH_AGAIN).await;
+            }
+        });
+    }
+
     /// Starts the helper and a session, or gives the open one.
     pub fn start(self: &Arc<Self>) -> Result<(), String> {
         if self.session().is_some() {
@@ -443,6 +468,17 @@ impl Outside for Around {
                 tracing::warn!(%error, "the voice control card could not be shown or closed");
             }
         });
+    }
+
+    fn sites(&self) -> Vec<(String, String)> {
+        let Ok(control) = self.control() else {
+            return Vec::new();
+        };
+        let connected = Atlassian::new(&control.paths);
+        Product::ALL
+            .into_iter()
+            .filter_map(|product| Some((product.name().to_owned(), connected.address(product)?)))
+            .collect()
     }
 
     fn changed(&self, _view: Value) {

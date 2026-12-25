@@ -84,6 +84,22 @@ fn holds_a_page(window: HWND) -> bool {
     found
 }
 
+/// How much of the screen a control takes; nothing when it is out of sight.
+fn area(element: &IUIAutomationElement) -> i64 {
+    // SAFETY: COM calls on an interface the caller holds.
+    let (hidden, r) = unsafe {
+        let hidden = element.CurrentIsOffscreen().is_ok_and(|off| off.as_bool());
+        (
+            hidden,
+            element.CurrentBoundingRectangle().unwrap_or_default(),
+        )
+    };
+    match hidden {
+        true => 0,
+        false => i64::from(r.right - r.left) * i64::from(r.bottom - r.top),
+    }
+}
+
 struct Reader<'a> {
     uia: &'a IUIAutomation,
     root: IUIAutomationElement,
@@ -102,13 +118,47 @@ impl Reader<'_> {
         unsafe { self.uia.CreatePropertyCondition(property, &value) }
     }
 
-    /// What the controls of one kind hold as text, never a password field.
-    fn documents(&self, kind: Option<UIA_CONTROLTYPE_ID>) -> windows::core::Result<Vec<String>> {
+    /// What finds the controls that hold text, never a password field. A browser fills its page in
+    /// when it is asked who holds text, and not for a question about the kinds of its controls.
+    fn holding_text(&self) -> windows::core::Result<IUIAutomationCondition> {
         let open = self.is(UIA_IsPasswordPropertyId, VARIANT::from(false))?;
         let holds = self.is(UIA_IsTextPatternAvailablePropertyId, VARIANT::from(true))?;
+        // SAFETY: a COM call on interfaces this reader borrows.
+        unsafe { self.uia.CreateAndCondition(&holds, &open) }
+    }
+
+    /// The address of the largest page on the screen: a frame in it, or a panel of the browser beside
+    /// it, is a document with an address too.
+    fn address(&self) -> windows::core::Result<Option<String>> {
+        let page = VARIANT::from(UIA_DocumentControlTypeId.0);
+        let page = self.is(UIA_ControlTypePropertyId, page)?;
+        let holds = self.holding_text()?;
         // SAFETY: COM calls on interfaces this reader owns or borrows.
         unsafe {
-            let mut wanted = self.uia.CreateAndCondition(&open, &holds)?;
+            // Text first: a control of another kind would end the question before it.
+            let wanted = self.uia.CreateAndCondition(&holds, &page)?;
+            let all = self.root.FindAll(TreeScope_Subtree, &wanted)?;
+            let pages = (0..all.Length()?.min(MAX_DOCUMENTS)).filter_map(|i| {
+                let page = all.GetElement(i).ok()?;
+                let value = page
+                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                    .and_then(|pattern| pattern.CurrentValue())
+                    .ok()?
+                    .to_string();
+                let web = value.starts_with("https://") || value.starts_with("http://");
+                web.then(|| (area(&page), value))
+            });
+            // The first of two as large: the page comes before what is in it.
+            let largest = pages.rev().max_by_key(|(area, _)| *area);
+            Ok(largest.map(|(_, address)| address))
+        }
+    }
+
+    /// What the controls of one kind hold as text, never a password field.
+    fn documents(&self, kind: Option<UIA_CONTROLTYPE_ID>) -> windows::core::Result<Vec<String>> {
+        let mut wanted = self.holding_text()?;
+        // SAFETY: COM calls on interfaces this reader owns or borrows.
+        unsafe {
             if let Some(kind) = kind {
                 let kind = self.is(UIA_ControlTypePropertyId, VARIANT::from(kind.0))?;
                 wanted = self.uia.CreateAndCondition(&kind, &wanted)?;
@@ -121,14 +171,6 @@ impl Reader<'_> {
                         .collect()
                 }
                 None => vec![self.root.FindFirst(TreeScope_Subtree, &wanted)?],
-            };
-            let area = |e: &IUIAutomationElement| {
-                let hidden = e.CurrentIsOffscreen().is_ok_and(|off| off.as_bool());
-                let r = e.CurrentBoundingRectangle().unwrap_or_default();
-                match hidden {
-                    true => 0,
-                    false => i64::from(r.right - r.left) * i64::from(r.bottom - r.top),
-                }
             };
             let mut found: Vec<(i64, IUIAutomationElement)> =
                 found.into_iter().map(|e| (area(&e), e)).collect();
@@ -224,6 +266,29 @@ pub(in crate::computer_use) fn read_words(
     handle: usize,
     most: usize,
 ) -> DriverResult<(String, bool)> {
+    with_reader(handle, most, |reader| Ok(cut(reader.read(), most)))
+}
+
+/// The web address of the page a window shows; none when it shows no page. A browser that was not
+/// asked for its page before needs a moment to give it.
+pub(in crate::computer_use) fn page_address(handle: usize) -> DriverResult<Option<String>> {
+    with_reader(handle, 0, |reader| {
+        let until = Instant::now() + PAGE_FILLS;
+        loop {
+            let address = reader.address().unwrap_or_default();
+            if address.is_some() || !reader.page || Instant::now() >= until {
+                return Ok(address);
+            }
+            std::thread::sleep(PAGE_ASKED_AGAIN);
+        }
+    })
+}
+
+fn with_reader<T>(
+    handle: usize,
+    most: usize,
+    read: impl FnOnce(&Reader<'_>) -> DriverResult<T>,
+) -> DriverResult<T> {
     with_automation(false, |uia| {
         let hwnd = HWND(handle as _);
         // SAFETY: plain window queries, then COM calls on interfaces this function owns.
@@ -240,13 +305,12 @@ pub(in crate::computer_use) fn read_words(
             uia.ElementFromHandle(hwnd).map_err(|e| e.message())?
         };
         let page = holds_a_page(hwnd);
-        let reader = Reader {
+        read(&Reader {
             uia,
             root,
             most,
             page,
-        };
-        Ok(cut(reader.read(), most))
+        })
     })
 }
 
@@ -254,16 +318,30 @@ pub(in crate::computer_use) fn read_words(
 mod tests {
     use super::*;
 
-    /// `WORDS_OF` is the title of an open window.
-    #[test]
-    #[ignore = "reads a real window"]
-    fn the_text_of_a_real_window_is_read() {
+    /// The open window whose title the variable `WORDS_OF` holds.
+    fn real_window() -> usize {
         use windows::core::{HSTRING, PCWSTR};
         let title = HSTRING::from(std::env::var("WORDS_OF").unwrap());
         // SAFETY: a plain query with a string that outlives it.
         let window =
             unsafe { windows::Win32::UI::WindowsAndMessaging::FindWindowW(PCWSTR::null(), &title) };
-        let window = window.unwrap().0 as usize;
+        window.unwrap().0 as usize
+    }
+
+    /// `PAGE_IS` is the address the window's page has; without it the window shows none.
+    #[test]
+    #[ignore = "reads a real window"]
+    fn the_address_of_a_real_page_is_read() {
+        let began = Instant::now();
+        let address = page_address(real_window()).unwrap();
+        println!("{address:?}, {} ms", began.elapsed().as_millis());
+        assert_eq!(address, std::env::var("PAGE_IS").ok());
+    }
+
+    #[test]
+    #[ignore = "reads a real window"]
+    fn the_text_of_a_real_window_is_read() {
+        let window = real_window();
         for most in [40_000, 2_000] {
             let began = Instant::now();
             let (text, more) = read_words(window, most).unwrap();

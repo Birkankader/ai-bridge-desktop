@@ -91,7 +91,7 @@
       },
       "speechModel": {
         "label": "Konuşma modeli",
-        "text": "Siz istediğinizde bir kez iner: uygulamanın GitHub'daki sürümlerinden, orası olmazsa yayımcılarının GitHub, Hugging Face ve PyPI sayfalarından."
+        "text": "Türkçe ve Dengeli modelleri bir kez kendiliğinden, ötekiler siz isteyince iner: uygulamanın GitHub'daki sürümlerinden, orası olmazsa yayımcılarının GitHub, Hugging Face ve PyPI sayfalarından."
       },
       "plugins": {
         "label": "Eklentiler",

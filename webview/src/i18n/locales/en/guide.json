@@ -147,7 +147,7 @@
     "voiceControl": {
       "title": "Use the computer by talking",
       "body": "Say what you want and AI Bridge does it on your Windows computer, in any program: open an app, click, type, find something on the screen, or explain what is in front of you.",
-      "how": "Click Voice control in the sidebar, or press Ctrl+Alt+J in any program; hold the keys to talk only while you hold them. The first time, download the speech model. Say “stop” or press Esc twice to stop at once. It asks before it sends, pays or deletes.",
+      "how": "Click Voice control in the sidebar, or press Ctrl+Alt+J in any program; hold the keys to talk only while you hold them. The speech model downloads by itself. Say “stop” or press Esc twice to stop at once. It asks before it sends, pays or deletes.",
       "try": "Open $t(settings:nav.voice) settings"
     },
     "dictation": {

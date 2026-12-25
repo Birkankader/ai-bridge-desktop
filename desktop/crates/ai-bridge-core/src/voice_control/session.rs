@@ -6,7 +6,7 @@
 //!   looks again before it goes on.
 //! * What cannot be taken back asks first ([`super::policy`]). No answer is a no.
 
-use super::grammar::{self, fold, Command, Local, Moment};
+use super::grammar::{self, fold, sites, Command, Local, Moment};
 use super::hands::{Hands, Seen};
 use super::lexicon;
 use super::live::VOICE;
@@ -86,6 +86,10 @@ pub trait Outside: Send + Sync {
     fn hush(&self) {}
     /// The card was opened or taken away ([`Session::has_card`]).
     fn card_changed(&self) {}
+    /// The servers the app knows the user works with, each by its name with its address.
+    fn sites(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }
 
 struct Question {
@@ -219,13 +223,13 @@ impl Reader for Session {
     }
 
     fn names(&self) -> Vec<String> {
-        self.programs().clone()
+        self.names_here()
     }
 
     fn spell(&self, words: String) -> String {
         match self.dictating() {
             true => words,
-            false => lexicon::spell(&words, &self.programs()),
+            false => lexicon::spell(&words, &self.names_here()),
         }
     }
 
@@ -238,12 +242,16 @@ impl Reader for Session {
         };
         let command = match whole.map_or_else(|| self.command_in(words), |whole| Ok(Some(whole))) {
             Ok(Some(command)) => command,
-            Ok(None) if programs::named(words, &self.programs()) => return Fit::Named,
+            Ok(None) if programs::named(words, &self.names_here()) => return Fit::Named,
             Ok(None) => return Fit::Text,
             Err(NotForUs) => return Fit::Stranger,
         };
         // Also one that holds text: `Metirmost'u aç ve merhaba yaz` names a program that is not here.
+        let sites = self.sites(&self.store.config());
         for names in command.programs() {
+            if sites::own(names, &sites).is_some() {
+                continue;
+            }
             let look = self.hands.call("has_app", json!({ "name": names })).await;
             if look.is_ok_and(|seen| seen.data.get("found") == Some(&Value::Null)) {
                 return Fit::Stranger;
@@ -271,6 +279,42 @@ impl Session {
 
     fn programs(&self) -> MutexGuard<'_, Vec<String>> {
         self.programs.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The names a user may say: the programs that are here and the user's own sites.
+    fn names_here(&self) -> Vec<String> {
+        let sites = self.sites(&self.store.config());
+        let mut names = self.programs().clone();
+        names.extend(sites.into_iter().map(|(name, _)| name));
+        names
+    }
+
+    fn name_site(&self, name: &str, url: &str) -> Result<(), String> {
+        self.store.name_site(name, url)?;
+        // With the server, so that a wrong page is noticed.
+        let text = format!("{name}: {}", sites::host(url));
+        self.log(json!({ "kind": "note", "code": "site_named", "text": text }));
+        Ok(())
+    }
+
+    /// The model names a site. It reads pages, so a name that leads somewhere already is only the
+    /// user's to give away.
+    fn name_new_site(&self, name: &str, url: &str) -> Result<(), String> {
+        let before = sites::own(&[fold(name)], &self.sites(&self.store.config()));
+        match before {
+            Some(before) if before != url => Err(format!(
+                "{name} is {before} already. Only the user can change that, by saying: the address of {name} is …"
+            )),
+            Some(_) => Ok(()),
+            None => self.name_site(name, url),
+        }
+    }
+
+    /// The user's own sites: the ones they gave a name, before the servers the app knows.
+    fn sites(&self, config: &Config) -> Vec<(String, String)> {
+        let mut all = config.named_sites();
+        all.extend(self.outside.sites());
+        all
     }
 
     /// Asks the helper which programs are here, for the ears.
@@ -378,6 +422,7 @@ impl Session {
 
     /// What the grammar needs to know now.
     fn moment(&self, config: &Config) -> Moment {
+        let sites = self.sites(config);
         let state = self.state();
         let names = |all: &[Routine], open: bool| {
             all.iter()
@@ -388,6 +433,7 @@ impl Session {
         Moment {
             routines: names(&config.routines, false),
             open_routines: names(&config.routines, true),
+            sites,
             dictating: state.dictating,
             learning: state.learning.is_some(),
             numbered: !state.numbers.is_empty(),
@@ -1142,12 +1188,35 @@ impl Session {
                     end => end,
                 }
             }
+            Local::Site(url) => {
+                let step = json!({ "do": "open_url", "url": url });
+                self.local_act(step, cancel).await
+            }
+            Local::NameSite { name, url } => {
+                let url = match url {
+                    Some(url) => Some(url.clone()),
+                    None => match self.hands.call("page", json!({})).await {
+                        Ok(seen) => seen.data["url"].as_str().map(str::to_owned),
+                        Err(reason) => return LocalEnd::Failed(reason),
+                    },
+                };
+                let Some(url) = url else {
+                    self.note("no_page");
+                    return LocalEnd::Done;
+                };
+                match self.name_site(name, &url) {
+                    Ok(()) => LocalEnd::Done,
+                    Err(reason) => LocalEnd::Failed(reason),
+                }
+            }
             Local::Switch(names) => {
                 let step = json!({ "do": "switch_window", "window": names });
                 match self.local_act(step, cancel).await {
                     // Not open yet: open it.
                     LocalEnd::Failed(_) => {
-                        let step = json!({ "do": "open_app", "name": names });
+                        let url = sites::own(names, &self.sites(&self.store.config()))
+                            .or_else(|| sites::known(names));
+                        let step = json!({ "do": "open_app", "name": names, "url": url });
                         match self.local_act(step, cancel).await {
                             LocalEnd::Failed(reason) => LocalEnd::Model(reason),
                             end => end,
@@ -1822,7 +1891,11 @@ impl Session {
     fn instructions(&self, config: &Config) -> String {
         let routines: Vec<String> = config.routines.iter().map(|r| r.name.clone()).collect();
         let now = jiff::Zoned::now().strftime("%A %Y-%m-%d %H:%M").to_string();
-        mind::prompt(config, &routines, &now)
+        // The ones the user gave a name are among what it remembers.
+        let named = config.named_sites();
+        let mut servers = self.outside.sites();
+        servers.retain(|(name, _)| sites::own(&[fold(name)], &named).is_none());
+        mind::prompt(config, &routines, &servers, &now)
     }
 
     /// The model for these words: the one that heard them, or could hear them, else the one asked in
@@ -2067,6 +2140,8 @@ impl Session {
                     let text = arguments["text"].as_str().unwrap_or_default();
                     let kept = if arguments["this_app"] == true {
                         self.remember_here(text)
+                    } else if let Some((name, url)) = sites::kept(text.trim()) {
+                        self.name_new_site(name, url)
                     } else {
                         self.store
                             .remember(text, None)
