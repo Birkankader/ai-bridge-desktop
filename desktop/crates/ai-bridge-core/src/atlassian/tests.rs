@@ -92,7 +92,10 @@ fn a_cleared_address_stays_cleared_and_keeps_the_rest_of_its_entry() {
     let (again, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
     assert_eq!(again.view()["jira"]["url"], Value::Null);
     let error = again.server(Product::Jira).unwrap_err();
-    assert!(error.contains("Settings › Integrations"), "{error}");
+    assert!(
+        error.contains("Settings › Jira, Bitbucket & Office"),
+        "{error}"
+    );
     assert!(again.update_board(&json!({"jql":"project = Y"})).is_err());
     // Saving an address again brings back the board's question.
     let view = again
@@ -1262,7 +1265,10 @@ fn a_query_is_saved_under_a_name_and_the_same_name_replaces_it() {
     // A cleared address saves no query; the default address would.
     std::fs::write(dir.path().join(FILE_NAME), r#"{"jira":{"url":null}}"#).unwrap();
     let error = atlassian.create_query("Mine", "project = X").unwrap_err();
-    assert!(error.contains("Settings › Integrations"), "{error}");
+    assert!(
+        error.contains("Settings › Jira, Bitbucket & Office"),
+        "{error}"
+    );
     assert_eq!(
         std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
         r#"{"jira":{"url":null}}"#

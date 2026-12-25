@@ -72,7 +72,7 @@ describe('memory options', () => {
     render(<MemoryPanel />);
     expect(await screen.findByRole('switch', { name: 'Save notes automatically' })).toBeChecked();
     expect(screen.getByRole('combobox', { name: 'Memory at the start of a chat' })).toHaveTextContent('8 KiB');
-    expect(screen.getByText('No project has memory yet.')).toBeInTheDocument();
+    expect(screen.getByText('No project has memory yet. In a chat of that project, write “remember this for this project: …”.')).toBeInTheDocument();
     expect(document.querySelector('[data-memory-pending]')).toBeNull();
   });
 
@@ -107,6 +107,14 @@ describe('memory options', () => {
 });
 
 describe('saves that waited for the user', () => {
+  it('come first, then what is remembered, and the switches last', async () => {
+    bridge.send.mockImplementation(async () => view({ pending: [waiting()] }));
+    render(<MemoryPanel />);
+    await screen.findByRole('region', { name: 'Waiting for you' });
+    expect(screen.getAllByRole('region').map(region => region.getAttribute('aria-label')).filter(Boolean))
+      .toEqual(['Waiting for you', 'For every chat', 'Projects', 'How memory works']);
+  });
+
   it('shows what waits, where it goes, and approves or discards it by id', async () => {
     const forProject = waiting({ id: 'p2', scope: 'project', folders: [{ id: J, name: 'acme-j' }, { id: W, name: 'acme-w' }],
       key: 'tests', type: 'lesson', text: 'Run tests through build.sh.', before: null });
@@ -128,6 +136,21 @@ describe('saves that waited for the user', () => {
     fireEvent.click(within(item('p2')).getByRole('button', { name: 'Discard: tests' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.RESOLVE_NATIVE_MEMORY_PENDING, { id: 'p2', approved: false }));
     await waitFor(() => expect(document.querySelector('[data-memory-pending]')).toBeNull());
+  });
+
+  it('gives the keyboard to the next one after an answer, and to the add button after the last', async () => {
+    let left = [waiting(), waiting({ id: 'p2', key: 'tests' })];
+    bridge.send.mockImplementation(async (type: string, payload?: { id?: string }) => {
+      if (type === MessageType.RESOLVE_NATIVE_MEMORY_PENDING) left = left.filter(item => item.id !== payload?.id);
+      return view({ pending: left });
+    });
+    render(<MemoryPanel />);
+    const section = await screen.findByRole('region', { name: 'Waiting for you' });
+    fireEvent.click(within(section).getAllByRole('button', { name: /^Approve/ })[0]);
+    // The entry, not its button: the same key pressed again approves nothing.
+    await waitFor(() => expect(section.querySelector('[data-memory-pending-item="p2"]')).toHaveFocus());
+    fireEvent.click(within(section).getByRole('button', { name: 'Discard: tests' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add an entry' })).toHaveFocus());
   });
 
   it('approves one', async () => {
@@ -185,6 +208,42 @@ describe('project memory', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: 'tests', folder: J }));
     // The project stays open across the reload that follows a change.
     expect(group(J).querySelector('[data-memory-project-entry]')).not.toBeNull();
+  });
+
+  it('gives the keyboard to the control it was moving to when leaving a text saved it', async () => {
+    render(<MemoryPanel />);
+    await open(J);
+    const own = within(group(J));
+    const text = own.getByDisplayValue('Run tests through build.sh.');
+    const next = own.getByRole('button', { name: 'Delete: note-cargo-test-1a2b3c4d' });
+    fireEvent.change(text, { target: { value: 'Always run tests through build.sh.' } });
+    fireEvent.blur(text, { relatedTarget: next });
+    expect(next).toBeDisabled();
+    await waitFor(() => expect(next).toHaveFocus());
+  });
+
+  it('gives the keyboard to the next entry after a delete, and to the add button after the last and after the archive', async () => {
+    let entries = project().entries;
+    let archived = 1;
+    bridge.send.mockImplementation(async (type: string, payload?: { key?: string }) => {
+      if (type === MessageType.DELETE_NATIVE_MEMORY_ENTRY) entries = entries.filter(entry => entry.key !== payload?.key);
+      if (type === MessageType.DELETE_NATIVE_MEMORY_ARCHIVE) archived = 0;
+      return view({ projects: [project({ entries, archived })] });
+    });
+    render(<MemoryPanel />);
+    await open(J);
+    const own = within(group(J));
+    fireEvent.click(own.getByRole('button', { name: 'Delete: tests' }));
+    await waitFor(() => expect(own.getByRole('button', { name: 'Delete: note-cargo-test-1a2b3c4d' })).toHaveFocus());
+    fireEvent.click(own.getByRole('button', { name: 'Delete: note-cargo-test-1a2b3c4d' }));
+    await waitFor(() => expect(own.getByRole('button', { name: 'Add a rule' })).toHaveFocus());
+
+    const archive = own.getByRole('button', { name: 'Delete archive' });
+    archive.focus();
+    fireEvent.click(archive);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete archive' }));
+    await waitFor(() => expect(own.queryByRole('button', { name: 'Delete archive' })).toBeNull());
+    await waitFor(() => expect(own.getByRole('button', { name: 'Add a rule' })).toHaveFocus());
   });
 
   it('adds a rule to a project from a form that stays folded until asked for', async () => {

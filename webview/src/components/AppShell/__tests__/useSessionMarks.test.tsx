@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { SessionMetaDto } from '@/dto';
 import { MessageType } from '@/shared';
 import { RailChatList } from '../RailChatList';
@@ -16,7 +16,8 @@ vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContextOrNull: () => bridge.current,
 }));
 const toastError = vi.hoisted(() => vi.fn());
-vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('react-hot-toast', () => ({ default: Object.assign(toast, { error: toastError, dismiss: vi.fn() }) }));
 
 const at = (text: string) => new Date(text);
 
@@ -69,7 +70,7 @@ describe('the rail row and list', () => {
       setPinned: vi.fn(),
       markSeen: vi.fn(),
       archived: new Map(archived.map(id => [id, '2026-11-05T10:00:00.000Z'])),
-      setArchived: vi.fn(),
+      setArchived: vi.fn(async () => true),
     };
   }
 
@@ -162,6 +163,22 @@ describe('the rail row and list', () => {
     expect(given.setArchived).toHaveBeenCalledWith('b', false);
   });
 
+  it.each([[['b', 'a', 'c'], true], [[], false]])('takes an archive back from its toast, the pin of a pinned chat and its turn included (%j)', async (pinned, pinsAgain) => {
+    toast.mockClear();
+    const given = marks(pinned);
+    list([chat('a'), chat('b')], given);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat a' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const message = render(toast.mock.calls[0][0]({ id: 't1' }));
+    await act(async () => { fireEvent.click(message.getByRole('button', { name: 'Undo' })); });
+    expect(given.setArchived).toHaveBeenLastCalledWith('a', false);
+    if (pinsAgain) expect(given.setPinned).toHaveBeenCalledWith('a', true, undefined, ['c']);
+    else expect(given.setPinned).not.toHaveBeenCalled();
+    // The button that was pressed is gone with its message.
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-rail-session', 'a'));
+  });
+
   it('offers no pin on an archived chat', () => {
     list([chat('a'), chat('b')], marks([], [], ['b']), 'b');
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat a' }));
@@ -219,6 +236,63 @@ describe('useSessionMarks', () => {
       result.current.setPinned('a', false);
     });
     expect(result.current.pinned.has('a')).toBe(false);
+  });
+
+  it('pins a chat before the first of those it is told that is still pinned, and last when they are gone', async () => {
+    connect({ pinnedSessions: ['b', 'c'] });
+    const { result } = renderHook(() => useSessionMarks());
+    await waitFor(() => expect(result.current.pinned.size).toBe(2));
+    await act(async () => { result.current.setPinned('a', true, undefined, ['gone', 'c', 'b']); });
+    expect([...result.current.pinned]).toEqual(['b', 'a', 'c']);
+    expect(bridge.current!.send).toHaveBeenCalledWith(MessageType.SET_SESSION_PINNED, { sessionId: 'a', pinned: true, before: 'c' });
+    await act(async () => { result.current.setPinned('d', true, undefined, ['gone']); });
+    expect([...result.current.pinned]).toEqual(['b', 'a', 'c', 'd']);
+  });
+
+  it.each([
+    ['ab', 'ab', 'abc'], ['ab', 'ba', 'abc'], ['ba', 'ab', 'abc'], ['ba', 'ba', 'abc'], ['ab', 'ba', 'ab'], ['ba', 'ba', 'ab'],
+  ])('has two pinned neighbours in their old order again: archived %s, taken back %s, of the pins %s', async (archived, takenBack, pins) => {
+    toast.mockClear();
+    connect({ pinnedSessions: [...pins] });
+    let pinned: string[] = [];
+    function Pins() {
+      const given = useSessionMarks();
+      pinned = [...given.pinned];
+      // The group goes with its last chat, and comes back with the first.
+      return pinned.length > 0 && (
+        <RailChatList
+          sessions={[...pins].filter((id) => given.pinned.has(id)).map((id) => Object.assign(new SessionMetaDto(), { id, title: `Chat ${id}`, updatedAt: new Date() }))}
+          limit={8}
+          onLimitChange={vi.fn()}
+          hasMore={false}
+          onLoadMore={vi.fn()}
+          currentSessionId={null}
+          tabStopId={null}
+          statusOf={() => null}
+          onFocusRow={vi.fn()}
+          onSelect={vi.fn()}
+          onOpenInNewWindow={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          empty={null}
+          marks={given}
+          pinnedGroup
+        />
+      );
+    }
+    render(<Pins />);
+    await waitFor(() => expect(pinned).toEqual([...pins]));
+    const undo = new Map<string, () => Promise<void>>();
+    for (const id of archived) {
+      fireEvent.click(screen.getByRole('button', { name: `More actions: Chat ${id}` }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+      await waitFor(() => expect(pinned).not.toContain(id));
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(undo.size + 1));
+      const { container } = render(toast.mock.calls[undo.size][0]({ id }));
+      undo.set(id, async () => { await act(async () => { fireEvent.click(within(container).getByRole('button', { name: 'Undo' })); }); });
+    }
+    for (const id of takenBack) await undo.get(id)!();
+    expect(pinned).toEqual([...pins]);
   });
 
   it('marks a chat seen, which takes its dot away', async () => {

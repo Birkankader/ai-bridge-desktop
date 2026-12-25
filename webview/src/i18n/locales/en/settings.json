@@ -7,10 +7,9 @@
   },
   "navigation": {
     "back": "Back",
+    "all": "All settings",
     "clear": "Clear search",
-    "show": "Show results",
-    "shared": "Applies to all projects",
-    "edit": "Edit in All projects"
+    "show": "Show results"
   },
   "entryError": {
     "title": "This setting could not be shown.",
@@ -28,13 +27,13 @@
     "delete": "Delete",
     "commands": "Commands",
     "skills": "Skills",
-    "agents": "Agents",
+    "agents": "Subagents",
     "hooks": "Hooks",
     "hooksNote": "They run as you, outside the sandbox.",
     "hooksEnabled": "These hooks are allowed.",
     "enableHooks": "Allow these hooks",
     "servers": "MCP servers",
-    "serversNote": "Turn them on under MCP servers.",
+    "serversNote": "Turn them on under $t(settings:nav.tools).",
     "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}",
     "groupApp": "From AI Bridge",
     "groupUser": "Installed by you",
@@ -48,7 +47,7 @@
       "ponytail": "The smallest change that fully solves the task: its rules are in every built-in chat once, at the level chosen here.",
       "serena": "Symbol search, references and edits through language servers in Java and JavaScript/TypeScript projects.",
       "superpowers": "Systematic debugging, verification before done, and asking for and taking a code review.",
-      "github": "GitHub repositories, issues, pull requests and Actions through GitHub's remote MCP server. It waits for a personal access token.",
+      "github": "GitHub repositories, issues, pull requests and Actions through GitHub's remote MCP server. It needs a personal access token.",
       "intellij": "IntelliJ IDEA's own MCP server: problems, build, run configurations, rename and reformat. It waits for the IDE."
     },
     "checkAgain": "Check again",
@@ -64,7 +63,6 @@
     "key": "Key",
     "keySaved": "Saved in the credential store",
     "keyOptional": "Optional: it works without a key.",
-    "keyRequired": "It needs a key to start.",
     "removeKey": "Remove key",
     "level": "Level",
     "levels": {
@@ -85,6 +83,22 @@
     "waiting": {
       "github": "Add a GitHub personal access token below to start it.",
       "intellij": "Open IntelliJ IDEA and turn on Settings › Tools › MCP Server (Settings › AI › MCP Server in newer versions). It listens on port 64342."
+    },
+    "inside": {
+      "skills_one": "{{count}} skill",
+      "skills_other": "{{count}} skills",
+      "commands_one": "{{count}} command",
+      "commands_other": "{{count}} commands",
+      "agents_one": "{{count}} subagent",
+      "agents_other": "{{count}} subagents",
+      "hooks_one": "{{count}} hook",
+      "hooks_other": "{{count}} hooks",
+      "servers_one": "{{count}} MCP server",
+      "servers_other": "{{count}} MCP servers",
+      "level": "Level: {{level}}",
+      "keyOptional": "key optional",
+      "keySaved": "key saved",
+      "keyNeeded": "key needed"
     }
   },
   "hooks": {
@@ -118,53 +132,53 @@
     "add": "Add hook",
     "delete": "Delete",
     "openFolder": "Open folder",
-    "appTitle": "From AI Bridge",
-    "appDescription": "Checks built into the app. They start no command, and each is on until you turn it off.",
-    "userTitle": "Your hooks",
+    "appChecks": "AI Bridge's own checks are on the $t(settings:nav.permissions) page.",
     "events": {
       "SessionStart": "When a chat starts",
       "UserPromptSubmit": "When you send a message",
       "PreToolUse": "Before a tool runs",
       "PostToolUse": "After a tool runs",
       "Stop": "When the agent finishes",
-      "SubagentStop": "When a child agent finishes"
+      "SubagentStop": "When a subagent finishes"
     },
     "app": {
       "irreversible-commands": {
         "title": "Ask before commands that cannot be undone",
-        "description": "Shows the approval card, in every mode, before a command that discards work or data: git reset --hard, a forced push, git clean, deleting a whole folder tree, formatting a disk, dropping a database or table."
+        "description": "For example git reset --hard, a forced push, git clean, formatting a disk, deleting the whole project or a database."
       },
       "lock-files": {
         "title": "Keep lock files to the package manager",
-        "description": "Refuses a hand edit of a dependency lock file (package-lock.json, pnpm-lock.yaml, Cargo.lock and the like), so the agent runs the package manager instead."
+        "description": "The agent cannot edit package-lock.json, Cargo.lock and the like by hand; it runs the package manager instead."
       },
       "secrets-in-files": {
         "title": "Ask before a secret is written into a file",
-        "description": "Shows the approval card, in every mode, when the text the agent is about to write holds a private key or an access token of a known service."
+        "description": "Shows an approval card when the text to write holds a private key or a known service's access token."
       }
     }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",
     "description": "Connect tools and data sources to the built-in agent. Server settings are saved on this computer for all projects.",
-    "protocols": "Supported initialized/session protocols: {{versions}}.",
+    "protocols": "Supported protocol versions: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
     "readyMeaning": "Ready means the last discovery succeeded. A chat keeps its connections between turns and closes them after 30 idle minutes, when it is deleted and when the app quits.",
     "codeModeLabel": "Code Mode",
-    "codeModeDescription": "New chats get three small tools that search for and run MCP tools, instead of every tool's schema in every request. Useful with large servers. A chat keeps what it started with, and every call still asks for your approval.",
+    "codeModeDescription": "New chats find and run MCP tools through three small tools instead of sending every tool's schema with each request, which helps with large servers. Tool calls follow the chat's mode.",
     "name": "Server name",
-    "transport": "Transport",
+    "transport": "Connection type",
     "publicConfig": "Server configuration (JSON)",
-    "invalidConfig": "Enter a server name and valid configuration for the selected transport.",
-    "headerReferences": "Headers accept environment variable references only; resolved values are never displayed.",
-    "stdioConfig": "Use an installed absolute executable and fixed absolute working directory outside project roots. Literal env values are public; use environment references for secrets.",
-    "saveInert": "Saving creates a disabled revision and starts nothing.",
-    "save": "Save disabled",
+    "invalidConfig": "Enter a server name and valid configuration for the selected connection type.",
+    "headerReferences": "A header takes the name of the environment variable that holds its value, not the value; the value is never shown.",
+    "stdioConfig": "Give the full paths of the program and its working folder, both outside your projects. A value written in env is not kept secret; for a secret, name an environment variable.",
+    "saveInert": "A saved server does not run until you press Enable.",
+    "save": "Save",
     "cancel": "Cancel",
     "add": "Add server",
     "refresh": "Refresh config",
     "loading": "Reading configuration…",
-    "empty": "No AI Bridge MCP servers configured.",
+    "empty": "You have not added a server.",
+    "pluginServers": "The servers of AI Bridge's plugins are on the $t(settings:nav.plugins) page.",
+    "openPlugins": "Open Plugins",
     "commandLabel": "Command",
     "urlLabel": "Address",
     "cwdLabel": "Working folder",
@@ -179,7 +193,7 @@
     "cancelDiscovery": "Cancel discovery",
     "edit": "Edit",
     "delete": "Delete",
-    "enableMeaning": "Enable this exact configuration for native chats globally. Starting a server can have effects and is not OS sandboxed. Every tool call still requires Allow once.",
+    "enableMeaning": "This exact configuration is enabled in every chat of the built-in agent. A server started here runs as you, outside the sandbox. Tool calls follow the chat's mode.",
     "enableExact": "Enable this exact configuration",
     "tools": "Original tools ({{count}})",
     "resources": "Original resources ({{count}})",
@@ -288,19 +302,20 @@
     },
     "connectionTitle": "AI Bridge connection",
     "connectionTitleNamed": "AI Bridge connection — active profile: {{profile}}",
+    "connectionTitleEditing": "AI Bridge connection — editing profile: {{profile}}",
     "preset": "Provider",
     "presetDescription": "Fills in the protocol and endpoint. Choose Custom to enter your own.",
     "presetCustom": "Custom",
     "presetKeyNote": "This profile's API key stays. Replace it if it belongs to another provider.",
     "capabilitiesTitle": "Model capabilities",
     "helperModelsTitle": "Helper models",
-    "helperModelsDescription": "Models the active profile uses beside its main one, for small jobs, code search and speech.",
+    "helperModelsDescription": "Models the profile uses beside its main one, for small jobs and dictation.",
     "endpoint": "Endpoint URL",
-    "endpointDescription": "Exact OpenAI Chat Completions URL, for all projects.",
-    "endpointDescriptionAnthropic": "Exact Anthropic Messages URL, for all projects.",
+    "endpointDescription": "Exact OpenAI Chat Completions URL.",
+    "endpointDescriptionAnthropic": "Exact Anthropic Messages URL.",
     "endpointNeedsMessages": "This protocol needs a URL ending in /messages. Chats cannot start until it does.",
-    "model": "AI Bridge model",
-    "modelDescription": "Model identifier accepted by your gateway, for all projects.",
+    "model": "Default model",
+    "modelDescription": "Chats that have no model of their own use it.",
     "contextWindow": "Context window (tokens)",
     "contextWindowDescription": "Leave empty to use the gateway's value.",
     "contextWindowSource": {
@@ -329,8 +344,8 @@
     "embeddingModel": "Embedding model",
     "embeddingModelDescription": "Lets the built-in agent search a project by meaning; source files go to this provider's embeddings endpoint and the index stays on this computer.",
     "transcriptionModel": "Speech-to-text model",
-    "transcriptionModelDescription": "Adds a microphone to the composer that turns speech into text, for example whisper-large-v3.",
-    "transcriptionLanguage": "Spoken language",
+    "transcriptionModelDescription": "Adds a microphone to the message box that turns speech into text, for example whisper-large-v3.",
+    "transcriptionLanguage": "Language you speak when dictating",
     "transcriptionLanguageDetect": "Detect",
     "codeIndexes": "Search indexes on this computer: {{projects}}, {{size}}",
     "deleteCodeIndexes": "Delete indexes",
@@ -346,18 +361,19 @@
     "imageInput": "The model accepts images",
     "imageInputDescription": "For AI Bridge chats: turn this off if the configured model or gateway refuses images.",
     "commandEnv": "Command environment variables",
-    "commandEnvDescription": "Names of process environment variables passed to approved commands (for example CARGO_HOME, JAVA_HOME). Values stay in this app; project files cannot add variables and the provider credential is never passed.",
+    "commandEnvDescription": "Names of the environment variables that the agent's commands get, for example JAVA_HOME. Their values are not stored, and the provider key is never passed.",
     "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "System prompt",
     "systemPromptDescription": "The built-in agent's instructions, used from its next request. Approvals and the sandbox still apply.",
-    "childConcurrency": "Child agents at once",
-    "childConcurrencyDescription": "How many child agents of one chat work at the same time; the rest wait. Default {{value}}.",
+    "systemPromptDefault": "Default text",
+    "systemPromptChanged": "Changed",
+    "childConcurrency": "Subagents at once",
+    "childConcurrencyDescription": "How many subagents of one chat work at the same time; the rest wait. Default {{value}}.",
     "systemPromptRestore": "Restore default",
-    "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
-    "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
+    "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the $t(settings:scope.global) tab.",
     "apiKey": "API key",
-    "apiKeyDescription": "Used for all projects; leave blank to keep the current key. Where it is stored is shown below.",
+    "apiKeyDescription": "Leave blank to keep the current key.",
     "keyStored": "API key configured",
     "keyMissing": "No API key configured",
     "clearKey": "Clear key",
@@ -372,13 +388,13 @@
     "moveKeyToStore": "Move key to Windows Credential Manager",
     "movingKey": "Moving…",
     "moveKeyFailed": "Could not move the key: {{error}}",
-    "saveError": "Could not save the provider profile.",
     "test": "Test connection",
     "testDescription": "Test the saved AI Bridge provider profile.",
     "testNeedsEndpoint": "Enter the endpoint URL first.",
     "testNeedsModel": "Enter the model first.",
     "testing": "Testing…",
     "testError": "Connection test failed.",
+    "testPassed": "The connection works: the model answered.",
     "harnessDescription": "Built into AI Bridge; no external agent installation needed.",
     "protocol": "Protocol",
     "protocolDescription": "How AI Bridge talks to this provider. The model ID never selects it.",
@@ -390,13 +406,14 @@
     "refreshModels": "Refresh",
     "refreshingModels": "Listing…",
     "profilesTitle": "Provider profiles",
-    "profilesDescription": "Named connections. New chats start from the active profile; each chat can pick another one. Credentials are never shown.",
-    "profilesName": "Name",
+    "profilesDescription": "A profile holds an address, a key and a model. New chats start from the active one; you can pick another in a chat.",
+    "edit": "Edit",
+    "done": "Done",
     "profilesRename": "Profile name",
     "profilesNoModel": "No model yet",
-    "profilesKeySet": "API key configured",
-    "profilesKeyMissing": "No API key configured",
     "profilesActive": "Active",
+    "profilesEditing": "Editing",
+    "profilesShowActive": "Back to the active profile",
     "profilesSetActive": "Use for new chats",
     "profilesDuplicate": "Duplicate",
     "profilesDelete": "Delete",
@@ -404,12 +421,14 @@
     "profilesCancel": "Cancel",
     "profilesNewName": "New profile name",
     "profilesAdd": "Add profile",
+    "profilesAddSubmit": "Add",
     "profilesDuplicateNote": "A copy starts without the stored key; enter the credential again to use it.",
-    "profilesCopySuffix": "copy"
+    "profilesCopySuffix": "copy",
+    "summariesNeedSideModel": "First choose a side model under $t(settings:native.helperModelsTitle)."
   },
   "agentTabs": {
     "label": "Agent settings to show",
-    "others": "Other agents",
+    "others": "Set up another agent",
     "othersHint": "Optional agents not found on this computer.",
     "showSetup": "Show setup",
     "checking": "Checking…"
@@ -419,7 +438,10 @@
     "placeholder": "Search settings…",
     "results": "Matching settings",
     "empty": "No matching settings",
-    "open": "Open"
+    "close": "No setting has all these words. The nearest:",
+    "found_one": "{{count}} setting found",
+    "found_other": "{{count}} settings found",
+    "open": "Go to setting"
   },
   "density": {
     "label": "Interface density",
@@ -442,36 +464,29 @@
   },
   "nav": {
     "model": "Agents & models",
-    "tools": "Tools",
-    "chat": "Chat",
+    "tools": "Tools & MCP servers",
+    "chat": "Chat & notifications",
     "permissions": "Permissions",
     "commands": "Commands & skills",
     "memory": "Memory",
     "plugins": "Plugins & hooks",
-    "mcp": "MCP servers",
     "shortcuts": "Keyboard shortcuts",
     "appearance": "Appearance",
-    "editor": "Editor & diff",
-    "integrations": "Integrations",
+    "integrations": "Jira, Bitbucket & Office",
     "usage": "Usage",
     "voice": "Voice control",
-    "system": "Devices & system",
-    "about": "About & diagnostics"
+    "system": "Computer & remote access",
+    "about": "Updates & about"
   },
   "navSection": {
     "agent": "Agent",
     "app": "App"
   },
   "groups": {
-    "permissions": "Permissions",
-    "chat": "Chat",
-    "agentTools": "Agent tools",
-    "notifications": "Notifications",
-    "language": "Language",
-    "theme": "Theme and text",
-    "conversation": "Conversation",
-    "diagnostics": "Diagnostics",
-    "library": "Skills, agents and teams",
+    "chatView": "Chat view",
+    "computerUse": "Computer use by the agent",
+    "library": "Subagents, skills and teams",
+    "office": "Office",
     "advanced": "Advanced",
     "advancedCount_one": "{{count}} setting",
     "advancedCount_other": "{{count}} settings"
@@ -483,9 +498,9 @@
     "openFolder": "Open folder"
   },
   "agents": {
-    "title": "Agents",
-    "description": "Your agents and the app's, made and edited on the Agents tab.",
-    "open": "Open Agents"
+    "title": "Subagents",
+    "description": "Helpers a chat can hand work to: yours and the app's.",
+    "open": "Open Subagents"
   },
   "skills": {
     "title": "Skills",
@@ -496,16 +511,23 @@
     "label": "Where changes apply",
     "global": "All projects",
     "project": "This project",
+    "projectNamed": "This project: {{name}}",
     "projectDisabledTooltip": "Open a project to use project settings",
+    "inherit": "Same as all projects",
+    "inheritValue": "Same as all projects: {{value}}",
+    "on": "On",
+    "off": "Off",
     "globalOnly": "Applies to all projects: a project cannot choose a program for AI Bridge to run.",
+    "restGlobal": "The other settings on this page apply to all projects.",
+    "allGlobal": "The settings here apply to all projects.",
     "editInGlobal": "Edit in All projects"
   },
   "general": {
     "language": {
       "label": "Response language",
-      "description": "The language replies are written in. This is not the interface language.",
-      "notSet": "Not set (use global)",
-      "placeholder": "Türkçe"
+      "description": "The language AI Bridge and Claude Code answer in; not the interface language.",
+      "placeholder": "Türkçe",
+      "otherAgents": "The language the other agents answer in here; AI Bridge takes its own from the $t(settings:scope.global) tab."
     },
     "uiLanguage": {
       "label": "Interface language",
@@ -513,7 +535,7 @@
     },
     "useCtrlEnterToSend": {
       "label": "Use {{modifier}}+Enter to send",
-      "description": "When on, Ctrl/Cmd+Enter sends a prompt and Enter starts a new line."
+      "description": "When on, Ctrl/Cmd+Enter sends the message and Enter starts a new line."
     },
     "enterWhileRunning": {
       "label": "While a reply is running, the send key",
@@ -525,8 +547,8 @@
       }
     },
     "respectGitignore": {
-      "label": "Respect .gitignore in the @ file list",
-      "description": "When on, files matching .gitignore patterns are left out of the @ file suggestions."
+      "label": "Respect .gitignore in Claude Code's @ list",
+      "description": "For the @ list of Claude Code in the terminal. AI Bridge's own @ list always follows .gitignore in a Git project."
     },
     "fileCheckpointing": {
       "label": "File checkpointing",
@@ -537,13 +559,13 @@
       "description": "Load older messages as you scroll. Off loads the whole conversation at once."
     },
     "configDir": {
-      "description": "Home directory for Claude's config. Same as the CLAUDE_CONFIG_DIR environment variable.",
+      "description": "Where Claude Code keeps its settings, login and chats. Same as the CLAUDE_CONFIG_DIR environment variable.",
       "placeholder": "Default (~/.claude)",
       "active": "Active: {{value}}",
       "projectUnavailable": "Open a project to set a project value."
     },
     "fileSuggestion": {
-      "description": "A command that lists the files Claude Code offers after @; empty uses its built-in list.",
+      "description": "This command lists the files offered after @, in Claude Code too. Empty uses the built-in list.",
       "placeholder": "e.g. git ls-files --recurse-submodules",
       "project": {
         "trusted": "This project's own command, trusted: it builds the @ list here.",
@@ -569,7 +591,7 @@
     },
     "promptSuggestions": {
       "label": "Prompt suggestions",
-      "description": "Suggests your next message after a built-in chat's reply; Tab puts it in the box.",
+      "description": "Suggests your next message after a built-in chat's reply; Tab puts it in the message box.",
       "globalOnly": "Saved for all projects; change it under All projects."
     },
     "idleCompaction": {
@@ -591,22 +613,20 @@
     },
     "computerUseFullControl": {
       "label": "Full control of the computer",
-      "description": "Computer use runs without asking before each action; it acts as you and a restore cannot undo it.",
-      "builtInOnly": "Only the built-in agent can use this."
+      "description": "The built-in agent uses the computer without asking before each action; it acts as you and a restore cannot undo it."
     },
     "computerUseLowEffort": {
       "label": "Quicker screen steps",
-      "description": "After two replies in a row that only work the screen, the model is asked to think less; turn it off if it misses things on hard screens."
+      "description": "The built-in agent thinks less while it only works the screen; turn it off if it makes mistakes there."
     },
     "commandSandbox": {
       "label": "Command sandbox (Windows)",
-      "description": "Commands run in an AppContainer: no network, and writes only in the project.",
-      "off": "Off: commands run with your own file and network access; each still needs approval.",
-      "builtInOnly": "Only the built-in agent can use this."
+      "description": "The built-in agent's commands run in an AppContainer: no network, and writes only in the project.",
+      "off": "Off: the built-in agent's commands run with your own file and network access."
     },
     "webTools": {
-      "label": "Web page and shader tools (experimental)",
-      "description": "Lets the agent open and check web pages and draw shaders in a headless Chrome or Edge, within its permission settings."
+      "label": "Web page and shader tools for external agents (experimental)",
+      "description": "An agent such as Claude Code opens and checks pages and draws shaders in a headless Chrome or Edge."
     },
     "textOnlyModels": {
       "label": "Claude Code models that can't see images",
@@ -620,10 +640,9 @@
     }
   },
   "diffView": {
-    "sectionTitle": "Diff View",
     "autoOpen": {
       "label": "Open the diff automatically",
-      "description": "Opens the proposed change as soon as permission is asked. Turn this off to get just the approval prompt, and open the diff by clicking the file name in it."
+      "description": "Opens the proposed change when permission is asked; while off, click the file name."
     }
   },
   "appearance": {
@@ -633,15 +652,14 @@
         "background": "Background",
         "accent": "Accent color",
         "label": "Color theme",
-        "description": "Choose the color theme for the interface",
-        "notSet": "Not set (use global)",
+        "description": "The colors of the interface.",
         "systemOs": "System (OS)",
         "light": "Light",
         "dark": "Dark"
       },
       "fontSize": {
         "label": "Font size",
-        "description": "Base font size for the interface",
+        "description": "Base font size of the interface.",
         "small": "Small",
         "medium": "Medium",
         "large": "Large",
@@ -649,24 +667,23 @@
       },
       "lineSpacing": {
         "label": "Line spacing",
-        "description": "Line height for chat message text",
-        "notSetPlaceholder": "Not set"
+        "description": "Space between the lines of chat messages."
       }
     },
     "ledgerView": {
       "classic": "Classic",
-      "label": "Ledger view",
-      "description": "Show a number and time beside each chat message. Turn off to return to the classic layout."
+      "ledger": "Ledger",
+      "label": "Chat layout",
+      "description": "Ledger shows the time beside each message and gives the whole app a plainer look."
     },
     "softWrap": {
-      "label": "Soft wrap",
-      "description": "Fold long lines in diffs and tool output instead of scrolling sideways."
+      "label": "Wrap long lines",
+      "description": "In diffs and tool output."
     },
     "scrolling": {
       "autoScrollThreshold": {
         "label": "Auto-scroll resume distance",
-        "description": "Scrolling further than this many pixels from the bottom pauses auto-scroll so you can read freely. It resumes once you scroll back within that distance. Smaller means you must return closer to re-engage. Default {{value}}.",
-        "notSetPlaceholder": "Not set"
+        "description": "Within this many pixels of the end of the chat, new text scrolls along again. Default {{value}}."
       }
     },
     "messageNavigator": {
@@ -683,13 +700,13 @@
         "description": "Color of the message dots."
       },
       "themeAccent": "Theme",
-      "sameAsMessages": "Same",
+      "sameAsMessages": "Same as my messages",
       "hexLabel": "{{label}} (hex)"
     }
   },
   "toolApprovals": {
     "title": "Tool approvals",
-    "description": "How often the built-in agent asks before a tool runs. Command rules and full-access mode still apply.",
+    "description": "How often the built-in agent asks before a tool runs. In Bypass permissions these cards do not appear; denied commands are still refused.",
     "groups": {
       "edits": "File edits",
       "commands": "Commands and background processes",
@@ -700,7 +717,7 @@
     },
     "modes": {
       "ask": "Ask every time",
-      "default": "Ask, and offer “for this chat”",
+      "default": "Ask, I choose on the card (default)",
       "chat": "Ask once per chat",
       "always": "Ask once, then always"
     },
@@ -712,15 +729,19 @@
       "created": "Added"
     }
   },
+  "appChecks": {
+    "title": "Checks that run in every mode",
+    "description": "AI Bridge's own checks on the built-in agent; Bypass permissions does not skip them."
+  },
   "permissionRules": {
     "title": "Command rules",
-    "description": "Commands you allowed by prefix, each bound to the shell, project and environment it was made in. Any other command asks again.",
+    "description": "Commands you allowed by prefix, each bound to the shell, project and environment it was made in.",
     "empty": "No command rules yet. A command's approval card offers to remember one.",
     "shell": "Shell",
     "project": "Project",
     "delete": "Delete",
     "denyTitle": "Denied commands",
-    "denyDescription": "Refused before any card, in full-access mode too, in every project.",
+    "denyDescription": "Refused before any card, in Bypass permissions too, in every project.",
     "denyEmpty": "No denied commands yet.",
     "denyAdd": "Add",
     "denyPlaceholder": "A command and its first words, e.g. git push",
@@ -728,26 +749,25 @@
   },
   "permissions": {
     "fullAccessNetwork": {
-      "label": "Network in full access (Windows)",
-      "description": "Commands that full access runs without asking get the network.",
-      "off": "Off: commands that full access runs without asking have no network.",
+      "label": "Network in Bypass permissions (Windows)",
+      "description": "Commands the built-in agent runs without asking in this mode can reach the network.",
+      "off": "Off: commands the built-in agent runs without asking in this mode have no network.",
       "noSandbox": "Only matters while the command sandbox is on."
     },
     "readDeny": {
-      "label": "Files the agent never reads",
-      "description": "Patterns like .gitignore lines; the built-in agent's file tools refuse and skip them.",
-      "placeholder": ".env, *.pem, secrets/**, ~/.ssh"
+      "label": "Files closed to the file tools",
+      "description": "The built-in agent's file tools do not open files that match these patterns; a command can still read them.",
+      "placeholder": "The list is empty, e.g. .env, *.pem, ~/.ssh"
     },
-    "notSet": "Not set (use global)",
     "defaultMode": {
-      "label": "Default input mode",
-      "description": "Initial permission mode when opening a new session."
+      "label": "Starting mode of external agents",
+      "description": "For Claude Code and the other external agents; an AI Bridge chat's mode is picked in the message box."
     }
   },
   "about": {
     "versionInfo": {
       "cliVersion": "{{appName}} version",
-      "environment": "Environment",
+      "environment": "System details",
       "ide": "Web View",
       "os": "OS",
       "notDetected": "not detected",
@@ -771,10 +791,9 @@
   "browser": {
     "notifications": {
       "sound": {
-        "label": "Sound",
-        "ariaLabel": "Notification sound",
+        "label": "Notification sound",
         "off": "Off",
-        "description": "Sound played when a desktop notification fires. Selecting a sound previews it once.",
+        "description": "Plays with a desktop notification; you hear it once when you pick it.",
         "loadingDescription": "Loading system sounds...",
         "emptyDescription": "No system sounds detected. Select Off to silence notifications.",
         "errorDescription": "Couldn't load system sounds: {{error}}"
@@ -793,8 +812,8 @@
     },
     "terminal": {
       "app": {
-        "label": "Terminal app",
-        "description": "Terminal application used when running 'Open Claude in Terminal'",
+        "label": "Terminal for Claude Code",
+        "description": "\"Open Claude in the terminal\" uses this program.",
         "detecting": "Detecting terminals...",
         "systemDefault": "System default",
         "defaultSuffix": "{{label}} (Default)",
@@ -804,12 +823,13 @@
     },
     "model": {
       "label": "Default model",
-      "description": "Default model for new sessions",
+      "description": "The model Claude Code uses for new chats.",
       "defaultRecommended": "Default (recommended)",
       "syncToDefault": {
         "label": "Sync model changes to default",
-        "description": "When switching models, also update the CLI default so new sessions keep using it — matching how the CLI's /model works. Off keeps the change to the current session only."
-      }
+        "description": "The model you pick in a chat also becomes the Claude CLI's default, so new chats start on it. When off, only that chat changes."
+      },
+      "otherDefaultAgent": "Picked here only while Claude Code is the default agent; change a chat's model in the model picker."
     },
     "harness": {
       "defaultAgent": "Default agent for new chats",
@@ -860,7 +880,7 @@
   "ide": {
     "devTools": {
       "label": "Developer tools",
-      "description": "Open the embedded browser's DevTools for the chat, in a separate window. There is no keyboard shortcut for this — open it from here.",
+      "description": "Opens this window's DevTools in a window of their own.",
       "action": "Open"
     }
   },
@@ -905,7 +925,7 @@
     "claudeDetails": "Version and path are below.",
     "refresh": "Check again",
     "checking": "Checking…",
-    "loadError": "Could not check the harnesses. Try again.",
+    "loadError": "Could not check the agents. Try again.",
     "inUse": "In use",
     "ready": "Ready",
     "readyVersion": "Ready · {{version}}",
@@ -937,7 +957,7 @@
     "warningAgent": "A paired device can do everything a window here can do, including running commands on this computer through the agent.",
     "warningPlain": "The connection is not encrypted. On a network address, anyone who can see the traffic can read your chats and code, and can copy the device key and act as that device.",
     "warningNetwork": "Use a private network such as Tailscale, which encrypts everything between your devices. Do not use this on public or shared Wi-Fi.",
-    "enabled": "Listen for other devices",
+    "enabled": "Let other devices connect",
     "address": "Address",
     "addressOther": "Other address",
     "addressKind": {
@@ -949,6 +969,7 @@
     "hostName": "Host name",
     "hostNameHint": "Only if you open the app under a name instead of the address.",
     "openThis": "On the other device, open",
+    "onlyThisComputer": "This address opens only on this computer. For a phone, choose your local network or Tailscale address under Address.",
     "createCode": "Create pairing code",
     "codeExpires": "expires in {{seconds}} s",
     "devices": "Paired devices",
@@ -957,9 +978,9 @@
     "remove": "Remove",
     "removeTitle": "Remove this device?",
     "removeBody": "{{name}} is disconnected now and needs a new code to return.",
-    "confirmNetworkTitle": "Listen on {{address}}?",
+    "confirmNetworkTitle": "Let devices connect at {{address}}?",
     "confirmNetworkBody": "Devices that can reach {{address}} will be able to open the pairing page, and a paired device can run commands on this computer. Traffic to this address is not encrypted unless the network itself encrypts it.",
-    "confirmNetwork": "Listen on this address",
+    "confirmNetwork": "Allow",
     "reconnecting": "Connection to the computer lost. Reconnecting…",
     "refused": {
       "window": "This controls a window on the computer, so it does not work from here.",
@@ -971,7 +992,7 @@
     },
     "pair": {
       "title": "Pair this device",
-      "description": "On the computer, open Settings › Devices & system › Access from another device and create a pairing code.",
+      "description": "On the computer, open Settings › $t(settings:nav.system) › $t(settings:remote.title) and create a pairing code.",
       "code": "Pairing code",
       "submit": "Pair",
       "wait": "Try again in {{seconds}} s",
@@ -989,7 +1010,7 @@
   },
   "retention": {
     "title": "Retained task files",
-    "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
+    "description": "Worktree copies and saved changes kept from subtasks. Review and delete the ones you no longer need.",
     "open": "Review retained files",
     "explainer": "Deleting a retained task permanently removes its worktree copy, start/result manifests and saved change blobs. The source project, the app's chat history and everything outside the retained folder are not touched.",
     "loading": "Reading retained folders…",
@@ -1018,6 +1039,8 @@
     "resetOne": "Reset {{name}}",
     "rebind": "Change the key for {{name}}, now {{key}}",
     "pressKeys": "Press the keys… (Esc cancels)",
+    "change": "Change",
+    "sendMessage": "Send the message",
     "fixedTitle": "Fixed keys",
     "refusedInUse": "That key is already used by “{{name}}”.",
     "refusedReserved": "That key edits text, so it cannot be taken.",
@@ -1027,21 +1050,21 @@
       "new-chat": "New chat",
       "new-window": "New window",
       "search-chats": "Search chats",
-      "toggle-rail": "Show or hide the session rail",
+      "toggle-rail": "Show or hide the sidebar",
       "open-settings": "Open settings",
       "find-in-chat": "Find in the chat",
       "toggle-terminal": "Terminal panel",
-      "toggle-task-board": "Task board",
+      "toggle-task-board": "Subtasks",
       "focus-composer": "Go to the message box",
       "toggle-changes": "Changes tab",
       "toggle-panels": "Show or hide the panels",
-      "previous-chat": "Previous chat in the rail",
-      "next-chat": "Next chat in the rail",
-      "mention-file": "Mention a file",
-      "command-panel": "Composer commands",
+      "previous-chat": "Previous chat in the sidebar",
+      "next-chat": "Next chat in the sidebar",
+      "mention-file": "Mention a file from this project (@)",
+      "command-panel": "Message box commands",
       "switch-model": "Switch model",
       "rotate-model": "Next model",
-      "clear-conversation": "Clear the conversation",
+      "clear-conversation": "Stop and start a new chat (/clear)",
       "send-terminal-selection": "Send the terminal selection to the chat"
     },
     "fixed": {
@@ -1059,18 +1082,18 @@
   "monitor": {
     "title": "Monitor",
     "description": "What the built-in agent is doing now, read on this computer only.",
-    "summary": "Running: {{running}} · slots in use: {{active}}/{{limit}} · queued: {{queued}}",
-    "scanning": "Reading journals…",
+    "summary": "Working at once: {{active}} / {{limit}} · waiting: {{queued}}",
+    "scanning": "reading the chat records…",
     "chats": "Chats",
     "noChats": "No chats yet.",
     "state": "State",
     "running": "Running",
     "idle": "Idle",
     "waitingUntil": "Waiting for the provider until {{time}}",
-    "goal": "Goal: {{status}}, turns: {{turns}}",
+    "goal": "{{status}}, turns: {{turns}}",
     "turns": "Turns",
     "retries": "Retries",
-    "journal": "Journal",
+    "journal": "Record size",
     "unreadable": "Unreadable",
     "olderChats": "Older chats not listed: {{count}}",
     "errors": "Last errors",
@@ -1084,10 +1107,10 @@
   },
   "usage": {
     "title": "Token usage",
-    "description": "Read from this computer’s chat journals. Tokens only: no prices are known.",
-    "readProject": "This project",
-    "readAll": "All projects",
-    "reading": "Reading the journals…",
+    "description": "Read from this computer’s chat records. Tokens only: no prices are known.",
+    "scope": "Whose usage",
+    "readAll": "Read all projects",
+    "reading": "Reading the chat records…",
     "empty": "No usage recorded.",
     "truncated": "The scan stopped before the end: the numbers may be low.",
     "omitted": "{{count}} more not shown.",
@@ -1095,7 +1118,7 @@
     "requests": "{{count}} requests",
     "day": "Day",
     "chat": "Chat",
-    "child": "Child:",
+    "child": "Subtask:",
     "prompt": "Input",
     "cached": "Cached",
     "completion": "Output",
@@ -1114,6 +1137,7 @@
     "delete": "Delete",
     "fromChat": "Saved from a chat",
     "offNote": "Off: nothing is added to chats and the agent cannot save.",
+    "optionsTitle": "How memory works",
     "save": "Add",
     "cancel": "Cancel",
     "changed": "Changed {{date}}",
@@ -1123,12 +1147,12 @@
     "refine": "Let the side model word them",
     "refineDescription": "One short request per note. Off keeps the app's own wording.",
     "curate": "Learn from corrections and struggles",
-    "curateDescription": "After a turn where you corrected the agent, or where several commands failed before one passed, one request to the side model says what the turn taught. It saves at most two notes, never rules; after outside content they wait here for you.",
+    "curateDescription": "Saves at most two notes after a turn where you corrected the agent or it struggled; after outside content they wait here for you.",
     "promptBytes": "Memory at the start of a chat",
     "promptBytesDescription": "Storage has no limit. This only bounds what every chat carries up front.",
     "kib": "{{size}} KiB",
     "pendingTitle": "Waiting for you",
-    "pendingDescription": "The agent asked to save these while nobody was there to answer.",
+    "pendingDescription": "Nothing in memory changes until you approve it.",
     "approve": "Approve",
     "discard": "Discard",
     "goesEveryChat": "For every chat",
@@ -1136,7 +1160,7 @@
     "pendingRemoves": "Removes this entry.",
     "projectsTitle": "Projects",
     "projectsDescription": "Rules and notes kept for one project. A note is something that went wrong and what fixed it.",
-    "projectsEmpty": "No project has memory yet.",
+    "projectsEmpty": "No project has memory yet. In a chat of that project, write “remember this for this project: …”.",
     "projectCount": "Entries: {{count}}",
     "rule": "Rule",
     "note": "Note",
@@ -1164,14 +1188,14 @@
   },
   "teams": {
     "title": "Teams",
-    "description": "Make and edit teams, the agents and steps for a job, on the Teams page.",
+    "description": "The subagents and steps for a job, made and edited on the Teams tab.",
     "open": "Open Teams"
   },
   "integrations": {
-    "jiraDescription": "Your Jira Data Center server, for the board of your open issues.",
-    "bitbucketDescription": "Your Bitbucket Data Center server, for opening and reviewing pull requests.",
+    "jiraDescription": "Your Jira Data Center server, for the Jira issues on the $t(shell:rail.board) page.",
+    "bitbucketDescription": "Your Bitbucket Data Center server, for the pull requests on the $t(shell:rail.board) page.",
     "address": "Address",
-    "addressDescription": "The server's address, with its context path if it has one.",
+    "addressDescription": "The server's address, with its path if it has one, such as {{path}}.",
     "addressOf": "{{product}} address",
     "token": "Personal access token",
     "tokenOf": "{{product}} personal access token",
@@ -1186,19 +1210,23 @@
     "connected": "Connected",
     "connectedAs": "Connected as {{user}}",
     "serverVersion": "{{product}} {{version}}",
-    "repositories": "Repositories",
-    "repositoriesDescription": "Your project folders that are clones of a Bitbucket repository, read from their git remotes.",
-    "repositoriesNeedServer": "Add the Bitbucket address first.",
-    "repositoriesNoProjects": "No project folders yet.",
-    "repositoryLooking": "Looking…",
-    "repositoryNone": "Not a clone from this server"
+    "autoReview": "Review pull requests by itself",
+    "autoReviewDescription": "The code of pull requests you opened or are asked to review goes to your model provider; each review uses tokens.",
+    "clones": "Projects with a clone",
+    "clonesLooking": "Looking…",
+    "clonesNone": "None of your projects has a git remote on this server.",
+    "clonesFailed_one": "{{count}} folder could not be checked.",
+    "clonesFailed_other": "{{count}} folders could not be checked."
   },
   "officeRoom": {
-    "label": "Office",
+    "label": "Join the office",
     "description": "Sit in the shared office room; your name, state and daily tokens go to the office server.",
-    "statusLabel": "Show when I am at the computer, away or in a meeting",
+    "statusLabel": "Show my status",
     "statusDescription": "Tells the office whether you are using your computer, and only when a meeting in classic Outlook ends.",
     "serverLabel": "Office server",
-    "serverDescription": "The office server's address; empty uses the one built into this version."
+    "serverDescription": "The address your office's admin gave you."
+  },
+  "related": {
+    "title": "Related settings"
   }
 }

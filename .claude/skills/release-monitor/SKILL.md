@@ -86,9 +86,10 @@ Report a table:
 | SHA-256 of setup and zip vs dist/  | PASS   |
 ```
 
-The last step is the user's: in an installed older copy, **Settings → About → Updates → Check now** should offer `<ver>` (or
-the banner "AI Bridge `<ver>` is available" appears about 15 seconds after the app starts, with "Check for updates on start"
-on). Remind them of that; this skill cannot see the app.
+The last step is the user's: in an installed older copy, **Settings → Updates & about → Check for updates** (up to 0.101.0
+**Settings → About & diagnostics → Check now**) should offer `<ver>` (or the banner "AI Bridge `<ver>` is available"
+appears about 15 seconds after the app starts, with "Check for updates on start" on). Remind them of that; this skill
+cannot see the app.
 
 ## Never
 

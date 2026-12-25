@@ -8,13 +8,13 @@ deleting a chat you might want back is too much. Two things help:
 
 ## Archive a chat
 
-Open the ⋮ menu of a chat in the rail (or right-click it) and pick **Archive**. The chat leaves the
-rail of every window at once. Nothing is deleted or moved: its transcript or journal is not
-opened, changed or copied, and it keeps working with `/resume`, the command palette and the old
-session dropdown, which still list every chat so an archived chat can always be found by name.
+Open the ⋯ menu of a chat in the rail (or right-click it) and pick **Archive**. The chat leaves the
+rail of every window at once, and a notice says so with **Undo** for a few seconds. Nothing is deleted
+or moved: its transcript or journal is not opened, changed or copied, and the rail's search (where
+`/resume` takes you) and the command palette still find the chat by its name.
 
-Archiving a pinned chat also unpins it, and an archived chat has no **Pin** item in its menu:
-unarchive it first.
+Archiving a pinned chat also unpins it, and **Undo** brings the pin back with the chat. An archived
+chat has no **Pin chat** item in its menu: unarchive it first.
 
 A window never loses its own chat. An archived chat that is open in this window, running, or
 waiting for an answer stays in its list, with a small archive icon like the pin icon, until you
@@ -28,9 +28,10 @@ Child chats have no archive of their own: they follow their parent's row.
 
 ## Archived chats
 
-Each environment's ⋮ menu has **Archived chats…**. It opens a dialog with that environment's
-archived chats, the most recently archived first. Each row shows the title, the agent when it is
-not the default one, and **Archived** with how long ago. Three buttons act on a row:
+Each environment's ⋯ menu has **Archived chats…**, and so has the menu beside the rail's search
+(**Sort and filter chats**), for the environment this window is in. It opens a dialog with that
+environment's archived chats, the most recently archived first. Each row shows the title, the agent
+when it is not the default one, and **Archived** with how long ago. Three buttons act on a row:
 
 - **Open** moves the window to the chat.
 - **Unarchive** puts it back on the rail.
@@ -47,16 +48,22 @@ The button at the end of the search row (**Sort and filter chats**) opens a menu
   **Title** (ignoring case, in the language of the app).
 - **Show**: **All agents** (the default), **Built-in agent**, **Other agents**.
 
-Pinned chats stay first in each list, whatever the order. The choice applies to every environment
-in the rail, and a dot on the button tells you that a non-default choice is on. The chat that is
-open (or running) stays in its list even when the filter would leave it out.
+**Archived chats…** is the last row of the menu.
+
+Pinned chats keep their own place at the top of the rail, whatever the order and the filter. The choice
+applies to every environment in the rail, and a dot on the button tells you that a non-default choice
+is on. The chat that is open (or running) stays in its list even when the filter would leave it out.
+
+A filter is easy to forget, and then chats seem to be gone. While one is on, a line above the
+environments says so (**Only other agents' chats**) with **Show all** beside it, and an environment
+that lists nothing says why: no chats with this filter, all of them pinned above, or all of them (or
+the ones that are not pinned) archived. **No chats yet** is said only of an environment without any.
 
 The choice is kept in this window's browser storage, like the rail's width. It is not a setting and
 is not shared between windows.
 
-A sort other than the last activity needs the whole list: like the search, it asks for every chat
-of the environments you have open before it orders them. On a very large history that costs what a
-search costs.
+A sort other than the last activity, and a filter, need the whole list: like the search, they ask for
+every chat of the environments you have open. On a very large history that costs what a search costs.
 
 ## Where it is kept
 

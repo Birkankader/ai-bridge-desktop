@@ -1,6 +1,6 @@
 /**
  * styles/ledger/fonts.css bundles Mona Sans and Martian Mono for the Ledger view
- * (Settings › Appearance) from the @fontsource-variable packages; the desktop CSP
+ * (Settings › Chat & notifications) from the @fontsource-variable packages; the desktop CSP
  * allows no remote font origin.
  *
  * The sheet is trimmed from each package's own standard.css (latin and latin-ext

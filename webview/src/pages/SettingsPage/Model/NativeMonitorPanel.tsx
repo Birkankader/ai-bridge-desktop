@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
+import { Route } from '@/router/routes';
 import { MessageType } from '@/shared';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 import { SettingSection } from '../common';
 
 /** How often the page asks while it is on screen. */
@@ -86,12 +88,22 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 function ChatState({ chat }: { chat: MonitorChat }) {
-  const { t } = useTranslation('settings');
+  const { t } = useTranslation(['settings', 'chat']);
   const notes: string[] = [chat.running ? t('monitor.running') : t('monitor.idle')];
   if (chat.waiting && chat.wait?.retryAt) {
     notes.push(t('monitor.waitingUntil', { time: new Date(chat.wait.retryAt).toLocaleTimeString() }));
   }
-  if (typeof chat.lastTurnStatus === 'string' && !chat.running) notes.push(chat.lastTurnStatus);
+  // How the last turn ended, in the turn inspector's words, unless it ended as asked.
+  const ended = chat.lastTurnStatus;
+  if (typeof ended === 'string' && ended !== 'completed' && !chat.running) {
+    notes.push(t(`chat:turnInspector.status.${ended}`, { defaultValue: ended }));
+  }
+  if (chat.goal) {
+    notes.push(t('monitor.goal', {
+      status: t(`chat:goal.status.${chat.goal.status}`, { defaultValue: chat.goal.status }),
+      turns: chat.goal.turnsUsed,
+    }));
+  }
   return <>{notes.join(' · ')}</>;
 }
 
@@ -139,15 +151,20 @@ export function NativeMonitorPanel() {
       {error && <p role="alert" className="py-1 text-caption text-state-error-fg">{error}</p>}
       {view && (
         <div className="flex flex-col gap-1 pb-3 text-caption text-text-primary">
-          <p role="status">
-            {t('monitor.summary', {
-              running: view.running,
-              active: view.queue.active,
-              limit: view.queue.limit,
-              queued: view.queue.queued,
-            })}
-            {view.scanning ? ` · ${t('monitor.scanning')}` : ''}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <p role="status">
+              {t('monitor.summary', {
+                active: view.queue.active,
+                limit: view.queue.limit,
+                queued: view.queue.queued,
+              })}
+              {view.scanning ? ` · ${t('monitor.scanning')}` : ''}
+            </p>
+            <button type="button" className="text-text-link underline underline-offset-2"
+              onClick={() => void openSettingsAt(Route.SETTINGS_CHAT, { settingId: 'concurrent-chats' })}>
+              {t('aibridge:runtime.changeLimit')}
+            </button>
+          </div>
 
           <Heading>{t('monitor.chats')}</Heading>
           {view.chats.length === 0 ? (
@@ -173,7 +190,6 @@ export function NativeMonitorPanel() {
                       </td>
                       <td className="py-1 pe-3 text-text-secondary">
                         <ChatState chat={chat} />
-                        {chat.goal && <span> · {t('monitor.goal', { status: chat.goal.status, turns: chat.goal.turnsUsed })}</span>}
                       </td>
                       <td className="py-1 pe-3 text-end font-mono">{chat.turns}</td>
                       <td className="py-1 pe-3 text-end font-mono">{chat.retries + chat.recoveries}</td>

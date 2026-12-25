@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeHookList, type NativeHookState } from '@/shared';
 import { useTranslation } from '@/i18n';
-import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { Route } from '@/router';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 import { AppliesTo, ItemNotice, SettingListGroup, SettingSection, StatusChip } from '../common';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
 import { HOOK_EVENTS, HookEvent, HookTools, useHookEventName } from './hookText';
+import { OpenPageButton } from './OpenPageButton';
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 const FIELD = `mt-1 w-full rounded-md border border-border-control bg-surface-base px-2.5 py-1.5 text-body text-text-primary ${FOCUS}`;
 const LABEL = 'block text-label font-medium text-text-secondary';
 const HINT = 'mt-1 block text-caption font-normal text-text-tertiary';
@@ -31,8 +33,8 @@ function emptyForm() {
  * only and runs only while the grant matches its exact bytes, so an outside edit stops every hook
  * until it is reviewed and enabled again.
  *
- * Above them, the hooks the app ships: checks built into it that start no command, each with a
- * switch and on until the user turns it off.
+ * The checks the app ships are hooks to the core too, but they are the app's: Settings has them
+ * among the permissions, and one line here says so.
  */
 export function HooksPanel() {
   const { t } = useTranslation('settings');
@@ -45,6 +47,7 @@ export function HooksPanel() {
   const [showTools, setShowTools] = useState(false);
   // The form is folded until asked for: most people read the list and never add a hook here.
   const [adding, setAdding] = useState(false);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -109,11 +112,12 @@ export function HooksPanel() {
     if (added) {
       setForm(emptyForm());
       setAdding(false);
+      // The form takes the button that had the focus with it.
+      addRef.current?.focus();
     }
   };
 
   const hooks = list?.hooks ?? [];
-  const appHooks = list?.appHooks ?? [];
   const unsupported = list?.unsupported ?? [];
   // A file with no hooks at all says that once, through `hooks.empty`, not twice.
   const shown: Exclude<NativeHookState, 'empty'> | undefined =
@@ -121,8 +125,7 @@ export function HooksPanel() {
 
   // Where the file stands: a word when it runs, a sentence (and the way out) when it does not.
   const enabledChip = shown === 'enabled'
-    ? <StatusChip tone="success" role="status">{t('hooks.stateEnabled')}</StatusChip>
-    : null;
+    && <StatusChip tone="success" role="status">{t('hooks.stateEnabled')}</StatusChip>;
   const fileState = shown && shown !== 'enabled' && (
     <div role="status">
       {shown === 'broken'
@@ -135,34 +138,11 @@ export function HooksPanel() {
       )}
     </div>
   );
-  const userHooks: ReactNode = <>
-    {fileState}
-    {isConnected && hooks.length === 0 && <p className="m-0 py-3 text-body text-text-secondary">{t('hooks.empty')}</p>}
-    {hooks.length > 0 && (
-      <ul className="m-0 mt-1 list-none divide-y divide-border-subtle p-0">
-        {hooks.map(hook => (
-          <li key={hook.id} className="flex items-start gap-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="m-0 text-body text-text-primary"><HookEvent event={hook.event} /></p>
-              <HookTools matcher={hook.matcher} />
-              {(hook.timeout || hook.shell) && <p className="m-0 text-caption text-text-tertiary">
-                {[hook.timeout ? `${hook.timeout} s` : null, hook.shell].filter(Boolean).join(' · ')}</p>}
-              <pre dir="ltr" className="m-0 mt-2 whitespace-pre-wrap break-all rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-label text-text-primary">{hook.command}</pre>
-            </div>
-            <Button variant="line" size="sm" disabled={busy}
-              onClick={() => { void apply(MessageType.DELETE_NATIVE_HOOK, { id: hook.id }); }}>
-              {t('hooks.delete')}
-            </Button>
-          </li>
-        ))}
-      </ul>
-    )}
-  </>;
 
   return (
     <SettingSection
       title={t('hooks.title')}
-      titleBadge={<AppliesTo agents="builtIn" />}
+      titleBadge={<><AppliesTo agents="builtIn" />{enabledChip}</>}
       description={t('hooks.description')}
       titleAction={<Button variant="line" disabled={!isConnected || busy}
         onClick={() => { void openFolder(); }}>
@@ -170,34 +150,27 @@ export function HooksPanel() {
       </Button>}
     >
       {error && <p role="alert" className="m-0 pb-3 text-body text-state-error-fg">{error}</p>}
-      {appHooks.length > 0 ? (<>
-        <SettingListGroup title={t('hooks.appTitle')} description={t('hooks.appDescription')}>
-          {list?.appHooksNotice && <ItemNotice tone="warning">{list.appHooksNotice}</ItemNotice>}
-          <ul className="m-0 mt-1 list-none divide-y divide-border-subtle p-0">
-            {appHooks.map(hook => {
-              const title = t(`hooks.app.${hook.id}.title`, { defaultValue: hook.title });
-              const description = t(`hooks.app.${hook.id}.description`, { defaultValue: hook.description });
-              return (
-                <li key={hook.id} className="flex items-start gap-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="m-0 text-body font-medium text-text-primary">{title}</p>
-                    <p className="m-0 mt-0.5 line-clamp-2 text-label leading-relaxed text-text-secondary" title={description}>{description}</p>
-                    <p className="m-0 mt-1 text-caption text-text-tertiary">
-                      <HookEvent event={hook.event} /><HookTools tools={hook.tools} inline />
-                    </p>
-                  </div>
-                  <ToggleSwitch checked={hook.enabled} disabled={busy} ariaLabel={title}
-                    onChange={enabled => { void apply(MessageType.SET_NATIVE_APP_HOOK_ENABLED, { id: hook.id, enabled }); }} />
-                </li>
-              );
-            })}
-          </ul>
-        </SettingListGroup>
-        <SettingListGroup title={t('hooks.userTitle')} badge={enabledChip}>{userHooks}</SettingListGroup>
-      </>) : (<>
-        {enabledChip && <div className="pb-1">{enabledChip}</div>}
-        {userHooks}
-      </>)}
+      {fileState}
+      {list && list.state !== 'broken' && hooks.length === 0 && <p className="m-0 py-3 text-body text-text-secondary">{t('hooks.empty')}</p>}
+      {hooks.length > 0 && (
+        <ul className="m-0 mt-1 list-none divide-y divide-border-subtle p-0">
+          {hooks.map(hook => (
+            <li key={hook.id} className="flex items-start gap-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-body text-text-primary"><HookEvent event={hook.event} /></p>
+                <HookTools matcher={hook.matcher} />
+                {(hook.timeout || hook.shell) && <p className="m-0 text-caption text-text-tertiary">
+                  {[hook.timeout ? `${hook.timeout} s` : null, hook.shell].filter(Boolean).join(' · ')}</p>}
+                <pre dir="ltr" className="m-0 mt-2 whitespace-pre-wrap break-all rounded-md bg-surface-sunken px-2.5 py-1.5 font-mono text-label text-text-primary">{hook.command}</pre>
+              </div>
+              <Button variant="line" size="sm" disabled={busy} aria-label={`${t('hooks.delete')}: ${hook.command}`}
+                onClick={() => { void apply(MessageType.DELETE_NATIVE_HOOK, { id: hook.id }); }}>
+                {t('hooks.delete')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {unsupported.length > 0 && (
         <SettingListGroup title={t('hooks.unsupportedTitle')}>
           <ul className="m-0 mt-1 list-none space-y-0.5 p-0 text-label text-text-secondary">
@@ -207,7 +180,12 @@ export function HooksPanel() {
           </ul>
         </SettingListGroup>
       )}
-      <div className="mt-4 space-y-4 border-t border-border-subtle py-4">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-3 text-body text-text-secondary">
+        <p className="m-0">{t('hooks.appChecks')}</p>
+        <OpenPageButton label={t('search.open')}
+          onClick={() => { void openSettingsAt(Route.SETTINGS_PERMISSIONS, { settingId: 'app-checks' }); }} />
+      </div>
+      <div className="space-y-4 border-t border-border-subtle py-4">
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="mb-2 p-0 text-label text-text-tertiary">{t('hooks.presets')}</legend>
           <div className="flex flex-wrap gap-2">
@@ -219,7 +197,7 @@ export function HooksPanel() {
             ))}
           </div>
         </fieldset>
-        <Button variant="line" aria-expanded={adding}
+        <Button ref={addRef} variant="line" aria-expanded={adding}
           onClick={() => setAdding(value => !value)}>
           {t('hooks.addTitle')}
         </Button>

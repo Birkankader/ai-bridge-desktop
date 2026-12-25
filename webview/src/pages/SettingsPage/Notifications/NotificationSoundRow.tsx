@@ -12,8 +12,8 @@ import { useTranslation } from '@/i18n';
 /**
  * The desktop-notification sound.
  *
- * The list is fetched from the Node.js backend (`LIST_SYSTEM_SOUNDS`) and
- * is therefore OS-specific (macOS aiff, Windows wav, Linux freedesktop ogg).
+ * The list comes from the core (`LIST_SYSTEM_SOUNDS`) and is therefore
+ * OS-specific (macOS aiff, Windows wav, Linux freedesktop ogg).
  * Changing the selection plays a one-shot preview via `PLAY_SYSTEM_SOUND`.
  *
  * The first option is always `Off`. When the backend returns no sounds the
@@ -55,7 +55,7 @@ export function NotificationSoundRow() {
       <Select
         value={selection}
         options={soundOptions}
-        ariaLabel={t('browser.notifications.sound.ariaLabel')}
+        ariaLabel={t('browser.notifications.sound.label')}
         disabled={loading || error !== null}
         onChange={(value) => handleChange(value as SoundSelection)}
       />

@@ -17,17 +17,24 @@ const updateClaudeSettingMock = vi.fn();
 const updateSettingMock = vi.fn();
 let mockAppSettings: Record<string, unknown> = {};
 let mockClaudeSettings: Record<string, unknown> = {};
+let mockClaudeOwn: Record<string, unknown> | null = null;
+let mockScope: 'global' | 'project' = 'global';
 let mockModels: ModelInfo[] = [];
 
 vi.mock('@/contexts/SettingsContext', () => ({
   // Rows read project-override info through this; null = nothing overridden.
   useSettingsOrNull: () => null,
-  useSettings: () => ({ settings: mockAppSettings, scopeSettings: mockAppSettings, updateSetting: updateSettingMock, ideAttached: false, ideProduct: '' }),
+  useSettings: () => ({
+    scope: mockScope, settings: mockAppSettings, scopeSettings: mockAppSettings,
+    updateSetting: updateSettingMock, updateSettingWithScope: updateSettingMock, resetToGlobal: vi.fn(),
+  }),
 }));
 vi.mock('@/contexts/ClaudeSettingsContext', () => ({
   // Rows read project-override info through this; null = nothing overridden.
   useClaudeSettingsOrNull: () => null,
-  useClaudeSettings: () => ({ settings: mockClaudeSettings, updateSetting: updateClaudeSettingMock }),
+  useClaudeSettings: () => ({
+    scope: mockScope, settings: mockClaudeSettings, scopeSettings: mockClaudeOwn ?? mockClaudeSettings, updateSetting: updateClaudeSettingMock,
+  }),
 }));
 vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfig: () => ({ controlResponse: { response: { response: { models: mockModels } } } }),
@@ -79,6 +86,8 @@ beforeEach(() => {
   updateSettingMock.mockReset();
   mockAppSettings = { syncModelToDefault: true };
   mockClaudeSettings = {};
+  mockClaudeOwn = null;
+  mockScope = 'global';
   mockModels = CATALOG;
 });
 
@@ -112,6 +121,35 @@ describe('Settings > Model — Default Model dropdown', () => {
     expect(modelTriggerLabel().trim()).not.toBe('');
   });
 
+  it('lets a project follow the model of all projects, and go back to that', () => {
+    mockAppSettings = { harness: 'claude' };
+    mockScope = 'project';
+    mockClaudeSettings = { model: 'opus[1m]' };
+    mockClaudeOwn = {};
+    const following = render(<ModelSettings />);
+    // The model of all projects is named, but not as if the project had picked it.
+    expect(modelTriggerLabel()).toBe('Same as all projects: Opus (1M context)');
+    following.unmount();
+    mockClaudeSettings = {};
+    const unset = render(<ModelSettings />);
+    expect(modelTriggerLabel()).toBe('Same as all projects: Default (recommended)');
+    unset.unmount();
+    // Another agent's catalog is loaded then, which cannot name a model of Claude Code.
+    mockAppSettings = { harness: 'opencode' };
+    mockClaudeSettings = { model: 'opus[1m]' };
+    const other = render(<ModelSettings />);
+    expect(modelTriggerLabel()).toBe('Same as all projects: opus[1m]');
+    other.unmount();
+    mockAppSettings = { harness: 'claude' };
+
+    mockClaudeOwn = { model: 'haiku' };
+    render(<ModelSettings />);
+    expect(modelTriggerLabel()).toContain('Haiku');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Default model' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Same as all projects' }));
+    expect(updateClaudeSettingMock).toHaveBeenCalledWith('model', null);
+  });
+
   it('rules out the folded-alias value that caused the blank dropdown', () => {
     // The old code passed `toModelAlias(saved)` as the Select value. Assert here
     // that no option carries that folded value, so the shape of the bug is
@@ -137,20 +175,19 @@ describe('Settings > Model — agent harness', () => {
     expect(updateSettingMock).toHaveBeenCalledWith('harness', 'opencode');
   });
 
-  it("keeps Claude's model rows visible but disabled, with the reason, while a harness serves the catalog", () => {
+  it("keeps Claude's default model visible but disabled, with the reason, while a harness serves the catalog", () => {
     // Writing a harness model id into Claude's native `model` would break the
-    // next Claude chat, so the rows that write it cannot be changed here. They
-    // stay on screen so the setting can still be found and its value read.
+    // next Claude chat, so the row that writes it cannot be changed here. It
+    // stays on screen so the setting can still be found and its value read.
     mockAppSettings = { syncModelToDefault: true, harness: 'opencode' };
     mockClaudeSettings = { model: 'opus[1m]' };
     mockModels = [{ value: 'opencode/big-pickle', displayName: 'Big Pickle', description: '' } as ModelInfo];
     render(<ModelSettings />);
     expect(screen.getByRole('combobox', { name: 'Default model' })).toBeDisabled();
     expect(modelTriggerLabel()).toContain('opus[1m]');
-    expect(screen.getByRole('switch', { name: 'Sync model changes to default' })).toBeDisabled();
-    // The reason is said once, by the Claude Code box the rows sit in (catalog.test.ts),
-    // not repeated under each row.
-    expect(screen.queryByText(/Applies to Claude Code chats/)).toBeNull();
+    expect(screen.getByText(/^Picked here only while Claude Code is the default agent/)).toBeInTheDocument();
+    // The switch is read in every chat on Claude Code, so it is not locked with the list.
+    expect(screen.getByRole('switch', { name: 'Sync model changes to default' })).toBeEnabled();
     expect(screen.getByText(/OpenCode starts on its own default model/)).toBeTruthy();
   });
 });

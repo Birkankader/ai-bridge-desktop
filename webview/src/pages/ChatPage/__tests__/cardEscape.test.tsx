@@ -272,6 +272,14 @@ describe('an empty composer has focus while a card is open', () => {
 });
 
 describe('another layer is open over the card', () => {
+  it('leaves an Escape that is still held from the layer it closed', () => {
+    const { onCancel } = permissionCard();
+    fireEvent.keyDown(window, { key: 'Escape', repeat: true });
+    expect(onCancel).not.toHaveBeenCalled();
+    escape();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   it('lets the model picker take Escape: it closes, the card is left waiting', () => {
     const props = permissionCard();
     const onClose = vi.fn();

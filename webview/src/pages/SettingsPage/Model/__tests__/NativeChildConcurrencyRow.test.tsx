@@ -17,12 +17,12 @@ afterEach(() => {
   state.updateSetting.mockClear();
 });
 
-describe('child agents at once', () => {
+describe('subagents at once', () => {
   it('offers one to eight, three by default, and saves the choice as a number', () => {
     state.scope = 'global';
     state.scopeSettings = {};
     render(<NativeChildConcurrencyRow />);
-    const select = screen.getByRole('combobox', { name: 'Child agents at once' });
+    const select = screen.getByRole('combobox', { name: 'Subagents at once' });
     expect(select).toHaveValue('3');
     expect(offeredOptions(select).map(option => option.label)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(screen.getByText(i18n.t('native.childConcurrencyDescription', { ns: 'settings', value: 3 }))).toBeVisible();

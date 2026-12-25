@@ -3,6 +3,7 @@ import { useTranslation } from '@/i18n';
 import type { VoiceConfig } from '@/pages/VoiceControlPage/types';
 import { SettingRow } from '../common';
 import { SavedField } from './SavedField';
+import { AboutRow, OnComputer } from './VoiceSetting';
 
 interface Props {
   config: VoiceConfig;
@@ -10,15 +11,17 @@ interface Props {
   works: boolean;
   profiles: readonly { id: string; name: string }[];
   set: (patch: Partial<VoiceConfig>) => void;
+  /** Why the last choice could not be saved. */
+  problem?: string;
 }
 
 /** The model that hears the user and sees the screen itself. Off while it has no name. */
-export function VoiceLiveFields({ config, works, profiles, set }: Props) {
+export function VoiceLiveFields({ config, works, profiles, set, problem }: Props) {
   const { t } = useTranslation('voice');
   const { liveModel, liveProfileId } = config;
   return (
-    <>
-      <SettingRow label={t('settings.liveModel')} description={t('settings.liveModelHint')}>
+    <OnComputer>
+      <SettingRow label={t('settings.liveModel')} description={<AboutRow problem={problem}>{t('settings.liveModelHint')}</AboutRow>}>
         <SavedField value={liveModel} ariaLabel={t('settings.liveModel')} placeholder={t('settings.liveModelNone')} maxLength={200}
           onSave={value => set({ liveModel: value })} />
       </SettingRow>
@@ -28,6 +31,6 @@ export function VoiceLiveFields({ config, works, profiles, set }: Props) {
             options={[{ value: '', label: t('settings.liveProfileSame') }, ...profiles.map(({ id, name }) => ({ value: id, label: name }))]} />
         </SettingRow>
       )}
-    </>
+    </OnComputer>
   );
 }

@@ -1,6 +1,6 @@
 # Token usage of the built-in agent
 
-Settings › Usage has a **Token usage** panel (it was on Agents & models, with the built-in agent chosen, until [Settings by subject](../138-settings_by_subject/en.md)). Choose **This project** or **All projects** to read the numbers from the chat journals on this computer.
+Settings › Usage has a **Token usage** panel (it was on Agents & models, with the built-in agent chosen, until [Settings by subject](../138-settings_by_subject/en.md)). It opens with the numbers of the project you have open, read from the chat journals on this computer. Choose **All projects** to add up every project; without a project open, **Read all projects** does the same.
 
 It shows:
 
@@ -12,7 +12,7 @@ Each row has input, cached and output tokens, and the cache share: how much of t
 
 ## What to keep in mind
 
-- **Nothing is read until you ask,** because journals can be large. Journals are only read, never changed.
+- **Only the open project is read by itself.** Every project's journals together can be large, so they are read only when you choose **All projects**. Journals are only read, never changed.
 - **Tokens only.** A provider profile has no prices, so the panel shows no cost.
 - **"Not reported" is not 0%.** It means the provider's responses said nothing about the cache.
 - **A branched chat is counted once.** What a branch copied from its source is not counted again.

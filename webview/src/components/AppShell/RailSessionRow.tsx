@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { SessionMetaDto } from '@/dto';
 import { getRelativeTime } from '@/components/SessionList/utils';
 import { useTranslation } from '@/i18n';
@@ -28,6 +28,8 @@ interface Props {
   unread?: boolean;
   /** The user pinned it: it stays on top of its environment. */
   pinned?: boolean;
+  /** The row stands under a heading that says it is pinned: no mark on the row itself. */
+  inPinnedGroup?: boolean;
   /** Left out, the row offers no pin (a list that keeps no marks). */
   onTogglePin?: () => void;
   /** The user archived it. The rail lists such a chat only while it is open, at work, or searched for. */
@@ -66,11 +68,12 @@ export function agentTag(label: string): string {
  * the dot's colour. A chat with news since the user last looked has a steady dot
  * until it is opened; what it is doing right now takes that place first.
  */
-export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, unread = false, pinned = false, onTogglePin, archived = false, onToggleArchive, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
+export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, unread = false, pinned = false, inPinnedGroup = false, onTogglePin, archived = false, onToggleArchive, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const ledger = useLedgerView();
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // With the button that opened it. A menu asked for on the row itself gives the focus back to where it was.
+  const [menu, setMenu] = useState<{ x: number; y: number; trigger?: RefObject<HTMLElement> } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(session.title);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -127,8 +130,12 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
     setMenu({ x: e.clientX, y: e.clientY });
   };
   const openMenuFromButton = () => {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
     const box = moreRef.current?.getBoundingClientRect();
-    setMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+    setMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, trigger: moreRef });
   };
 
   const items: RailMenuItem[] = [
@@ -188,7 +195,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             onClick={handleClick}
             onAuxClick={handleAuxClick}
             aria-current={current ? 'page' : undefined}
-            title={[session.title, agentLabel, showUnread && t('rail.unread'), updated].filter(Boolean).join('\n')}
+            title={[session.title, originLabel && session.sessionDir, agentLabel, showUnread && t('rail.unread'), updated].filter(Boolean).join('\n')}
             data-rail-session={session.id}
             tabIndex={tabStop ? 0 : -1}
             onFocus={onFocusRow}
@@ -202,7 +209,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
               </span>
             )}
             <span className="min-w-0 flex-1 truncate">{session.title}</span>
-            {pinned && (
+            {pinned && !inPinnedGroup && (
               <svg data-rail-pinned role="img" aria-label={t('rail.pinned')} width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="shrink-0 text-text-tertiary group-hover:hidden group-focus-within:hidden">
                 <path d="M9.8 1.2a.75.75 0 0 0-1.2.2L6.9 4.8 3.6 5.9a.75.75 0 0 0-.3 1.24L5.9 9.7l-3.6 3.6a.5.5 0 0 0 .7.7l3.6-3.6 2.56 2.6a.75.75 0 0 0 1.24-.3l1.1-3.3 3.4-1.7a.75.75 0 0 0 .2-1.2z" />
               </svg>
@@ -214,7 +221,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
               </svg>
             )}
             {trailing && (
-              <span className={`max-w-[45%] shrink-0 truncate text-label group-hover:hidden group-focus-within:hidden ${trailingTone}`}>
+              <span data-rail-origin={status ? undefined : ''} className={`max-w-[45%] shrink-0 truncate text-label group-hover:hidden group-focus-within:hidden ${trailingTone}`}>
                 {trailing}
               </span>
             )}
@@ -255,6 +262,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             type="button"
             onClick={openMenuFromButton}
             aria-haspopup="menu"
+            aria-expanded={menu !== null}
             tabIndex={tabStop ? 0 : -1}
             aria-label={t('rail.moreActions', { title: session.title })}
             className={`rail-touch-action absolute end-1 top-[3px] grid h-[26px] w-[26px] place-items-center rounded-[6px] text-text-secondary opacity-0 ${buttonHover} hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus`}
@@ -273,6 +281,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
           y={menu.y}
           label={session.title}
           items={items}
+          trigger={menu.trigger}
           onClose={() => setMenu(null)}
         />
       )}

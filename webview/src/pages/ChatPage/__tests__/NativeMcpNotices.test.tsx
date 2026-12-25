@@ -22,7 +22,7 @@ describe('native MCP journal and outcomes', () => {
     const notice = frame(12, { type: 'delegation_child_notice', taskId: 'child-task', childSessionId: 'child-session', childRunId: 'child-run', sourceSeq: 10, sourceEventSha256: 'original-hash', message: 'Child files restored: parser.ts. The transcript remains intact. Inspect the restored files before acting.' });
     state.messages = projectNativeHistory([notice]);
     render(<NativeMcpNotices />);
-    expect(screen.getByRole('status')).toHaveTextContent('Child file checkpoint notice');
+    expect(screen.getByRole('status')).toHaveTextContent("About the subtask's files");
     expect(screen.getByRole('status')).toHaveTextContent('Child files restored: parser.ts. The transcript remains intact. Inspect the restored files before acting.');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual([notice]);
@@ -34,7 +34,7 @@ describe('native MCP journal and outcomes', () => {
     state.messages = projectNativeHistory([recovered, recovered]);
     render(<NativeMcpNotices />);
     expect(screen.getByRole('status')).toHaveTextContent('Recovered results from run previous-run');
-    expect(screen.getByRole('status')).toHaveTextContent('No child was restarted and no prior action was replayed.');
+    expect(screen.getByRole('status')).toHaveTextContent('No subtask was started again and no earlier action was repeated.');
     fireEvent.click(screen.getByText('Inspect parser · Completed'));
     expect(screen.getByText('The saved child report.')).toBeVisible();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();

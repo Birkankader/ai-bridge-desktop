@@ -2,7 +2,7 @@
 
 ## What's new
 
-**The app's buttons now look and behave the same everywhere.** Settings, dialogs, the Board, the Teams page, the
+**The app's buttons now look and behave the same everywhere.** Settings, dialogs, **Jira & PRs**, the teams, the
 scheduled tasks, the setup card and the panels each used to draw their buttons their own way, with different
 heights, corners, type and colours for the same kind of action. They now share one button in four weights:
 

@@ -11,7 +11,7 @@ vi.mock('@/hooks/useProjectsList', () => ({
   useProjectsList: () => ({ projects: [{ path: 'C:/src/odeme', name: 'odeme' }, { path: 'C:/src/web', name: 'web' }], projectMeta: [], isLoading: false }),
   displayNameOf: (project: { name: string }) => project.name,
 }));
-const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toasts = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toasts }));
 
 import { takePendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvents';
@@ -245,6 +245,24 @@ describe('fixing from the pull request page', () => {
     expect(first.text).toContain('## Failed builds (1)');
     expect(first.text).toContain('Build page: https://ci.example.com/41');
     expect(first.text).not.toContain('## Comments');
+  }, 10_000);
+
+  it('opens no chat when it was closed while the folder was put on the branch, and says where that left the folder', async () => {
+    let answer: (value: unknown) => void = () => {};
+    answers(() => new Promise(resolve => { answer = resolve; }));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat (4)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat (4)' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH, expect.anything(), expect.anything()));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fix comments in a chat' })).toBeNull());
+    answer({ status: 'ok', branch: 'feature/şube', switched: 'switched', updated: false, ahead: 0, behind: 0 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(takePendingFirstMessage('C:/src/odeme')).toBeNull();
+    expect(toasts).toHaveBeenCalledExactlyOnceWith('No chat was started, but C:/src/odeme is on the branch feature/şube now.');
   }, 10_000);
 
   it('stays open with git\'s words when the switch is refused, and can start without moving the folder', async () => {

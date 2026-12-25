@@ -178,7 +178,7 @@ pub(super) fn definitions(product: Product) -> Vec<Value> {
             ),
             tool(
                 "jira_add_worklog",
-                &format!("Log work on a Jira issue now: timeSpent in Jira's format (`2h`, `1h 30m`, `45m`), date the day worked (YYYY-MM-DD). Ask the user what they worked on; never invent hours. jira_propose_worklog leaves a draft on the Board instead.{ASKS}"),
+                &format!("Log work on a Jira issue now: timeSpent in Jira's format (`2h`, `1h 30m`, `45m`), date the day worked (YYYY-MM-DD). Ask the user what they worked on; never invent hours. jira_propose_worklog leaves a draft on the Jira & PRs page instead.{ASKS}"),
                 json!({"key":key,"timeSpent":{"type":"string","minLength":2,"maxLength":32},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"comment":{"type":"string","maxLength":2000}}),
                 &["key", "timeSpent", "date"],
             ),

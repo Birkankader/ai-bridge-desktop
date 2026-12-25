@@ -1,13 +1,13 @@
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
 /** The per-chat `prompt_cache_key` and session headers. On unless this profile turned it off. */
-export function NativePromptCacheKeyRow() {
+export const NativePromptCacheKeyRow = perProfile(function NativePromptCacheKeyRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   return <SettingRow label={t('native.promptCacheKey')} description={t('native.promptCacheKeyDescription')}>
     <div>
@@ -23,4 +23,4 @@ export function NativePromptCacheKeyRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.promptCacheKey')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

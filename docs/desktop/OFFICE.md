@@ -109,9 +109,8 @@ Sent to the office server, and nothing else:
 - this install's token totals per local day for the last 31 days (input and output tokens the built-in
   agent's provider reported, every purpose included, less what the app itself leaves out: the turns a
   schedule started and what was spent while nobody was at the computer, [Fair play](#fair-play));
-- unless the user turned it off (Settings › Devices & system › **Show when I am at the computer, away or in
-  a meeting**, `shareStatus` in `office.json`), whether they use the computer or are away from it and what
-  their calendar holds now (below).
+- unless the user turned it off (Settings › Jira, Bitbucket & Office › **Show my status**, `shareStatus` in
+  `office.json`), whether they use the computer or are away from it and what their calendar holds now (below).
 
 **At the computer, away and the calendar** (`ai-bridge-core/src/office/desk.rs`). On Windows the app reads
 how long ago the session last had a key press or a mouse move (`GetLastInputInfo`) and whether its screen is
@@ -1340,9 +1339,8 @@ that has no `office-server-v<ver>` yet.
 - The notice (`OfficeNoticeHost`, in the app shell) is shown once, at the first start that has an office
   server address: it says the office is on and what is sent. Any of its buttons records `informedAt`, so
   every window closes it and it never comes back. Turning the office on or off in Settings records it too.
-- Settings › Devices & system has **Office** (the switch), **Show when I am at the computer, away or in a
-  meeting** (`shareStatus`) and **Office server** (the user's own address, saved when the field is left; empty means
-  the built-in one).
+- Settings › Jira, Bitbucket & Office has **Join the office** (the switch), **Show my status** (`shareStatus`)
+  and **Office server** (the user's own address, saved when the field is left; empty means the built-in one).
 
 ## The room
 

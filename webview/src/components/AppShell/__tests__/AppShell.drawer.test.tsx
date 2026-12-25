@@ -12,7 +12,7 @@ import { NARROW_QUERY, TOGGLE_RAIL_EVENT } from '../railState';
  * waiting permission request under it.
  */
 
-// SessionRail has its own suite; here it is a drawer with two controls to tab between. It is
+// SessionRail has its own suite; here it is a drawer with a few controls to tab between. It is
 // not drawn at all while closed (a browser refuses focus inside a hidden element; jsdom does
 // not, and would let React hand focus back to the element that just closed).
 vi.mock('../SessionRail', () => ({
@@ -22,6 +22,8 @@ vi.mock('../SessionRail', () => ({
     return (
       <nav aria-label="rail" id={shell.railId} tabIndex={-1}>
         <button type="button">first</button>
+        <input type="search" aria-label="search" />
+        <input type="text" aria-label="rename" />
         <button type="button">last</button>
       </nav>
     );
@@ -142,5 +144,25 @@ describe('the narrow drawer as a modal', () => {
     fireEvent.keyDown(last, { key: 'Escape' });
     expect(rail()).toBeNull();
     expect(composer).toHaveFocus();
+  });
+
+  it('leaves Escape to a field of the drawer that has a use for it', () => {
+    renderNarrowShell();
+    openDrawer();
+    const rename = screen.getByRole('textbox', { name: 'rename' });
+    act(() => rename.focus());
+    fireEvent.keyDown(rename, { key: 'Escape' });
+    expect(rail()).not.toBeNull();
+
+    const search = screen.getByRole('searchbox', { name: 'search' });
+    act(() => search.focus());
+    fireEvent.change(search, { target: { value: 'notes' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(rail()).not.toBeNull();
+
+    // An empty search has none.
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(rail()).toBeNull();
   });
 });

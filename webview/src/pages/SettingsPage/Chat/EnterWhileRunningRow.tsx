@@ -1,4 +1,5 @@
 import { SettingRow } from '../common';
+import { useInheritLabel } from '../common/useInheritLabel';
 import { useSaveSetting } from '../common/useSaveSetting';
 import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey, type EnterWhileRunning } from '@/types/settings';
@@ -21,9 +22,13 @@ function choiceOf(value: unknown): EnterWhileRunning {
 export function EnterWhileRunningRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings } = useSettings();
+  const inheritLabel = useInheritLabel();
+  const { scope, settings, scopeSettings, resetToGlobal } = useSettings();
   const save = useSaveSetting();
   const label = t('general.enterWhileRunning.label');
+  const saved = scopeSettings[SettingKey.ENTER_WHILE_RUNNING];
+  const inherits = scope === 'project' && saved === undefined;
+  const nameOf = (choice: EnterWhileRunning) => t(`general.enterWhileRunning.options.${choice}`);
 
   return (
     <SettingRow
@@ -33,9 +38,14 @@ export function EnterWhileRunningRow() {
     >
       <Select
         ariaLabel={label}
-        value={choiceOf(scopeSettings[SettingKey.ENTER_WHILE_RUNNING])}
-        onChange={(next) => void save(SettingKey.ENTER_WHILE_RUNNING, choiceOf(next))}
-        options={CHOICES.map((choice) => ({ value: choice, label: t(`general.enterWhileRunning.options.${choice}`) }))}
+        value={inherits ? 'inherit' : choiceOf(saved)}
+        onChange={(next) => void (next === 'inherit'
+          ? resetToGlobal(SettingKey.ENTER_WHILE_RUNNING)
+          : save(SettingKey.ENTER_WHILE_RUNNING, choiceOf(next)))}
+        options={[
+          ...(scope === 'project' ? [{ value: 'inherit', label: inheritLabel(inherits, nameOf(choiceOf(settings[SettingKey.ENTER_WHILE_RUNNING]))) }] : []),
+          ...CHOICES.map((choice) => ({ value: choice, label: nameOf(choice) })),
+        ]}
       />
     </SettingRow>
   );

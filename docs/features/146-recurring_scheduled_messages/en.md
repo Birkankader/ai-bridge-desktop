@@ -28,12 +28,13 @@ Only a message you schedule yourself can repeat. The automatic resume after a us
 
 ## What a row shows
 
-**Scheduled messages** (the panel from the user menu) lists a repeating message with:
+**This chat's scheduled messages**, in the user menu while the chat has one, opens a panel that lists a
+repeating message with:
 
 - how it repeats, for example *Every weekday at 09:00 · Europe/Istanbul*;
 - the next run, as the usual "in 3 hours" and the exact time;
 - the **last run** with its status;
-- the buttons **Run now**, **Pause** or **Resume**, **Edit** and **Delete**.
+- the buttons **Run now**, **Pause** or **Resume**, **Edit** and **Cancel**, which takes it off the list.
 
 A message that is waiting for its single time has **Run now** too.
 
@@ -101,7 +102,8 @@ however late.
   [Scheduled messages](../018-scheduled_messages/en.md#when-the-message-is-sent)).
 - A run that arrives while a turn is still running is queued like any message you send then; it
   counts as *sent*. There is no "skip if the last run is still going".
-- The message list is per chat; there is no list of every chat's schedules.
+- The panel is per chat. The [Scheduled tasks](../158-scheduled_tasks/en.md) page lists the scheduled
+  messages of every chat.
 - Not there yet: cron expressions, "every N minutes", end dates and run counts.
 - The list lives in `~/.ai-bridge/scheduled-messages.json`, in the same entries as before with a few
   more keys (`repeat`, `paused`, `pausedReason`, `lastRunAt`, `lastStatus`, `consecutiveFailures`;

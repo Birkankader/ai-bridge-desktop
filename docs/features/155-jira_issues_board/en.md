@@ -1,18 +1,19 @@
 # Jira issues board
 
-The second part of the Jira and Bitbucket board: a **Board** page that shows your Jira Data Center
-issues in columns. Move a card to change its status in Jira, and open a card to read the issue.
+The second part of the Jira and Bitbucket board: the Board, a page that shows your Jira Data Center
+issues in columns. In the app it is called **Jira & PRs**. Move a card to change its status in Jira,
+and open a card to read the issue.
 It uses the Jira connection from [Jira and Bitbucket connections](../154-jira_and_bitbucket_connections/en.md).
 Starting a chat from an issue, opening pull requests and reviewing them come in the next parts.
 
 ## Where
 
-- The session rail, under New chat: **Board**.
-- The command palette (Ctrl+K): **Open the Jira board**.
+- The session rail, under New chat: **Jira & PRs**. It opens on its **Issues** tab.
+- The command palette (Ctrl+K): **Jira & PRs**. Typing `jira`, `board` or `sprint` finds it too.
 
-The board belongs to no project, like Settings and Teams. It opens with no folder open, and a
-window left on it comes back on it after a restart. With no Jira address or no token saved, the
-page says what is missing and has a button to **Settings › Integrations**.
+The board belongs to no project, like Settings and Subagents & skills. It opens with no folder open,
+and a window left on it comes back on it after a restart. With no Jira address or no token saved, the
+page says what is missing and has a button to **Settings › Jira, Bitbucket & Office**.
 
 ## Which issues
 
@@ -39,7 +40,7 @@ saved them.
 A Jira Software board is more than columns: it has its own issues, and a Scrum board shows one
 sprint. To see what your team's board shows:
 
-1. Pick the board (for example `KASİF-BOARD`) in the board picker.
+1. Pick your team's board under **Columns**.
 2. Set the source beside it to **The board** instead of **My query**.
 
 The board then shows:

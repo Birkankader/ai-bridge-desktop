@@ -4,14 +4,14 @@
 
 ## What's new
 
-Claude Code with GUI now shows the **installed Claude Code CLI version** and lets you **update it right from Settings → Claude Code** — no dropping to a terminal.
+Claude Code with GUI now shows the **installed Claude Code CLI version** and lets you **update it right from Settings → Agents & models → Claude Code** — no dropping to a terminal.
 
 The key detail: it updates the CLI **the same way you installed it**. If you installed with volta, it runs `volta install`; with npm, `npm install -g`; with the native installer, `claude update`; with Homebrew or WinGet, their upgrade command. So the CLI you actually run gets updated in place — it never quietly installs a second copy with the wrong package manager.
 
 ## Where to find it
 
-- **Settings → Claude Code → Claude Code Version** — shows the current version, with an **Update** control on its left when a newer version is available.
-- **Slash command panel footer** — the `Claude Code <version>` text is now clickable to re-check the version (same as the refresh button in About). The plugin version next to it is unrelated and stays plain text.
+- **Settings → Agents & models → Claude Code → Claude Code version** — shows the current version, with an **Update** control on its left when a newer version is available.
+- **Slash command panel footer** — in a chat that runs on Claude Code, the `Claude Code <version>` text is clickable to re-check the version (same as the refresh button beside the version in Settings). The app's own version next to it is unrelated and stays plain text.
 
 ## Updating
 
@@ -41,9 +41,9 @@ If the CLI was installed in a way that has **no safe, non-interactive update pat
 
 ## How versions are checked
 
-Available versions come from the **npm registry** (`npm view @anthropic-ai/claude-code dist-tags`), which is the canonical source for the stable/latest release numbers regardless of how you installed. The check runs quietly when you open About; the current version comes from `claude --version`.
+Available versions come from the **npm registry** (`npm view @anthropic-ai/claude-code dist-tags`), which is the canonical source for the stable/latest release numbers regardless of how you installed. The check runs quietly when you open Claude Code's settings; the current version comes from `claude --version`.
 
 ## Notes
 
-- This works across macOS, Linux, WSL, and Windows, using the same command-resolution the plugin already uses to run the CLI.
+- This works across macOS, Linux, WSL, and Windows, using the same command-resolution the app already uses to run the CLI.
 - The version is a single shared value across the app, so refreshing it in one place updates it everywhere.

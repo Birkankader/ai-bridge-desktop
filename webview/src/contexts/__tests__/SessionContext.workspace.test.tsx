@@ -21,11 +21,12 @@ vi.mock('../ApiContext', () => ({ useApi: () => mockApi }));
 vi.mock('../../adapters', () => ({ getAdapter: () => ({}), onBridgeReady: vi.fn() }));
 
 let workspaceId: string | null = null;
+let rootDir = '/work/ai-bridge';
 vi.mock('../WorkingDirContext', () => ({
   useWorkingDir: () => ({
-    workingDirectory: '/work/ai-bridge',
+    workingDirectory: rootDir,
     setWorkingDirectory: vi.fn(),
-    rootDir: '/work/ai-bridge',
+    rootDir,
     workspaceId,
   }),
 }));
@@ -77,6 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   handlers.clear();
   workspaceId = null;
+  rootDir = '/work/ai-bridge';
   workspaces = null;
   nested = false;
   pathname = '/sessions/new';
@@ -136,6 +138,41 @@ describe('moving around a workspace window', () => {
       '/sessions/new?workingDir=%2Fwork%2Fai-bridge',
       '/sessions/abc?workingDir=%2Fwork%2Fai-bridge',
     ]);
+  });
+});
+
+describe('a window that moves', () => {
+  it('says that its rows are those of the last place until the list of the new one has come', async () => {
+    mockSessionsIndex.mockResolvedValue({ sessions: [row('aaa')], hasMore: false, nextOffset: 0 });
+    const view = await mountWithUpdates();
+    const ids = () => view.ctx().sessions.map((session) => session.id);
+    act(() => view.ctx().addNewSession('fresh', 'first prompt'));
+    // The row of a new chat names the folder it started in, as the core's rows do.
+    expect(view.ctx().sessions[0]).toMatchObject({ id: 'fresh', sessionDir: '/work/ai-bridge' });
+    expect(view.ctx().sessionsOfLastPlace).toBe(false);
+
+    let answer: (list: unknown) => void = () => {};
+    mockSessionsIndex.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    workspaceId = 'w1';
+    await view.update();
+    act(() => { void view.ctx().loadSessions(); });
+    expect(ids()).toEqual(['fresh', 'aaa']);
+    expect(view.ctx().sessionsOfLastPlace).toBe(true);
+    await act(async () => { answer({ sessions: [row('bb')], hasMore: false, nextOffset: 0 }); });
+    expect(ids()).toEqual(['bb']);
+    expect(view.ctx().sessionsOfLastPlace).toBe(false);
+  });
+
+  it('takes a chat started where the list could not be loaded for one of that folder', async () => {
+    mockSessionsIndex.mockResolvedValue({ sessions: [row('aaa')], hasMore: false, nextOffset: 0 });
+    const view = await mountWithUpdates();
+    mockSessionsIndex.mockRejectedValue(new Error('not now'));
+    rootDir = '/work/site';
+    await view.update();
+    await act(async () => { await view.ctx().loadSessions().catch(() => undefined); });
+    act(() => view.ctx().addNewSession('fresh', 'first prompt'));
+    expect(view.ctx().sessions.map((session) => session.id)).toEqual(['fresh']);
+    expect(view.ctx().sessionsOfLastPlace).toBe(false);
   });
 });
 

@@ -45,7 +45,7 @@ function mount(request: Parameters<typeof WorkspaceDialog>[0]['request'], worksp
   return render(<WorkspaceDialog request={request} onClose={onClose} />);
 }
 
-const submitButton = () => screen.getByRole('button', { name: /^(Create workspace|Save changes)$/ });
+const submitButton = () => screen.getByRole('button', { name: /^(Create environment|Save changes)$/ });
 const mainField = () => screen.getByRole('group', { name: 'Main project' });
 const linkedField = () => screen.getByRole('group', { name: 'Linked projects' });
 const knownList = () => screen.getByRole('list', { name: 'Known projects' });
@@ -130,6 +130,37 @@ describe('WorkspaceDialog: creating (board 2C)', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
+  it('keeps the keyboard in the dialog when what was pressed goes away', async () => {
+    hoisted.send.mockResolvedValue({ path: 'D:\\Elsewhere\\notes' });
+    mount({ mode: 'create', mainProject: null });
+    /** A press with the keyboard: the button has the focus, and goes away with what it did. */
+    const press = (button: HTMLElement) => { button.focus(); fireEvent.click(button); };
+    const choice = (name: string) => within(knownList()).getByRole('button', { name: new RegExp(name) });
+
+    press(within(mainField()).getByRole('button', { name: /^Choose the main project/ }));
+    press(choice('postkit'));
+    expect(within(mainField()).getByRole('button', { name: 'Change' })).toHaveFocus();
+
+    const add = () => within(linkedField()).getByRole('button', { name: /Add a project/ });
+    press(add());
+    press(choice('personel-website'));
+    expect(add()).toHaveFocus();
+    press(add());
+    press(screen.getByRole('button', { name: 'Choose a folder…' }));
+    await within(linkedField()).findByText('D:\\Elsewhere\\notes');
+    expect(add()).toHaveFocus();
+    press(screen.getByRole('button', { name: /Remove notes/ }));
+    expect(add()).toHaveFocus();
+
+    // Escape closes the list alone, and its button has the keyboard.
+    press(add());
+    choice('ai-bridge').focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('list', { name: 'Known projects' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(add()).toHaveFocus();
+  });
+
   it('offers only the known projects that are not in the workspace yet, and "Choose a folder…"', () => {
     mount({ mode: 'create', mainProject: AI });
     openLinkedChooser();
@@ -166,14 +197,14 @@ describe('WorkspaceDialog: creating (board 2C)', () => {
     fillName();
     addLinked('postkit');
     fireEvent.click(submitButton());
-    expect(await screen.findByRole('alert')).toHaveTextContent("This version of the app can't manage workspaces yet.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("This version of the app can't manage environments yet.");
   });
 
   it('removes a linked project, but the main project has no remove button', () => {
     mount({ mode: 'create', mainProject: AI });
     addLinked('personel-website');
     expect(screen.queryByRole('button', { name: /Remove ai-bridge/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove personel-website from the workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove personel-website from the environment' }));
     expect(within(linkedField()).queryByText('personel-website')).not.toBeInTheDocument();
   });
 
@@ -342,7 +373,7 @@ describe('WorkspaceDialog: what is still missing', () => {
   it('asks for the name first, then the main project', () => {
     mount({ mode: 'create', mainProject: null });
     // Without a name the footer keeps its summary: only the disabled button says why.
-    expect(submitButton()).toHaveAttribute('title', 'Give the workspace a name.');
+    expect(submitButton()).toHaveAttribute('title', 'Give the environment a name.');
     fillName();
     expect(submitButton()).toHaveAttribute('title', 'Choose the main project.');
   });
@@ -411,7 +442,7 @@ describe('WorkspaceDialog: editing', () => {
 
   it('leaves the name out of the update when it did not change', async () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove personel-website from the workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove personel-website from the environment' }));
     // An environment that exists may come down to one folder; only a new one is made for several.
     expect(submitButton()).toBeEnabled();
     addLinked('postkit');
@@ -436,6 +467,7 @@ describe('WorkspaceDialog: deleting', () => {
     expect(deleteWorkspace).not.toHaveBeenCalled();
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Keep it' }));
     expect(screen.queryByRole('group', { name: /Delete/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete environment' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
   });
 

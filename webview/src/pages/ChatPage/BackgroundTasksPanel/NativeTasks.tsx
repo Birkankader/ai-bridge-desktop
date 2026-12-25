@@ -151,10 +151,10 @@ export function NativeTaskDetailDialog({ task, onClose }: { task: NativeTask; on
         <details><summary>{t('native.records')}</summary><pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(detail.engineEvents, null, 2)}</pre></details>
         <NativeTaskChanges key={`${task.rootRunId}:${task.taskId}:${detail.task.result?.changes?.manifestSha256 ?? task.result?.changes?.manifestSha256 ?? ''}`} task={task} detail={detail} scope={scope} />
         {task.result && <section aria-label={t('delegation.result')}><h3 className="text-sm font-semibold">{t('delegation.result')}</h3><pre className="whitespace-pre-wrap break-words text-xs">{result}</pre>
-          <p className="text-xs">{task.result.totalBytes} bytes · SHA-256 {task.result.sha256}</p>
+          <p className="text-xs">{task.result.totalBytes} {t('delegation.bytes')} · SHA-256 {task.result.sha256}</p>
           {offset !== null && <button type="button" disabled={loading} className={button} onClick={() => { void more(); }}>{t('delegation.moreResult')}</button>}</section>}
         <p className="text-xs text-text-secondary">{t('delegation.checkpointScope')}</p>
-        <button type="button" className={button} onClick={() => setCheckpoints(true)}>{t('delegation.checkpoints')}</button>
+        <button type="button" className={button} onClick={() => setCheckpoints(true)}>{t('checkpoints.menu')}</button>
       </>}
     </div>
     {checkpoints && <NativeCheckpointsDialog onClose={() => setCheckpoints(false)} childScope={{ ...scope, sessionId: task.childSessionId }} />}

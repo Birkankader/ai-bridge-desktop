@@ -203,7 +203,7 @@ export function RoomShopPanel({ shop, things, me, connected, night, locale, onPl
       {message && (
         <p
           role={message.tone === 'error' ? 'alert' : 'status'}
-          className={`m-0 flex items-start gap-1.5 text-xs ${message.tone === 'error' ? 'text-status-error' : 'text-text-secondary'}`}
+          className={`m-0 flex items-start gap-1.5 text-xs ${message.tone === 'error' ? 'text-state-error-fg' : 'text-text-secondary'}`}
         >
           {message.tone === 'ok' && <CheckCircleIcon className="mt-px h-4 w-4 shrink-0 text-[#3fb468]" aria-hidden="true" />}
           {message.text}

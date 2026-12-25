@@ -61,6 +61,14 @@ describe('BackgroundTasksPanel', () => {
     tasksById = { t1: makeTask() };
   });
 
+  it('has a name and leaves the title bar, where the window\'s own Close is, free', () => {
+    render(<BackgroundTasksPanel />);
+
+    const panel = screen.getByRole('region', { name: 'Background tasks' });
+    expect(panel).toHaveFocus();
+    expect(panel).toHaveClass('top-[44px]');
+  });
+
   it('closes the panel on an outside click', () => {
     render(<BackgroundTasksPanel />);
 

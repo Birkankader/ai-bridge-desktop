@@ -1272,7 +1272,7 @@ impl Store {
             return Err("Owned native tasks cannot be sent to, renamed or deleted independently. Open the parent task detail.".into());
         }
         if self.directory(cwd, id)?.join("deletion.json").exists() {
-            return Err("Native deletion is incomplete; repeat Delete to finish it".into());
+            return Err("This chat was not deleted completely. Delete it again to finish.".into());
         }
         Ok(())
     }

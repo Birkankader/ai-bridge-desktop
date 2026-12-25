@@ -1,6 +1,6 @@
 # Edit the built-in agent's system prompt
 
-The built-in agent's instructions are now yours to change, in Settings › Agents & models ›
+The built-in agent's instructions are now yours to change, in Settings › Agents & models › AI Bridge ›
 **System prompt**.
 
 ## Looking things up and delegating without being told (0.30.0)
@@ -15,9 +15,9 @@ The default text now asks the agent to act on two things without you saying so:
   can answer.
 - **It starts subagents by itself.** It hands independent parts of a job to child tasks without being
   asked: broad research across many files or sources goes to a read-only child, and development, tests and
-  review that can run apart go to separate children, several at once. When one of your agents fits a part,
-  it gives that part to that agent. Work with steps that depend on each other, or a message that carries a
-  team, still goes through the plan card first.
+  review that can run apart go to separate children, several at once. When one of your subagents fits a
+  part, it gives that part to that subagent. Work with steps that depend on each other, or a message that
+  carries a team, still goes through the plan card first.
 
 Every request it makes still follows your approval mode. With approvals on, a web page or a child's edit
 still shows its card. In bypass mode the mode line now also says that looking things up and delegating
@@ -26,13 +26,14 @@ brings it in.
 
 ## Editing it
 
-The box shows the text in use. Change it and click elsewhere: it is saved, and the agent uses it from
-its next model request, including a chat that is already running and its child tasks. There is no Save
-button.
+The row says whether the agent uses the **Default text** or one you **Changed**. **Edit** opens the box
+with the text in use, and **Done** closes it. Change the text and click elsewhere: it is saved, and the
+agent uses it from its next model request, including a chat that is already running and its child tasks.
+There is no Save button.
 
-**Restore default** returns to the text that came with the app and is available while you have an edit
-of your own. Saving text identical to the default does the same, so a later release's improved default
-still reaches you.
+**Restore default**, under the box, returns to the text that came with the app and is available while
+you have an edit of your own. Saving text identical to the default does the same, so a later release's
+improved default still reaches you.
 
 The text is stored in `~/.ai-bridge/native-system-prompt.md` and applies to every project. A project
 can never set it, so a repository cannot rewrite the agent's instructions.

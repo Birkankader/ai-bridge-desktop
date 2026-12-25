@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { UserGroupIcon } from '@heroicons/react/24/outline';
 import { useEscapeLayer } from '@/components/escapeLayer';
-import { AgentMark, TeamMark } from '@/components/Identity';
+import { AgentMark, TeamMark, useTeamIdentities } from '@/components/Identity';
 import { Tooltip } from '@/components/Tooltip';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType, type NativeTeamTemplate, type NativeTeamTemplateList } from '@/shared';
 import { openTeams } from '@/utils/openTeams';
 import { markGettingStarted } from '@/components/GettingStarted/gettingStartedStore';
+import { foldText } from '@/utils/textSearch';
 import type { TeamAttachment } from '../../../types';
 import { Tag } from './Tag';
 
@@ -16,6 +17,8 @@ interface Props {
   team?: TeamAttachment;
   onPick: (templateId: string, name: string) => void;
   onClear: () => void;
+  /** The list closed from the keyboard or with a choice, and its button has the focus. */
+  onClosed: () => void;
 }
 
 const NONE = '';
@@ -34,12 +37,14 @@ function useTeamLine() {
  * The composer's team picker for the built-in agent: a button beside the model that names the team
  * picked for this message, and a list of the teams to pick one from, with a preview of the focused
  * team's steps. It sets the same {@link TeamAttachment} the attach menu used to, so sending, the
- * snapshot in the turn record and the refusals are unchanged; a team grants nothing.
+ * snapshot in the turn record and the refusals are unchanged; a team grants nothing. Without a team
+ * to pick there is no button: the list is the one the marks of this window share.
  */
-export function TeamPicker({ team, onPick, onClear }: Props) {
+export function TeamPicker({ team, onPick, onClear, onClosed }: Props) {
   const { t } = useTranslation('chat');
   const { send } = useBridgeContext();
   const describe = useTeamLine();
+  const teams = useTeamIdentities();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const baseId = useId();
@@ -53,9 +58,9 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
 
   const templates = useMemo(() => list?.templates ?? [], [list]);
   const shown = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = foldText(query.trim());
     if (!needle) return templates;
-    return templates.filter(template => `${template.name} ${template.description} ${template.agents.join(' ')}`.toLowerCase().includes(needle));
+    return templates.filter(template => foldText(`${template.name} ${template.description} ${template.agents.join(' ')}`).includes(needle));
   }, [templates, query]);
   // "No team" first, so Enter on an untouched list changes nothing the user did not ask for.
   const options = useMemo(() => [NONE, ...shown.map(template => template.id)], [shown]);
@@ -74,7 +79,8 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
   const close = useCallback(() => {
     setOpen(false);
     rootRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')?.focus();
-  }, []);
+    onClosed();
+  }, [onClosed]);
 
   const toggle = () => {
     if (open) { close(); return; }
@@ -138,6 +144,7 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
     }
   };
 
+  if (!team && !open && !teams?.length) return null;
   const label = team ? team.name : t('teamPicker.label');
   const optionId = (id: string) => `${baseId}-${id || 'none'}`;
   const notice = list?.notice || error;

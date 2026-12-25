@@ -4,15 +4,17 @@ import { useLocation } from 'react-router-dom';
 import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, MoonIcon, SparklesIcon, SunIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
-import { openTeams } from '@/utils/openTeams';
 import { openGuide } from '@/utils/openGuide';
+import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
+import { useOpenChatTasks } from '@/pages/ChatPage/taskBoard/useOpenChatTasks';
 import { projectInitials } from '@/pages/ProjectSelectorPage/projectBadge';
 import { useTranslation } from '@/i18n';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
 import { BugReportButton } from '../BugReport/BugReportButton';
+import { openWhatsNew, useWhatsNew } from '../WhatsNew/whatsNewStore';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import { useLedgerView } from '@/hooks/useLedgerView';
 import { useTheme } from '@/hooks/useTheme';
@@ -76,7 +78,6 @@ const ICON_PROPS = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 
 
 const SCHEDULED_ICON = <svg {...ICON_PROPS}><circle cx="8" cy="8" r="6" /><path d="M8 5v3.2l2 1.3" /></svg>;
 const TASKS_ICON = <svg {...ICON_PROPS} strokeLinejoin="round"><path d="M8 2 2 5l6 3 6-3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3" /></svg>;
-const MCP_ICON = <svg {...ICON_PROPS} strokeLinecap="round"><path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0V5zM8 11v3" /></svg>;
 
 interface Props {
   /** The operating system's login name, when the backend sent one. */
@@ -89,20 +90,16 @@ interface Props {
 
 /**
  * The user menu at the foot of the rail (board 2A): one row that names the user
- * and opens, above itself, the things that belong to the app or to the
- * conversation rather than to one chat: Settings, MCP servers, the agents and
- * skills, the guide, scheduled messages, background tasks. The first four open
- * with no project, so the project selector has them too. The board and the
- * Teams area are rows of the rail itself, under New chat (SessionRail).
+ * and opens, above itself, what belongs to the app (Settings, the guide, the
+ * notes of this version while there are any) and, under a line, what belongs to
+ * the chat on screen: its waiting scheduled messages and its tasks. A row is
+ * drawn only where it can be used, so nothing in the menu is ever greyed out.
  *
- * The scheduled messages and the background tasks say what they have to tell
- * from data the window already holds (their contexts), so the rail asks for
- * nothing new. (The MCP servers' health is read by the settings page when it is
- * opened; a count here would run every server's check each time the rail is
- * drawn.) They open panels that belong to the conversation, so they are
- * available while one is on screen. Because the rows are folded into a menu, a
- * running background task is also shown on the avatar and read out by the
- * button, so closing the menu does not hide that something is running.
+ * The rows of the chat say what they have to tell from data the window already
+ * holds (their contexts), so the rail asks for nothing new. Because they are
+ * folded into a menu, a running background task is also shown on the avatar and
+ * read out by the button, so closing the menu does not hide that something is
+ * running.
  */
 export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
   const { t, i18n } = useTranslation('shell');
@@ -111,13 +108,14 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
   const scheduled = useScheduledMessagesOrNull();
   const workflow = useWorkflowStateOrNull();
   const native = useNativeTasks();
+  const openTasks = useOpenChatTasks();
+  const hasWhatsNew = useWhatsNew(useAppUpdateOrNull()?.currentVersion ?? null) !== null;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; width: number } | null>(null);
   const route = pathToRoute(location.pathname);
   const inConversation = route === Route.NEW_SESSION || route === Route.SESSION;
 
   const name = userDisplayName(userName, homeDir) ?? t('rail.userMenu');
-  const nextScheduled = scheduled ? nextScheduledLabel(scheduled.reservations.map((r) => r.sendAt), i18n.language) : null;
   const running = native?.isNative ? native.runningCount : workflow?.runningTasks.length ?? 0;
   const finished = native?.isNative ? (native.group?.tasks.length ?? 0) - native.runningCount : workflow?.finishedTasks.length ?? 0;
   const tasksMeta = running > 0
@@ -143,53 +141,45 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       id: 'settings',
       label: t('rail.settings'),
       icon: <Cog6ToothIcon width={16} height={16} />,
-      onSelect: () => { void openSettingsAt(Route.SETTINGS_MODEL); onNavigate(); },
+      onSelect: () => { void openSettingsAt(Route.SETTINGS_MODEL); },
     },
     {
-      id: 'mcp',
-      label: t('rail.mcpServers'),
-      icon: MCP_ICON,
-      onSelect: () => { void openSettingsAt(Route.SETTINGS_MCP); onNavigate(); },
-    },
-    {
-      // The Agents and Skills tabs of the Teams area, whose Teams tab is a row of
-      // the rail: agents first, the skills a tab away. Global like settings.
-      id: 'agents',
-      label: t('rail.agentsAndSkills'),
-      icon: <SparklesIcon width={16} height={16} />,
-      onSelect: () => { openTeams({ tab: 'agents' }); onNavigate(); },
-    },
-    {
-      // The guide is global too: what the app can do, with a way into each thing.
       id: 'guide',
       label: t('rail.guide'),
       icon: <BookOpenIcon width={16} height={16} />,
       onSelect: () => { openGuide(); onNavigate(); },
     },
   ];
-  // These two belong to a conversation, so with no project open (or outside a
-  // chat) they stay visible but disabled, and the tooltip says why: hiding them
-  // would leave the menu different from the one the user knows.
-  items.push({ id: 'separator', separator: true });
-  const conversationHint = inConversation ? undefined : t('rail.needsConversation');
-  items.push({
-    id: 'scheduled',
-    label: t('rail.scheduled'),
-    icon: SCHEDULED_ICON,
-    meta: nextScheduled ?? undefined,
-    disabled: !inConversation || !scheduled,
-    title: conversationHint,
-    onSelect: () => { scheduled?.openPanel(); onNavigate(); },
-  });
-  items.push({
-    id: 'tasks',
-    label: t('rail.backgroundTasks'),
-    icon: TASKS_ICON,
-    meta: tasksMeta,
-    disabled: !inConversation || !workflow,
-    title: conversationHint,
-    onSelect: () => { workflow?.openPanel(); onNavigate(); },
-  });
+  if (hasWhatsNew) {
+    items.push({
+      id: 'whats-new',
+      label: t('palette.whatsNew'),
+      icon: <SparklesIcon width={16} height={16} />,
+      onSelect: () => { openWhatsNew(); onNavigate(); },
+    });
+  }
+  const chatItems: RailMenuEntry[] = [];
+  if (inConversation && scheduled && scheduled.reservations.length > 0) {
+    chatItems.push({
+      id: 'scheduled',
+      label: t('rail.scheduled'),
+      icon: SCHEDULED_ICON,
+      meta: nextScheduledLabel(scheduled.reservations.filter(({ paused }) => !paused).map(({ sendAt }) => sendAt), i18n.language) ?? undefined,
+      onSelect: () => { scheduled.openPanel(); onNavigate(); },
+    });
+  }
+  // A built-in chat's tasks are on its task board, any other's in the Background tasks panel; the
+  // row has the name of what it opens.
+  if (inConversation && openTasks) {
+    chatItems.push({
+      id: 'tasks',
+      label: native?.isNative ? t('chat:taskBoard.title') : t('rail.backgroundTasks'),
+      icon: TASKS_ICON,
+      meta: tasksMeta,
+      onSelect: () => { openTasks(); onNavigate(); },
+    });
+  }
+  if (chatItems.length > 0) items.push({ id: 'separator', separator: true }, ...chatItems);
 
   return (
     <div className="flex items-center gap-1 border-t border-border-subtle pt-2">
@@ -223,7 +213,8 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
         className={ICON_BUTTON_CLASS}
         title={`${t('rail.settings')} (${shortcutLabel('open-settings')})`}
         aria-label={t('rail.settings')}
-        onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); onNavigate(); }}
+        // The rail turns into the settings' own list of pages, so a drawer stays open on it.
+        onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
       >
         <Cog6ToothIcon width={17} height={17} aria-hidden="true" />
       </button>

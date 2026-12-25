@@ -19,6 +19,45 @@
   background: transparent;
 }
 
+/* The Git panel's changed files stand beside the diff of one of them, and the file tree beside its
+   viewer; in a side dock too narrow for both they stand above it: at the dock's first width the
+   diff was left 140px. The panel's own width decides, not the window's. At the foot of the chat
+   they always stand side by side: a panel there is too low to stack them. */
+[data-panel-dock='right']:is([data-bottom-panel='git'], [data-bottom-panel='files']) {
+  container: list-dock / inline-size;
+}
+
+.git-panel-files,
+.files-panel-tree {
+  width: 340px;
+  border-inline-end-width: 1px;
+}
+
+.files-panel-tree {
+  width: 256px;
+}
+
+@container list-dock (max-width: 700px) {
+  .workbench-panel-body {
+    flex-direction: column;
+  }
+
+  .git-panel-files,
+  .files-panel-tree {
+    width: auto;
+    max-height: 50%;
+    border-inline-end-width: 0;
+    border-block-end-width: 1px;
+  }
+
+  /* No file is open yet: the tree has the room, down to the line that says so. */
+  .files-panel-tree[data-alone] {
+    flex-shrink: 1;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
 /* Shiki's HTML for one file: numbers are drawn by a counter, so the copied text
    stays exactly the file's own text. */
 .workbench-file-code .shiki {
@@ -35,6 +74,8 @@
 
 .workbench-file-code .shiki .line {
   display: block;
+  /* An empty line is a line too: with no height its number stood over the next one's. */
+  min-height: 1lh;
   padding-inline-start: 3.5rem;
   position: relative;
   white-space: pre;

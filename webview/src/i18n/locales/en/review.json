@@ -103,7 +103,7 @@
     "titleNoLine": "Comment on this line",
     "placeholder": "What should the agent know about this line?",
     "hint": "Up and down arrows move between lines. Enter writes a comment on the selected line.",
-    "composerHint": "Goes into the chat box, where you can change it before sending.",
+    "composerHint": "Goes into the message box, where you can change it before sending.",
     "save": "Add to chat"
   },
   "panel": {
@@ -125,7 +125,7 @@
     "noLabel": "(no text)",
     "noFiles": "This turn recorded no file edit.",
     "commands": "Commands this turn ran: {{count}}. What they changed is not listed here; see Working tree.",
-    "ledger": "This turn's checkpoint holds {{count}} files. Edits not in the loaded messages, such as a child agent's, are not drawn here."
+    "ledger": "This turn's checkpoint holds {{count}} files. Edits not in the loaded messages, such as a subagent's, are not shown here."
   },
   "tree": {
     "findFile": "Find by filename or path",

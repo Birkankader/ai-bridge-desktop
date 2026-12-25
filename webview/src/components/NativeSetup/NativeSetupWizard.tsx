@@ -3,6 +3,7 @@ import { useTranslation } from '@/i18n';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
 import { PROVIDER_PRESETS } from '@/pages/SettingsPage/Model/providerPresets';
 import type { HarnessId, NativeProviderFile } from '@/shared';
+import { chatModels } from '@/utils/chatModels';
 import { Button } from '@/components/Button';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
@@ -70,7 +71,8 @@ export function NativeSetupWizard({ onClose, className = 'mt-4' }: { onClose: ()
 }
 
 function WizardSteps({ provider, onClose, className }: { provider: NativeProviderFile; onClose: () => void; className: string }) {
-  const { t } = useTranslation('chat');
+  // The answer of a test is said in the words of the Settings row, so both catalogs load here.
+  const { t } = useTranslation(['chat', 'settings']);
   const { data: fresh, update, models, test } = useNativeProvider();
   const data = fresh ?? provider;
   // The address a new profile starts on was typed by nobody but is the company's gateway: the setup
@@ -96,6 +98,7 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
   const hintId = `${fieldId}-hint`;
 
   const profileId = data.id;
+  const offered = chatModels(listed, data, model);
 
   const listModels = async () => {
     if (!profileId) return;
@@ -106,10 +109,11 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
       setListed(answer.models);
       setListError(answer.error ?? '');
       if (modelTouched.current) return;
+      const first = chatModels(answer.models, data)[0];
       // The default stays only where the gateway could not say, or offers it too.
       setModel((current) => {
-        if (answer.source === 'gateway') return answer.models.includes(current) ? current : answer.models[0] ?? current;
-        return current || (answer.models[0] ?? '');
+        if (answer.source === 'gateway') return answer.models.includes(current) ? current : first ?? current;
+        return current || (first ?? '');
       });
     } catch (failure) {
       setListError(reason(failure));
@@ -262,9 +266,9 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
               {t('setupWizard.modelListFailed', { error: listError })}
             </p>
           )}
-          {listed.length > 0 && (
+          {offered.length > 0 && (
             <ul className="m-0 mt-2 max-h-32 list-none overflow-y-auto p-0">
-              {listed.map((name) => (
+              {offered.map((name) => (
                 <li key={name}>
                   <button type="button" dir="ltr" aria-pressed={name === model} onClick={() => chooseModel(name)}
                     className={`w-full rounded px-2 py-1 text-start text-xs hover:bg-surface-hover ${FOCUS} ${name === model ? 'font-semibold text-text-primary' : 'text-text-secondary'}`}>
@@ -281,7 +285,7 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
             {result && (
               <p role={result.ok ? 'status' : 'alert'}
                 className={`m-0 mt-1 break-words text-xs ${result.ok ? 'text-text-secondary' : 'text-state-error-fg'}`}>
-                {result.message}
+                {result.ok ? t('native.testPassed', { ns: 'settings' }) : result.message}
               </p>
             )}
           </div>

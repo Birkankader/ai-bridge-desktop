@@ -76,14 +76,15 @@ pub(crate) fn target(records: &[Value], message_id: &str) -> Result<(usize, Stri
         })
     }) {
         return Err(
-            "This turn started tasks, a plan or a goal; use Fork conversation instead.".into(),
+            "This turn started tasks, a plan or a goal; use Fork conversation from here instead."
+                .into(),
         );
     }
     // The view leaves a withdrawn run out whole, and with it the notice that an outside tool may or
     // may not have done its work; the model could not be told, so the turn stays.
     if of_run().any(|r| r["event"]["type"] == "mcp_uncertain") {
         return Err(
-            "A tool of this turn may have changed something outside the chat; use Fork conversation instead."
+            "A tool of this turn may have changed something outside the chat; use Fork conversation from here instead."
                 .into(),
         );
     }
@@ -93,7 +94,8 @@ pub(crate) fn target(records: &[Value], message_id: &str) -> Result<(usize, Stri
             .is_some_and(|kind| kind.starts_with("compaction_"))
     }) {
         return Err(
-            "The chat was summarized after this reply; use Fork conversation instead.".into(),
+            "The chat was summarized after this reply; use Fork conversation from here instead."
+                .into(),
         );
     }
     if start["event"]["attachments"]
@@ -101,7 +103,8 @@ pub(crate) fn target(records: &[Value], message_id: &str) -> Result<(usize, Stri
         .is_some_and(|all| all.iter().any(|a| a["type"] == "team"))
     {
         return Err(
-            "A message with a team template cannot be sent again; use Fork conversation.".into(),
+            "A message with a team template cannot be sent again; use Fork conversation from here."
+                .into(),
         );
     }
     if goal::current(records).is_some_and(|g| g.working()) {

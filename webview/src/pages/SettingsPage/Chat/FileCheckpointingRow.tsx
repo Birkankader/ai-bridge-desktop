@@ -1,6 +1,4 @@
-import { SettingRow } from '../common';
-import { SavedToggle } from '../common/SavedToggle';
-import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
+import { ScopedClaudeSwitch, SettingRow } from '../common';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
@@ -9,9 +7,6 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 export function FileCheckpointingRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings, updateSetting } = useClaudeSettings();
-  // Claude's schema defaults this one to `true`: an absent value means ON.
-  const enabled = (scopeSettings.fileCheckpointingEnabled as boolean | undefined) ?? true;
 
   return (
     <SettingRow
@@ -25,11 +20,7 @@ export function FileCheckpointingRow() {
         />
       }
     >
-      <SavedToggle
-        value={enabled}
-        onSave={(checked) => updateSetting('fileCheckpointingEnabled', checked)}
-        label={t('general.fileCheckpointing.label')}
-      />
+      <ScopedClaudeSwitch settingKey="fileCheckpointingEnabled" label={t('general.fileCheckpointing.label')} />
     </SettingRow>
   );
 }

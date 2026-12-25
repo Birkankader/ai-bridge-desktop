@@ -53,7 +53,7 @@ describe('the Jira board', () => {
     send.mockResolvedValue(connected());
     render(<MemoryRouter initialEntries={['/board?tab=pullRequests']}><BoardPage /></MemoryRouter>,
       { wrapper: makeQueryWrapper(createTestQueryClient()) });
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Integrations settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Jira, Bitbucket & Office settings' }));
     expect(settingsLink).toHaveBeenCalledWith(expect.anything(), { settingId: 'bitbucket-connection' });
   });
 
@@ -63,7 +63,7 @@ describe('the Jira board', () => {
       throw new Error(`unexpected ${type}`);
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Integrations settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Jira, Bitbucket & Office settings' }));
     expect(settingsLink).toHaveBeenCalledWith(expect.anything(), { settingId: 'jira-connection' });
     expect(screen.getByText(/personal access token for https:\/\/jira.example.com/)).toBeTruthy();
     expect(send.mock.calls.map(call => call[0])).toEqual([MessageType.GET_ATLASSIAN_CONNECTIONS]);
@@ -139,7 +139,14 @@ describe('the Jira board', () => {
     });
     renderPage();
     await screen.findByText('Summary PRJ-1');
-    fireEvent.click(screen.getByRole('button', { name: 'Move PRJ-1' }));
+    // A second press on the button closes the menu it opened.
+    const move = screen.getByRole('button', { name: 'Move PRJ-1' });
+    const press = () => { fireEvent.pointerDown(move); fireEvent.click(move); };
+    press();
+    await screen.findByRole('menuitem', { name: /Close → Closed/ });
+    press();
+    expect(screen.queryByRole('menu')).toBeNull();
+    press();
     const item = await screen.findByRole('menuitem', { name: /Close → Closed/ });
     expect(item.textContent).toContain('asks for Resolution');
     fireEvent.click(item);

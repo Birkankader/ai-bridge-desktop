@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { ANTHROPIC_ENDPOINT, OPENAI_ENDPOINT } from './providerPresets';
 
-export function NativeEndpointRow() {
+export const NativeEndpointRow = perProfile(function NativeEndpointRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const [draft, setDraft] = useState('');
   useEffect(() => { setDraft(data?.endpoint ?? ''); }, [data?.endpoint]);
@@ -27,4 +27,4 @@ export function NativeEndpointRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.endpoint')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

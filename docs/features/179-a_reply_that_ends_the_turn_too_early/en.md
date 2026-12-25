@@ -8,7 +8,7 @@ Now the app notices both and asks the model to go on.
 
 - **A tool call written as text is sent back.** Some models now and then write their tool call into the answer in their own markup, such as `<tool_call>read_file …</tool_call>`, instead of making the call. Nothing ran, and the markup was shown as the answer. Now the model is told that no tool ran and is asked to make the call properly, or to answer in plain words if it is done. This happens at most twice in one turn; a third such answer ends the turn as before.
 - **Open steps of the turn's plan are shown once.** When the agent recorded a plan in this turn and stops while steps of it are still open, it usually said what it would do and did not do it. It is now shown the open steps once and asked to go on with them, or to say which one waits for you or is no longer needed.
-- Each nudge appears in the chat as a short message, like the other automatic continuations, and the turn inspector names why it was sent.
+- Each nudge appears in the chat as a short message, like the other automatic continuations, and **Look at a turn step by step** in the chat's ⋮ menu names why it was sent.
 
 ## What does not change
 

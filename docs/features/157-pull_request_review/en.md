@@ -8,7 +8,7 @@ you choose.
 
 ## Where
 
-**Board › Pull requests** (the board is in the session rail and in Ctrl+K). Two lists:
+**Jira & PRs › Pull requests** (**Jira & PRs** is in the session rail and in Ctrl+K). Two lists:
 
 - **Waiting for my review**: open pull requests where you are a reviewer.
 - **Opened by me**: your own open pull requests.
@@ -53,9 +53,10 @@ score ring, the verdict, who reviewed, when, how long it took, and a short mark 
 read (**Read the branch**, **3 reviewers** or **Diff only**). Point at the mark for the full
 story. A long summary shows two lines until you press **Show all**.
 
-1. **Review again** (or **Review with the agent**) starts a review. Its arrow, **Review in**,
-   picks where the review runs. A place other than the app's own copy is named under the
-   verdict.
+1. **Review again** (or **Review with the agent**) starts a review. The arrow beside it
+   (**Review options**) picks where the review runs, under **Review in**, and who makes it, under
+   **Reviewed by** ([A team of yours can review a pull request](../213-a_team_reviews_a_pull_request/en.md)).
+   A place other than the app's own copy is named under the verdict.
    - **The app's own copy of the repository**, the first entry and the default: the agent reads
      the branch in a copy the app keeps for itself, as the automatic reviews do
      ([The agent reviews every pull request](../205-agent_reviews_every_pull_request/en.md)).
@@ -85,9 +86,10 @@ story. A long summary shows two lines until you press **Show all**.
      fits). A file the diff does not have, such as code the change calls, still gets its own
      group, marked **Not in the diff** in place of **Open in Changes**. Its findings are posted on
      the pull request, with the file and line at the start of their text. Each finding shows its
-   kind (**Bug**, **Risk**, **Small thing**, or the reviewer's own word), its line and its text.
-   - The filters above the list (**All**, **Bug**, **Risk**, **Small thing**) show one kind at a
-     time, with how many of each there are.
+     kind (**Bug**, **Risk**, **Small thing**, **Unused code**, or the reviewer's own word), its
+     line and its text.
+   - The filters above the list (**All** and the kinds that were found) show one kind at a time,
+     with how many of each there are.
    - A bug shows its line and three lines on each side from the diff. For the other kinds,
      **Show code** opens them. **Open in Changes**, or a click on the line, opens the Changes tab
      at that line, marked.
@@ -169,7 +171,8 @@ for the comments under a row).
 
 ## Not yet
 
-- Replying to a comment, tasks, merging and declining.
+- Replying to a comment, tasks and declining. Merging came later
+  ([Merge from the page](../165-pull_request_readiness_and_automatic_review/en.md#merge-from-the-page)).
 - Comments shown inside the diff next to their line (they are on the Activity tab).
 - A diff Bitbucket cuts for size is reviewed only as far as it came.
 - Checked only against a local fake server. The review in a checkout was not run end to end

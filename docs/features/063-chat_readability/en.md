@@ -46,7 +46,7 @@ The welcome screen no longer offers the paperclip when attachments are off for t
 
 ### The `/` and `@` panels
 
-The `/` panel sits above the composer at the composer's width, with the app's thin scrollbar instead of a second native one. `@` at the project root now lists the files that live beside the folders — `test.js` next to `src/` — instead of directories only. The note about linked projects appears only when the workspace really has linked projects.
+The `/` panel sits above the composer at the composer's width, with the app's thin scrollbar instead of a second native one. `@` at the project root now lists the files that live beside the folders — `test.js` next to `src/` — instead of directories only. The note about linked projects appears only when the environment really has linked projects.
 
 ### Keyboard
 
@@ -56,13 +56,13 @@ The `/` panel sits above the composer at the composer's width, with the app's th
 - Neither fires inside a dialog.
 - `Ctrl+Shift+K` searches the session list.
 
-Both keys are named where shortcuts are listed (the composer's commands button and the palette's "Mention file…" row).
+Both keys are named where shortcuts are listed (the composer's `/` button and the `/` panel's **Mention file from this project...** row).
 
 ### Developer detail moved out of the reading flow
 
-- **AI Bridge event records** (the raw JSON) is no longer a block under every transcript. It is a dialog from the conversation tools, and it is still complete: every original event, in order, nothing edited or summarised.
+- The raw JSON of the chat is no longer a block under every transcript. It is a dialog, **Raw records (JSON)** in the chat's ⋮ menu, and it is still complete: every original event, in order, nothing edited or summarised.
 - **Compact context** says *about 16 KB of conversation* instead of *Serialized context: 16,817 bytes*, with the catalog hash, request ID and exact bytes under **Technical details**. Instead of a disabled **Preview older turns** button, the reason replaces it.
-- **File checkpoints** list each recorded turn with a local date, correct plurals and plain words; a normal turn carries no "recorded" tag (an unusual one says *Needs attention*). The note about child checkpoints appears only in a chat that really delegated work, and the three opening lines are one size. **Review restore** says what restoring will write — *Only files the agent edited are restored* — names the files relative to the project (the whole path is the tooltip, the encoding shows only when it is not UTF-8), counts approved commands through proper plurals, and asks once before it writes.
+- **File checkpoints** list each recorded turn with a local date, correct plurals and plain words; a normal turn carries no "recorded" tag (an unusual one says *Needs attention*). The note about the subtasks' files appears only in a chat that really delegated work, and the three opening lines are one size. **Review restore** says what restoring will write (the files the agent edited and, in a Git work tree, the ones commands changed), names the files relative to the project (the whole path is the tooltip, the encoding shows only when it is not UTF-8), counts approved commands through proper plurals, and asks once before it writes.
 
 ### The review sheet
 

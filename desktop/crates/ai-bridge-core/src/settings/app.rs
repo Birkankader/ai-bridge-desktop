@@ -503,7 +503,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
                 .as_u64()
                 .is_some_and(crate::native::delegation::concurrency::valid) =>
         {
-            "Child agents at once must be a whole number from 1 to 8".to_owned()
+            "Subagents at once must be a whole number from 1 to 8".to_owned()
         }
         "showDiffInIde" | "ultracode" | "respectGitignoreForContext" if !is_bool_or_null(value) => {
             format!("{key} must be a boolean or null")

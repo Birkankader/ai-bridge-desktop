@@ -22,7 +22,7 @@ body:
     id: app-version
     attributes:
       label: App Version
-      description: "Settings > About > Version Information, or the Installed version under Updates."
+      description: "Settings > Updates & about shows it in the first line."
       placeholder: "0.33.0"
     validations:
       required: true
@@ -40,7 +40,7 @@ body:
     id: os
     attributes:
       label: OS
-      description: "Version Information in Settings > About shows it too."
+      description: "Settings > Updates & about > Advanced > System details shows it too."
       placeholder: "Windows 11 23H2 / macOS 15.4 / Ubuntu 24.04"
     validations:
       required: true
@@ -163,7 +163,7 @@ body:
            `%USERPROFILE%\.ai-bridge\logs\desktop.log`), the lines around the moment it went wrong.
            Best for anything involving the CLI, sessions, updates, crashes, or a frozen window.
            If it just rotated, the newest `desktop.log.1` next to it has the earlier part.
-        2. **UI log** — open the command palette, run **"Copy UI log"**, and paste it here.
+        2. **UI log** — type `/copy` in the chat input, choose **"Copy UI log"**, and paste it here.
            It's recorded from startup, so it's there even if you weren't watching.
            Best for problems with what the window shows.
         3. **Web view log** — `~/.ai-bridge/logs/webview.log`, the same console output for every

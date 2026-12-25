@@ -4,6 +4,7 @@
   "intro": "Her kart bir işi adlandırır, AI Bridge'de nasıl yapıldığını söyler ve yapabildiği yerde sizi oraya götürür. Aşağıdaki dört adımla başlayın; gerisi ihtiyaç duyduğunuzda burada.",
   "search": "Rehberde ara",
   "none": "Rehberde eşleşen bir şey yok. Başka bir kelime deneyin.",
+  "close": "Rehberde bu kelimelerin hepsi birden geçmiyor. En yakınları:",
   "how": "Nasıl:",
   "needsWindow": "Uygulama bağlanana kadar kullanılamaz.",
   "sections": {
@@ -24,7 +25,7 @@
     "connect": {
       "title": "Bir model bağla",
       "body": "Yerleşik ajan, verdiğiniz model ağ geçidiyle konuşur. Bir uç noktası, anahtarı ve modeli olana kadar bu rehberdeki hiçbir şey çalışmaz.",
-      "how": "Aşağıdaki düğme kurulumu açar: uç nokta, anahtarınız ve ağ geçidinin listesinden bir model, bir deneme isteğiyle birlikte. Yeni kurulumda adres hazır gelir, bu yüzden kurulum anahtardan başlar. Sonrasında hepsi Ayarlar › Ajanlar ve modeller sayfasında, AI Bridge bağlantısı kutusundadır; yanında Bağlantıyı test et düğmesi var. Yeni sohbetler başka bir ajanla başlıyorsa düğme o sayfayı açar.",
+      "how": "Aşağıdaki düğme kurulumu açar: uç nokta, anahtarınız ve ağ geçidinin listesinden bir model, bir deneme isteğiyle birlikte. Yeni kurulumda adres hazır gelir, bu yüzden kurulum anahtardan başlar. Sonrasında hepsi Ayarlar › $t(settings:nav.model) sayfasında, AI Bridge bağlantısı kutusundadır; yanında Bağlantıyı test et düğmesi var. Yeni sohbetler başka bir ajanla başlıyorsa düğme o sayfayı açar.",
       "try": "Bağlantıyı kur"
     },
     "firstChat": {
@@ -42,8 +43,8 @@
     "modes": {
       "title": "Ajanın sormadan ne kadarını yapacağına karar ver",
       "body": "Yeni bir sohbet İzinleri atla modunda başlar: ajan, geri alınamayan birkaç şey dışında dosyaları size sormadan düzenler ve komutları sormadan çalıştırır. Bu hızlıdır, ama seçim sizin olmalı.",
-      "how": "Bu sohbet için değiştirmek üzere mesaj kutusundaki moda tıklayın ya da {{modeKey}} tuşuna basın. Düzenlemeden önce sor her değişiklikten önce bir kart gösterir; Plan modu yalnızca okur ve önerir. Ayarlar › İzinler'de Araç onayları kartın ne sıklıkla soracağını belirler, Komut kuralları ise her zaman izin verilen ya da her zaman reddedilen komutları tutar.",
-      "try": "İzinler'i aç"
+      "how": "Bu sohbet için değiştirmek üzere mesaj kutusundaki moda tıklayın ya da {{modeKey}} tuşuna basın. Düzenlemeden önce sor her değişiklikten önce bir kart gösterir; Plan modu yalnızca okur ve önerir. Ayarlar › $t(settings:nav.permissions) sayfasında Araç onayları kartın ne sıklıkla soracağını belirler, Komut kuralları ise her zaman izin verilen ya da her zaman reddedilen komutları tutar.",
+      "try": "$t(settings:nav.permissions) sayfasını aç"
     },
     "plan": {
       "title": "Bir şey değişmeden önce plan iste",
@@ -60,106 +61,106 @@
     "whileWorking": {
       "title": "Ajan çalışırken yaz",
       "body": "Yanıtın bitmesini beklemeniz gerekmez. O sırada gönderdikleriniz sırada bekler; sıradaki mi olacağına yoksa hemen mi gideceğine siz karar verirsiniz.",
-      "how": "Her zamanki gibi yazıp gönderin: mesaj kutunun üstünde Bekleyen mesajlar altında görünür; oradaki Şimdi ilet, ajanın o anki adımı biter bitmez bu mesaja dönmesini sağlar. {{interruptKey}} yanıtı durdurup hemen gönderir, durdur düğmesi de yanıtı bitirir. Başka bir sohbete geçtiğinizde bu sohbet çalışmaya devam eder."
+      "how": "Her zamanki gibi yazıp gönderin: mesajınız, mesaj kutusunun üstünde Bekleyen mesajlar altında görünür; oradaki Şimdi ilet, ajanın o anki adımı biter bitmez bu mesaja dönmesini sağlar. {{interruptKey}} yanıtı durdurup hemen gönderir, durdur düğmesi de yanıtı bitirir. Başka bir sohbete geçtiğinizde bu sohbet çalışmaya devam eder."
     },
     "panels": {
       "title": "Sohbetin yanında terminal, dosyalar, Git ve tarayıcı kullan",
-      "body": "Sohbetin yanındaki panelde kendi terminaliniz, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir tarayıcı önizlemesi bulunur; her biri ayrı sekmededir.",
+      "body": "Sohbetin yanındaki panelde kendi terminaliniz, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir web sayfasının önizlemesi bulunur; her biri ayrı sekmededir.",
       "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
     },
     "palette": {
       "title": "Komut paletiyle her şeyi bul",
-      "body": "Uygulamanın yapabildiklerinin üstünde tek bir arama kutusu: eylemler, ayar sayfaları, paneller, modlar, komutlarınız ve sohbetleriniz. Bulamadığınız bir şeye giden en kısa yol budur.",
-      "how": "{{paletteKey}} tuşuna basın ve birkaç harf yazın. Bilmeye değer diğer tuşlar: yeni sohbet için {{newChatKey}}, sohbetlerde aramak için {{searchChatsKey}}, kenar çubuğunu gizlemek için {{railKey}}, Ayarlar için {{settingsKey}}. Hepsi Ayarlar › Klavye kısayolları'ndan değiştirilebilir.",
+      "body": "Uygulamanın yapabildiklerinin üstünde tek bir arama kutusu: eylemler, tek tek bütün ayarlar, paneller, modlar, komutlarınız ve sohbetleriniz. Bulamadığınız bir şeye giden en kısa yol budur.",
+      "how": "{{paletteKey}} tuşuna basın ve birkaç harf yazın. Bilmeye değer diğer tuşlar: yeni sohbet için {{newChatKey}}, sohbetlerde aramak için {{searchChatsKey}}, kenar çubuğunu gizlemek için {{railKey}}, Ayarlar için {{settingsKey}}. Hepsi Ayarlar › $t(settings:nav.shortcuts) sayfasından değiştirilebilir.",
       "try": "Komut paletini aç"
     },
     "skills": {
       "title": "Hazır bir beceri ya da kendi komutunuzu çalıştır",
       "body": "Beceri, belli bir iş türü için talimatlardır: değişiklikleri incelemek, bir hatayı ayıklamak, test yazmak gibi. Birkaçı uygulamayla gelir, kendinizinkini de yazabilirsiniz.",
-      "how": "Mesaj kutusuna / yazıp birini seçin; örneğin /review-changes ya da /write-tests. Beceriler sekmesi her birini kendi anahtarıyla listeler ve yenileri için bir düzenleyici sunar. Kendi kısa komutlarınız Markdown dosyalarıdır ve Ayarlar › Komutlar ve beceriler'de listelenir.",
+      "how": "Mesaj kutusuna / yazıp birini seçin; örneğin /review-changes ya da /write-tests. Beceriler sekmesi her birini kendi anahtarıyla listeler ve yenileri için bir düzenleyici sunar. Kendi kısa komutlarınız Markdown dosyalarıdır ve Ayarlar › $t(settings:nav.commands) sayfasında listelenir.",
       "try": "Beceriler'i aç"
     },
     "memory": {
       "title": "Bir kez söyle, hatırlasın",
       "body": "Yerleşik ajan, her sohbet için kısa notlar (yanıtları nasıl sevdiğiniz, ekibinizin neye ne dediği) ve her proje klasörü için kurallar tutar. Bir komut başarısız olup sonra düzeltildiğinde kendiliğinden de not alır.",
-      "how": "Sohbette \"şunu hatırla: …\" deyin; her sohbet için geçerli olacak bir not önce mutlaka bir kartla size sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › Hafıza'yı açın.",
-      "try": "Hafıza'yı aç"
+      "how": "Sohbette \"şunu hatırla: …\" deyin; her sohbet için geçerli olacak bir not önce mutlaka bir kartla size sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › $t(settings:nav.memory) sayfasını açın.",
+      "try": "$t(settings:nav.memory) sayfasını aç"
     },
     "longChats": {
       "title": "Uzun bir sohbeti sürdür",
       "body": "Modelin bağlamı dolunca sohbet bitmez: yerleşik ajan eski kısmı özetleyip devam eder, sağlayıcı kesintisinde de durmak yerine bekler.",
-      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gelin. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Tur denetçisi var."
+      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gelin. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Bir turu adım adım incele var."
     },
     "agents": {
-      "title": "İşin parçalarını başka ajanlara ver",
-      "body": "Yerleşik ajan işin bir parçasını bir uzmana verebilir: kod inceleyici, hata ayıklayıcı ya da test yazarı gibi. Uzman kendi sohbetinde çalışır ve sonucu bildirir. Birkaçı aynı anda çalışabilir.",
-      "how": "Sözle isteyin (\"buna kod inceleyici baksın\") ya da kararı ajana bırakın. Sohbetleri kenar çubuğunda sizinkinin altında görünür; Görev panosu ({{taskBoardKey}}) her görevi, durumunu ve raporunu gösterir. Ajanlar sekmesi ajanları listeler; kendinizinkini yazabilir, her birine bir model verebilirsiniz. Dosya düzenleyen bir ajan için klasörün en az bir commit'i olan bir Git deposu olması gerekir.",
-      "try": "Ajanlar'ı aç"
+      "title": "İşin parçalarını alt ajanlara ver",
+      "body": "Yerleşik ajan işin bir parçasını bir alt ajana verebilir: kod inceleyici, hata ayıklayıcı ya da test yazarı gibi bir uzmana. Alt ajan kendi sohbetinde çalışır ve sonucu bildirir. Birkaçı aynı anda çalışabilir.",
+      "how": "Sözle isteyin (\"buna kod inceleyici baksın\") ya da kararı ajana bırakın. Sohbetleri kenar çubuğunda sizinkinin altında görünür; Alt görevler ({{taskBoardKey}}) her birini, durumunu ve raporunu gösterir. Alt ajanların kendileri kenar çubuğundaki $t(shell:rail.teams) sayfasındadır; orada kendinizinkini yazabilir, her birine bir model verebilirsiniz. Dosya düzenleyen bir alt ajan için klasörün en az bir commit'i olan bir Git deposu olması gerekir.",
+      "try": "Alt ajanlar'ı aç"
     },
     "teams": {
       "title": "Bir işe ekiple başla",
-      "body": "Ekip, bir işi bölmenin kayıtlı bir yoludur: hangi ajanlar katılır ve hangi adımlarla. Ana ajan bunu bir plana çevirir; hiçbir şey çalışmadan önce o planı siz onaylarsınız.",
-      "how": "Mesaj kutusunda modelin yanındaki Ekip düğmesiyle birini seçin ya da bir ekibin kartındaki Sohbet başlat'a basın. Ekipler, kenar çubuğundaki Ekipler satırının açtığı Ekipler sayfasında oluşturulur ve düzenlenir.",
+      "body": "Ekip, bir işi bölmenin kayıtlı bir yoludur: hangi alt ajanlar katılır ve hangi adımlarla. Ana ajan bunu bir plana çevirir; hiçbir şey çalışmadan önce o planı siz onaylarsınız.",
+      "how": "Önce $t(shell:rail.teams) sayfasının Ekipler sekmesinde bir ekip oluşturun. Sonra onu mesaj kutusunda modelin yanındaki Ekip düğmesiyle seçin ya da kartındaki Sohbet başlat'a basın.",
       "try": "Ekipler'i aç"
     },
     "goal": {
       "title": "Bir şey doğru olana kadar çalışsın",
       "body": "Yerleşik ajana görev yerine bir koşul verin, örneğin \"bütün testler geçiyor\"; ayrı bir denetim koşulun sağlandığını söyleyene kadar tur atmaya devam eder. Tur sınırı yoktur ve hedef yeniden başlatmadan sonra geri gelir.",
-      "how": "/goal yazıp ardından koşulu yazın. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › Cihazlar ve sistem'deki Bilgisayarı uyanık tut ayarına bakın."
+      "how": "/goal yazıp ardından koşulu yazın. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › $t(settings:nav.system) sayfasındaki Bilgisayarı uyanık tut ayarına bakın."
     },
     "scheduled": {
       "title": "Bir işi her sabah yaptır",
-      "body": "Zamanlanmış görev, uygulama açıkken seçtiğiniz saatlerde kendi sohbetine bir istem gönderir: pull request'lerimdeki yorumlara bak, hangi worklog'ların eksik olduğunu söyle.",
-      "how": "Kenar çubuğunda Yeni sohbet'in altındaki Zamanlanmış görevler'i açın, sonra Yeni görev: ne yapılacağı, ne zaman tekrarlanacağı, hangi klasörde çalışacağı ve bir şeyi değiştirip değiştiremeyeceği (aksini söylemezseniz salt okunur). Bir sohbetten tek bir mesajı sonraya bırakmak için / yazıp Mesaj planla… seçin.",
+      "body": "Zamanlanmış görev, uygulama açıkken seçtiğiniz saatlerde kendi sohbetine bir mesaj gönderir: pull request'lerimdeki yorumlara bak, hangi worklog'ların eksik olduğunu söyle.",
+      "how": "Kenar çubuğunda Yeni sohbet'in altındaki Zamanlanmış görevler'i açın, sonra Yeni görev: ne yapılacağı, ne zaman tekrarlanacağı, hangi klasörde çalışacağı ve bir şeyi değiştirip değiştiremeyeceği (aksini söylemezseniz salt okunur). Bir sohbetten tek bir mesajı sonraya bırakmak için / yazıp $t(commandPalette:context.scheduleSend) seçin.",
       "try": "Zamanlanmış görevler'i aç"
     },
     "board": {
       "title": "Jira işlerinden çalış ve pull request'leri incele",
-      "body": "Jira ve Bitbucket Data Center bağlıyken Pano, işlerinizi sütunlar halinde ve açık pull request'lerinizi gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Siz göndermedikçe hiçbir şey gönderilmez.",
-      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki Pano'yu açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
-      "try": "Pano'yu aç"
+      "body": "Jira ve Bitbucket Data Center bağlıyken $t(shell:rail.board) sayfası Jira işlerinizi sütunlar halinde, açık pull request'lerinizi de ikinci sekmesinde gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Siz göndermedikçe hiçbir şey gönderilmez.",
+      "how": "Önce Ayarlar › $t(settings:nav.integrations) sayfasında her birine bir adres ve kişisel erişim token'ı verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki $t(shell:rail.board) sayfasını açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
+      "try": "$t(shell:rail.board) sayfasını aç"
     },
     "web": {
       "title": "Web'de araştırsın",
       "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Anahtar gerekmez: siz bir hizmet seçene ya da aramayı kapatana kadar ücretsiz hizmetler sırayla denenir.",
-      "how": "Güncel bilgi gerektiren bir soru sorun. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Araçlar › Web araması'ndadır.",
-      "try": "Araçlar'ı aç"
+      "how": "Güncel bilgi gerektiren bir soru sorun. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › $t(settings:nav.tools) › $t(settings:webSearch.title) bölümündedir.",
+      "try": "$t(settings:nav.tools) sayfasını aç"
     },
     "mcp": {
       "title": "MCP sunucularıyla ajana daha çok araç ver",
       "body": "Bir MCP sunucusu ajanın çağırabileceği araçlar ekler: bir veritabanı, şirket içi bir API, bir tarayıcı. Eklediğiniz bir sunucu, tam o yapılandırmayı etkinleştirene kadar hiçbir şey başlatmaz.",
-      "how": "Ayarlar › MCP sunucuları'nda Sunucu ekle'yi seçip kaydedin; sonra Etkinleştir… ve araçlarını görmek için Test et ve keşfet. Sohbetin modu ya da araç onaylarınız aksini söylemedikçe her çağrı bir kartla sorulur.",
-      "try": "MCP sunucuları'nı aç"
+      "how": "Ayarlar › $t(settings:nav.tools) sayfasında Sunucu ekle'yi seçip kaydedin; sonra Etkinleştir… ve araçlarını görmek için Test et ve keşfet. Sohbetin modu ya da araç onaylarınız aksini söylemedikçe her çağrı bir kartla sorulur.",
+      "try": "$t(settings:nav.tools) sayfasını aç"
     },
     "hooks": {
       "title": "Ajanın yaptıklarının çevresine kendi denetimlerinizi koy",
-      "body": "Hook'lar, ajanın işinin belli anlarında çalışır. Uygulamanın kendi hook'ları geri alınamayan bir komuttan önce sorar, kilit dosyalarını paket yöneticisine bırakır ve bir dosyaya gizli bir bilgi yazılmadan önce sorar. Kendi komutlarınızı ekleyebilirsiniz; bir eklenti de becerileri, ajanları ve hook'ları bir arada getirir.",
-      "how": "Ayarlar › Eklentiler ve hook'lar hepsini kendi anahtarıyla listeler. Kendi hook'unuz ya da eklentiniz ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
-      "try": "Eklentiler ve hook'lar sayfasını aç"
+      "body": "Hook'lar, ajanın işinin belli anlarında çalışan kendi komutlarınızdır; bir eklenti de becerileri, alt ajanları ve hook'ları bir arada getirir. AI Bridge'in kendi denetimleri her modda çalışır: geri alınamayan bir komuttan ve bir dosyaya sır yazılmadan önce sorar, kilit dosyalarını paket yöneticisine bırakır.",
+      "how": "AI Bridge'in denetimleri Ayarlar › $t(settings:nav.permissions) sayfasında, hook'lar ve eklentiler Ayarlar › $t(settings:nav.plugins) sayfasındadır. Kendi hook'unuz ya da eklentiniz ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
+      "try": "$t(settings:nav.plugins) sayfasını aç"
     },
     "otherDevice": {
       "title": "Telefonunuzdan devam et",
       "body": "Telefonunuzdaki ya da başka bir bilgisayardaki tarayıcı aynı uygulamayı gösterebilir ve ajanın onay kartlarını yanıtlayabilir; iş bu bilgisayarda çalışmaya devam eder. Siz açana kadar kapalıdır ve bağlantı şifreli değildir, bu yüzden Tailscale gibi özel bir ağ üzerinden kullanın.",
-      "how": "Ayarlar › Cihazlar ve sistem'de Başka bir cihazdan erişim'in yanındaki Yönet'e basın. Diğer cihazları dinle'yi açın, sonra Eşleştirme kodu oluştur'a basın ve gösterilen adresi diğer cihazda açın.",
-      "try": "Cihazlar ve sistem'i aç"
+      "how": "Ayarlar › $t(settings:nav.system) sayfasında $t(settings:remote.title) satırındaki $t(settings:remote.open) düğmesine basın. $t(settings:remote.enabled) anahtarını açın, $t(settings:remote.address) listesinden yerel ağ ya da Tailscale adresinizi seçin, sonra $t(settings:remote.createCode) düğmesine basın ve gösterilen adresi diğer cihazda açın.",
+      "try": "$t(settings:nav.system) sayfasını aç"
     },
     "voiceControl": {
       "title": "Bilgisayarı konuşarak kullanın",
       "body": "Ne istediğinizi söyleyin, AI Bridge onu Windows bilgisayarınızda, herhangi bir programda yapsın: uygulama açar, tıklar, yazar, ekranda bir şey bulur ya da önünüzdekini açıklar.",
       "how": "Kenar çubuğunda Sesle kontrol'e tıklayın ya da herhangi bir programda Ctrl+Alt+J'ye basın; tuşları basılı tutarsanız yalnızca o sürece dinler. İlk seferde konuşma modelini indirin. Hemen durdurmak için “dur” deyin ya da iki kez Esc'ye basın. Göndermeden, ödemeden ve silmeden önce sorar.",
-      "try": "Sesle kontrol ayarlarını aç"
+      "try": "$t(settings:nav.voice) ayarlarını aç"
     },
     "dictation": {
       "title": "Her programa sesle yaz",
       "body": "Windows'ta AI Bridge söylediklerinizi yalnızca kendi mesaj kutusuna değil, herhangi bir programa yazabilir: bir e-postaya, bir belgeye ya da başka bir uygulamanın sohbetine.",
-      "how": "AI Bridge açıkken herhangi bir programda Ctrl+Alt+Space'e basın. Ekranın altında küçük bir pencere açılır; konuşun, her cümle imlecin olduğu yere yazılır. Durdurmak için tuşlara yeniden ya da pencerenin X'ine basın. Ayarlar › Ajanlar ve modeller'deki etkin profilin konuşmadan yazıya modeliyle dinler.",
-      "try": "Ajanlar ve modeller'i aç"
+      "how": "AI Bridge açıkken herhangi bir programda Ctrl+Alt+Space'e basın. Ekranın altında küçük bir pencere açılır; konuşun, her cümle imlecin olduğu yere yazılır. Durdurmak için tuşlara yeniden ya da pencerenin X'ine basın. Ayarlar › $t(settings:nav.model) sayfasındaki etkin profilin konuşmadan yazıya modeliyle dinler.",
+      "try": "$t(settings:nav.model) sayfasını aç"
     },
     "updates": {
       "title": "Güncellemeleri ve yenilikleri erken al",
-      "body": "Uygulama açılışta yeni sürüm olup olmadığına bakabilir; siz yüklemeyi seçmeden hiçbir şey indirilmez. Beta kanalı yeni sürümleri daha erken alır ve daha çok hata içerebilirler.",
-      "how": "Ayarlar › Hakkında ve tanılama'da, Sürüm kutusunda Şimdi denetle'ye basın. Oradaki Güncelleme kanalı Kararlı ya da Beta'yı seçer.",
-      "try": "Hakkında ve tanılama'yı aç"
+      "body": "Uygulama yeni sürümü kendisi bulur, 15 dakika boşta kalınca yükler ve yeniden başlar; bunu kapatırsanız siz seçmeden hiçbir şey yüklenmez. Beta kanalı yeni sürümleri daha erken alır; onlarda daha çok hata olabilir.",
+      "how": "Ayarlar › $t(settings:nav.about) sayfasında Güncellemeleri denetle'ye basın; Güncellemeleri otomatik yükle de orada açılıp kapanır. Kararlı ya da Beta'yı aynı sayfada, Gelişmiş altındaki Güncelleme kanalı seçer.",
+      "try": "$t(settings:nav.about) sayfasını aç"
     }
   },
   "whatsNew": {

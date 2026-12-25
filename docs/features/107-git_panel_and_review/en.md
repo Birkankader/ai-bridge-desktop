@@ -2,7 +2,9 @@
 
 ## Git panel
 
-**Git** in the top bar's ⋮ menu opens a bottom panel with your working tree's changes. Staged and unstaged files are listed apart, and selecting one shows its diff. From there you can:
+**Git** is one of the panels beside the chat. Open them with the panels button at the end of the top bar and pick the **Git** tab, or type "Git" in the command palette (`Ctrl+K`). While the panels are docked at the foot of the chat, **Git** is in the top bar's ⋮ menu too.
+
+It shows your working tree's changes. Staged and unstaged files are listed apart, and selecting one shows its diff: under the list at the side of the chat, beside the list once the panel is wide enough or docked at the foot. From there you can:
 
 - stage and unstage files
 - write a commit message, or have the model draft one

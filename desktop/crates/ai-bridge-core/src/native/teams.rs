@@ -75,17 +75,17 @@ fn agent_names(object: &Map<String, Value>) -> Result<Vec<String>, String> {
     let listed = match object.get("agents") {
         None | Some(Value::Null) => return Ok(vec![]),
         Some(Value::Array(items)) => items,
-        Some(_) => return Err("agents must be a list.".into()),
+        Some(_) => return Err("The subagents must be a list.".into()),
     };
     let mut agents = Vec::new();
     for item in listed {
         let name = item
             .as_str()
-            .ok_or("Each agent must be named by text.")?
+            .ok_or("Each subagent must be named by text.")?
             .trim();
         if name.is_empty() || name.chars().count() > MAX_AGENT_NAME {
             return Err(format!(
-                "An agent name must have 1 to {MAX_AGENT_NAME} characters."
+                "A subagent name must have 1 to {MAX_AGENT_NAME} characters."
             ));
         }
         if !agents.iter().any(|known: &String| known == name) {
@@ -93,7 +93,7 @@ fn agent_names(object: &Map<String, Value>) -> Result<Vec<String>, String> {
         }
     }
     if agents.len() > MAX_AGENTS {
-        return Err(format!("A team has at most {MAX_AGENTS} agents."));
+        return Err(format!("A team has at most {MAX_AGENTS} subagents."));
     }
     Ok(agents)
 }
@@ -354,7 +354,7 @@ impl Teams {
         for agent in &agents {
             if !rules.agents.iter().any(|(known, _)| known == agent) {
                 return Err(format!(
-                    "The agent \"{agent}\" is not one of the enabled agents."
+                    "The subagent \"{agent}\" is not one of the enabled subagents."
                 ));
             }
         }
@@ -376,7 +376,7 @@ impl Teams {
                 return Err(step_error(
                     Some(&step.id),
                     &format!(
-                        "Step {} uses the agent \"{}\", which is not one of this team's agents.",
+                        "Step {} uses the subagent \"{}\", which is not one of this team's subagents.",
                         step.id,
                         step.agent.as_deref().unwrap_or_default()
                     ),
@@ -445,7 +445,7 @@ impl Teams {
     }
 
     /// What one message carries: the template as it is now, the agents of it that are not enabled
-    /// any more, and the number at once within today's Child agents at once.
+    /// any more, and the number at once within today's Subagents at once.
     pub fn resolve(&self, id: &str, rules: &Rules) -> Result<Value, String> {
         let templates = match self.load() {
             Loaded::Templates(templates) => templates,
@@ -557,7 +557,7 @@ pub struct ReviewTeam {
     pub snapshot: Value,
     /// The file of each agent that reads, as it is now.
     pub agents: Vec<super::agents::AgentFile>,
-    /// The template's tasks at once within today's Child agents at once, or that setting alone.
+    /// The template's tasks at once within today's Subagents at once, or that setting alone.
     pub at_once: usize,
 }
 
@@ -592,7 +592,7 @@ impl super::NativeRuntime {
         let name = team["name"].as_str().unwrap_or_default();
         if agents.is_empty() {
             return Err(format!(
-                "The team \"{name}\" has no agent that is on, so it cannot review. Add an agent to it, or turn its agents on, on the Teams page."
+                "The team \"{name}\" has no subagent that is on, so it cannot review. Add a subagent to it, or turn its subagents on, on the Teams tab."
             ));
         }
         let at_once = team["maxParallel"]
@@ -752,7 +752,7 @@ mod tests {
         assert!(teams
             .save(&json!({"name":"x","agents":["nobody"]}), &rules())
             .unwrap_err()
-            .contains("not one of the enabled agents"));
+            .contains("not one of the enabled subagents"));
         let mut circle = plan_skeleton();
         circle["steps"][0]["depends_on"] = json!(["sql"]);
         assert!(teams
@@ -768,7 +768,7 @@ mod tests {
                 &rules()
             )
             .unwrap_err()
-            .contains("not one of this team's agents"));
+            .contains("not one of this team's subagents"));
         assert!(teams
             .save(&json!({"name":"x","maxParallel":9}), &rules())
             .unwrap_err()
@@ -815,7 +815,7 @@ mod tests {
             )
             .unwrap();
         let id = saved["template"]["id"].as_str().unwrap();
-        // The reviewer was turned off since, and Child agents at once is 3 now.
+        // The reviewer was turned off since, and Subagents at once is 3 now.
         let now = Rules {
             agents: vec![("postgis".into(), false)],
             ..rules()

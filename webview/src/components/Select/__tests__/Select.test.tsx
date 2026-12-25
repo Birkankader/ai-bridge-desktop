@@ -221,6 +221,12 @@ describe('Select — filtering a long list', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toContain('Japanese');
   });
 
+  it('matches a label in whichever letters it was typed', () => {
+    const input = open([...MANY, { value: 'tr', label: 'İzmir ışığı' }]);
+    fireEvent.change(input, { target: { value: 'izmir isigi' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['İzmir ışığı']);
+  });
+
   it('commits the filtered option, not the one at that index in the full list', () => {
     // The regression this guards: navigating the unfiltered indices while a
     // query is applied selects whatever happens to sit at that position.

@@ -328,10 +328,10 @@ describe('saved queries', () => {
     fireEvent.change(name, { target: { value: ' Mine ' } });
     fireEvent.click(save);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_JIRA_QUERY, { name: 'Mine', jql: 'project = PRJ' }));
-    // It is listed, marked as the board's query, and the button carries its name.
+    // It is listed, marked as the query in use, and the button carries its name.
     const row = await within(panel).findByRole('button', { name: /^Mine/ });
     expect(row.getAttribute('aria-current')).toBe('true');
-    expect(screen.getByRole('button', { name: "Saved queries. The board's query: Mine" })).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Saved queries. The query in use: Mine" })).toBeTruthy();
     // Saving a name asked the board nothing: its issues are the same.
     expect(sent(MessageType.GET_JIRA_ISSUES)).toHaveLength(1);
     expect(sent(MessageType.UPDATE_JIRA_BOARD_VIEW)).toHaveLength(0);
@@ -391,7 +391,7 @@ describe('saved queries', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_JIRA_BOARD_VIEW, { jql: 'project = PRJ AND type = Bug' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Saved queries' })).toBeNull());
     await waitFor(() => expect(screen.getByLabelText('JQL')).toHaveValue('project = PRJ AND type = Bug'));
-    expect(screen.getByRole('button', { name: "Saved queries. The board's query: Team bugs" })).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Saved queries. The query in use: Team bugs" })).toBeTruthy();
   });
 
   it('deletes a saved query only after a second, separate click', async () => {

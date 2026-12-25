@@ -42,15 +42,17 @@ html.ledger .workbench-rail-brand { gap: 10px; font-size: var(--font-title); fon
 html.ledger .workbench-rail-brand .workbench-mark,
 html.ledger .workbench-shell-header .workbench-mark { box-shadow: none; }
 
-/* The body: the switch, New chat, the pages in the mockup's order, the search. */
+/* The body: the switch, New chat, the pages in the mockup's order, the search. A row the mockup
+   does not know has no rule here: it stands after the pages, never above New chat. */
 html.ledger [data-testid='rail-chat'] > div:first-child { gap: 0; padding-top: 6px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > * { order: 6; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-mode] { order: 0; margin-bottom: 10px; }
 html.ledger [data-testid='rail-chat'] > div:first-child > .group\/new { order: 1; margin-bottom: 10px; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='board'] { order: 2; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='teams'] { order: 3; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='scheduled-tasks'] { order: 4; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='office'] { order: 5; }
-html.ledger [data-testid='rail-chat'] > div:first-child > .group\/search { order: 6; margin-top: 12px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > .group\/search { order: 7; margin-top: 12px; }
 
 /* The mode switch: a sunken track, the chosen side a key of the ground. */
 html.ledger [data-rail-mode] { padding: 3px; border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
@@ -124,17 +126,17 @@ html.ledger [data-rail-session]::before {
   scale: 1 0;
   transition: scale 0.35s var(--ledger-ease);
 }
-html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > * {
+html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-page]) > * {
   transition: translate 0.35s var(--ledger-ease);
 }
 @media (hover: hover) {
   html.ledger :is([data-rail-page], [data-rail-session]):hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
   html.ledger :is([data-rail-page], [data-rail-session]):hover::before { scale: 1 1; }
-  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: 3px 0; }
-  html.ledger[dir='rtl'] [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: -3px 0; }
+  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-page]):hover > * { translate: 3px 0; }
+  html.ledger[dir='rtl'] [data-app-shell] > nav :is([data-rail-session], [data-rail-page]):hover > * { translate: -3px 0; }
 }
 html.ledger :is([data-rail-page], [data-rail-session]):focus-visible::before { scale: 1 1; }
-html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > [data-rail-current-bar] { translate: none; }
+html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-page]) > [data-rail-current-bar] { translate: none; }
 html.ledger :is([data-rail-page], [data-rail-session])[aria-current='page'],
 html.ledger[dir='rtl'] [data-rail-session][aria-current='page'] {
   background-image: none;
@@ -145,8 +147,8 @@ html.ledger[dir='rtl'] [data-rail-session][aria-current='page'] {
 html.ledger :is([data-rail-page], [data-rail-session])[aria-current='page']::before { scale: 1 1; background-color: rgb(var(--ledger-live-rgb)); box-shadow: none; }
 html.ledger [data-rail-current-bar] { display: none; }
 html.ledger [data-rail-session] { gap: 8px; padding-inline-start: 22px; }
-/* When a quiet chat was last touched, in the record's face. */
-html.ledger [data-rail-meta] {
+/* When a quiet chat was last touched, and the folder a row names, in the record's face. */
+html.ledger :is([data-rail-meta], [data-rail-origin]) {
   color: rgb(var(--text-tertiary-rgb));
   font-family: var(--ide-font-code);
   font-size: var(--font-2xs);
@@ -226,11 +228,11 @@ html.ledger :is([data-rail-pinned-group] > ul, [data-rail-environment-key] > div
   border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.12);
 }
 html.ledger [data-rail-environment-key] ul { gap: 0; }
-html.ledger :is([data-rail-session], [data-rail-pinned-chat]) {
+html.ledger [data-rail-session] {
   border-start-start-radius: 0;
   border-end-start-radius: 0;
 }
-html.ledger :is([data-rail-session], [data-rail-pinned-chat])::before { inset-inline-start: -1.5px; inset-block: 6px; }
+html.ledger [data-rail-session]::before { inset-inline-start: -1.5px; inset-block: 6px; }
 /* What a list says besides its chats (the folders of a workspace, Show more, a search in the chats)
    starts where the chats' titles start. */
 html.ledger [data-rail-environment-key] > div:not(.group\/env) > p,
@@ -245,7 +247,7 @@ html.ledger [data-rail-content-search] > :is(h3, p) { padding-inline-start: 22px
 /* An environment: a folder row, the chevron first, its name in the ink. */
 html.ledger [data-rail-environment-key] { margin-top: 4px; }
 html.ledger [data-rail-environment-key] > .group\/env { height: 30px; border-radius: 6px; }
-html.ledger [data-rail-environment] {
+html.ledger :is([data-rail-environment], [data-rail-matches-in] > h3) {
   gap: 6px;
   padding-inline: 8px;
   color: rgb(var(--text-secondary-rgb));
@@ -254,7 +256,7 @@ html.ledger [data-rail-environment] {
   letter-spacing: -0.005em;
 }
 html.ledger [data-rail-environment][aria-current] { color: rgb(var(--text-primary-rgb)); }
-html.ledger [data-rail-environment] > [data-rail-environment-tile] { display: none; }
+html.ledger :is([data-rail-environment], [data-rail-matches-in] > h3) > [data-rail-environment-tile] { display: none; }
 html.ledger [data-rail-environment] > svg { order: -1; color: rgb(var(--text-tertiary-rgb)); }
 html.ledger [data-rail-environment-hint] {
   font-family: var(--ide-font-code);
@@ -264,40 +266,6 @@ html.ledger [data-rail-environment-hint] {
 }
 /* The guide of the environment this window is in is a shade stronger. */
 html.ledger [data-rail-environment-key]:has(> .group\/env [aria-current]) > div:not(.group\/env) { border-inline-start-color: rgb(var(--text-primary-rgb) / 0.22); }
-
-/* The pinned chats: rows like the chats, the folder each lives in as their coordinate. */
-html.ledger [data-rail-pinned-group] li { height: 32px; background-color: transparent; }
-html.ledger [data-rail-pinned-chat] {
-  position: relative;
-  gap: 8px;
-  padding-inline: 22px 8px;
-  border-radius: 6px;
-  color: rgb(var(--text-secondary-rgb));
-  transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
-}
-html.ledger [data-rail-pinned-chat]::before {
-  content: '';
-  position: absolute;
-  width: 2px;
-  border-radius: 2px;
-  background-color: rgb(var(--text-primary-rgb));
-  scale: 1 0;
-  transition: scale 0.35s var(--ledger-ease);
-}
-html.ledger [data-rail-pinned-chat] > svg { display: none; }
-html.ledger [data-rail-pinned-chat] > span:last-child {
-  color: rgb(var(--text-tertiary-rgb));
-  font-family: var(--ide-font-code);
-  font-size: var(--font-2xs);
-  font-stretch: 87.5%;
-}
-@media (hover: hover) {
-  html.ledger [data-rail-pinned-chat]:hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
-  html.ledger [data-rail-pinned-chat]:hover::before { scale: 1 1; }
-}
-html.ledger [data-rail-pinned-chat]:focus-visible::before { scale: 1 1; }
-html.ledger [data-rail-pinned-chat][aria-current='page'] { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); font-weight: 560; }
-html.ledger [data-rail-pinned-chat][aria-current='page']::before { scale: 1 1; background-color: rgb(var(--ledger-live-rgb)); }
 
 /* The foot: the user, day or night, and the bug, across the rail over a hairline. */
 html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type {
@@ -331,7 +299,7 @@ html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):las
 html.ledger [data-rail-status='waiting'] { background-color: rgb(var(--text-primary-rgb)); box-shadow: 0 0 0 3px rgb(var(--text-primary-rgb) / 0.2); }
 html.ledger [data-app-shell] > nav .text-state-warning-fg { color: rgb(var(--text-primary-rgb)); }
 /* The chats a chat started: one step in, quieter, the agent's name already in the title. */
-html.ledger [data-rail-environment-key] ul[data-rail-children] { margin-inline-start: 22px; }
+html.ledger :is([data-rail-environment-key], [data-rail-pinned-group]) ul[data-rail-children] { margin-inline-start: 22px; }
 html.ledger [data-rail-child] { height: 28px; padding-inline: 16px 10px; font-size: var(--font-body-sm); }
 html.ledger [data-rail-child] > [data-identity-mark] { display: none; }
 /* Their chevron is a node on the parent's guide. */
@@ -448,12 +416,14 @@ html.ledger .app-icon-button svg { transition: translate 0.35s var(--ledger-ease
 
 /* ---------- Tabs, selects, fields ---------- */
 
-html.ledger .app-tabs--segmented { border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+html.ledger .app-tabs--segmented { --tab-key: rgb(var(--surface-base-rgb)); border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+/* In the dark the base colour is all but the track's own: the chosen key needs a lighter one. */
+html.ledger.dark .app-tabs--segmented { --tab-key: rgb(var(--surface-pressed-rgb)); }
 html.ledger .app-tabs--segmented .app-tab { border-radius: 6px; }
 html.ledger .app-tabs--segmented .app-tab[aria-selected='true'],
 html.ledger .app-tabs--segmented[data-fill]::before {
   border-radius: 6px;
-  background-color: rgb(var(--surface-base-rgb));
+  background-color: var(--tab-key);
   box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.25);
   transition: translate 0.45s var(--ledger-ease);
 }
@@ -536,5 +506,5 @@ html.ledger .workbench-empty[data-welcome='setup'] > .rounded-lg.border { border
 /* ---------- Less motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: none; }
+  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-page]):hover > * { translate: none; }
 }

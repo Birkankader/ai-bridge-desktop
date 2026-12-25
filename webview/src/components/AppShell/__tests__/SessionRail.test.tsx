@@ -33,6 +33,7 @@ function session(id: string, title: string, updatedAt: Date, sessionDir?: string
 }
 
 const switchSession = vi.fn();
+const navigateToSession = vi.fn();
 const resetToNewSession = vi.fn();
 const railSearchBridge = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}), isConnected: true }));
 const railSearchSend = railSearchBridge.send;
@@ -49,10 +50,11 @@ let sessionCtx: Record<string, unknown>;
 let streaming = false;
 let dirCtx: { workingDirectory: string | null; rootDir: string | null };
 
-vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => sessionCtx }));
+vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => sessionCtx, useSessionContextOrNull: () => sessionCtx }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: streaming }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => dirCtx, useWorkingDir: () => dirCtx }));
 vi.mock('@/adapters', () => ({ getAdapter: () => ({ openSession }) }));
+vi.mock('@/contexts/ApiContext', () => ({ useApi: () => ({ sessions: {} }) }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => openSettingsAt(route) }));
 // The confirmation dialog is the dropdown's own; its answer is the test's to give.
 const confirmAnswer = vi.fn().mockResolvedValue(true);
@@ -119,7 +121,7 @@ beforeEach(() => {
     currentSessionId: 's2',
     isLoading: false,
     sessionsServiceError: null,
-    switchSession, resetToNewSession, renameSession, deleteSession,
+    switchSession, navigateToSession, resetToNewSession, renameSession, deleteSession,
     loadMoreSessions: vi.fn(), loadAllSessions: vi.fn(), hasMoreSessions: false,
   };
 });
@@ -171,7 +173,7 @@ describe('SessionRail — the current project\'s chats', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
     const menu = screen.getByRole('menu', { name: 'Image proxy' });
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Open in new window', 'Pin chat', 'Archive', 'Copy title', 'Rename session', 'Delete session',
+      'Open in new window', 'Pin chat', 'Archive', 'Copy title', 'Rename chat', 'Delete chat',
     ]);
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new window' }));
@@ -190,16 +192,16 @@ describe('SessionRail — the current project\'s chats', () => {
   it('renames in place: Enter commits the new title, Escape leaves it alone', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session' }));
-    const input = screen.getByRole('textbox', { name: 'Rename session' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename chat' }));
+    const input = screen.getByRole('textbox', { name: 'Rename chat' });
     fireEvent.change(input, { target: { value: 'Image proxy, gateway test' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(renameSession).toHaveBeenCalledWith('s3', 'Image proxy, gateway test');
 
     renameSession.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Release notes' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session' }));
-    const second = screen.getByRole('textbox', { name: 'Rename session' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename chat' }));
+    const second = screen.getByRole('textbox', { name: 'Rename chat' });
     fireEvent.change(second, { target: { value: 'nope' } });
     fireEvent.keyDown(second, { key: 'Escape' });
     expect(renameSession).not.toHaveBeenCalled();
@@ -209,7 +211,7 @@ describe('SessionRail — the current project\'s chats', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete session' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
     });
     expect(confirmAnswer).toHaveBeenCalledTimes(1);
     expect(deleteSession).toHaveBeenCalledWith('s3');
@@ -256,7 +258,7 @@ describe('SessionRail — the current project\'s chats', () => {
     sessionCtx.sessions = [];
     sessionCtx.isLoading = true;
     renderRail();
-    expect(screen.getByText('Loading sessions...')).toBeInTheDocument();
+    expect(screen.getByText('Loading chats…')).toBeInTheDocument();
     expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
   });
 
@@ -264,6 +266,14 @@ describe('SessionRail — the current project\'s chats', () => {
     sessionCtx.sessions = [];
     renderRail();
     expect(screen.getByText('No chats yet')).toBeInTheDocument();
+  });
+
+  it('does not call a list that could not be loaded empty', () => {
+    sessionCtx.sessions = [];
+    sessionCtx.sessionsFailed = true;
+    renderRail();
+    expect(screen.getByText('The chats could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
   });
 
 
@@ -414,13 +424,13 @@ describe('SessionRail — new chat, settings', () => {
     expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
 
-  it('offers settings and the MCP servers before any project is chosen', () => {
+  it('offers settings and the guide before any project is chosen', () => {
     dirCtx = { workingDirectory: null, rootDir: null };
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'MCP servers' }));
-    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MCP);
+    expect(screen.getByRole('menuitem', { name: 'Guide' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
 
   it('names the user in the menu button: the login name the project list carried, else the home folder\'s name', () => {
@@ -435,7 +445,7 @@ describe('SessionRail — new chat, settings', () => {
   it('closes itself after a menu action when it is a drawer', () => {
     const drawer = renderRail({ narrow: true });
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Guide' }));
     expect(drawer.hideRail).toHaveBeenCalledTimes(1);
   });
 });
@@ -490,8 +500,11 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(screen.queryByRole('button', { name: /^Tauri shell/ })).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'zzzz' } });
-    // The title filter is instant; "No chats match." waits for the content search to finish empty.
-    expect(await screen.findByText('No chats match.')).toBeInTheDocument();
+    // The title filter is instant; the empty line waits for the content search to finish empty, and
+    // says where was searched.
+    expect(await screen.findByText('No chats match in ai-bridge.')).toBeInTheDocument();
+    // Nowhere else to look.
+    expect(screen.queryByRole('button', { name: 'Search all projects' })).not.toBeInTheDocument();
   });
 
   it('lists matches inside chats under "In chats" and opens one, without repeating a title match', async () => {
@@ -499,6 +512,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
       results: [
         { workingDir: '/home/me/ai-bridge', sessionId: 's4', messageUuid: 'm4', sourceMessageUuid: 'm4', title: 'Release notes', role: 'assistant', snippet: 'the assistant wrote this word' },
         { workingDir: '/home/me/ai-bridge', sessionId: 's2', messageUuid: 'm2', sourceMessageUuid: 'm2', title: 'Tauri shell', role: 'user', snippet: 'release inside the chat' },
+        { workingDir: '/home/me/ai-bridge', sessionId: 'task-1', messageUuid: 'm9', sourceMessageUuid: 'm9', title: 'A task', role: 'user', snippet: 'release in a task' },
       ],
       nextCursor: null, scannedFiles: 2, totalFiles: 2, skippedEntries: 0, scopeTruncated: false,
     });
@@ -511,7 +525,11 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(await screen.findByText('release inside the chat')).toBeInTheDocument();
     expect(screen.queryByText('the assistant wrote this word')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tauri shell.*release inside the chat/ }));
-    expect(switchSession).toHaveBeenCalledWith('s2');
+    // At the message that says it.
+    expect(navigateToSession).toHaveBeenLastCalledWith('s2', '/home/me/ai-bridge', { messageUuid: 'm2' });
+    // The chat of a delegated task has no row of its own on the list.
+    fireEvent.click(screen.getByRole('button', { name: /A task.*release in a task/ }));
+    expect(navigateToSession).toHaveBeenLastCalledWith('task-1', '/home/me/ai-bridge', { messageUuid: 'm9' });
     expect(railSearchSend).toHaveBeenCalledWith(
       MessageType.SEARCH_CONVERSATIONS,
       expect.objectContaining({ query: 'release', workingDir: '/home/me/ai-bridge', allProjects: false }),
@@ -577,38 +595,32 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(railSearchSend).toHaveBeenCalledWith(MessageType.OPEN_CHAT_WITHOUT_FOLDER, {});
   });
 
-  it('has one user menu at the foot instead of a row each (the scheduled-messages and background-task items need their contexts; see RailUserMenu)', () => {
+  it('has one user menu at the foot instead of a row each (the rows of a chat need their contexts; see RailUserMenu)', () => {
     renderRail();
-    expect(screen.queryByRole('button', { name: /MCP servers/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Guide/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const menu = screen.getByRole('menu', { name: 'Menu' });
-    // The two conversation panels are always there; without their contexts
-    // (this rail is drawn on its own) they are disabled, with the reason.
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Agents & skills', 'Guide', 'Scheduled messages', 'Background tasks',
-    ]);
-    expect(within(menu).getByRole('menuitem', { name: 'Scheduled messages' })).toBeDisabled();
-    expect(within(menu).getByRole('menuitem', { name: 'Background tasks' })).toBeDisabled();
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'Guide']);
   });
 
-  it('has a row each under New chat for the scheduled tasks, the board and the Teams area, which open their page', () => {
+  it('has a row each under New chat for the scheduled tasks, the board and the agents and skills, which open their page', () => {
     renderRail({}, false, undefined, '/sessions/new');
     const pages = Array.from(document.querySelectorAll<HTMLElement>('[data-rail-page]'));
-    expect(pages.map((page) => page.textContent)).toEqual(['Scheduled tasks', 'Board', 'Teams', 'Office']);
+    expect(pages.map((page) => page.textContent)).toEqual(['Scheduled tasks', 'Jira & PRs', 'Subagents & skills', 'Office']);
     expect(pages.every((page) => !page.hasAttribute('aria-current'))).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
-    expect(screen.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'Jira & PRs' }));
+    expect(screen.getByRole('button', { name: 'Jira & PRs' })).toHaveAttribute('aria-current', 'page');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
-    expect(screen.getByRole('button', { name: 'Teams' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: 'Board' })).not.toHaveAttribute('aria-current');
+    fireEvent.click(screen.getByRole('button', { name: 'Subagents & skills' }));
+    expect(screen.getByRole('button', { name: 'Subagents & skills' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Jira & PRs' })).not.toHaveAttribute('aria-current');
   });
 
-  it('keeps the Teams row current on the Agents and Skills tabs of its area', () => {
-    renderRail({}, false, undefined, '/agents');
-    expect(screen.getByRole('button', { name: 'Teams' })).toHaveAttribute('aria-current', 'page');
+  it.each(['/agents', '/skills', '/teams', '/teams/t1'])('keeps the Subagents & skills row current at %s', (path) => {
+    renderRail({}, false, undefined, path);
+    expect(screen.getByRole('button', { name: 'Subagents & skills' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

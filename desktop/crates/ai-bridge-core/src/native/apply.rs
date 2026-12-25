@@ -154,7 +154,7 @@ fn plan(
             }
         };
         if revalidate_recorded(roots, &path).is_err() {
-            conflicts.push(json!({"path":change.path,"reason":"The path leaves the workspace"}));
+            conflicts.push(json!({"path":change.path,"reason":"The path leaves the project"}));
             continue;
         }
         if let Err(error) = paths::reject_app_data(Some(data_dir), roots, &path) {
@@ -190,9 +190,9 @@ fn plan(
             let current_bytes = current.flatten();
             if current_bytes != change.before {
                 conflict = Some(if change.before.is_none() {
-                    "This file already exists in the parent workspace".into()
+                    "This file already exists in your project".into()
                 } else if current_bytes.is_none() {
-                    "This file no longer exists in the parent workspace".into()
+                    "This file is no longer in your project".into()
                 } else {
                     "This file changed since the child task recorded it".into()
                 });
@@ -288,7 +288,7 @@ pub(crate) fn preview(
         "conflicts": conflicts,
         "canApply": can_apply,
         "message": (!has_plan && conflicts.is_empty())
-            .then_some("This task's recorded changes are already in the workspace."),
+            .then_some("This task's recorded changes are already in your project."),
         "expiresAt": crate::time::iso_from_millis(crate::time::now_millis() + 300_000),
         "cwd": cwd,
     }))
@@ -515,7 +515,7 @@ pub(crate) async fn execute(
     match failure {
         Some(error) if error.starts_with("CHECKPOINT_FATAL:") => Err(error),
         Some(error) => Err(format!(
-            "The apply stopped after {} file(s): {error} Files already written can be restored from the file checkpoints; inspect the workspace before continuing.",
+            "The apply stopped after {} file(s): {error} Files already written can be restored from the file checkpoints; look at the project before continuing.",
             applied.len()
         )),
         None => match prepared.merge {

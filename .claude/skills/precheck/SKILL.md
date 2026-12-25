@@ -153,7 +153,7 @@ If there is no live feed yet, say so; the record is then the only one checked.
   `node_modules/`, `desktop/target/`, `desktop/src-tauri/binaries/` or `dist/` entries.
 - `LICENSE` and `COMMUNITY_NOTICE.md` are present, and the README links to both.
 - The app sends no telemetry. Its only own network request is the update check against GitHub (`github.com`, the feed of
-  `Birkankader/ai-bridge-releases`; CLAUDE.md, the Privacy panel in Settings → About says so); a new outbound request needs a
+  `Birkankader/ai-bridge-releases`; CLAUDE.md, the Privacy panel in Settings → Updates & about says so); a new outbound request needs a
   matching line in that panel.
 
 ### 9. Secrets

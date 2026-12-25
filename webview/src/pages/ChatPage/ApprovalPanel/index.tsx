@@ -195,6 +195,7 @@ export function ApprovalPanel(props: Props) {
           {hasFeedback && (
             <textarea
               ref={textareaRef}
+              data-card-focus={focusedIndex === visible.length || undefined}
               disabled={busy}
               value={feedbackText}
               rows={1}

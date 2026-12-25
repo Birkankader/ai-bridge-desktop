@@ -4,18 +4,22 @@ Press `Ctrl+K` (`⌘K` on a Mac) anywhere in the app shell, type a few letters a
 
 ## What it finds
 
-- **Actions:** new chat, new window, search chats, show or hide the session rail, export chat.
-- **Settings pages:** Agents & models, Chat, Permissions, Commands & skills, Plugins & hooks, MCP servers, Keyboard shortcuts, Appearance, Editor & diff, Usage, About & diagnostics.
-- **Panels:** the terminal, file and Git panels.
+- **Actions:** new chat, new window, open a folder, search chats, show or hide the sidebar, a new subagent or skill, a chat with one of your teams, voice control (on Windows), what's new in this version, report a bug.
+- **Pages:** Settings, Subagents, Skills, Teams, Jira & PRs, Scheduled tasks, the Guide and Office.
+- **Settings:** every settings page, and every single setting. The pages are listed straight away, and a setting appears when you type some of its words. Its row says which page it is on, and Enter opens the page at that setting.
+- **This chat:** what the chat's ⋮ menu holds (search in the conversation, the exports, Running chats & resources and the rest), its subtasks and its scheduled messages.
+- **Panels:** Changes, Canvas, Notes, Terminal, Files, Git and Preview.
 - **Modes:** any mode you can switch this chat to.
 - **Your commands:** the `/commands` from `~/.ai-bridge/commands` and your skills. A command with `$ARGUMENTS` fills the composer with its name so you can type the argument, as it does from the `/` panel.
 - **Chats:** the chats of the current environment. The ten most recent are listed straight away, and the rest appear when you type part of their title.
 
-Panels, modes, the export and your commands answer to the chat screen, so they are not offered on a settings page.
+What belongs to the chat (its menu, the panels, the modes and your commands) is offered only on the chat screen, not on a settings page.
 
 ## How it matches
 
-Letters only have to appear in order, so `nwin` finds "New window". Upper and lower case and accents do not count, and `ı` finds `i`. A match at the start of a name or a word comes first.
+Type it as you would say it. Everyday words find a setting whose name you do not know, Turkish endings do not get in the way, and a name is found in English and in Turkish, whichever language the app is in. Upper and lower case and accents do not count, and `ı` finds `i`. The closest name comes first; when nothing has all your words, the nearest rows are shown and a line says so.
+
+A few letters of a name, in their order, work too: `nwin` finds "New window".
 
 Arrow keys move, Enter runs, Escape closes, and `Ctrl+K` closes it again. It does not open over another dialog, and inside the terminal panel `Ctrl+K` stays the shell's.
 
@@ -25,4 +29,4 @@ Arrow keys move, Enter runs, Escape closes, and `Ctrl+K` closes it again. It doe
 
 ## What to keep in mind
 
-The palette runs what the app can already do; it has no actions of its own. Chats of other environments are not listed, because the app loads a list of chats only for the environment on screen. Find those in the session rail.
+The palette runs what the app can already do; it has no actions of its own. Chats of other environments are not listed, because the app loads a list of chats only for the environment on screen. Find those in the session rail, whose search has **Search all projects**.

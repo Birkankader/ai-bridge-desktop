@@ -144,7 +144,7 @@ pub async fn auto_tick(services: &Arc<Services>, now: Instant) -> AutoStep {
     let due = now.saturating_duration_since(updates.clocks().checked) >= RECHECK_EVERY;
     if due {
         updates.clocks().checked = now;
-        // A failure costs nothing: the next question is another RECHECK_EVERY away, and "Check now"
+        // A failure costs nothing: the next question is another RECHECK_EVERY away, and Settings
         // shows the reason.
         if let Err(error) = updates.check().await {
             tracing::warn!(%error, "the periodic update check failed");

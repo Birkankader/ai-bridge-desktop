@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import toast from 'react-hot-toast';
 import type { SessionMetaDto } from '@/dto';
 import { i18n, useTranslation } from '@/i18n';
 import type { ChildSessionRow } from '@/shared';
@@ -34,6 +35,10 @@ interface Props {
   onDelete: (session: SessionMetaDto) => void;
   /** What stands in for an empty list; null draws nothing. */
   empty: string | null;
+  /** What is drawn around the chats, and only while there is one to draw: the name of their project. */
+  frame?: (chats: ReactNode) => ReactNode;
+  /** Told which chats the list has, whenever that changes. Must keep its identity between renders. */
+  onListed?: (sessionIds: readonly string[]) => void;
   /** Which chats are pinned and unread. Left out, a list shows neither. */
   marks?: SessionMarks;
   /**
@@ -48,6 +53,8 @@ interface Props {
    * above the environments and left out here, and pinning tells the core the chat's place.
    */
   placeOf?: (session: SessionMetaDto) => PinPlace | null;
+  /** This list is that Pinned group: its chats stay in it, and their places are the core's already. */
+  pinnedGroup?: boolean;
   /** The chats this list's chats started, nested under them. Left out, a list shows none. */
   children?: {
     /** The folder a chat of this list lives in. */
@@ -108,6 +115,27 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
   );
 }
 
+const rowOf = (sessionId: string) => document.querySelector<HTMLElement>(`[data-rail-session="${sessionId}"]`);
+
+/**
+ * Where the keyboard goes on when the row of [sessionId] leaves a list that showed [ids]: to the
+ * neighbour that stays, else to the chat in its new place, else to the environment's own row, or to
+ * the search when it is of every project, which draws none. So it does not start again from the
+ * page. Asked for while the row is still there.
+ */
+function wayOnFrom(sessionId: string, ids: readonly string[]): () => void {
+  const at = ids.indexOf(sessionId);
+  const neighbour = ids[at + 1] ?? ids[at - 1];
+  const row = rowOf(sessionId);
+  const heading = row?.closest('[data-rail-environment-key]')?.querySelector<HTMLElement>('[data-rail-environment]');
+  const search = row?.closest('nav')?.querySelector<HTMLElement>('[role="searchbox"]');
+  return () => {
+    const next = (neighbour ? rowOf(neighbour) : null) ?? rowOf(sessionId) ?? heading
+      ?? document.querySelector<HTMLElement>('[data-rail-environment]') ?? search;
+    next?.focus();
+  };
+}
+
 /**
  * The chats under one environment: the pinned ones, then newest first. The first few,
  * every pinned one, the one that is open or doing something wherever it sits in the
@@ -116,7 +144,7 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
 export function RailChatList(props: Props) {
   const {
     sessions: allSessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
-    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, view = DEFAULT_RAIL_VIEW, searching = false, children, placeOf,
+    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, frame, onListed, marks, view = DEFAULT_RAIL_VIEW, searching = false, children, placeOf, pinnedGroup = false,
   } = props;
   const { t } = useTranslation('shell');
 
@@ -124,7 +152,7 @@ export function RailChatList(props: Props) {
   // release has no place yet, and a renamed chat has an old title. Told once per difference.
   const told = useRef(new Set<string>());
   useEffect(() => {
-    if (!marks || !placeOf) return;
+    if (!marks || !placeOf || pinnedGroup) return;
     for (const session of allSessions) {
       if (!marks.pinned.has(session.id)) continue;
       const place = placeOf(session);
@@ -136,49 +164,99 @@ export function RailChatList(props: Props) {
       told.current.add(key);
       marks.setPinned(session.id, true, place);
     }
-  }, [allSessions, marks, placeOf]);
+  }, [allSessions, marks, placeOf, pinnedGroup]);
 
   // A pinned chat whose place is known is in the Pinned group at the top of the rail, not here.
-  const hoisted = (session: SessionMetaDto) => Boolean(marks && placeOf && marks.pinned.has(session.id) && marks.places?.has(session.id));
-  const sessions = placeOf ? allSessions.filter(session => !hoisted(session)) : allSessions;
+  const hoists = Boolean(placeOf) && !pinnedGroup;
+  const hoisted = (session: SessionMetaDto) => Boolean(marks?.pinned.has(session.id) && marks.places?.has(session.id));
+  const sessions = hoists ? allSessions.filter(session => !hoisted(session)) : allSessions;
 
   // The open chat, the parent of an open child and a chat at work stay listed whatever the view:
   // a window never loses its own chat, an archived one included.
   const keeps = (sessionId: string) => sessionId === currentSessionId
     || sessionId === children?.parentOfOpenChat || statusOf(sessionId) !== null;
-  const ordered = marks
-    ? applyRailView(sessions, view, { archived: marks.archived, pinned: marks.pinned, keep: keeps, searching, locale: i18n.language })
-    : sessions;
-  if (ordered.length === 0 && !hasMore) {
-    return empty ? <p className="px-2.5 py-1.5 text-body text-text-tertiary">{empty}</p> : null;
-  }
+  const viewed = (by: RailView) => (marks
+    ? applyRailView(sessions, by, { archived: marks.archived, pinned: marks.pinned, keep: keeps, searching, locale: i18n.language })
+    : sessions);
+  const ordered = viewed(view);
+  const listedIds = ordered.map(({ id }) => id).join('\n');
+  useEffect(() => { onListed?.(listedIds ? listedIds.split('\n') : []); }, [listedIds, onListed]);
+  // A list that has chats and shows none says where they are: "No chats yet" would not be true.
+  const whyEmpty = () => {
+    if (allSessions.length === 0) return null;
+    if (view.agent !== 'all' && viewed({ ...view, agent: 'all' }).length > 0) return t('rail.noneOfAgent');
+    if (searching) return null;
+    if (sessions.length === 0) return t('rail.allPinned');
+    return t(sessions.length < allSessions.length ? 'rail.restArchived' : 'rail.allArchived');
+  };
   const shown = ordered.filter((session, index) => (
     index < limit || marks?.pinned.has(session.id) || keeps(session.id)
   ));
+  const shownIds = shown.map(({ id }) => id);
+  // A row can also leave by itself with the keyboard on it: its chat was deleted, from its own menu
+  // or in another window. Read now, because once it has left nothing says where the focus was.
+  const list = useRef<HTMLUListElement>(null);
+  const drawn = useRef<readonly string[]>([]);
+  const focused = document.activeElement;
+  const focusedId = list.current?.contains(focused)
+    ? focused?.closest('li')?.querySelector<HTMLElement>('[data-rail-session]')?.dataset.railSession : undefined;
+  const wayOn = focusedId && drawn.current.includes(focusedId) && !shownIds.includes(focusedId)
+    ? wayOnFrom(focusedId, drawn.current) : null;
+  useLayoutEffect(() => {
+    drawn.current = shownIds;
+    if (wayOn && document.activeElement === document.body) wayOn();
+  });
+  // The order of the pins with the ones just archived still in it: neighbours archived one after
+  // the other find their turns again, whichever is taken back first.
+  const pinOrder = useRef<readonly string[]>([]);
+  if (ordered.length === 0 && !hasMore) {
+    return empty ? <p className="px-2.5 py-1.5 text-body text-text-tertiary">{whyEmpty() ?? empty}</p> : null;
+  }
   const canShowMore = ordered.length > shown.length || hasMore;
-  // An archived row leaves the list, and the button that was focused leaves with it: focus goes to
-  // the neighbour that stays, so the keyboard does not start again from the page.
-  const archive = (session: SessionMetaDto) => {
+  // A row whose own menu sends it away (archived, pinned, unpinned) takes the focused button with it.
+  const keepKeyboard = (session: SessionMetaDto) => {
+    window.setTimeout(wayOnFrom(session.id, shownIds), 0);
+  };
+  const archive = async (session: SessionMetaDto) => {
     if (!marks) return;
     const archiving = !marks.archived.has(session.id);
-    if (archiving && !keeps(session.id)) {
-      const at = shown.findIndex(row => row.id === session.id);
-      const neighbour = shown[at + 1] ?? shown[at - 1];
-      if (neighbour) {
-        window.setTimeout(() => {
-          document.querySelector<HTMLElement>(`[data-rail-session="${neighbour.id}"]`)?.focus();
-        }, 0);
-      }
-    }
-    marks.setArchived(session.id, archiving);
+    const wasPinned = marks.pinned.has(session.id);
+    const pins = [...marks.pinned];
+    if (pinOrder.current.filter((id) => marks.pinned.has(id)).join('\n') !== pins.join('\n')) pinOrder.current = pins;
+    const pinsBehind = pinOrder.current.slice(pinOrder.current.indexOf(session.id) + 1);
+    // Archiving unpins, so a row leaves the Pinned group even when its environment goes on listing it.
+    if (archiving && (pinnedGroup || !keeps(session.id))) keepKeyboard(session);
+    const kept = await marks.setArchived(session.id, archiving);
+    if (!archiving || !kept) return;
+    toast((shownToast) => (
+      <span className="flex items-center gap-2">
+        {t('rail.archived')}
+        <button
+          type="button"
+          className="rounded px-1.5 py-0.5 text-label font-medium text-text-link hover:bg-surface-hover"
+          onClick={() => {
+            toast.dismiss(shownToast.id);
+            void marks.setArchived(session.id, false).then((back) => {
+              if (!back) return;
+              // Archiving unpinned it: it goes back to its own turn among the pinned.
+              if (wasPinned) marks.setPinned(session.id, true, placeOf?.(session) ?? undefined, pinsBehind);
+              // The button that was pressed goes with its message; the row it brought back has the focus next.
+              window.setTimeout(() => rowOf(session.id)?.focus(), 0);
+            });
+          }}
+        >
+          {t('rail.undo')}
+        </button>
+      </span>
+    ), { duration: 5000 });
   };
   const showMore = () => {
     onLimitChange(limit + CHATS_MORE);
     if (hasMore && sessions.length < limit + CHATS_MORE) onLoadMore();
   };
 
-  return (
-    <ul className="flex flex-col gap-0.5">
+  const chats = (
+    <ul ref={list} className="flex flex-col gap-0.5">
       {shown.map((session) => {
         const row: ComponentProps<typeof RailSessionRow> = {
           session,
@@ -194,15 +272,17 @@ export function RailChatList(props: Props) {
           onDelete: () => onDelete(session),
           ...(marks ? {
             pinned: marks.pinned.has(session.id),
+            inPinnedGroup: pinnedGroup,
             unread: marks.isUnread(session.id, session.updatedAt),
             onTogglePin: () => {
               const next = !marks.pinned.has(session.id);
               const place = next ? placeOf?.(session) : null;
+              if (place || pinnedGroup) keepKeyboard(session);
               if (place) marks.setPinned(session.id, next, place);
               else marks.setPinned(session.id, next);
             },
             archived: marks.archived.has(session.id),
-            onToggleArchive: () => archive(session),
+            onToggleArchive: () => { void archive(session); },
           } : {}),
         };
         return children
@@ -232,4 +312,5 @@ export function RailChatList(props: Props) {
       )}
     </ul>
   );
+  return frame ? frame(chats) : chats;
 }

@@ -14,7 +14,7 @@ Open the **slash-command panel** (type `/` in the composer), go to the **Context
 
 ![The slash panel Context section showing Schedule a message](./assets/slash-item.png)
 
-The popover has two parts — a **Message** box and a **When** picker — plus the **Schedule** button.
+The popover has a **Message** box, a **Repeat** choice and a **When** picker, plus the **Schedule** button.
 
 *The create popover: Message, When, and Schedule.*
 
@@ -70,11 +70,11 @@ A reservation an older release made names no folder. It is sent once the app kno
 
 ## Managing your scheduled messages
 
-Once a session has at least one reservation, a **clock button** appears in the top bar with a **count badge** showing how many are pending. Click it to open the **Scheduled messages** panel.
+Once a session has at least one reservation, the user menu at the foot of the session rail has the row **This chat's scheduled messages**, with the time the next one goes out. Click it to open the panel. The command palette (`Ctrl+K`) opens it too, and so does the button at the top of the **Schedule a message** popover, which also says how many are waiting.
 
-*The Scheduled messages panel: each row shows a live "in N …", the exact send time, and Edit / Cancel.*
+*The panel of this chat's scheduled messages: each row shows a live "in N …", the exact send time, and Edit / Cancel.*
 
-![The Scheduled messages panel listing reservations with relative time, absolute time, and edit and cancel actions](./assets/panel.png)
+![The panel listing this chat's scheduled messages with relative time, absolute time, and edit and cancel actions](./assets/panel.png)
 
 Each row in the panel shows:
 
@@ -107,9 +107,9 @@ The create/edit popover is fully keyboard-operable:
 | **Cmd / Ctrl + Enter** | Submit (Schedule / Save) from anywhere in the popover. |
 | **Esc** | Close the popover. |
 
-A plain **Enter** inside the message box inserts a newline — the same behavior as the main composer — so you can write multi-line messages freely.
+A plain **Enter** inside the message box inserts a newline, so you can write multi-line messages freely.
 
 ## Notes
 
-- Reservations are **per session** — the clock button, the count badge, and the panel all reflect the session you're currently in.
+- Reservations are **per session** — the row in the user menu and the panel both reflect the session you're currently in.
 - Relative times ("in N …") are always shown from *now*; the absolute time is the fixed moment the message will actually be sent.

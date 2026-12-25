@@ -1,7 +1,6 @@
 import toast from 'react-hot-toast';
 import { getAdapter } from '@/adapters';
-import { openSettingsAt } from '@/utils/openSettingsAt';
-import { Route } from '@/router';
+import { openGuide } from '@/utils/openGuide';
 import { i18n } from '@/i18n';
 import { copyFrontendLogs } from '@/utils/copyFrontendLogs';
 import { StaticItem } from '../../types';
@@ -31,9 +30,9 @@ export const getSupportItems = (): StaticItem[] => [
   }),
   new StaticItem('help-docs', i18n.t('commandPalette:support.viewHelpDocs'), {
     disabled: false,
-    keywords: [enKeyword('commandPalette:support.viewHelpDocs')],
+    keywords: [enKeyword('commandPalette:support.viewHelpDocs'), 'help', 'yardım'],
     action: async () => {
-      await openSettingsAt(Route.SETTINGS_ABOUT);
+      openGuide();
     },
   }),
   new StaticItem('restart-plugin', i18n.t('commandPalette:support.restartPlugin'), {

@@ -1903,7 +1903,7 @@ async fn points_to_installing_the_harness_when_the_shell_cannot_find_it() {
         text.contains("could not be started (`fake-agent acp`): command not found"),
         "{text}"
     );
-    assert!(text.contains("Settings \u{2192} Model"), "{text}");
+    assert!(text.contains("Settings \u{203a} Agents & models"), "{text}");
     assert!(text.contains("npm install -g @opencode/cli"), "{text}");
 }
 

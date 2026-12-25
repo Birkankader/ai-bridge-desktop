@@ -20,9 +20,11 @@ const backend = createCatalogBackend(modules, loadCatalog);
 /**
  * Namespaces read outside React (`i18n.t('ns:key')` in toasts, notifications)
  * must be preloaded: i18next returns the bare key for a namespace that was never loaded. Page
- * namespaces load through useTranslation when the page renders.
+ * namespaces load through useTranslation when the page renders. `settings` and `shell` are here
+ * because other catalogs take the names of pages from them (`$t(settings:nav.model)`), which loads
+ * nothing: a window without the app shell (dictation, voice control) would show the key.
  */
-export const preloadedNamespaces: readonly string[] = ['common', 'commandPalette', 'notifications', 'aibridge'];
+export const preloadedNamespaces: readonly string[] = ['common', 'commandPalette', 'notifications', 'aibridge', 'settings', 'shell'];
 
 function initialLocale() {
   try { return toLocale(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)); }

@@ -69,6 +69,9 @@ describe('the Notes tab', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search notes' }), { target: { value: 'BUILDS' } });
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
 
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search notes' }), { target: { value: 'büılds' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+
     fireEvent.change(screen.getByRole('textbox', { name: 'New note' }), { target: { value: 'a new one' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.SAVE_NOTE, { workingDir: '/repo', text: 'a new one', source: { kind: 'user' } }));

@@ -48,11 +48,13 @@ export function useNativeProvider() {
     // a refetch still advances `dataUpdatedAt`.
     await settled();
   };
+  /** Adds a profile and answers its id: the file does not name it, but a new one is always the last. */
   const create = async (name: string, fromProfileId?: string) => {
     const profile = await send<NativeProviderFile>(MessageType.CREATE_NATIVE_PROFILE,
       fromProfileId ? { name, fromProfileId } : { name });
     client.setQueryData([MessageType.GET_NATIVE_PROVIDER], profile);
     await settled();
+    return profile.profiles[profile.profiles.length - 1]?.id;
   };
   const remove = async (profileId: string) => {
     const profile = await send<NativeProviderFile>(MessageType.DELETE_NATIVE_PROFILE, { profileId });

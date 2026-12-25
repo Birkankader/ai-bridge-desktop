@@ -14,8 +14,8 @@ an SDK or a protocol of OpenAI's that its own users could not run.
 ## Setting it up
 
 1. **Install the adapter.** Settings › Agents & models lists Codex when `codex-acp` is found: a location you entered,
-   the copy AI Bridge installed, or the `codex-acp` on your PATH. When it is not found, Codex waits under **Other
-   agents**; **Show setup** › **Install** puts `@agentclientprotocol/codex-acp` into `~/.ai-bridge/harnesses/codex`
+   the copy AI Bridge installed, or the `codex-acp` on your PATH. When it is not found, Codex waits under **Set up
+   another agent**; **Show setup** › **Install** puts `@agentclientprotocol/codex-acp` into `~/.ai-bridge/harnesses/codex`
    (it needs Node.js). You can also install it yourself with `npm install -g @agentclientprotocol/codex-acp`, or enter
    where your `codex-acp` is in the location field.
 2. **Sign in to Codex** in a terminal with `codex login`, or set `CODEX_API_KEY` or `OPENAI_API_KEY`. The adapter uses
@@ -28,16 +28,16 @@ an SDK or a protocol of OpenAI's that its own users could not run.
 
 On its own Codex works in your project without asking (its **Auto review** mode). AI Bridge starts it in its
 **read-only** mode instead, so Codex asks before it edits a file and before a command needs more than reading, and your
-permission mode answers: the approval card in **Default**, edits allowed in **Accept edits**, everything allowed in
-**Bypass permissions**. This is what AI Bridge already does for OpenCode.
+permission mode answers: the approval card in **Ask before edits**, edits allowed in **Edit automatically**,
+everything allowed in **Bypass permissions**. This is what AI Bridge already does for OpenCode.
 
 If you set `INITIAL_AGENT_MODE` yourself (for example `agent-full-access`), AI Bridge leaves it as it is and Codex
 starts in your mode.
 
 ## What to keep in mind
 
-- **Rewind** and **Branch** are not offered on a Codex chat, as on the other ACP agents: the conversation and its edits
-  live in Codex's own session.
+- **Rewind code to here** and **Fork conversation from here** are not offered on a Codex chat, as on the other ACP
+  agents: the conversation and its edits live in Codex's own session.
 - A Codex chat is listed in the session rail with the tag **CX**, and deleting a project counts its Codex chats with the
   others.
 

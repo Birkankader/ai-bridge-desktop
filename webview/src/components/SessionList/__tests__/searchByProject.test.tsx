@@ -17,6 +17,7 @@ function session(id: string, title: string, sessionDir?: string): SessionMetaDto
   });
 }
 
+const mocks = vi.hoisted(() => ({ sessions: [] as unknown[] }));
 const SESSIONS = [
   session('11111111-aaaa-4000-8000-000000000001', 'fix the parser', ROOT),
   session('22222222-bbbb-4000-8000-000000000002', 'battery status', `${ROOT}/packages/battery`),
@@ -25,7 +26,7 @@ const SESSIONS = [
 
 vi.mock('@/contexts/SessionContext', () => ({
   useSessionContext: () => ({
-    sessions: SESSIONS,
+    sessions: mocks.sessions,
     currentSessionId: null,
     deleteSession: vi.fn(),
     renameSession: vi.fn(),
@@ -43,7 +44,10 @@ function search(query: string) {
 }
 
 describe('useSessionList — searching by project', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.sessions = SESSIONS;
+  });
 
   it('matches a partial project name', () => {
     expect(search('batt')).toEqual(['battery status']);
@@ -76,6 +80,29 @@ describe('useSessionList — searching by project', () => {
     const { result } = renderHook(() => useSessionList());
     act(() => result.current.setSearchQuery('parser'));
     expect(result.current.filteredSessions).toHaveLength(1);
+  });
+
+  it('finds a title in whichever letters it was typed', () => {
+    mocks.sessions = [session('a', 'İzin akışını düzelt', ROOT), session('b', 'IŞIK ayarı', ROOT), session('c', 'Parser', ROOT)];
+    expect(search('izin')).toEqual(['İzin akışını düzelt']);
+    expect(search('IZIN AKISI')).toEqual(['İzin akışını düzelt']);
+    expect(search('ışık')).toEqual(['IŞIK ayarı']);
+  });
+
+  it('finds none by a word of the folder all of them are in, and still by the part that differs', () => {
+    const home = 'D:\\Work\\Bridge';
+    mocks.sessions = [
+      session('a', 'fix the parser', home),
+      session('b', 'tune the page', `${home}\\webview\\src`),
+      session('c', 'a bridge between two parts', `${home}\\core`),
+      session('d', 'not known where'),
+    ];
+    expect(search('bridge')).toEqual(['a bridge between two parts']);
+    expect(search('work')).toEqual([]);
+    expect(search('webview')).toEqual(['tune the page']);
+    // A step is told by either slash.
+    expect(search('webview/src')).toEqual(['tune the page']);
+    expect(search('webview\\src')).toEqual(['tune the page']);
   });
 
   it('returns everything for an empty query', () => {

@@ -166,6 +166,28 @@ describe('starting a chat from an issue', () => {
     expect(pending.set).not.toHaveBeenCalled();
   });
 
+  it('opens no chat once it was closed, whichever of the two it was waiting for', async () => {
+    for (const waitsFor of [MessageType.START_JIRA_ISSUE_WORK, MessageType.WRITE_JIRA_ISSUE_PROMPT]) {
+      let answer: (value: unknown) => void = () => {};
+      send.mockReset();
+      send.mockImplementation((type: string) => (
+        type === waitsFor ? new Promise(resolve => { answer = resolve; }) : Promise.resolve(issueAnswers(type))
+      ));
+      const { unmount } = renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={vi.fn()} />);
+      await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
+      fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+      await waitFor(() => expect(send).toHaveBeenCalledWith(waitsFor, expect.anything(), expect.anything()));
+      unmount();
+      answer(issueAnswers(waitsFor));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(pending.set).not.toHaveBeenCalled();
+      // Closed while the folder was put on the branch: the model is not asked to write either.
+      if (waitsFor === MessageType.START_JIRA_ISSUE_WORK) {
+        expect(send.mock.calls.some(([type]) => type === MessageType.WRITE_JIRA_ISSUE_PROMPT)).toBe(false);
+      }
+    }
+  });
+
   const issueAnswers = (type: string) => {
     if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: {} }, branch: 'feature/PRJ-1', work: null };
     if (type === MessageType.START_JIRA_ISSUE_WORK) return started;
@@ -203,7 +225,7 @@ describe('starting a chat from an issue', () => {
     send.mockImplementation(async (type: string) => issueAnswers(type));
     renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
-    fireEvent.click(screen.getByRole('button', { name: 'New environment with several folders' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New environment with several folders…' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create the environment' }));
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project or environment' })).toHaveTextContent('Made here · 2 folders'));
     expect(screen.getByRole('checkbox', { name: /web/ })).toBeChecked();
@@ -482,7 +504,7 @@ describe('reviewing a pull request', () => {
     let menu = await screen.findByRole('menu', { name: 'Review options' });
     // The default reviewers are chosen; a team with no agent on cannot be picked.
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^The app's reviewers/ }).getAttribute('aria-checked')).toBe('true');
-    await waitFor(() => expect(within(menu).getByRole('menuitemcheckbox', { name: /^Backend/ }).textContent).toContain('2 agents'));
+    await waitFor(() => expect(within(menu).getByRole('menuitemcheckbox', { name: /^Backend/ }).textContent).toContain('2 subagents'));
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^Nobody/ })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /^Backend/ }));
     expect(document.querySelector('[data-review-chosen-team="t-1"]')?.textContent).toBe('Reviewed by the team Backend');
@@ -498,9 +520,9 @@ describe('reviewing a pull request', () => {
     });
     expect(await screen.findByText('The team read it.')).toBeTruthy();
     const mark = document.querySelector<HTMLElement>('.board-findings-source')!;
-    expect(mark.textContent).toMatch(/^Team, 2 agents/);
+    expect(mark.textContent).toMatch(/^Team, 2 subagents/);
     expect(mark.getAttribute('title')).toBe(
-      'Reviewed by the team Backend: its agents code-reviewer, debugger read the branch in a read-only checkout, each as its own instructions say. '
+      'Reviewed by the team Backend: its subagents code-reviewer, debugger read the branch in a read-only checkout, each as its own instructions say. '
       + 'An auditor checked their findings against the code and merged them into this review. Left out because they are off or missing: gone-agent.',
     );
 

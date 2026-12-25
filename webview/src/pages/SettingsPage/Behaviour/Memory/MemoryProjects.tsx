@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRightIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { MessageType, type NativeMemoryHealth, type NativeMemoryProject, type NativeProjectMemoryEntry } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { AddEntryForm } from './AddEntryForm';
-import { FOCUS, heading, iconButton, inlineText, keyChip, shortDate, type RunMemory } from './shared';
+import { heading, iconButton, inlineText, keyChip, shortDate, type RunMemory } from './shared';
 import { Button } from '@/components/Button';
+import { ItemFold } from '../../common';
 
 interface EntryProps {
   entry: NativeProjectMemoryEntry;
   busy: boolean;
   run: RunMemory;
+  onDelete: () => void;
 }
 
 const HEALTH_BADGE = 'shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-state-warning-fg';
@@ -33,7 +35,7 @@ export function needsLook(entry: NativeProjectMemoryEntry): boolean {
   return (entry.health?.length ?? 0) > 0;
 }
 
-function ProjectEntryRow({ entry, busy, run }: EntryProps) {
+function ProjectEntryRow({ entry, busy, run, onDelete }: EntryProps) {
   const { t, i18n } = useTranslation('settings');
   const [summary, setSummary] = useState(entry.summary);
   const date = shortDate(entry.updatedAt ?? entry.createdAt, i18n?.language);
@@ -69,10 +71,11 @@ function ProjectEntryRow({ entry, busy, run }: EntryProps) {
         )}
         <button
           type="button"
+          data-memory-project-delete
           disabled={busy}
           aria-label={`${t('memory.delete')}: ${entry.key}`}
           title={t('memory.delete')}
-          onClick={() => { void run(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: entry.key, folder: entry.folder }); }}
+          onClick={onDelete}
           className={`ms-auto ${iconButton}`}
         >
           <TrashIcon aria-hidden className="h-4 w-4" />
@@ -118,7 +121,6 @@ interface GroupProps {
 function ProjectGroup({ project, busy, revision, run }: GroupProps) {
   const { t } = useTranslation('settings');
   const { confirm, confirmDialog } = useConfirmDialog();
-  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   // Only the entries Settings points something out about, while asked for.
   const [onlyMarked, setOnlyMarked] = useState(false);
@@ -126,13 +128,25 @@ function ProjectGroup({ project, busy, revision, run }: GroupProps) {
   const shown = onlyMarked && marked > 0 ? project.entries.filter(needsLook) : project.entries;
   const addRef = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
-  const bodyId = `memory-project-${project.id}`;
 
   // The form is gone once it closes; focus goes back to the button that opened it.
   useEffect(() => {
     if (wasAdding.current && !adding) addRef.current?.focus();
     wasAdding.current = adding;
   }, [adding]);
+
+  // What was deleted took its button along: as in the list above, focus goes to the one of the entry
+  // now at this index, or to the add button.
+  const list = useRef<HTMLUListElement>(null);
+  const refocus = useRef<number | 'add' | null>(null);
+  useEffect(() => {
+    const at = refocus.current;
+    if (busy || at === null) return;
+    refocus.current = null;
+    const left = list.current?.querySelectorAll<HTMLElement>('[data-memory-project-delete]') ?? [];
+    const next = at === 'add' ? undefined : left[Math.min(at, left.length - 1)];
+    (next ?? addRef.current)?.focus();
+  }, [busy]);
 
   const deleteArchive = async () => {
     const confirmed = await confirm({
@@ -141,89 +155,85 @@ function ProjectGroup({ project, busy, revision, run }: GroupProps) {
       confirmLabel: t('memory.deleteArchive'),
       variant: 'danger',
     });
-    if (confirmed) await run(MessageType.DELETE_NATIVE_MEMORY_ARCHIVE, { folder: project.id });
+    if (!confirmed) return;
+    refocus.current = 'add';
+    await run(MessageType.DELETE_NATIVE_MEMORY_ARCHIVE, { folder: project.id });
   };
 
   return (
     <li data-memory-project={project.id} className="py-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={() => setOpen(value => !value)}
-        className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-2 text-start transition-colors hover:bg-surface-hover ${FOCUS}`}
-      >
-        <ChevronRightIcon aria-hidden className={`h-4 w-4 shrink-0 text-text-tertiary transition-transform ${open ? 'rotate-90' : 'rtl:rotate-180'}`} />
+      <ItemFold summary={<>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm text-text-primary"><bdi>{project.name}</bdi></span>
           {project.paths[0] && <span dir="ltr" title={project.paths.join('\n')} className="block truncate text-start text-xs text-text-tertiary">{project.paths[0]}</span>}
         </span>
         <span className="shrink-0 text-xs text-text-tertiary">{t('memory.projectCount', { count: project.entries.length })}</span>
-      </button>
-      {open && (
-        <div id={bodyId} className="pb-3 ps-6">
-          {marked > 0 && (
-            <div className="mb-1 flex justify-end">
-              <Button
-                variant="quiet"
-                size="sm"
-                data-memory-needs-look
-                aria-pressed={onlyMarked}
-                onClick={() => setOnlyMarked(value => !value)}
-              >
-                {onlyMarked ? t('memory.showAll') : t('memory.needsLook', { count: marked })}
-              </Button>
-            </div>
-          )}
-          {shown.length > 0 && (
-            <ul className="m-0 list-none divide-y divide-border-subtle p-0">
-              {shown.map(entry => (
-                <ProjectEntryRow
-                  key={`${entry.folder}:${entry.key}:${entry.updatedAt ?? ''}:${revision}`}
-                  entry={entry}
-                  busy={busy}
-                  run={run}
-                />
+      </>}>
+        {marked > 0 && (
+          <div className="mb-1 flex justify-end">
+            <Button
+              variant="quiet"
+              size="sm"
+              data-memory-needs-look
+              aria-pressed={onlyMarked}
+              onClick={() => setOnlyMarked(value => !value)}
+            >
+              {onlyMarked ? t('memory.showAll') : t('memory.needsLook', { count: marked })}
+            </Button>
+          </div>
+        )}
+        {shown.length > 0 && (
+          <ul ref={list} className="m-0 list-none divide-y divide-border-subtle p-0">
+            {shown.map((entry, index) => (
+              <ProjectEntryRow
+                key={`${entry.folder}:${entry.key}:${entry.updatedAt ?? ''}:${revision}`}
+                entry={entry}
+                busy={busy}
+                run={run}
+                onDelete={() => {
+                  refocus.current = index;
+                  void run(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: entry.key, folder: entry.folder });
+                }}
+              />
+            ))}
+          </ul>
+        )}
+        {project.problems.length > 0 && (
+          <div data-memory-problems className="mt-2 rounded-lg bg-surface-hover px-3 py-2 text-xs text-state-warning-fg">
+            <p className="m-0">{t('memory.problems')}</p>
+            <ul className="m-0 mt-1 list-none space-y-0.5 p-0">
+              {project.problems.map(problem => (
+                <li key={problem.file} className="break-words">
+                  <span dir="ltr" className="font-mono">{problem.file}</span>: {problem.reason}
+                </li>
               ))}
             </ul>
-          )}
-          {project.problems.length > 0 && (
-            <div data-memory-problems className="mt-2 rounded-lg bg-surface-hover px-3 py-2 text-xs text-state-warning-fg">
-              <p className="m-0">{t('memory.problems')}</p>
-              <ul className="m-0 mt-1 list-none space-y-0.5 p-0">
-                {project.problems.map(problem => (
-                  <li key={problem.file} className="break-words">
-                    <span dir="ltr" className="font-mono">{problem.file}</span>: {problem.reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
-              {project.archived > 0 && <>
-                <span>{t('memory.archived', { count: project.archived })}</span>
-                <Button variant="quiet" disabled={busy} onClick={() => void deleteArchive()}>
-                  {t('memory.deleteArchive')}
-                </Button>
-              </>}
-            </p>
-            {!adding && (
-              <Button variant="line" ref={addRef} disabled={busy} onClick={() => setAdding(true)}>
-                <PlusIcon aria-hidden className="h-4 w-4" />
-                {t('memory.addRule')}
-              </Button>
-            )}
           </div>
-          {adding && (
-            <AddEntryForm
-              busy={busy}
-              onAdd={(key, text) => run(MessageType.CREATE_NATIVE_MEMORY_ENTRY, { key, text, folder: project.id, type: 'rule' })}
-              onClose={() => setAdding(false)}
-            />
+        )}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
+            {project.archived > 0 && <>
+              <span>{t('memory.archived', { count: project.archived })}</span>
+              <Button variant="quiet" disabled={busy} onClick={() => void deleteArchive()}>
+                {t('memory.deleteArchive')}
+              </Button>
+            </>}
+          </p>
+          {!adding && (
+            <Button variant="line" ref={addRef} disabled={busy} onClick={() => setAdding(true)}>
+              <PlusIcon aria-hidden className="h-4 w-4" />
+              {t('memory.addRule')}
+            </Button>
           )}
         </div>
-      )}
+        {adding && (
+          <AddEntryForm
+            busy={busy}
+            onAdd={(key, text) => run(MessageType.CREATE_NATIVE_MEMORY_ENTRY, { key, text, folder: project.id, type: 'rule' })}
+            onClose={() => setAdding(false)}
+          />
+        )}
+      </ItemFold>
       {confirmDialog}
     </li>
   );
@@ -243,7 +253,7 @@ interface Props {
 export function MemoryProjects({ projects, busy, revision, run }: Props) {
   const { t } = useTranslation('settings');
   return (
-    <section data-memory-projects aria-label={t('memory.projectsTitle')} className="mt-6">
+    <section data-memory-projects aria-label={t('memory.projectsTitle')}>
       <h3 className={heading}>{t('memory.projectsTitle')}</h3>
       <p className="m-0 mt-0.5 text-xs text-text-tertiary">{t('memory.projectsDescription')}</p>
       {projects.length === 0

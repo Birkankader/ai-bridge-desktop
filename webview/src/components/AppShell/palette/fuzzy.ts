@@ -1,11 +1,4 @@
-/** Case and accents do not count, and a Turkish keyboard's dotless ı finds an English i. */
-function fold(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/ı/g, 'i');
-}
+import { foldText, searchItems, type SearchResult } from '@/utils/textSearch';
 
 const isWordStart = (text: string, index: number) => index === 0 || !/[\p{L}\p{N}]/u.test(text[index - 1]);
 
@@ -33,9 +26,9 @@ function scoreWord(word: string, text: string): number | null {
 
 /** Higher is better; null is no match. Each space-separated word of [query] has to fit. */
 export function fuzzyScore(query: string, text: string): number | null {
-  const haystack = fold(text);
+  const haystack = foldText(text);
   let total = 0;
-  for (const word of fold(query).split(/\s+/).filter(Boolean)) {
+  for (const word of foldText(query).split(/\s+/).filter(Boolean)) {
     const score = scoreWord(word, haystack);
     if (score === null) return null;
     total += score;
@@ -45,22 +38,35 @@ export function fuzzyScore(query: string, text: string): number | null {
 
 export interface Searchable {
   label: string;
+  /** Its name in the app's other languages, as a guide or a habit has it. */
+  otherNames?: string[];
   /** Words that find this item but are not shown. */
   keywords?: string;
+  /** What it says of itself and where it is: finds the item after a name or a keyword. */
+  description?: string;
   /** Left out until the query asks for it. */
   searchOnly?: boolean;
 }
 
-/** The items for [query], best first and otherwise in their own order. An empty query lists all but the search-only. */
-export function filterPalette<T extends Searchable>(items: readonly T[], query: string): T[] {
-  if (!query.trim()) return items.filter(item => !item.searchOnly);
-  const scored: Array<{ item: T; score: number; index: number }> = [];
-  items.forEach((item, index) => {
-    const label = fuzzyScore(query, item.label);
-    const keywords = item.keywords ? fuzzyScore(query, item.keywords) : null;
-    // A keyword finds the item but never beats a label that says it.
-    const score = label ?? (keywords === null ? null : keywords - 500);
-    if (score !== null) scored.push({ item, score, index });
-  });
-  return scored.sort((a, b) => b.score - a.score || a.index - b.index).map(({ item }) => item);
+/**
+ * The items for [query], best first and otherwise in their own order. An empty query lists all but
+ * the search-only. Whole words first, as every search of the app reads them, and the nearest rows when
+ * none has them all; only when nothing is near either, the letters of a name in order ("nwin"), the
+ * rows listed without a query first. Never the letters of a description, where any few are in order
+ * somewhere.
+ */
+export function filterPalette<T extends Searchable>(items: readonly T[], query: string): SearchResult<T> {
+  if (!query.trim()) return { items: items.filter(item => !item.searchOnly), close: false };
+  const found = searchItems(items, query, item => ({
+    label: [item.label, ...(item.otherNames ?? [])],
+    keywords: item.keywords,
+    rest: item.description,
+  }));
+  if (found.items.length > 0) return found;
+  const scattered = items
+    .map((item, index) => ({ item, index, score: fuzzyScore(query, item.label) }))
+    .filter((each): each is { item: T; index: number; score: number } => each.score !== null)
+    .sort((a, b) => Number(a.item.searchOnly ?? false) - Number(b.item.searchOnly ?? false) || b.score - a.score || a.index - b.index)
+    .map(({ item }) => item);
+  return scattered.length > 0 ? { items: scattered, close: false } : found;
 }

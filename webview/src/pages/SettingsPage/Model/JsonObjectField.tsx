@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
 interface JsonObjectFieldProps {
@@ -11,12 +11,12 @@ interface JsonObjectFieldProps {
 }
 
 /**
- * One JSON object of the active profile, as plain text. Saved on blur; empty clears it. Only "is it
+ * One JSON object of the profile, as plain text. Saved on blur; empty clears it. Only "is it
  * an object" is checked here: what the object may hold is the core's rule, and its reason is shown.
  */
 export function JsonObjectField({ field, label, placeholder }: JsonObjectFieldProps) {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const stored = data?.[field] ? JSON.stringify(data[field], null, 2) : '';
   const [draft, setDraft] = useState('');

@@ -8,11 +8,12 @@ const bridge = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => bridge }));
 
-const confirmAnswer = vi.hoisted(() => ({ value: true, asked: 0 }));
+const confirmAnswer = vi.hoisted(() => ({ value: true, asked: 0, title: '' }));
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
   useConfirmDialog: () => ({
-    confirm: async () => {
+    confirm: async ({ title }: { title: string }) => {
       confirmAnswer.asked++;
+      confirmAnswer.title = title;
       return confirmAnswer.value;
     },
     confirmDialog: null,
@@ -46,9 +47,11 @@ function answerWith(view: unknown) {
 }
 
 async function renderDialog() {
+  let rendered!: ReturnType<typeof render>;
   await act(async () => {
-    render(<RemoteAccessDialog onClose={() => {}} />);
+    rendered = render(<RemoteAccessDialog onClose={() => {}} />);
   });
+  return rendered;
 }
 
 beforeEach(() => {
@@ -78,7 +81,7 @@ describe('RemoteAccessDialog', () => {
     expect(note).toMatch(/running commands on this computer/);
     expect(note).toMatch(/not encrypted/);
     expect(note).toMatch(/Tailscale/);
-    expect(screen.getByRole('switch', { name: 'Listen for other devices' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('switch', { name: 'Let other devices connect' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('turning it on at the computer’s own address asks nothing further', async () => {
@@ -93,6 +96,26 @@ describe('RemoteAccessDialog', () => {
     expect(screen.getByText('http://127.0.0.1:47830')).toBeTruthy();
   });
 
+  it('says when the address opens only on this computer, and what to choose for a phone', async () => {
+    const note = /opens only on this computer.*local network or Tailscale address/;
+    answerWith(ON);
+    const { unmount } = await renderDialog();
+    expect(screen.getByText(note)).toBeTruthy();
+    unmount();
+
+    // Reached through a name, as with `tailscale serve`: the computer's own address is right there.
+    answerWith({ ...ON, hostName: 'my-computer.tailnet.example.com' });
+    const named = await renderDialog();
+    expect(screen.getByText('http://my-computer.tailnet.example.com')).toBeTruthy();
+    expect(screen.queryByText(note)).toBeNull();
+    named.unmount();
+
+    answerWith({ ...ON, address: '192.168.1.5', listening: '192.168.1.5:47830' });
+    await renderDialog();
+    expect(screen.getByText('http://192.168.1.5:47830')).toBeTruthy();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it('a network address takes a second yes, and a no changes nothing', async () => {
     answerWith(ON);
     await renderDialog();
@@ -100,6 +123,7 @@ describe('RemoteAccessDialog', () => {
     chooseValue(screen.getByRole('combobox'), '192.168.1.5');
     await act(async () => {});
     expect(confirmAnswer.asked).toBe(1);
+    expect(confirmAnswer.title).toBe('Let devices connect at 192.168.1.5?');
     expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_REMOTE_ACCESS, expect.anything());
 
     confirmAnswer.value = true;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@/hooks/useProjectsList';
 import type { Workspace } from '@/workspaces/types';
-import { buildEnvironments, environmentHref, environmentMatches, environmentNameHints, findCurrentEnvironment, type Environment } from '../environments';
+import { buildEnvironments, environmentHref, environmentIsNamed, environmentMatches, environmentNameHints, findCurrentEnvironment, type Environment } from '../environments';
 import { environmentInitials } from '../RailEnvironment';
 
 const project = (name: string, lastModified: string): Project => ({
@@ -91,6 +91,17 @@ describe('environmentHref and environmentMatches', () => {
     expect(environmentMatches(several, 'two')).toBe(true);
     expect(environmentMatches(several, '/work/B')).toBe(true);
     expect(environmentMatches(several, 'nothing')).toBe(false);
+    expect(environmentMatches({ ...several, name: 'Işık İzleme' }, 'isik izleme')).toBe(true);
+  });
+
+  it('is named by its name, the name of a folder or a path to one, and by no word of the path above them', () => {
+    const [several] = build({ workspaces: [workspace()] });
+    expect(environmentIsNamed(several, several.name.toUpperCase())).toBe(true);
+    expect(environmentIsNamed(several, 'b')).toBe(true);
+    expect(environmentIsNamed(several, '\\work\\B')).toBe(true);
+    expect(environmentIsNamed(several, 'work')).toBe(false);
+    expect(environmentMatches(several, 'work')).toBe(true);
+    expect(environmentIsNamed(several, ' ')).toBe(false);
   });
 });
 

@@ -417,7 +417,7 @@ async fn native_compaction_queued_cancel_is_idempotent_and_releases_gate_update_
         .services
         .native
         .checkpoints
-        .reserve_delete("other", &roots(&cwd))
+        .reserve_apply("other", &roots(&cwd))
         .is_err());
     rig.services
         .native
@@ -436,13 +436,13 @@ async fn native_compaction_queued_cancel_is_idempotent_and_releases_gate_update_
         .compaction
         .cancel(&rig.services.native, &cwd, session, "wrong-id")
         .is_err());
-    let _delete = rig
+    let alone = rig
         .services
         .native
         .checkpoints
-        .reserve_delete("other", &roots(&cwd))
+        .reserve_apply("other", &roots(&cwd))
         .unwrap();
-    drop(_delete);
+    drop(alone);
     rig.services
         .tasks
         .limiter()

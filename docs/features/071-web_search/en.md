@@ -71,7 +71,7 @@ Plan mode offers the search too, after the same approval. Delegated child tasks 
 
 ## Settings
 
-Settings › Tools › **Web search**:
+Settings › Tools & MCP servers › **Web search**:
 
 - **Provider**: Automatic (no key; the free tiers of Parallel, Exa, TinyFish, Firecrawl and Tavily in
   turn), Serper (Google results, with a key; without one the fallback provider is used, or Automatic
@@ -107,10 +107,10 @@ version does not know, means Off with a notice, and is not rewritten until you c
 
 ## Errors you may see
 
-- **Exa has reached its free limit. Automatic in Settings › Tools › Web search asks other free
+- **Exa has reached its free limit. Automatic in Settings › Tools & MCP servers › Web search asks other free
   services when one fails.** One free service was chosen alone and has no more searches for your
   network at the moment.
-- **SearXNG needs its address in Settings › Tools › Web search.** SearXNG was chosen without one.
+- **SearXNG needs its address in Settings › Tools & MCP servers › Web search.** SearXNG was chosen without one.
 - **X is rate limited (HTTP 429).**, **X refused the request (HTTP 401).**, **X has no credits left
   (HTTP 402).**, **X failed (HTTP n).** The service is named, and a refusal ends in **check its key**
   only when a key was sent.

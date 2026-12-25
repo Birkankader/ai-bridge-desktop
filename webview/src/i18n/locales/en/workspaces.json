@@ -1,5 +1,4 @@
 {
-  "newWorkspace": "New workspace",
   "dialog": {
     "createTitle": "New environment",
     "editTitle": "Edit environment",
@@ -12,7 +11,7 @@
     "main": "Main project",
     "chooseMain": "Choose the main project",
     "changeMain": "Change",
-    "removeProject": "Remove {{project}} from the workspace",
+    "removeProject": "Remove {{project}} from the environment",
     "addProject": "Add a project",
     "addProjectHint": "pick a known project or a folder",
     "knownProjects": "Known projects",
@@ -20,33 +19,33 @@
     "pickFolder": "Choose a folder…",
     "rule": "Chats are saved in the main project, and commands run there by default. The main project can't change later; you can add and remove linked projects whenever you like.",
     "claudeMdTitle": "Also read the linked projects' CLAUDE.md files",
-    "claudeMdHint": "Each linked project's own instructions go to Claude too.",
+    "claudeMdHint": "Claude Code also gets each linked project's instructions. The built-in agent always reads them.",
     "summary_one": "{{count}} project",
     "summary_other": "{{count}} projects",
-    "needName": "Give the workspace a name.",
+    "needName": "Give the environment a name.",
     "needMain": "Choose the main project.",
     "needLinked": "Add at least one linked project.",
     "cancel": "Cancel",
-    "create": "Create workspace",
+    "create": "Create environment",
     "save": "Save changes",
     "delete": "Delete environment",
     "deleteConfirmTitle": "Delete “{{name}}”?",
     "deleteConfirmBody": "Its chats are listed under {{project}} again. Nothing on disk is deleted.",
     "deleteConfirm": "Delete",
     "deleteCancel": "Keep it",
-    "errorFallback": "The workspace could not be saved.",
-    "unsupported": "This version of the app can't manage workspaces yet."
+    "errorFallback": "The environment could not be saved.",
+    "unsupported": "This version of the app can't manage environments yet."
   },
   "list": {
-    "heading": "Workspaces",
-    "empty": "No workspaces yet. Create one to work on connected projects in a single chat.",
+    "heading": "Environments",
+    "empty": "Create an environment with several folders to work on connected projects in one chat.",
     "edit": "Edit",
-    "editLabel": "Edit workspace {{name}}",
+    "editLabel": "Edit environment {{name}}",
     "delete": "Delete",
-    "deleteLabel": "Delete workspace {{name}}"
+    "deleteLabel": "Delete environment {{name}}"
   },
   "header": {
-    "workspace": "Workspace"
+    "workspace": "Environment"
   },
   "permission": {
     "runsIn": "Runs in",
@@ -58,8 +57,8 @@
     "summaryProjects_other": "{{count}} files changed in {{projects}} projects"
   },
   "composer": {
-    "placeholder": "Ask {{agent}}. Use @ to pick files from any project in this workspace, / for commands…",
-    "queuePlaceholder": "Add a message to the queue. Use @ to pick files from any project in this workspace…"
+    "placeholder": "Ask {{agent}}. Use @ to pick files from any project in this environment, / for commands…",
+    "queuePlaceholder": "Add a message to the queue. Use @ to pick files from any project in this environment…"
   },
   "mention": {
     "inChat": "in this chat",
@@ -68,7 +67,7 @@
     "linking": "Linking…",
     "explain": "If you link {{project}}, it is added to this chat. The agent can read and edit its files too; the chat continues with the linked project from the next message.",
     "cli": "On the command line:",
-    "saveAsWorkspace": "Save as a workspace",
+    "saveAsWorkspace": "Save as an environment",
     "linkFailed": "Couldn't link the project: {{error}}",
     "linkUnavailable": "Linking isn't available right now."
   },
@@ -76,10 +75,10 @@
     "linkedProjectsClaudeOnly": "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone."
   },
   "review": {
-    "kickerProjects_one": "Changes in this session, in {{count}} project",
-    "kickerProjects_other": "Changes in this session, in {{count}} projects",
+    "kickerProjects_one": "Changes in this chat, in {{count}} project",
+    "kickerProjects_other": "Changes in this chat, in {{count}} projects",
     "group": "{{project}} files",
-    "groupOutside": "Outside the workspace",
+    "groupOutside": "Outside the environment",
     "git_one": "{{count}} change, not committed",
     "git_other": "{{count}} changes, not committed",
     "gitClean": "Nothing uncommitted"

@@ -4,7 +4,7 @@
 
 ## What's new
 
-You can now **view, add, edit, remove, enable, disable, and reconnect MCP servers directly from the GUI** — no terminal required. Type `/MCP Servers` in the slash-command palette (or click the **MCP Servers** item under Customize) to open the panel.
+You can now **view, add, edit, remove, enable, disable, and reconnect MCP servers directly from the GUI** — no terminal required. Type `/mcp` in the message box (or click **MCP servers** under **Customize** in the `/` panel) to open the list; it is also in **Settings › Tools & MCP servers**.
 
 ## Features
 

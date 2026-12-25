@@ -2,17 +2,18 @@
 
 The first part of the Jira and Bitbucket board: the app connects to your **Jira Data Center** and
 **Bitbucket Data Center** servers and knows which of your project folders are clones of a
-Bitbucket repository. The board itself (your open issues, starting a chat from an issue, opening
-and reviewing pull requests) comes in the next parts and uses these connections.
+Bitbucket repository. The board itself (**Jira & PRs** in the session rail: your open issues,
+starting a chat from an issue, opening and reviewing pull requests) comes in the next parts and uses
+these connections.
 
 ## Where
 
-**Settings › Integrations**, also from the command palette (Ctrl+K). The page has three boxes:
+**Settings › Jira, Bitbucket & Office**, also from the command palette (Ctrl+K). Each has a box:
 
 - **Jira**: the server's address and a personal access token.
-- **Bitbucket**: the same for Bitbucket.
-- **Repositories**: each project folder in the list, with the Bitbucket repository its git remotes
-  point at (`PROJECT/repo`), or that it is not a clone from this server.
+- **Bitbucket**: the same for Bitbucket, and whether AI Bridge reviews your open pull requests by itself.
+  With an address set, the box ends with the closed line **Projects with a clone**: open it to see which
+  of your project folders are clones from this server, and of which repository (`PROJECT/repo`).
 
 ## Connecting
 
@@ -24,8 +25,9 @@ and reviewing pull requests) comes in the next parts and uses these connections.
    - Jira: your profile › **Personal Access Tokens**.
    - Bitbucket: **Manage account › HTTP access tokens**. Read access to the repositories is enough
      for the test; opening pull requests and reviewing later needs write access.
-3. Click **Test connection**. It asks the server about itself and about the user the token belongs
-   to, and shows `Connected as <your name> · Jira <version>`. A failure says why in words: the
+3. Click **Test connection** beside the token. It saves a token you just pasted, then asks the
+   server about itself and about the user the token belongs to, and shows
+   `Connected as <your name> · Jira <version>`. A failure says why in words: the
    token was refused (401), it lacks a permission (403), there is no REST API at the address
    (404), the address leads to a sign-in page or a proxy, the certificate is not trusted, the host
    cannot be found, or the server does not answer.

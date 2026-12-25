@@ -12,6 +12,7 @@ import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import { ChatInputStateProvider } from '@/contexts/ChatInputStateContext';
 import { ChatInputFocusProvider } from '@/contexts/ChatInputFocusContext';
+import { resetIdentityStores } from '@/components/Identity';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { MessageType, type HarnessId } from '@/shared';
 import { SessionState } from '@/types';
@@ -37,7 +38,7 @@ const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model acc
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' }, sendMessage: vi.fn(),
-  noop: vi.fn(), mentionParams: [] as Array<Record<string, unknown>>, mentionActive: false,
+  noop: vi.fn(), submit: vi.fn(async () => true), mentionParams: [] as Array<Record<string, unknown>>, mentionActive: false,
   workspaces: null as null | Record<string, unknown>,
   provider: null as null | Record<string, unknown>,
   nativeModel: null as null | { profileId: string; imageInput: boolean },
@@ -55,6 +56,11 @@ const provider = (imageInput: boolean) => ({
   profiles: [{ id: 'on', imageInput }, { id: 'off', imageInput: false }],
 });
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, subscribe: mocks.subscribe, isConnected: true }) }));
+// The list of teams the window shares asks the bridge itself.
+vi.mock('@/api/bridge/Bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/bridge/Bridge')>()),
+  getBridge: () => ({ isConnected: true, request: mocks.send, subscribe: mocks.subscribe, onConnectionChange: () => () => {} }),
+}));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDir: () => ({ workingDirectory: '/work/ai-bridge' }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
   workingDirectory: '/work/ai-bridge',
@@ -66,7 +72,7 @@ vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
   inputMode: 'ask_before_edit', availableModes: ['ask_before_edit'], cycleInputMode: mocks.noop, setInputMode: mocks.noop,
 }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({
-  handleSubmit: mocks.noop, sendMessage: mocks.sendMessage, isStreaming: false, isBusy: false, stop: mocks.noop, error: null, prewarm: mocks.noop,
+  handleSubmit: mocks.submit, sendMessage: mocks.sendMessage, isStreaming: false, isBusy: false, stop: mocks.noop, error: null, prewarm: mocks.noop,
   reserveSessionId: () => 'reserved', nativeModel: mocks.nativeModel, nativeModelChoice: mocks.nativeModelChoice,
 }) }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => mocks.workspaces }));
@@ -96,7 +102,10 @@ vi.mock('../ContextWindowTag', () => ({ ContextWindowTag: () => null }));
 vi.mock('../ChatAgentMissingNotice', () => ({ ChatAgentMissingNotice: () => null }));
 vi.mock('../IdeSelectionTag', () => ({ IdeSelectionTag: () => null }));
 vi.mock('../ModelTag', () => ({ ModelTag: () => null }));
-vi.mock('@/pages/ChatPage/ModelSwitchOverlay', () => ({ ModelSwitchOverlay: () => null, SWITCH_MODEL_EVENT: 'switch-model' }));
+vi.mock('@/pages/ChatPage/ModelSwitchOverlay', () => ({
+  ModelSwitchOverlay: ({ onClose }: { onClose: () => void }) => <button type="button" autoFocus onClick={onClose}>Opus</button>,
+  SWITCH_MODEL_EVENT: 'switch-model',
+}));
 
 const projects = buildProjects(['/work/ai-bridge', '/work/site']);
 const workspace = { id: 'w1', name: 'AI Bridge and site', mainProject: '/work/ai-bridge', linkedProjects: ['/work/site'] };
@@ -125,6 +134,7 @@ const lastMention = () => mocks.mentionParams[mocks.mentionParams.length - 1];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetIdentityStores();
   mocks.session.id = 'session';
   mocks.mentionParams.length = 0;
   mocks.mentionActive = false;
@@ -158,6 +168,188 @@ describe('pasting into the composer', () => {
     mount('native');
     expect(paste('a short line')).toBe(true);
     expect(mocks.send).not.toHaveBeenCalledWith(MessageType.SAVE_PASTED_TEXT, expect.anything());
+  });
+});
+
+/** The box takes the keyboard itself a moment after it is drawn; what comes after that is the list's doing. */
+const mountAndSettle = async () => {
+  mount('native');
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+};
+const aMomentLater = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+/** A card that waits for an answer, with the control that takes its keyboard. */
+const waitingCard = () => {
+  const card = document.body.appendChild(document.createElement('div'));
+  card.innerHTML = '<button data-card-focus>Allow once</button>';
+  return { answer: card.querySelector('button')!, gone: () => card.remove() };
+};
+const messageBegun = async () => {
+  mocks.session.id = null;
+  setPendingComposerText('a message begun');
+  mount('native');
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('a message begun'));
+  return screen.getByRole('textbox');
+};
+
+describe('the list of permission modes over the composer', () => {
+  const chip = () => screen.getByRole('button', { name: 'Ask before edits' });
+  const modes = () => screen.queryByRole('group', { name: 'Modes' });
+  const opened = () => {
+    mount('native');
+    expect(chip()).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(chip());
+    expect(modes()!.contains(document.activeElement)).toBe(true);
+    return document.activeElement!;
+  };
+
+  it('takes the keyboard as it opens and gives it to the text box when a mode is chosen', () => {
+    fireEvent.click(opened());
+    expect(modes()).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('gives it back on Escape too', () => {
+    fireEvent.keyDown(opened(), { key: 'Escape' });
+    expect(modes()).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('leaves it with what was pressed outside the list', async () => {
+    await mountAndSettle();
+    fireEvent.click(chip());
+    expect(modes()!.contains(document.activeElement)).toBe(true);
+    const attach = screen.getByRole('button', { name: 'Attach file' });
+    fireEvent.mouseDown(attach);
+    attach.focus();
+    expect(modes()).toBeNull();
+    // Nor is it taken back a moment later.
+    await aMomentLater();
+    expect(attach).toHaveFocus();
+  });
+
+  it('gives it to a card that waits while nothing is written in the box', async () => {
+    const { answer, gone } = waitingCard();
+    try {
+      fireEvent.click(opened());
+      expect(modes()).toBeNull();
+      // From the text box the card's number keys and Enter would not reach it.
+      expect(answer).toHaveFocus();
+      // Nor would they once the user comes back to a window where nothing had the focus.
+      act(() => answer.blur());
+      fireEvent.focus(window);
+      expect(answer).toHaveFocus();
+      cleanup();
+
+      // A message begun goes on where it was.
+      const box = await messageBegun();
+      fireEvent.click(chip());
+      expect(modes()!.contains(document.activeElement)).toBe(true);
+      fireEvent.click(document.activeElement!);
+      expect(box).toHaveFocus();
+    } finally {
+      gone();
+    }
+  });
+
+  it('sends nothing for the Enter that is still held from choosing a mode', async () => {
+    const box = await messageBegun();
+    fireEvent.click(chip());
+    fireEvent.click(document.activeElement!);
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true });
+    await aMomentLater();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(box).toHaveTextContent('a message begun');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
+  });
+
+  it('brings up no on-screen keyboard on a touch screen', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      fireEvent.click(opened());
+      expect(screen.getByRole('textbox')).not.toHaveFocus();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("the built-in agent's list of models over the composer", () => {
+  const list = () => screen.queryByRole('dialog', { name: 'Model and reasoning effort' });
+  const opened = async () => {
+    mocks.provider = { activeProfileId: 'on', profiles: [{ id: 'on', name: 'Gateway', model: 'model-a', endpoint: 'https://gateway.example.com', hasApiKey: true, protocol: 'openai_chat_completions' }] };
+    mocks.send.mockImplementation(async (type: string) => (type === MessageType.GET_NATIVE_PROVIDER ? mocks.provider
+      : type === MessageType.GET_NATIVE_MODELS ? { models: ['model-a'] } : { status: 'ok' }));
+    await mountAndSettle();
+    act(() => { window.dispatchEvent(new Event('switch-model')); });
+    await waitFor(() => expect(list()?.contains(document.activeElement)).toBe(true));
+  };
+
+  it('gives the keyboard to the text box on Escape', async () => {
+    await opened();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(list()).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('leaves it with the button pressed outside the list', async () => {
+    await opened();
+    const attach = screen.getByRole('button', { name: 'Attach file' });
+    fireEvent.mouseDown(attach);
+    attach.focus();
+    expect(list()).toBeNull();
+    await aMomentLater();
+    expect(attach).toHaveFocus();
+  });
+
+  // xterm focuses itself in its own mousedown and prevents the default, so the browser moves nothing afterwards.
+  it('leaves it with a terminal, which takes it at the very press that closes the list', async () => {
+    await opened();
+    const terminal = document.body.appendChild(document.createElement('textarea'));
+    terminal.addEventListener('mousedown', event => { event.preventDefault(); terminal.focus(); });
+    try {
+      fireEvent.mouseDown(terminal);
+      expect(list()).toBeNull();
+      expect(terminal).toHaveFocus();
+    } finally {
+      terminal.remove();
+    }
+  });
+});
+
+describe('the other lists over the composer', () => {
+  it('have the keyboard while they are open, and hand it on as they close', async () => {
+    mocks.provider = provider(true);
+    await mountAndSettle();
+    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeEnabled());
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(screen.getByRole('button', { name: 'File' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('button', { name: 'Image' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Image' })).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('leave the keyboard to a card that came meanwhile, the attach menu and the models of Claude Code alike', async () => {
+    mount('claude');
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveFocus());
+    const { answer, gone } = waitingCard();
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+      expect(answer).not.toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(answer).toHaveFocus();
+
+      act(() => { window.dispatchEvent(new Event('switch-model')); });
+      expect(screen.getByRole('button', { name: 'Opus' })).toHaveFocus();
+      fireEvent.click(document.activeElement!);
+      expect(screen.queryByRole('button', { name: 'Opus' })).toBeNull();
+      expect(answer).toHaveFocus();
+    } finally {
+      gone();
+    }
   });
 });
 
@@ -289,12 +481,23 @@ describe('the team of a message', () => {
   // A pick waits for the composer of a new chat; a chat that exists is not one.
   beforeEach(() => { clearPendingTeam(); resetDraftAttachmentsForTests(); mocks.session.id = null; });
 
-  it('has a picker in a built-in chat and none in a chat on another agent', () => {
+  it('has a picker in a built-in chat and none in a chat on another agent', async () => {
+    answerTeams();
     mount('native');
-    expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
     cleanup();
     mount('claude');
+    await act(async () => {});
     expect(screen.queryByRole('button', { name: 'Choose a team' })).toBeNull();
+  });
+
+  it('has neither the picker nor the MCP prompts where there is no team and no prompt', async () => {
+    mount('native');
+    await act(async () => {});
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TEAM_TEMPLATES, {});
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_MCP_PROMPTS, {});
+    expect(screen.queryByRole('button', { name: 'Choose a team' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'MCP prompts' })).toBeNull();
   });
 
   it('takes the team a page picked before the chat mounted, once, and says what it will do', async () => {
@@ -347,7 +550,7 @@ describe('the team of a message', () => {
     answerTeams({ ...GIS, plan: undefined });
     setPendingTeam({ id: 't1', name: 'GIS review' });
     mount('native');
-    expect(await screen.findByText("The lead agent will use GIS review's agents if the work splits.")).toBeInTheDocument();
+    expect(await screen.findByText("The lead agent will use GIS review's subagents if the work splits.")).toBeInTheDocument();
   });
 
   it('says nothing for a picked team that no longer exists', async () => {
@@ -484,5 +687,28 @@ describe('the first message of a chat started from a Jira issue', () => {
     mount('native');
     await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Fix the empty-password crash on Android.'));
     expect(await screen.findByText('steps.txt')).toBeTruthy();
+  });
+});
+
+describe('the focus on arrival at a chat', () => {
+  it('comes to the composer, unless the list of its scheduled messages opened with the chat', () => {
+    vi.useFakeTimers();
+    const list = document.createElement('div');
+    list.tabIndex = -1;
+    list.dataset.escapeLayer = 'scheduled-messages';
+    document.body.append(list);
+    try {
+      mount('native');
+      list.focus();
+      act(() => { vi.advanceTimersByTime(100); });
+      expect(list).toHaveFocus();
+      list.blur();
+      moveToChat('another');
+      act(() => { vi.advanceTimersByTime(100); });
+      expect(screen.getByRole('textbox')).toHaveFocus();
+    } finally {
+      list.remove();
+      vi.useRealTimers();
+    }
   });
 });

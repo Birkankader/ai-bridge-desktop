@@ -1,6 +1,4 @@
-import { SettingRow } from '../common';
-import { SavedToggle } from '../common/SavedToggle';
-import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
+import { ScopedClaudeSwitch, SettingRow } from '../common';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
@@ -12,7 +10,6 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 export function RespectGitignoreRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings, updateSetting } = useClaudeSettings();
 
   return (
     <SettingRow
@@ -26,11 +23,7 @@ export function RespectGitignoreRow() {
         />
       }
     >
-      <SavedToggle
-        value={(scopeSettings.respectGitignore as boolean | undefined) ?? true}
-        onSave={(checked) => updateSetting('respectGitignore', checked)}
-        label={t('general.respectGitignore.label')}
-      />
+      <ScopedClaudeSwitch settingKey="respectGitignore" label={t('general.respectGitignore.label')} />
     </SettingRow>
   );
 }

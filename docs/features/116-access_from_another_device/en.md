@@ -6,7 +6,7 @@ It is off by default. With it off there is no socket and no port, and nothing ch
 
 ## Turning it on
 
-Settings › Devices & system › Access from another device. Turn on **Listen for other devices**. It listens on `127.0.0.1` until you pick another address; a network address asks you a second time. Emptying the port field keeps the port you had, since a paired device reaches the computer at it. Then open the address it shows on the other device, press **Create pairing code** on the computer and type the code there.
+Settings › Computer & remote access › Access from another device › **Manage**. Turn on **Let other devices connect**. It listens on `127.0.0.1` until you pick another address, and says that such an address opens only on this computer; a network address asks you a second time. Emptying the port field keeps the port you had, since a paired device reaches the computer at it. Then open the address it shows on the other device, press **Create pairing code** on the computer and type the code there.
 
 `0.0.0.0` and `::` are refused: you pick one address, not every network the computer is on. **Host name** is for opening the app under a name, such as a Tailscale name, instead of the address.
 

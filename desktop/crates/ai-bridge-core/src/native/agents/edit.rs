@@ -69,7 +69,7 @@ pub(crate) fn content(payload: &Value) -> Result<Content, String> {
     if description.is_empty() {
         return Err(field_error(
             "description",
-            "Say when to use this agent: the model reads it to choose one.",
+            "Say when to use this subagent: the model reads it to choose one.",
         ));
     }
     let instructions = frontmatter::normalized(&text("instructions")?);
@@ -101,7 +101,7 @@ pub(crate) fn content(payload: &Value) -> Result<Content, String> {
             if tools.len() > MAX_TOOLS {
                 return Err(field_error(
                     "tools",
-                    format!("An agent names at most {MAX_TOOLS} tools."),
+                    format!("A subagent names at most {MAX_TOOLS} tools."),
                 ));
             }
             Some(tools)
@@ -295,7 +295,7 @@ fn check(name: &str, text: &str, fields: Option<&Fields>) -> Result<AgentFile, S
         return Err(field_error(
             "instructions",
             format!(
-                "An agent file can be at most {} KiB; this one would be {} KiB.",
+                "A subagent file can be at most {} KiB; this one would be {} KiB.",
                 MAX_AGENT_FILE / 1024,
                 text.len().div_ceil(1024)
             ),
@@ -351,9 +351,9 @@ fn name_error(name: &str) -> Option<String> {
 fn read_raw(path: &Path) -> Result<(Vec<u8>, bool), String> {
     user_files::read_bounded_bytes(path, MAX_RAW).map_err(|reason| match reason.as_str() {
         "symlink" => {
-            "This agent's file is a link, which the app does not follow or write.".to_owned()
+            "This subagent's file is a link, which the app does not follow or write.".to_owned()
         }
-        _ => "This agent's file could not be read.".to_owned(),
+        _ => "This subagent's file could not be read.".to_owned(),
     })
 }
 
@@ -397,12 +397,12 @@ impl Agents {
             Some(Listed {
                 source: Source::App,
                 ..
-            }) => "This agent comes with the app and cannot be changed here. Customize makes your own copy under the same name.".to_owned(),
+            }) => "This subagent comes with the app and cannot be changed here. Customize makes your own copy under the same name.".to_owned(),
             Some(Listed {
                 source: Source::Plugin(plugin),
                 ..
-            }) => format!("This agent comes from the plugin {plugin} and cannot be changed here. Duplicate it to make your own."),
-            _ => "Unknown agent".to_owned(),
+            }) => format!("This subagent comes from the plugin {plugin} and cannot be changed here. Duplicate it to make your own."),
+            _ => "Unknown subagent".to_owned(),
         }
     }
 
@@ -413,7 +413,7 @@ impl Agents {
             .listed()
             .into_iter()
             .find(|file| file.name == name)
-            .ok_or("Unknown agent")?;
+            .ok_or("Unknown subagent")?;
         let enabled = file.problem.is_none()
             && self
                 .disabled()
@@ -501,7 +501,7 @@ impl Agents {
         if self.user_file_named(name).is_some() {
             return Err(field_error(
                 "name",
-                format!("You already have an agent named \"{name}\"."),
+                format!("You already have a subagent named \"{name}\"."),
             ));
         }
         let (text, fields) = match content {
@@ -511,7 +511,7 @@ impl Agents {
         check(name, &text, fields.as_ref())?;
         std::fs::create_dir_all(&self.dir)
             .and_then(|()| user_files::write_atomic(&self.user_path(name), text.as_bytes()))
-            .map_err(|_| "The agent file could not be saved.".to_owned())?;
+            .map_err(|_| "The subagent file could not be saved.".to_owned())?;
         self.saved(name, teams)
     }
 
@@ -537,7 +537,7 @@ impl Agents {
         let path = self.user_path(name);
         let (before, more) = read_raw(&path)?;
         if more || frontmatter::digest(&before) != base {
-            return Err(frontmatter::stale("agent's file"));
+            return Err(frontmatter::stale("subagent's file"));
         }
         let existing = String::from_utf8(before.clone()).ok();
         let (text, fields) = match content {
@@ -545,7 +545,7 @@ impl Agents {
             Content::Raw(text) => (text, None),
         };
         check(target, &text, fields.as_ref())?;
-        let failed = || "The agent file could not be saved.".to_owned();
+        let failed = || "The subagent file could not be saved.".to_owned();
         if target == name {
             user_files::write_atomic(&path, text.as_bytes()).map_err(|_| failed())?;
             let mut answer = self.saved(name, teams)?;
@@ -571,14 +571,14 @@ impl Agents {
         teams: &Teams,
     ) -> Result<Vec<Value>, String> {
         let failed =
-            |what: &str| format!("The agent could not be renamed ({what}); nothing changed.");
+            |what: &str| format!("The subagent could not be renamed ({what}); nothing changed.");
         let new_path = self.user_path(new);
         // A Windows folder holds `A.md` and `a.md` as one file: such a rename is a rename in place.
         let in_place = old.eq_ignore_ascii_case(new);
         if !in_place && self.user_file_named(new).is_some() {
             return Err(field_error(
                 "name",
-                format!("You already have an agent named \"{new}\"."),
+                format!("You already have a subagent named \"{new}\"."),
             ));
         }
         let undo_file = || {
@@ -660,19 +660,21 @@ impl Agents {
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         if name_problem(name) || self.user_file_named(name).as_deref() != Some(name) {
             return Err(match self.not_editable(name).as_str() {
-                "Unknown agent" => "Unknown agent".to_owned(),
-                _ => "Only your own agents can be deleted. Turn this one off instead.".to_owned(),
+                "Unknown subagent" => "Unknown subagent".to_owned(),
+                _ => {
+                    "Only your own subagents can be deleted. Turn this one off instead.".to_owned()
+                }
             });
         }
         let path = self.user_path(name);
         if let Some(base) = base {
             match read_raw(&path) {
                 Ok((bytes, false)) if frontmatter::digest(&bytes) == base => {}
-                _ => return Err(frontmatter::stale("agent's file")),
+                _ => return Err(frontmatter::stale("subagent's file")),
             }
         }
         std::fs::remove_file(&path)
-            .map_err(|_| "The agent file could not be deleted.".to_owned())?;
+            .map_err(|_| "The subagent file could not be deleted.".to_owned())?;
         Ok(json!({
             "agents": self.list(),
             "teams": teams.naming(name),
@@ -689,13 +691,13 @@ impl Agents {
             .unwrap_or_default()
             .to_owned();
         if name_problem(&name) {
-            return Err(format!("The file name \"{name}\" is not an agent name: 1 to 64 letters, digits, - and _. Rename the file and import it again."));
+            return Err(format!("The file name \"{name}\" is not a subagent name: 1 to 64 letters, digits, - and _. Rename the file and import it again."));
         }
         let text = match user_files::read_bounded(source, MAX_AGENT_FILE) {
             Ok((text, false)) => text,
             Ok((_, true)) => {
                 return Err(format!(
-                    "An agent file can be at most {} KiB.",
+                    "A subagent file can be at most {} KiB.",
                     MAX_AGENT_FILE / 1024
                 ))
             }

@@ -1,9 +1,7 @@
-import { SettingRow } from '../common';
-import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { useSettings } from '@/contexts/SettingsContext';
-import { useAutoOpenDiffEnabled } from '@/hooks/useAutoOpenDiffEnabled';
+import { ScopedSwitch, SettingRow } from '../common';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
+import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
 /**
  * Whether the review of a proposed edit opens on its own. First in its group,
@@ -13,16 +11,15 @@ import { useTranslation } from '@/i18n';
  */
 export function DiffAutoOpenRow() {
   const { t } = useTranslation('settings');
-  const { updateSetting } = useSettings();
-  const autoOpen = useAutoOpenDiffEnabled();
+  const isOverridden = useIsOverriddenByProject();
 
   return (
-    <SettingRow label={t('diffView.autoOpen.label')} description={t('diffView.autoOpen.description')}>
-      <ToggleSwitch
-        checked={autoOpen}
-        onChange={(checked) => updateSetting(SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION, checked)}
-        ariaLabel={t('diffView.autoOpen.label')}
-      />
+    <SettingRow
+      label={t('diffView.autoOpen.label')}
+      description={t('diffView.autoOpen.description')}
+      isOverridden={isOverridden(SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION)}
+    >
+      <ScopedSwitch settingKey={SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION} label={t('diffView.autoOpen.label')} />
     </SettingRow>
   );
 }

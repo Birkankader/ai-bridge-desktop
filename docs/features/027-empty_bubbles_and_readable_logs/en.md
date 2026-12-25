@@ -64,8 +64,8 @@ lost for anyone actually writing formulas.
 
 ## Also fixed (2): copied logs were missing the part that mattered
 
-**"Copy plugin front log"** (search `copy` in the command panel) exists so you can
-hand over a log when reporting a bug. It kept the last 5,000 lines — which sounds
+**"Copy plugin front log"** (search `copy` in the `/` panel; today it is **Copy UI log**)
+exists so you can hand over a log when reporting a bug. It kept the last 5,000 lines — which sounds
 generous, but a line is written per token while a reply streams, so in practice it
 held about **80 seconds**.
 

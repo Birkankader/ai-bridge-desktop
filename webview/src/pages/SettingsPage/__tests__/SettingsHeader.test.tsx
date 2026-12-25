@@ -9,7 +9,12 @@ vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }
 vi.mock('@/components/AppShell/AppShellContext', () => ({
   useAppShellOrNull: () => ({ railVisible: false, narrow: false, toggleRail: vi.fn(), railId: 'rail' }),
 }));
-vi.mock('../SettingsSearch', () => ({ useSettingsSearch: () => ({ query: '', target: null }) }));
+vi.mock('../SettingsSearch', () => ({
+  SETTINGS_PAGE_ID: 'settings-page',
+  SETTINGS_RESULTS_ID: 'settings-results',
+  focusSettingsContent: vi.fn(),
+  useSettingsQuery: () => ({ query: '', setQuery: vi.fn(), clear: vi.fn() }),
+}));
 vi.mock('../CategoryPage', () => ({ CategoryPage: () => <div data-testid="settings-page-body" /> }));
 vi.mock('../ScopeTabs', () => ({ ScopeTabs: () => null }));
 vi.mock('@/components/AppUpdate/UpdateBanner', () => ({ UpdateBanner: () => null }));

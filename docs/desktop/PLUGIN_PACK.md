@@ -2,7 +2,7 @@
 
 AI Bridge's built-in agent comes with a set of plugins that are ready after installation. Nothing
 of them is downloaded when a chat first uses one. The one exception is Serena: its own `uv` installs it
-from PyPI when the app starts for the first time after installation (see [Serena](#serena)).
+from PyPI when the app starts for the first time after installation (see `serena` under [Components](#components)).
 
 The pack has two halves:
 
@@ -62,6 +62,10 @@ Settings › Plugins & hooks › Plugins shows each of the app's plugins with on
   Node.js, the browser, or a failed install (with uv's reason).
 - **unsupported**: not on this operating system.
 - **failed**: it was started and failed; the last reason is shown, and a later success clears it.
+
+What the plugin holds (skills, hooks, servers, source, licence, an optional key, Ponytail's level) is
+behind one closed line that counts it (`ItemFold`); the state, a required key and errors stay in sight.
+A plugin the user installed keeps its hook commands and servers in sight until they are agreed to.
 
 Off (its switch) it has no state and nothing of it is offered. **Check again** looks for Node.js and
 the browser again, starts an install that has not run and answers the list. **Install again**
@@ -151,5 +155,5 @@ Not checked: Linux and macOS, IntelliJ against a running IDE, GitHub with a real
   chat, and two layers rewriting the same output would hide which one changed what the model read.
   Not bundled. Reconsider if Context Mode is turned off by most users.
 - **Memory and task tools**: the built-in agent has its own memory (`native-memory.json`,
-  `memory/`), plan (`write_plan`) and task board, so no plugin was added for them. Serena's memory
+  `memory/`), plan (`write_plan`) and subtasks, so no plugin was added for them. Serena's memory
   tools are left out for the same reason.

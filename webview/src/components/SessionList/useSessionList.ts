@@ -4,6 +4,7 @@ import { useSessionContext } from '@/contexts/SessionContext';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { SessionMetaDto } from '@/dto';
 import { useTranslation } from '@/i18n';
+import { foldText } from '@/utils/textSearch';
 
 interface UseSessionListResult {
   sessions: SessionMetaDto[];
@@ -21,27 +22,50 @@ interface UseSessionListResult {
   hasMoreSessions: boolean;
 }
 
+const stepsOf = (folder: string) => folder.split(/[\\/]+/);
+
+/** How many steps the folders of all these sessions begin with alike. */
+function sharedSteps(sessions: SessionMetaDto[]): number {
+  let shared: string[] | null = null;
+  for (const { sessionDir } of sessions) {
+    if (!sessionDir) continue;
+    const steps = stepsOf(foldText(sessionDir));
+    const before: string[] = shared ?? steps;
+    const parts = before.findIndex((step, index) => step !== steps[index]);
+    shared = parts < 0 ? before : before.slice(0, parts);
+  }
+  return shared?.length ?? 0;
+}
+
+function patternOf(searchQuery: string): RegExp | null {
+  try {
+    return new RegExp(searchQuery, 'i');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Filter sessions by title, session id (uuid), or the directory the session
- * belongs to, using regex with a substring-match fallback on invalid regex.
+ * belongs to: as a regex, or as text without regard to case, accents and the
+ * Turkish i's (`izin` finds `İzin`).
  *
  * The directory is searchable whether or not directories are currently
  * merged: typing a project name is a natural way to reach for a conversation
- * regardless of what the list happens to be showing, and it costs nothing to
- * match against a field every session already carries.
+ * regardless of what the list happens to be showing. Only the part of it that
+ * tells these sessions apart counts: a word of the folder they are all in
+ * would find every one of them.
  */
 export function filterSessionsByQuery(sessions: SessionMetaDto[], searchQuery: string): SessionMetaDto[] {
-  if (!searchQuery.trim()) return sessions;
-  const haystack = (s: SessionMetaDto) => [s.title, s.id, s.sessionDir ?? ''];
-  try {
-    const regex = new RegExp(searchQuery, 'i');
-    return sessions.filter(s => haystack(s).some(field => regex.test(field)));
-  } catch {
-    const query = searchQuery.toLowerCase();
-    return sessions.filter(s =>
-      haystack(s).some(field => field.toLowerCase().includes(query))
-    );
-  }
+  const text = foldText(searchQuery.trim());
+  if (!text) return sessions;
+  const shared = sharedSteps(sessions);
+  const pattern = patternOf(searchQuery);
+  const has = (field: string, typed: string) => pattern?.test(field) || foldText(field).includes(typed);
+  return sessions.filter((session) => (
+    has(session.title, text) || has(session.id, text)
+      || has(stepsOf(session.sessionDir ?? '').slice(shared).join('/'), text.replace(/\\/g, '/'))
+  ));
 }
 
 /**

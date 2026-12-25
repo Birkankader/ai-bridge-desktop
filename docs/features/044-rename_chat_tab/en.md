@@ -1,5 +1,7 @@
 # Naming a chat tab yourself
 
+> This was about the editor tabs of the JetBrains plugin. In the desktop app you rename a chat in the sidebar: its ⋯ menu, then **Rename**.
+
 With several sessions open at once, the tab labels were not always enough to tell which tab was doing what.
 
 A tab's label follows its conversation title automatically. That title comes from the first message, so two tabs working on completely different things often ended up with similar names — and there was no way to pick your own.

@@ -1,6 +1,6 @@
 # Agents that are not installed step aside
 
-AI Bridge runs its own agent, and it can also run Claude Code, OpenCode and DeepSeek Harness when they are on your
+AI Bridge runs its own agent, and it can also run Claude Code, OpenCode, DeepSeek Harness and Codex when they are on your
 computer. Until now every one of them was listed everywhere, installed or not, so a new install showed four agents of
 which only one worked. Now the optional agents are listed only when they are found, and the others are one click away.
 
@@ -8,7 +8,7 @@ which only one worked. Now the optional agents are listed only when they are fou
 
 - **Default agent for new chats** offers AI Bridge and the agents found on this computer.
 - The **agent switch** under it shows the same agents, plus the one your new chats start on and the one on screen.
-- **Other agents** after the switch opens a short list of the rest, each with what the check found (**Not found**) and
+- **Set up another agent** after the switch opens a short list of the rest, each with what the check found (**Not found**) and
   **Show setup**. That opens its settings, where **Install** or a location is, and its tab stays for the visit.
 
 An agent you chose as the default stays chosen when it is not found, and the row says so: **Claude Code (not
@@ -32,7 +32,7 @@ answers. It is not in your settings and nothing is sent anywhere.
 
 - Before the first answer, the list has AI Bridge and your default agent; the answer can only add to it.
 - An agent is not taken off a list while you look at it. One you uninstall goes from the list at your next visit.
-- When the check fails, nothing is marked as missing: **Other agents** shows the error and **Check again**.
+- When the check fails, nothing is marked as missing: **Set up another agent** shows the error and **Check again**.
 - Search still finds every agent's settings, and opening a result shows that agent's tab.
 
 See [Agents & models](../075-agents_and_models/en.md).

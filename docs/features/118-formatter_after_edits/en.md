@@ -2,7 +2,7 @@
 
 ## What it does
 
-When you set one in Settings › Tools, the built-in agent runs your command on a file after each successful edit of a matching type, for example `rustfmt $FILE` for `.rs`. It is off until you turn it on.
+When you set one in Settings › Tools & MCP servers, the built-in agent runs your command on a file after each successful edit of a matching type, for example `rustfmt $FILE` for `.rs`. It is off until you turn it on.
 
 ## How it behaves
 

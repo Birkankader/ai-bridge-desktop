@@ -1,5 +1,5 @@
 {
-  "title": "Pano",
+  "title": "$t(shell:rail.board)",
   "refresh": "Yenile",
   "loading": "İşler yükleniyor...",
   "count": "{{total}} işten {{shown}} tanesi",
@@ -12,10 +12,10 @@
   "emptySprintMine": "Bu sprintte size atanmış iş yok.",
   "emptyBoardMine": "Bu panoda size atanmış iş yok.",
   "setup": {
-    "title": "İşlerinizi görmek için Jira'yı bağla",
-    "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekleyin.",
-    "noToken": "Ayarlar'da {{url}} için bir kişisel erişim belirteci ekleyin.",
-    "open": "Entegrasyon ayarlarını aç"
+    "title": "İşlerinizi görmek için Jira'yı bağlayın",
+    "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim token'ı ekleyin.",
+    "noToken": "Ayarlar'da {{url}} için bir kişisel erişim token'ı ekleyin.",
+    "open": "$t(settings:nav.integrations) sayfasını aç"
   },
   "query": {
     "label": "JQL",
@@ -25,11 +25,11 @@
     "clearFilter": "Filtreyi temizle"
   },
   "filter": {
-    "label": "Panodaki kartları süz",
+    "label": "Kartları süz",
     "placeholder": "Kartları süz",
     "hint": "Ekrandaki kartları anahtar, özet, atanan kişi, tür, öncelik ya da duruma göre daraltır. Jira'ya sorulmaz. Buraya gelmek için / tuşuna, boşaltmak için Escape'e basın.",
     "count": "{{shown}} karttan {{matched}}",
-    "none": "Panoda “{{text}}” ile eşleşen kart yok.",
+    "none": "“{{text}}” ile eşleşen kart yok.",
     "clear": "Süzgeci temizle"
   },
   "boardPicker": {
@@ -66,10 +66,10 @@
   },
   "saved": {
     "button": "Kayıtlı sorgular",
-    "buttonCurrent": "Kayıtlı sorgular. Panonun sorgusu: {{name}}",
+    "buttonCurrent": "Kayıtlı sorgular. Kullanılan sorgu: {{name}}",
     "title": "Kayıtlı sorgular",
     "empty": "Bir JQL'i adıyla kaydedin, sonra iki tıkla ona dönün.",
-    "current": "panonun şimdiki sorgusu",
+    "current": "şu an kullanılan sorgu",
     "save": "Bu sorguyu kaydet",
     "name": "Ad",
     "namePlaceholder": "Örneğin: Açık hatalarım",
@@ -109,7 +109,6 @@
     "label": "{{key}} işi",
     "close": "Kapat",
     "openInJira": "Jira'da aç",
-    "status": "Durum",
     "type": "Tür",
     "priority": "Öncelik",
     "assignee": "Atanan",
@@ -137,7 +136,7 @@
     "searchFolders": "Proje ya da ortam ara",
     "folderCount_one": "{{count}} klasör",
     "folderCount_other": "{{count}} klasör",
-    "newEnvironment": "Birkaç klasörlü yeni ortam",
+    "newEnvironment": "$t(shell:rail.newMultiFolder)",
     "environmentHint": "Kenar çubuğunda kurduğunuz bir ortam, klasörlerinin hepsinde birden çalışır.",
     "useBranch": "Klasörü bu dala geçir",
     "useBranchMain": "{{folder}} klasörünü bu dala geçir",
@@ -162,7 +161,7 @@
     "startAgain": "Yeni bir sohbet başlat",
     "openPullRequest": "Pull request aç",
     "forget": "Unut",
-    "forgetHint": "Bu klasörü ve dalı panodan kaldırır. Klasör ve dal yerinde kalır."
+    "forgetHint": "Uygulama bu işin klasörünü ve dalını unutur. Klasör ve dal yerinde kalır."
   },
   "pr": {
     "label": "Pull request aç",
@@ -227,7 +226,7 @@
     "commentsHeading": "Bitbucket yorumları ({{n}})",
     "draftsHeading": "İnceleme taslakları ({{n}})",
     "pageLabel": "Sayfa {page} / {pages}",
-    "reviewerTeam": "AI Bridge incelemesi ({{team}} takımı)"
+    "reviewerTeam": "AI Bridge incelemesi ({{team}} ekibi)"
   },
   "fix": {
     "open": "Sohbette düzelt",
@@ -267,7 +266,8 @@
       "buildPage": "Build sayfası: {{url}}"
     },
     "titleBuilds": "Başarısız build'leri sohbette düzelt",
-    "buildsGroup": "Başarısız build'ler"
+    "buildsGroup": "Başarısız build'ler",
+    "switchedAnyway": "Sohbet açılmadı, ama {{folder}} klasörü artık {{branch}} dalında."
   },
   "merge": {
     "merge": "Birleştir",
@@ -285,8 +285,8 @@
     "none": "Yok.",
     "verdicts": "{{total}} kişiden {{approved}} onay, {{needsWork}} düzeltme isteği",
     "comments": "Yorum: {{comments}}",
-    "setupTitle": "Pull request'lerinizi görmek için Bitbucket'ı bağla",
-    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekleyin.",
+    "setupTitle": "Pull request'lerinizi görmek için Bitbucket'ı bağlayın",
+    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim token'ı ekleyin.",
     "reading": "{{reviewer}} okuyor",
     "noMatch": "Burada aramayla eşleşen pull request yok.",
     "countFiltered": "{{total}} içinden {{shown}}",
@@ -341,14 +341,14 @@
       "fallback": "Ajan bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
       "team": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
       "teamUnaudited": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
-      "teamOf_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
-      "teamOf_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
-      "teamOfUnaudited_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
-      "teamOfUnaudited_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamOf_one": "{{team}} ekibi inceledi: alt ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
+      "teamOf_other": "{{team}} ekibi inceledi: alt ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
+      "teamOfUnaudited_one": "{{team}} ekibi inceledi: alt ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamOfUnaudited_other": "{{team}} ekibi inceledi: alt ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
       "teamClean": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
-      "teamOfClean_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onun raporundan oluşuyor.",
-      "teamOfClean_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
-      "teamFallback": "{{team}} takımı bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
+      "teamOfClean_one": "{{team}} ekibi inceledi: alt ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onun raporundan oluşuyor.",
+      "teamOfClean_other": "{{team}} ekibi inceledi: alt ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
+      "teamFallback": "{{team}} ekibi bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
       "teamLeftOut": "Kapalı ya da bulunamadığı için dışarıda kalanlar: {{agents}}."
     },
     "noDrafts": "İncelemede yorum yok.",
@@ -369,7 +369,7 @@
     "options": "İnceleme seçenekleri",
     "reviewedBy": "İnceleyen",
     "defaultReviewers": "Uygulamanın inceleyicileri",
-    "manageTeams": "Takımları yönet..."
+    "manageTeams": "Ekipleri yönet..."
   },
   "talk": {
     "label": "#{{id}} numaralı PR'a gelen yorumlar",
@@ -407,10 +407,10 @@
       "diff": "Yalnızca fark",
       "team": "{{reviewers}} inceleyici",
       "teamUnaudited": "{{reviewers}} inceleyici, denetlenmedi",
-      "teamOf_one": "Takım, {{count}} ajan",
-      "teamOf_other": "Takım, {{count}} ajan",
-      "teamOfUnaudited_one": "Takım, {{count}} ajan, denetlenmedi",
-      "teamOfUnaudited_other": "Takım, {{count}} ajan, denetlenmedi"
+      "teamOf_one": "Ekip, {{count}} alt ajan",
+      "teamOf_other": "Ekip, {{count}} alt ajan",
+      "teamOfUnaudited_one": "Ekip, {{count}} alt ajan, denetlenmedi",
+      "teamOfUnaudited_other": "Ekip, {{count}} alt ajan, denetlenmedi"
     },
     "place": {
       "app": "önerilen",
@@ -473,12 +473,12 @@
     "verdictTakeBack": "Kararınız. Geri almak için yeniden basın.",
     "team": {
       "default": "değişikliğin boyuna göre 2-4 inceleyici",
-      "agents_one": "{{count}} ajan",
-      "agents_other": "{{count}} ajan",
-      "noAgents": "açık ajanı yok",
-      "noAgentsHint": "Bu takımın hiçbir ajanı açık değil. Takımlar sayfasında ajanlarını açın ya da bir ajan ekleyin.",
-      "none": "Henüz takım yok",
-      "chosen": "İnceleyen takım: {{team}}"
+      "agents_one": "{{count}} alt ajan",
+      "agents_other": "{{count}} alt ajan",
+      "noAgents": "açık alt ajanı yok",
+      "noAgentsHint": "Bu ekibin hiçbir alt ajanı açık değil. $t(shell:rail.teams) sayfasında birini açın ya da ekibe başka birini ekleyin.",
+      "none": "Henüz ekip yok",
+      "chosen": "İnceleyen ekip: {{team}}"
     }
   },
   "worklogs": {
@@ -510,7 +510,7 @@
   "lane": {
     "label": "Otomatik inceleme",
     "title": "Otomatik inceleme",
-    "idle": "Açık her pull request, her commit için bir kez ve sırayla tek tek incelenir; Pano kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
+    "idle": "Açık her pull request, her commit için bir kez ve sırayla tek tek incelenir; bu sayfa kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
     "resting": "Modelin geçidi uzun bir bekleme istedi; geçit sohbetlere bırakıldı. Sıradaki inceleme {{time}} sonrasında başlar.",
     "off": "Kapalı. Bir pull request yalnızca siz isteyince incelenir.",
     "auto": "Kendiliğinden incele",
@@ -638,7 +638,7 @@
     },
     "reviewer": {
       "model": "Model",
-      "team": "{{team}} takımı"
+      "team": "{{team}} ekibi"
     },
     "agent": {
       "readingBranch": "Dalı kendi kopyasında okuyor",
@@ -682,7 +682,7 @@
       "reviewers": "İnceleyiciler dalı okuyor: {{total}} inceleyiciden {{done}} tanesi bitirdi",
       "drafts": "Yorumlar diff ile karşılaştırılıyor",
       "merge": "Bitbucket'a merge edilip edilemeyeceği soruluyor",
-      "teamReviewers": "{{team}} takımı dalı okuyor: {{total}} ajandan {{done}} tanesi bitirdi"
+      "teamReviewers": "{{team}} ekibi dalı okuyor: {{total}} alt ajandan {{done}} tanesi bitirdi"
     },
     "clock": {
       "step": "Bu adımda {{time}}",

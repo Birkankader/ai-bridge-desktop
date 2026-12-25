@@ -14,8 +14,9 @@ project, and a window left on it comes back on it after a restart.
 
 **New task**, then:
 
-- **Name** and **What to do** (the prompt). Two examples fill both in for you: **Pull request
-  comments** and **Missing worklogs**.
+- **Name** and **What to do** (the prompt). Three examples fill both in for you: **Yesterday's
+  changes**, **Pull request comments** and **Missing worklogs**. An example asks before it replaces
+  words of your own.
 - **Repeats**: every day, every weekday, every week on a day, or every hour, at a time in your
   time zone.
 - **Runs in**: a project folder, or **No project**, which is the app's folder for chats without a
@@ -24,7 +25,12 @@ project, and a window left on it comes back on it after a restart.
   - **Read only** (the default): the agent can read and search, ask you a question, and use the
     Jira and Bitbucket tools. It cannot edit files or run commands.
   - **Ask before changes**: an edit or a command shows its approval card and waits for you.
-  - **Full access**: no cards.
+  - **Bypass permissions**: no cards.
+
+A form you have not finished is kept while the window is open: look something up in a chat, come
+back, and what you typed is still there, with the folder it was for. **Cancel** drops it. An edit you
+have not saved is kept the same way, and **Save** changes only what you changed in it: a time you
+changed from the task's own chat meanwhile stays.
 
 A task is a repeating scheduled message with a name. Its first run starts a new chat in the
 folder; every later run continues in that same chat, so the agent remembers what it told you
@@ -64,7 +70,7 @@ repeats and at what time, and whether it may change things; **Save** applies it.
 
 ## Jira and Bitbucket tools for the built-in agent
 
-While Jira or Bitbucket is connected (Settings › Integrations), every built-in chat, scheduled or
+While Jira or Bitbucket is connected (Settings › Jira, Bitbucket & Office), every built-in chat, scheduled or
 not, has these tools. They use your own connection and token; the token never reaches the model.
 
 Since 2026-11-26 the model's tool list carries two tools in their place, `atlassian_tools` and
@@ -72,9 +78,9 @@ Since 2026-11-26 the model's tool list carries two tools in their place, `atlass
 `atlassian_tools` names them all and, searched with words ("log work", "comments on a pull
 request"), shows a tool's parameters; `atlassian_run` calls one. Nothing else changes: a call
 through `atlassian_run` is the tool it names, with the same card, the same "allow for this chat"
-and the same name in the chat and in the turn inspector, and a model that calls a tool by its own
-name, as older chats did, still gets it. A call with a wrong or missing argument is answered with
-the tool's parameters, so the model can put it right in one more step.
+and the same name in the chat and in **Look at a turn step by step**, and a model that calls a
+tool by its own name, as older chats did, still gets it. A call with a wrong or missing argument
+is answered with the tool's parameters, so the model can put it right in one more step.
 
 | Tool | What it does |
 |------|------|
@@ -94,7 +100,7 @@ These read, and so does the proposal (it writes nothing to Jira). They work in R
 
 ### Changes ask on a card
 
-These change Jira or Bitbucket. Each call shows a card first (in every mode, full access included)
+These change Jira or Bitbucket. Each call shows a card first (in every mode, Bypass permissions included)
 with the server, what it acts on (`PRJ-7`, `PRJ/app #12`) and exactly what will be sent. Nothing
 is sent before you answer, and nothing when you decline.
 
@@ -115,17 +121,17 @@ is sent before you answer, and nothing when you decline.
   **every time**.
 - A Bitbucket change names the pull request's or comment's `version`; one the server has moved past
   is refused, so a change made meanwhile is not overwritten.
-- They are refused in Read only (plan) mode. A delegated child task has none of these tools.
+- They are refused in Read only (plan) mode. A subagent has none of these tools.
 - While a goal works with nobody at the computer, a change waits on its card like any other.
 
 ### Worklogs wait for your yes
 
-`jira_propose_worklog` leaves a draft in the app. On the **Board**'s Issues tab, **Worklogs
-waiting for you** lists the drafts (issue, time, day, comment) with **Add to Jira** and
-**Discard**. A worklog is written to Jira only by **Add to Jira**, exactly as it was proposed; if
-Jira refuses it, it stays waiting and you see Jira's words. Drafts are kept in
+`jira_propose_worklog` leaves a draft in the app. On the **Issues** tab of **Jira & PRs** (in the
+session rail), **Worklogs waiting for you** lists the drafts (issue, time, day, comment) with
+**Add to Jira** and **Discard**. A worklog is written to Jira only by **Add to Jira**, exactly as
+it was proposed; if Jira refuses it, it stays waiting and you see Jira's words. Drafts are kept in
 `~/.ai-bridge/atlassian-work.json`. You can also log work yourself, without a chat, from an
-issue's detail on the Board ([Logging work](../155-jira_issues_board/en.md#logging-work)).
+issue's detail there ([Logging work](../155-jira_issues_board/en.md#logging-work)).
 
 ## How it talks to the servers
 

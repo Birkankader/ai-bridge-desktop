@@ -52,7 +52,7 @@ never put back.
 Rewinding needs those file copies to exist, and taking them is a Claude Code
 feature called **file checkpointing**. It is on by default.
 
-You will now find it in **Settings → Chat → File checkpointing**. It is
+You will now find it in **Settings → Agents & models → Claude Code → Advanced → File checkpointing**. It is
 Claude's own setting rather than one of ours, so turning it off here turns it off
 for `claude` in your terminal too, and vice versa.
 

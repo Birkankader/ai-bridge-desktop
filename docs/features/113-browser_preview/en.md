@@ -1,6 +1,6 @@
 # Browser preview and picking an element
 
-Front-end work means looking at the page. **Browser preview** in the top bar's ⋮ menu (also in the command palette, and a tab of the side panel) opens the **Browser preview** panel: type an address and press **Open**. `3000` and `localhost:3000` mean your own machine; a port a background process of this chat has printed is offered as a button.
+Front-end work means looking at the page. **Preview** is one of the panels beside the chat: open them with the panels button at the end of the top bar and pick the **Preview** tab, or type "Preview" in the command palette (`Ctrl+K`). While the panels are docked at the foot of the chat, it is in the top bar's ⋮ menu too. Type an address and press **Open**. `3000` and `localhost:3000` mean your own machine; a port a background process of this chat has printed is offered as a button.
 
 **The page opens inside the app, in the panel itself**, under the panel's own address bar. It no longer opens a window of its own. Resize the panel and the page follows; dock the panels at the bottom and it is shown there. There is one preview per chat window, it ends with that window, and it is never brought back at the next start.
 

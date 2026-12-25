@@ -1,5 +1,5 @@
 import { act, render, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatStreamProvider, useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { WorkspacesProvider, useWorkspaces } from '@/contexts/WorkspacesContext';
@@ -38,11 +38,15 @@ const saved: Workspace = {
 let chat: ReturnType<typeof useChatStreamContext>;
 let workspaces: ReturnType<typeof useWorkspaces>;
 let search = '';
+let here: Location;
+let go: NavigateFunction;
 const draft = { current: '' };
 function Probe() {
   chat = useChatStreamContext();
   workspaces = useWorkspaces();
-  search = useLocation().search;
+  here = useLocation();
+  search = here.search;
+  go = useNavigate();
   return null;
 }
 
@@ -105,6 +109,19 @@ describe('a new chat that links a project and saves it as a workspace', () => {
       );
     });
     expect(search).toContain('workspace=w7');
+    await act(async () => { await chat.sendMessage('first', InputModeValues.ASK_BEFORE_EDIT); });
+    expect(payloadsOf(MessageType.SEND_MESSAGE)[0]).toMatchObject({ sessionId: reserved });
+  });
+
+  it('is still that chat after a look at Settings, and while it is open', async () => {
+    await renderNewChat();
+    const reserved = chat.reserveSessionId()!;
+    await act(async () => {
+      await workspaces.linkProject({ sessionId: reserved, workingDir: '/project', project: '/other' }, { newChat: true });
+    });
+    act(() => { void go('/settings/model?workingDir=%2Fproject', { state: { backgroundLocation: here } }); });
+    expect(chat.reserveSessionId()).toBe(reserved);
+    act(() => { void go(-1); });
     await act(async () => { await chat.sendMessage('first', InputModeValues.ASK_BEFORE_EDIT); });
     expect(payloadsOf(MessageType.SEND_MESSAGE)[0]).toMatchObject({ sessionId: reserved });
   });

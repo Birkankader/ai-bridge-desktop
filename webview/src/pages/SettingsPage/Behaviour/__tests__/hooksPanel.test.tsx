@@ -6,6 +6,8 @@ const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 
 import { HooksPanel } from '../HooksPanel';
+import { Route } from '@/router';
+import { OPEN_SETTINGS_EVENT } from '@/utils/openSettingsAt';
 import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const folder = 'C:\\Users\\someone\\.ai-bridge';
@@ -57,7 +59,7 @@ describe('the hooks settings', () => {
     expect(screen.getByText('run_command, edit_file')).toBeInTheDocument();
     expect(screen.getByText('30 s · powershell')).toBeInTheDocument();
     expect(screen.getByText('Enabled')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete: node ~/check.mjs' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
       MessageType.DELETE_NATIVE_HOOK, { id: 'PreToolUse:0:0' }));
     // The list it got back is what is shown: the row is gone.
@@ -118,9 +120,11 @@ describe('the hooks settings', () => {
   });
 
   it('says why a broken file runs nothing and offers no Enable button', async () => {
-    bridge.send.mockImplementation(async () => list('broken'));
+    bridge.send.mockImplementation(async () => list('broken', { hooks: [], unsupported: [] }));
     render(<HooksPanel />);
     expect(await screen.findByText(/No hook runs: The hooks file is not valid JSON\./)).toBeInTheDocument();
+    // What is in it is not known, so it is not said to hold none.
+    expect(screen.queryByText(/No hooks yet/)).not.toBeInTheDocument();
     // Nothing can be enabled while the file cannot be read.
     expect(screen.queryByRole('button', { name: 'Enable these hooks' })).not.toBeInTheDocument();
   });
@@ -130,6 +134,16 @@ describe('the hooks settings', () => {
     render(<HooksPanel />);
     expect(await screen.findByText(/No hooks yet/)).toBeInTheDocument();
     expect(screen.queryByText(/stateEmpty|No hooks file yet/)).not.toBeInTheDocument();
+  });
+
+  it('does not say there are none before it knows, or when it could not ask', async () => {
+    let fail!: (reason: Error) => void;
+    bridge.send.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    render(<HooksPanel />);
+    expect(screen.queryByText(/No hooks yet/)).not.toBeInTheDocument();
+    fail(new Error('The hooks could not be read.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The hooks could not be read.');
+    expect(screen.queryByText(/No hooks yet/)).not.toBeInTheDocument();
   });
 
   it('adds one hook with exactly what was typed, from a form that opens on request', async () => {
@@ -157,8 +171,9 @@ describe('the hooks settings', () => {
       timeout: 15,
       shell: 'sh',
     }));
-    // Added: the form folds again.
+    // Added: the form folds again, and the keyboard goes on from the button that opens it.
     await waitFor(() => expect(screen.queryByLabelText('Command')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Add a hook' })).toHaveFocus();
   });
 
   it('lets the user review a preset before adding it through the normal grant flow', async () => {
@@ -202,48 +217,21 @@ describe('the hooks settings', () => {
     expect(bridge.send).not.toHaveBeenCalled();
   });
 
-  it('lists the hooks the app ships above the user\'s own and turns one off with its switch', async () => {
-    const appHooks = [
-      {
-        id: 'lock-files', event: 'PreToolUse', tools: ['write_file', 'edit_file', 'apply_patch'],
-        title: 'English title from the core', description: 'English description from the core', enabled: true,
-      },
-      {
-        // An id this window has no text for: the core's own words are shown.
-        id: 'from-a-newer-core', event: 'PreToolUse', tools: ['run_command'],
-        title: 'A hook this window does not know', description: 'Its description', enabled: false,
-      },
-    ];
-    bridge.send.mockImplementation(async (type: string) => {
-      if (type === MessageType.GET_NATIVE_HOOKS) return list('empty', { hooks: [], unsupported: [], appHooks });
-      if (type === MessageType.SET_NATIVE_APP_HOOK_ENABLED) {
-        return list('empty', { hooks: [], unsupported: [], appHooks: [{ ...appHooks[0], enabled: false }, appHooks[1]] });
-      }
-      throw new Error(`unexpected ${type}`);
-    });
+  it('keeps to the user\'s own hooks and leads to the page that has the app\'s checks', async () => {
+    bridge.send.mockImplementation(async () => list('empty', {
+      hooks: [], unsupported: [],
+      appHooks: [{ id: 'lock-files', event: 'PreToolUse', tools: ['write_file'], title: 'title', description: 'description', enabled: true }],
+    }));
+    const opened: unknown[] = [];
+    const listen = (event: Event) => { opened.push((event as CustomEvent).detail); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, listen);
     render(<HooksPanel />);
-    expect(await screen.findByRole('group', { name: 'From AI Bridge' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Your hooks' })).toBeInTheDocument();
-    const lockFilesItem = screen.getByText('Keep lock files to the package manager').closest('li') as HTMLElement;
-    expect(lockFilesItem).toHaveTextContent('Before a tool runs · write_file, edit_file, apply_patch');
-    expect(screen.getByText('A hook this window does not know')).toBeInTheDocument();
-    // The user's own part still says it is empty: the app's hooks are not theirs.
-    expect(screen.getByText('No hooks yet. Add one here or edit the hooks file.')).toBeInTheDocument();
-    const lockFiles = screen.getByRole('switch', { name: 'Keep lock files to the package manager' });
-    expect(lockFiles).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('switch', { name: 'A hook this window does not know' })).toHaveAttribute('aria-checked', 'false');
-    fireEvent.click(lockFiles);
-    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
-      MessageType.SET_NATIVE_APP_HOOK_ENABLED, { id: 'lock-files', enabled: false }));
-    await waitFor(() => expect(
-      screen.getByRole('switch', { name: 'Keep lock files to the package manager' }),
-    ).toHaveAttribute('aria-checked', 'false'));
-  });
-
-  it('shows no heading of the app\'s hooks to a core that sends none', async () => {
-    render(<HooksPanel />);
-    expect(await screen.findByText('node ~/check.mjs')).toBeInTheDocument();
-    expect(screen.queryByText('From AI Bridge')).not.toBeInTheDocument();
-    expect(screen.queryByText('Your hooks')).not.toBeInTheDocument();
+    // The app's checks are not the user's hooks, so the list still says it is empty.
+    expect(await screen.findByText('No hooks yet. Add one here or edit the hooks file.')).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.getByText('AI Bridge\'s own checks are on the Permissions page.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to setting' }));
+    window.removeEventListener(OPEN_SETTINGS_EVENT, listen);
+    expect(opened).toEqual([{ route: Route.SETTINGS_PERMISSIONS, settingId: 'app-checks' }]);
   });
 });

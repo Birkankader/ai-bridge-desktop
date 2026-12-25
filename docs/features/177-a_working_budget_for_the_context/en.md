@@ -12,7 +12,7 @@ Now there is a **working budget**: the automatic summary starts when a request r
 
 ## Changing it
 
-Settings › Agents & models › **Working budget (tokens)**, under Model capabilities. Type a number between 16,000 and 2,000,000 and leave the field; it is saved for the active profile. Empty means the default. Under the field the app shows the budget in use and whether it is the default or your own.
+Settings › Agents & models › Advanced › **Working budget (tokens)**. Type a number between 16,000 and 2,000,000 and leave the field; it is saved for the active profile. Empty means the default. Under the field the app shows the budget in use and whether it is the default or your own.
 
 A larger budget keeps more of the chat word for word and costs more per request. A smaller one summarizes sooner.
 

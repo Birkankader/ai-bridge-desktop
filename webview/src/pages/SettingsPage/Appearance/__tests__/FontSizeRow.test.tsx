@@ -4,6 +4,7 @@ import { SettingKey } from '@/types/settings';
 
 const settings = {
   scope: 'global' as 'global' | 'project',
+  settings: {} as Record<string, unknown>,
   scopeSettings: {} as Record<string, unknown>,
   updateSettingWithScope: vi.fn().mockResolvedValue(undefined),
   resetToGlobal: vi.fn().mockResolvedValue(undefined),
@@ -26,6 +27,7 @@ const names = () => [...select().options].map(option => option.text);
 
 beforeEach(() => {
   settings.scope = 'global';
+  settings.settings = {};
   settings.scopeSettings = {};
   settings.updateSettingWithScope.mockClear();
   settings.resetToGlobal.mockClear();
@@ -51,6 +53,19 @@ describe('FontSizeRow', () => {
     render(<FontSizeRow />);
     expect(names()).toEqual(['Small', 'Medium', 'Large', 'Custom (20)']);
     expect(select().value).toBe('20');
+  });
+
+  it('names the size a project follows, one written by hand included', () => {
+    settings.scope = 'project';
+    settings.settings = { [SettingKey.FONT_SIZE]: 15 };
+    const view = render(<FontSizeRow />);
+    expect(select().value).toBe('inherit');
+    expect(names()[0]).toBe('Same as all projects: Large');
+    settings.settings = { [SettingKey.FONT_SIZE]: 20 };
+    view.rerender(<FontSizeRow />);
+    view.unmount();
+    render(<FontSizeRow />);
+    expect(names()).toEqual(['Same as all projects: Custom (20)', 'Small', 'Medium', 'Large']);
   });
 
   it('lets a project follow the global size', async () => {

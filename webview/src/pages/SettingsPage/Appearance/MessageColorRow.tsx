@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SettingRow } from '../common';
+import { useInheritLabel } from '../common/useInheritLabel';
 import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
@@ -22,7 +23,7 @@ interface Props {
   settingKey: SettingKey.USER_MESSAGE_COLOR | SettingKey.MESSAGE_NAVIGATOR_COLOR;
   label: string;
   description: string;
-  /** Text of the swatch that stores null — what the color falls back to. */
+  /** Text of the swatch that stores null — what the color falls back to for all projects. */
   defaultLabel: string;
 }
 
@@ -33,9 +34,11 @@ interface Props {
 export function MessageColorRow({ settingKey, label, description, defaultLabel }: Props) {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings, updateSetting } = useSettings();
+  const inheritLabel = useInheritLabel();
+  const { scope, settings, scopeSettings, updateSetting } = useSettings();
   const raw = scopeSettings[settingKey];
   const value = isMessageColor(raw) ? raw.toUpperCase() : null;
+  const inEffect = settings[settingKey];
   const [draft, setDraft] = useState(value ?? '');
 
   useEffect(() => setDraft(value ?? ''), [value]);
@@ -57,7 +60,9 @@ export function MessageColorRow({ settingKey, label, description, defaultLabel }
             value === null ? 'outline outline-2 outline-border-focus' : ''
           }`}
         >
-          {defaultLabel}
+          {scope === 'project'
+            ? inheritLabel(value === null, isMessageColor(inEffect) ? inEffect.toUpperCase() : defaultLabel)
+            : defaultLabel}
         </button>
         {MESSAGE_COLOR_PRESETS.map(color => (
           <button

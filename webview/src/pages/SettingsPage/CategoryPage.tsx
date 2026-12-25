@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { SettingSection } from './common';
+import { SettingEntryView } from './common/SettingEntryView';
+import { AllProjectsNote } from './common/AllProjectsNote';
+import { RelatedSettings } from './common/RelatedSettings';
 import { SettingFold } from './common/SettingFold';
 import { rememberAdvancedOpen, useAdvancedOpen } from './common/advancedFoldStore';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -7,10 +10,11 @@ import { SharedProfile } from './Model/SharedProfile';
 import { useScopeKey } from './common/useScopeKey';
 import { useTranslation } from '@/i18n';
 import { AgentTabs } from './AgentTabs';
-import { availableEntries, type SettingEntry, type SettingsCategory } from './catalog';
+import { availableEntries, labelOf, type SettingEntry, type SettingsCategory } from './catalog';
 import { useSettingsSearch } from './SettingsSearch';
-import { StreamSafeErrorBoundary } from '@/components/StreamSafeErrorBoundary';
-import { ErrorNotice } from '@/components/ErrorNotice';
+import { holdInView } from './holdInView';
+import { useIsPerProject } from './perProject';
+import { SettingKey } from '@/types/settings';
 
 type Block =
   | { kind: 'rows'; group?: string; description?: string; entries: SettingEntry[] }
@@ -28,15 +32,24 @@ function blocksOf(entries: SettingEntry[]): Block[] {
   return blocks;
 }
 
-const CONTROL = 'input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])';
+/**
+ * The targets their page has already brought into view: a page that is drawn again (another scope,
+ * another agent) must not take the keyboard back to where its reader once came in.
+ */
+const arrived = new WeakSet<object>();
 
 /**
  * A run of entries in their boxes, then the rows marked `advanced` in one folded box under them.
  * `foldId` names that box for what the user left open (`category`, or `category:agent`).
+ *
+ * Rows are keyed by scope and project: an in-flight save stays with the scope where the edit was
+ * made, and its draft never shows up under another one. `waiting` are the panels of all projects
+ * while "This project" is on: they stay, unseen, because one may hold a form that is half filled in.
  */
-function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: string }) {
+function EntryBlocks({ entries, waiting = [], foldId }: { entries: SettingEntry[]; waiting?: SettingEntry[]; foldId: string }) {
   const { t } = useTranslation('settings');
   const { target } = useSettingsSearch();
+  const scopeKey = useScopeKey();
   const ref = useRef<HTMLDivElement>(null);
   const shown = entries.map((entry) => entry.id).join(' ');
   const plain = entries.filter((entry) => !entry.advanced);
@@ -55,43 +68,27 @@ function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: str
 
   // Arriving from a search result: bring the setting into view and onto its control, once per
   // visit, so opening the box later does not pull the page back to it.
-  const arrived = useRef<{ id: string } | null>(null);
   useEffect(() => {
-    if (!target || arrived.current === target) return;
-    const frame = ref.current?.querySelector<HTMLElement>(`[data-setting-id="${target.id}"]`);
+    if (!target || arrived.has(target)) return;
+    const frame = ref.current?.querySelector<HTMLElement>(`[data-setting-id="${target.id}"]:not([hidden])`);
     if (!frame) return;
-    arrived.current = target;
-    frame.scrollIntoView?.({ block: 'center' });
-    (frame.querySelector<HTMLElement>(CONTROL) ?? frame).focus({ preventScroll: true });
+    arrived.add(target);
+    holdInView(frame, { panel: frame.dataset.settingKind === 'panel' });
   }, [target, shown, open]);
 
-  const frame = (entry: SettingEntry) => {
-    const Component = entry.component;
-    return (
-      <div
-        key={entry.id}
-        data-setting-id={entry.id}
-        data-setting-key={entry.settingKey}
-        tabIndex={-1}
-        className={`workbench-setting-entry${target?.id === entry.id ? ' workbench-setting-match' : ''}`}
-      >
-        {/* One setting that fails to draw is shown as failed in its own place;
-            the rest of the page goes on working. */}
-        <StreamSafeErrorBoundary renderKey={entry.id} fallback={(retry, error) => (
-          <ErrorNotice
-            variant="inline"
-            title={t('entryError.title')}
-            explanation={t('entryError.explanation')}
-            error={error}
-            retryLabel={t('entryError.retry')}
-            onRetry={retry}
-          />
-        )}>
-          <Component />
-        </StreamSafeErrorBoundary>
-      </div>
-    );
-  };
+  const frame = (entry: SettingEntry, hidden = false) => (
+    <div
+      key={entry.scoped ? `${scopeKey}:${entry.id}` : entry.id}
+      hidden={hidden}
+      data-setting-id={entry.id}
+      data-setting-key={entry.settingKey}
+      data-setting-kind={entry.kind}
+      tabIndex={-1}
+      className={`workbench-setting-entry${target?.id === entry.id ? ' workbench-setting-match' : ''}`}
+    >
+      <SettingEntryView entry={entry} />
+    </div>
+  );
 
   // A box whose heading names what it edits draws its own title; the rest use their i18n key.
   const groupTitle = (block: Extract<Block, { kind: 'rows' }>) => {
@@ -102,15 +99,19 @@ function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: str
 
   return (
     <div ref={ref}>
-      {blocksOf(plain).map((block) =>
-        block.kind === 'panel' ? frame(block.entry) : (
-          <SettingSection key={block.entries[0].id} title={groupTitle(block)}>
-            {block.entries.map(frame)}
-          </SettingSection>
-        ))}
+      {/* One list, so a panel keeps what is in it as it moves between the shown and the waiting. */}
+      {[
+        ...blocksOf(plain).map((block) =>
+          block.kind === 'panel' ? frame(block.entry) : (
+            <SettingSection key={`${scopeKey}:${block.entries[0].id}`} title={groupTitle(block)} description={block.description && t(block.description)}>
+              {block.entries.map((entry) => frame(entry))}
+            </SettingSection>
+          )),
+        ...waiting.map((entry) => frame(entry, true)),
+      ]}
       {advanced.length > 0 && (
-        <SettingFold count={advanced.length} open={open} onToggle={toggle}>
-          <SettingSection>{advanced.map(frame)}</SettingSection>
+        <SettingFold names={advanced.map((entry) => labelOf(entry, t))} open={open} onToggle={toggle}>
+          <SettingSection key={scopeKey}>{advanced.map((entry) => frame(entry))}</SettingSection>
         </SettingFold>
       )}
     </div>
@@ -120,32 +121,48 @@ function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: str
 /**
  * One settings category, rendered from the catalog. Entries that belong to one agent
  * sit behind the agent switch; the rest are always on the page, above it.
+ *
+ * "This project" shows only what a project can have a value of its own for, and one line that
+ * says where the rest is: a greyed copy of it would only be in the way of what can be changed.
  */
 export function CategoryPage({ category }: { category: SettingsCategory }) {
   const scopeKey = useScopeKey();
-  const { scope } = useSettings();
-  const entries = availableEntries(category.id);
+  const { scope, settings, scopeSettings } = useSettings();
+  const { target } = useSettingsSearch();
+  const isPerProject = useIsPerProject();
+  const inScope = (list: SettingEntry[]) => (scope === 'project' ? list.filter(isPerProject) : list);
+  // What the switch a row waits for says on this page: a project's own copy of it is not that.
+  const isOn = (key: SettingKey) => Boolean(scope === 'project' ? settings[key] : scopeSettings[key] ?? settings[key]);
+  const entries = availableEntries(category.id).filter((entry) => (
+    !entry.shownWhile || isOn(entry.shownWhile) || target?.id === entry.id
+  ));
   const agentEntries = entries.filter((entry) => entry.agent);
+  const common = entries.filter((entry) => !entry.agent);
+  const shownCommon = inScope(common);
+  const waiting = common.filter((entry) => entry.kind === 'panel' && !shownCommon.includes(entry));
 
   return (
-    // Keyed by scope and project: an in-flight save stays with the scope where
-    // the edit was made, and its draft never shows up under another one. The
-    // agent switch sits outside the key, so changing scope keeps the agent on screen.
     <>
-      <div key={scopeKey}>
-        <EntryBlocks entries={entries.filter((entry) => !entry.agent)} foldId={category.id} />
-      </div>
+      <EntryBlocks entries={shownCommon} waiting={waiting} foldId={category.id} />
+      {shownCommon.length < common.length && <AllProjectsNote rest={shownCommon.length > 0} />}
       {agentEntries.length > 0 && (
         <AgentTabs entries={agentEntries}>
-          {(shown, agent) => (
-            <div key={`${scopeKey}:${agent}`}>
-              {agent === 'native' && scope === 'project'
-                ? <SharedProfile />
-                : <EntryBlocks entries={shown} foldId={`${category.id}:${agent}`} />}
-            </div>
-          )}
+          {(shown, agent) => {
+            const kept = inScope(shown);
+            return (
+              <div key={`${scopeKey}:${agent}`}>
+                {agent === 'native' && scope === 'project' ? <SharedProfile /> : (
+                  <>
+                    <EntryBlocks entries={kept} foldId={`${category.id}:${agent}`} />
+                    {kept.length < shown.length && <AllProjectsNote rest={kept.length > 0} />}
+                  </>
+                )}
+              </div>
+            );
+          }}
         </AgentTabs>
       )}
+      <RelatedSettings category={category} />
     </>
   );
 }

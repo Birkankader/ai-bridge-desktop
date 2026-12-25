@@ -7,10 +7,12 @@ import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 interface InputModeTagProps {
   mode: InputMode;
+  /** Its list of modes is open. */
+  open: boolean;
   onClick: () => void;
 }
 
-export function InputModeTag({ mode, onClick }: InputModeTagProps) {
+export function InputModeTag({ mode, open, onClick }: InputModeTagProps) {
   const config = INPUT_MODES[mode];
   const { t } = useTranslation('aibridge');
   const agent = agentName(useChatHarness());
@@ -19,6 +21,7 @@ export function InputModeTag({ mode, onClick }: InputModeTagProps) {
       <Tag
         title={t(`modes.${mode}.description`, { defaultValue: config.description, agent })}
         onClick={onClick}
+        aria-expanded={open}
         data-mode={mode}
       >
         <ModeIcon mode={mode} className="w-[20px] h-[20px]" />

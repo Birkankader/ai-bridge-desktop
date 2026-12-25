@@ -65,6 +65,8 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
       // own: a digit must not approve a request the user cannot see answered.
       if (e.defaultPrevented || isEscapeLayerOpen()) return;
       if (e.key === 'Escape') return;
+      // A key still held from before, such as the Enter that chose a row of a list which then closed, is no answer.
+      if (e.repeat && !e.key.startsWith('Arrow')) return;
       const isInputFocused = isTypingTarget(e);
 
       if (selectionDisabled) return;

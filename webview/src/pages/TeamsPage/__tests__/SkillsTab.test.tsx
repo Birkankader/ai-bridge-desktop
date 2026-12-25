@@ -148,7 +148,7 @@ describe('the Skills tab', () => {
   it('shows how much of the budget the enabled skills use', async () => {
     budget = { used: 1536, max: 8192 };
     renderPage();
-    expect(await screen.findByText("The enabled skills use 1.5 of 8 KiB of the list in every chat's prompt.")).toBeInTheDocument();
+    expect(await screen.findByText('The list of the enabled skills uses 1.5 of 8 KiB, sent with every request.')).toBeInTheDocument();
   });
 
   it('says where a skill comes from when there are none', async () => {

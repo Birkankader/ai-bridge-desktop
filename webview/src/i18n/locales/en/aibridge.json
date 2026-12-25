@@ -1,7 +1,7 @@
 {
   "performance": {
     "title": "Low resource mode",
-    "description": "Pause hidden chat rendering and skip offscreen layout. Drafts, scroll position and running tasks are preserved."
+    "description": "Turn it on if the app feels slow: fewer animations, and chats out of sight are not drawn. Running work goes on."
   },
   "conversationTools": {
     "title": "Search conversations and bookmarks",
@@ -54,34 +54,85 @@
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge is a desktop coding agent. Its built-in runtime connects to the model gateway you configure; Claude Code, OpenCode, DeepSeek and Codex are optional adapters.",
-    "helpTitle": "Local help",
-    "help": "Set up the built-in agent's connection in Settings › Agents & models, choose a project and send a message. External agents such as Claude Code, OpenCode, DeepSeek and Codex are set up in Settings › Agents & models. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
+    "description": "AI Bridge is a desktop coding agent. Its built-in agent uses the model gateway you connect; Claude Code, OpenCode, DeepSeek and Codex are optional.",
+    "helpTitle": "Help",
+    "help": "What the app can do, and how to do it.",
     "privacyTitle": "Privacy",
-    "localDataTitle": "Data on this device",
-    "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
-    "networkTitle": "Connections",
-    "network": "Messages, selected files and tool requests are sent to the Claude or other provider you configure. Provider authentication, model requests and MCP servers use their respective services. Their data policies apply. Jira and Bitbucket requests go only to the servers you add in Settings › Integrations, with the token you saved for each. While the Board reviews pull requests by itself (Board › Pull requests, on until you turn it off), the built-in agent reads each open pull request it lists once per commit, in a copy of the repository the app keeps for itself: the diff, the files the agent opens and the pull request's description, commits, comments and linked Jira issues are sent to your provider. While voice control is open, what the built-in commands do not know goes to your provider with a picture of the window in front; with a live model set, so does the sound of what you say. The speech model for this computer comes once, when you ask for it, from the app's own releases on GitHub, or from its publishers on GitHub, Hugging Face and PyPI when that fails. A bug report you send with the rail's bug button goes by mail from your own Outlook account to the AI Bridge developer's address, with the end of the app's logs unless you leave them out, and stays in your Sent Items. Two of the built-in agent's default plugins reach the internet: Context7 sends the library questions a chat asks to mcp.context7.com, and Serena downloads Python and its packages from GitHub and PyPI once, at its first start. Turn either off in Settings › Plugins & hooks. The GitHub plugin sends nothing until you save a token for it. While the office's music box plays, whichever page is open, the song comes from YouTube (youtube-nocookie.com), which sees this device's address and the song; turn the music off and nothing is asked of YouTube.",
-    "noTelemetry": "AI Bridge does not send product telemetry, error reports, announcements, sponsor details or payment requests to the original project. There is no hosted AI Bridge account.",
-    "updateCheck": "AI Bridge asks GitHub (github.com) for the latest version number once, shortly after it starts: an ordinary web request without an account or identifier. Turn it off in Settings › About & diagnostics. While Install updates automatically is on, it also asks every 4 hours, and a new version is downloaded and installed once AI Bridge is idle; with that setting off, an update is downloaded only when you choose to install it.",
+    "noTelemetry": "AI Bridge sends no product telemetry or error reports by itself, and there is no online AI Bridge account.",
+    "dataTitle": "What goes where",
+    "data": {
+      "here": {
+        "label": "Kept on this computer",
+        "text": "Settings, chats, drafts, notes, memory and logs. Claude Code keeps its own sign-in and chats separately."
+      },
+      "provider": {
+        "label": "Model provider",
+        "text": "Your messages, the agent's memory, the files you choose and what the agent reads go to the provider you connect; its data policy applies. With an embedding model chosen, so do the project's source files."
+      },
+      "mcp": {
+        "label": "MCP servers",
+        "text": "Each server sees what the agent asks of it; its own data policy applies."
+      },
+      "atlassian": {
+        "label": "Jira and Bitbucket",
+        "text": "Requests go only to the servers in Settings › $t(settings:nav.integrations), each with its own token."
+      },
+      "reviews": {
+        "label": "Pull request reviews",
+        "text": "Until you turn it off in Settings › $t(settings:nav.integrations), each open pull request is reviewed once per commit in the app's own copy of the repository. The diff, the files the agent opens, the description, commits, comments and linked Jira issues go to your provider."
+      },
+      "microphone": {
+        "label": "Microphone",
+        "text": "What you say goes to your provider when the profile has a speech-to-text model; otherwise it is turned into text on this computer."
+      },
+      "voiceControl": {
+        "label": "Voice control",
+        "text": "What the built-in commands do not know goes to your provider with a picture of the window in front; with a live model set, so does your voice."
+      },
+      "speechModel": {
+        "label": "Speech model",
+        "text": "Comes once, when you ask for it: from the app's own releases on GitHub, or from its publishers on GitHub, Hugging Face and PyPI when that fails."
+      },
+      "plugins": {
+        "label": "Plugins",
+        "text": "Context7 sends a chat's library questions to mcp.context7.com; Serena downloads Python and its packages from GitHub and PyPI once. Turn either off in Settings › $t(settings:nav.plugins). The GitHub plugin sends nothing until you save a token."
+      },
+      "office": {
+        "label": "Office",
+        "text": "While the office is on, its server gets your name, whether you are working and at your computer, when your meeting in classic Outlook ends, your daily tokens and what you write and do in the office, never your agent chats, projects or files. While music plays, YouTube (youtube-nocookie.com) sees this device's address and the song; with the music off it is asked nothing."
+      },
+      "bugReport": {
+        "label": "Bug report",
+        "text": "A report you send goes by mail from your own Outlook account to the AI Bridge developer and stays in your Sent Items, with the end of the logs unless you leave them out."
+      },
+      "updates": {
+        "label": "Updates",
+        "text": "GitHub (github.com) is asked for the latest version shortly after the start, and every 4 hours while Install updates automatically is on; no account or identifier is sent. Turn either off on this page."
+      },
+      "webSearch": {
+        "label": "Web search",
+        "text": "What the agent searches for goes to the search services in Settings › $t(settings:nav.tools); the sites it opens see this computer's address."
+      }
+    },
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
-    "providerCredit": "Claude and Claude Code are products of Anthropic. AI Bridge is independently maintained and is not an official Anthropic product."
+    "providerCredit": "Claude and Claude Code are products of Anthropic. AI Bridge is independently maintained and is not an official Anthropic product.",
+    "title": "License & help"
   },
   "updates": {
     "channelLabel": "Update channel",
     "channelDescription": "Beta gets new versions earlier; they may have more bugs.",
     "channelStable": "Stable",
     "channelBeta": "Beta",
-    "title": "Version",
-    "version": "Installed version",
+    "version": "Version {{version}}",
     "checkOnStartLabel": "Check for updates on start",
     "checkOnStartDescription": "Looks for a new version once, shortly after AI Bridge starts.",
     "autoInstallLabel": "Install updates automatically",
-    "autoInstallDescription": "When AI Bridge has been idle for 15 minutes (no window used, no reply, background task, pull request review or terminal program running), it installs the update, restarts and opens your windows where they were. While on, it also looks for a new version every 4 hours. Off: nothing is installed until you choose to.",
-    "checkNow": "Check now",
+    "autoInstallDescription": "Installs a new version and restarts after 15 idle minutes. While off, nothing installs until you choose it.",
+    "checkNow": "Check for updates",
     "checking": "Checking…",
-    "upToDate": "AI Bridge {{version}} is up to date.",
+    "upToDate": "Up to date. Last checked: {{when}}",
+    "notChecked": "Not checked since the app started.",
     "available": "AI Bridge {{version}} is available.",
     "checkFailed": "Could not check for updates: {{error}}",
     "notConfigured": "This build of AI Bridge has no update feed, so it cannot update itself.",
@@ -117,7 +168,7 @@
     "edit": "Edit",
     "save": "Save",
     "cancelEdit": "Cancel",
-    "editStarted": "The message started before your edit was saved. Your text is in the composer.",
+    "editStarted": "The message started before your edit was saved. Your text is in the message box.",
     "editStartedCopied": "The message started before your edit was saved. Your text was copied.",
     "interrupt": "Stop and send",
     "interruptHint": "Stops the reply now and sends this message next. Other queued messages keep waiting.",
@@ -127,16 +178,18 @@
     "sendAllHeld": "Send all",
     "removeHeld": "Remove",
     "editLabel": "Message text",
-    "waiting": "Waiting for children; no execution slot held",
-    "resuming": "Waiting for capacity to resume",
-    "title": "Resources & tasks",
+    "waiting": "Waiting for subtasks; not counted in the limit",
+    "resuming": "Waiting for a free place to go on",
+    "title": "Running chats & resources",
     "close": "Close",
-    "backend": "Backend",
+    "backend": "AI Bridge",
     "cli": "Claude processes",
     "cpu": "CPU",
     "memory": "Memory",
-    "limit": "Concurrent tasks",
-    "limitHint": "Applies to the turns of all sessions in this backend; child agents of the built-in agent follow their own setting in Agents & models. Running turns finish when you lower the limit.",
+    "limit": "Chats working at once",
+    "limitDescription": "The rest wait in the queue; lowering the limit stops none that is working.",
+    "limitHint": "The rest wait in the queue; lowering the limit stops none that is working. Subagents of the built-in agent have a limit of their own in Settings › $t(settings:nav.model).",
+    "changeLimit": "Change the limit",
     "active": "Active",
     "queued": "Queued",
     "starting": "Starting",
@@ -148,18 +201,15 @@
     "cancel": "Cancel",
     "remove": "Remove from queue",
     "stop": "Stop",
-    "empty": "No active or queued tasks.",
+    "empty": "No chat is running or waiting.",
     "noCli": "No Claude processes are running.",
-    "sampling": "CPU needs two samples. 100% means one CPU core. Memory includes CLI child processes.",
-    "local": "Measured locally while this panel is visible: backend and CLI process trees. The web view’s memory is not included. Unavailable values appear as —.",
+    "sampling": "CPU appears at the second sample; 100% is one core. Memory includes the processes Claude starts.",
+    "local": "Measured only while this panel is open. The window's own memory is not included.",
     "updated": "Updated",
     "loading": "Loading resources…",
     "process": "Process",
     "disconnected": "Connection unavailable",
-    "connectedViews": "Connected chat views",
-    "queuedHint": "Waiting for a free task slot",
-    "startingHint": "Starting Claude",
-    "cancelledHint": "Queued task cancelled",
+    "connectedViews": "Connected windows and devices",
     "queue": "Queued messages",
     "select": "Select message",
     "merge": "Merge selected messages",
@@ -173,7 +223,7 @@
     "steerHint": "The agent stops the reply it is thinking or writing and reads this now. A running tool finishes first.",
     "delivering": "Delivering…",
     "queuedAttachment": "Message with attachment",
-    "loadFailed": "Queued tasks could not be loaded.",
+    "loadFailed": "The queued messages could not be loaded.",
     "retry": "Retry"
   }
 }

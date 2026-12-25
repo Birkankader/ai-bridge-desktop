@@ -18,30 +18,34 @@ import { Button } from '@/components/Button';
  * A search result and a link can name the agent (`openSettingsAt(route, { agent })`).
  *
  * The switch lists the built-in agent, the optional agents found on this computer, the default
- * one and the one on screen. **Other agents** after it lists the rest, each with a way to its
- * settings (and so to installing it).
+ * one and the one on screen. **Set up another agent** after it lists the rest, each with a way to
+ * its settings (and so to installing it).
  */
 export function AgentTabs({ entries, children }: {
   entries: SettingEntry[];
   children: (entries: SettingEntry[], agent: HarnessId) => ReactNode;
 }) {
   const { t } = useTranslation('settings');
-  const { scopeSettings, settings } = useSettings();
+  const { scope, scopeSettings, settings } = useSettings();
   const { target } = useSettingsSearch();
   const location = useLocation();
-  const configured = scopeSettings[SettingKey.HARNESS] ?? settings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
+  const own = scopeSettings[SettingKey.HARNESS];
+  const merged = settings[SettingKey.HARNESS];
+  const configured = own ?? merged ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
   const requested: unknown = location.state?.agent;
   const [chosen, setChosen] = useState<HarnessId | null>(isHarnessId(requested) ? requested : null);
 
-  useEffect(() => { if (isHarnessId(requested)) setChosen(requested); }, [requested]);
+  useEffect(() => { if (isHarnessId(requested)) setChosen(requested); }, [requested, location.key]);
   const targetAgent = entries.find((entry) => entry.id === target?.id)?.agent;
   useEffect(() => { if (targetAgent) setChosen(targetAgent); }, [target, targetAgent]);
-  const seen = useRef(configured);
+  // Another default agent picked in the row above brings its settings up. A scope's own value that
+  // only arrives late, or comes with the other scope, is no such pick and leaves the choice alone.
+  const seen = useRef({ scope, own, merged });
   useEffect(() => {
-    if (seen.current === configured) return;
-    seen.current = configured;
-    setChosen(null);
-  }, [configured]);
+    const before = seen.current;
+    seen.current = { scope, own, merged };
+    if (before.scope === scope && (before.merged !== merged || (before.own !== undefined && before.own !== own))) setChosen(null);
+  }, [scope, own, merged]);
 
   const agent = chosen ?? (isHarnessId(configured) ? configured : DEFAULT_SETTINGS[SettingKey.HARNESS]);
   const { offered, statuses, checking, error, refresh } = useOfferedAgents([
@@ -68,6 +72,8 @@ export function AgentTabs({ entries, children }: {
   return (
     <>
       <div ref={tabs} className="mb-4 flex flex-wrap items-center gap-2">
+        {/* The switch carries the same name for a screen reader. */}
+        <span aria-hidden className="me-1 text-sm text-text-secondary">{t('agentTabs.label')}</span>
         <Tabs
           look="segmented"
           label={t('agentTabs.label')}

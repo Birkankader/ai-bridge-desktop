@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Tabs, tabAfterKey, type TabItem } from '../Tabs';
 
@@ -96,5 +96,41 @@ describe('Tabs', () => {
     expect(tabAfterKey('Home', 3, 5, true)).toBe(0);
     expect(tabAfterKey('End', 0, 5, false)).toBe(4);
     expect(tabAfterKey('ArrowDown', 0, 5, false)).toBeNull();
+  });
+
+  describe('in a row that scrolls', () => {
+    const shown: string[] = [];
+    let width = 100;
+    let resized = () => {};
+    beforeEach(() => {
+      shown.length = 0;
+      width = 100;
+      vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(300);
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => width);
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { shown.push(this.textContent ?? ''); });
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) { resized = callback; }
+        observe() {}
+        disconnect() {}
+      });
+    });
+    afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+    it('brings the chosen tab into sight, also when the row got narrower', () => {
+      render(<Harness />);
+      expect(shown).toEqual(['One']);
+      fireEvent.click(tab('Three'));
+      expect(shown).toEqual(['One', 'Three']);
+      resized();
+      expect(shown).toEqual(['One', 'Three', 'Three']);
+    });
+
+    it('moves nothing while every tab fits', () => {
+      width = 300;
+      render(<Harness />);
+      fireEvent.click(tab('Three'));
+      resized();
+      expect(shown).toEqual([]);
+    });
   });
 });

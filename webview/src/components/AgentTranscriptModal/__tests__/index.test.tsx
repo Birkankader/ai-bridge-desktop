@@ -124,7 +124,7 @@ describe('AgentTranscriptModal', () => {
     renderModal(makeTask({ agents: [] }));
 
     expect(sendMock).not.toHaveBeenCalled();
-    expect(screen.getByText('No agents yet.')).toBeInTheDocument();
+    expect(screen.getByText('No subagents yet.')).toBeInTheDocument();
   });
 
   // The modal is the detail view for a panel card; it must not show less
@@ -134,7 +134,7 @@ describe('AgentTranscriptModal', () => {
     renderModal(makeTask({ description: 'Explore two files in parallel' }));
 
     expect(screen.getByText('completed')).toBeInTheDocument();
-    expect(screen.getByText('2 agents')).toBeInTheDocument();
+    expect(screen.getByText('2 subagents')).toBeInTheDocument();
     expect(screen.getByText('Explore two files in parallel')).toBeInTheDocument();
   });
 

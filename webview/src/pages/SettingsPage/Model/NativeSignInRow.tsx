@@ -4,7 +4,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type NativeProviderOAuth } from '@/shared';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { Button } from '@/components/Button';
 
@@ -27,10 +27,10 @@ interface DeviceCode {
  * Sign-in with the issuer details of the user's own OAuth client, instead of an API key. There is
  * no client secret to enter and no vendor's client id to borrow; the tokens never reach this page.
  */
-export function NativeSignInRow() {
+export const NativeSignInRow = perProfile(function NativeSignInRow() {
   const { t } = useTranslation('settings');
   const { subscribe } = useBridge();
-  const { data, signIn, cancelSignIn, signOut, refresh } = useNativeProvider();
+  const { data, signIn, cancelSignIn, signOut, refresh } = useShownProfile();
   const save = useProviderSave();
   const [draft, setDraft] = useState<NativeProviderOAuth>({});
   const [waiting, setWaiting] = useState(false);
@@ -44,13 +44,14 @@ export function NativeSignInRow() {
     setDraft(saved ?? {});
   }, [saved, profileId]);
 
-  useEffect(() => subscribe(MessageType.NATIVE_PROVIDER_SIGN_IN_FINISHED, payload => {
-    const finished = payload as { profileId?: string; status?: string; error?: string };
+  useEffect(() => subscribe(MessageType.NATIVE_PROVIDER_SIGN_IN_FINISHED, message => {
+    // The list above says which profile has a credential, so another profile's answer counts too.
+    void refresh();
+    const finished = (message.payload ?? {}) as { profileId?: string; status?: string; error?: string };
     if (finished.profileId !== profileId) return;
     setWaiting(false);
     setDevice(null);
     setError(finished.status === 'failed' ? finished.error ?? '' : '');
-    void refresh();
   }), [subscribe, profileId, refresh]);
 
   const start = async (flow: 'browser' | 'device') => {
@@ -111,4 +112,4 @@ export function NativeSignInRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.signIn.label')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

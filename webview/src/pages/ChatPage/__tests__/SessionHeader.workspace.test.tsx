@@ -52,7 +52,7 @@ describe('ShellHeader in a workspace (board 2D)', () => {
     const chip = document.querySelector('[data-workspace-chip]') as HTMLElement;
     expect(chip).toHaveTextContent('AI Bridge and site');
     expect(chip).toHaveAttribute('title', 'ai-bridge, personel-website');
-    expect(chip.querySelector('.sr-only')).toHaveTextContent('Workspace:');
+    expect(chip.querySelector('.sr-only')).toHaveTextContent('Environment:');
     expect(chip.querySelector('svg')).not.toBeNull();
     expect(screen.queryByText('ai-bridge')).not.toBeInTheDocument();
   });

@@ -4,6 +4,8 @@ import { SelectMenu, optionId } from './SelectMenu';
 import { layerZIndex, useDismissableLayer } from '../Dialog';
 import type { SelectOption } from './types';
 import { useTranslation } from '@/i18n';
+import { useKeepsFocus } from '@/hooks/useKeepsFocus';
+import { foldText } from '@/utils/textSearch';
 
 export * from './types';
 
@@ -76,6 +78,7 @@ export function Select(props: Props) {
   const [activeIndex, setActiveIndex] = useState(-1);
   const [query, setQuery] = useState('');
   const triggerRef = useRef<HTMLButtonElement>(null);
+  useKeepsFocus(triggerRef, disabled);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const searchable = searchableProp ?? options.length > SEARCHABLE_THRESHOLD;
@@ -85,11 +88,9 @@ export function Select(props: Props) {
   // highlight lands on a row the user cannot see.
   const visibleOptions = useMemo(() => {
     if (!searchable) return options;
-    const q = query.trim().toLowerCase();
+    const q = foldText(query.trim());
     if (!q) return options;
-    return options.filter(
-      (o) => o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q),
-    );
+    return options.filter((o) => foldText(o.label).includes(q) || foldText(o.value).includes(q));
   }, [options, query, searchable]);
 
   // The label on the trigger comes from the full list — a filter that hides the
@@ -238,7 +239,8 @@ export function Select(props: Props) {
         onKeyDown={handleKeyDown}
         className={`app-select${selected?.italic ? ' italic' : ''}${className ? ` ${className}` : ''}`}
       >
-        <span className="truncate">{selected?.label ?? ''}</span>
+        {/* A slanted last letter leans out of its box, which truncate cuts. */}
+        <span className={`truncate${selected?.italic ? ' pe-1' : ''}`}>{selected?.label ?? ''}</span>
         <ChevronDownIcon
           aria-hidden
           className={`h-4 w-4 flex-shrink-0 text-text-tertiary transition-transform ${isOpen ? 'rotate-180' : ''}`}

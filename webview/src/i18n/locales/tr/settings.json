@@ -7,10 +7,9 @@
   },
   "navigation": {
     "back": "Geri",
+    "all": "Tüm ayarlar",
     "clear": "Aramayı temizle",
-    "show": "Sonuçları göster",
-    "shared": "Tüm projeleri etkiler",
-    "edit": "Tüm projelerde düzenle"
+    "show": "Sonuçları göster"
   },
   "entryError": {
     "title": "Bu ayar gösterilemedi.",
@@ -28,13 +27,13 @@
     "delete": "Sil",
     "commands": "Komutlar",
     "skills": "Beceriler",
-    "agents": "Ajanlar",
+    "agents": "Alt ajanlar",
     "hooks": "Hook'lar",
-    "hooksNote": "Sizin adınıza, korumalı alanın dışında çalışırlar.",
+    "hooksNote": "Sizin adınıza, sandbox'ın dışında çalışırlar.",
     "hooksEnabled": "Bu hook'lara izin verildi.",
     "enableHooks": "Bu hook'lara izin ver",
     "servers": "MCP sunucuları",
-    "serversNote": "MCP sunucuları sayfasından açın.",
+    "serversNote": "$t(settings:nav.tools) sayfasından açın.",
     "choicesBroken": "Eklenti seçimleri dosyası kullanılamıyor, bu yüzden tüm eklentiler kapalı: {{reason}}",
     "groupApp": "AI Bridge ile gelenler",
     "groupUser": "Kurduklarınız",
@@ -48,7 +47,7 @@
       "ponytail": "İşi tam çözen en küçük değişiklik: kuralları her yerleşik sohbette bir kez, burada seçilen seviyede yer alır.",
       "serena": "Java ve JavaScript/TypeScript projelerinde dil sunucularıyla sembol arama, başvurular ve düzenleme.",
       "superpowers": "Sistematik hata ayıklama, bitti demeden önce doğrulama, kod incelemesi isteme ve alma.",
-      "github": "GitHub'ın uzak MCP sunucusuyla depolar, issue'lar, pull request'ler ve Actions. Kişisel erişim belirteci bekler.",
+      "github": "GitHub'ın uzak MCP sunucusuyla depolar, issue'lar, pull request'ler ve Actions. Kişisel erişim token'ı ister.",
       "intellij": "IntelliJ IDEA'nın kendi MCP sunucusu: sorunlar, build, çalıştırma yapılandırmaları, yeniden adlandırma ve biçimlendirme. IDE'yi bekler."
     },
     "checkAgain": "Yeniden denetle",
@@ -64,7 +63,6 @@
     "key": "Anahtar",
     "keySaved": "Kimlik bilgisi deposunda kayıtlı",
     "keyOptional": "İsteğe bağlı: anahtarsız da çalışır.",
-    "keyRequired": "Başlamak için anahtar gerekir.",
     "removeKey": "Anahtarı kaldır",
     "level": "Seviye",
     "levels": {
@@ -83,8 +81,24 @@
       "failed": "Başlatılamadı"
     },
     "waiting": {
-      "github": "Başlaması için aşağıya bir GitHub kişisel erişim belirteci ekleyin.",
+      "github": "Başlaması için aşağıya bir GitHub kişisel erişim token'ı ekleyin.",
       "intellij": "IntelliJ IDEA'yı açın ve Settings › Tools › MCP Server'ı (yeni sürümlerde Settings › AI › MCP Server) açın. 64342 numaralı bağlantı noktasını dinler."
+    },
+    "inside": {
+      "skills_one": "{{count}} beceri",
+      "skills_other": "{{count}} beceri",
+      "commands_one": "{{count}} komut",
+      "commands_other": "{{count}} komut",
+      "agents_one": "{{count}} alt ajan",
+      "agents_other": "{{count}} alt ajan",
+      "hooks_one": "{{count}} hook",
+      "hooks_other": "{{count}} hook",
+      "servers_one": "{{count}} MCP sunucusu",
+      "servers_other": "{{count}} MCP sunucusu",
+      "level": "Seviye: {{level}}",
+      "keyOptional": "anahtar isteğe bağlı",
+      "keySaved": "anahtar kayıtlı",
+      "keyNeeded": "anahtar gerekli"
     }
   },
   "hooks": {
@@ -93,7 +107,7 @@
     "commandPreset": "Komutlardan önce onay iste",
     "editPreset": "Dosya düzenlemeden önce onay iste",
     "title": "Hook'lar",
-    "description": "Kendi komutlarınız; ajanın çalışmasının belirli anlarında, sizin adınıza ve korumalı alanın dışında çalışır. Bir eylemi durdurabilir veya sorgulayabilir, asla onaylayamaz.",
+    "description": "Kendi komutlarınız; ajanın çalışmasının belirli anlarında, sizin adınıza ve sandbox'ın dışında çalışır. Bir eylemi durdurabilir veya sorgulayabilir, asla onaylayamaz.",
     "empty": "Henüz hook yok. Buradan ekleyin veya hook dosyasını düzenleyin.",
     "stateEnabled": "Etkin",
     "stateChanged": "Bu dosya Ayarlar dışında değişti. Komutları gözden geçirip yeniden etkinleştirene kadar hiçbir hook çalışmaz.",
@@ -118,9 +132,7 @@
     "add": "Hook'u ekle",
     "delete": "Sil",
     "openFolder": "Klasörü aç",
-    "appTitle": "AI Bridge ile gelenler",
-    "appDescription": "Uygulamaya gömülü denetimler. Komut çalıştırmazlar; siz kapatana kadar her biri açıktır.",
-    "userTitle": "Sizin hook'larınız",
+    "appChecks": "AI Bridge'in kendi denetimleri $t(settings:nav.permissions) sayfasında.",
     "events": {
       "SessionStart": "Sohbet başlarken",
       "UserPromptSubmit": "Siz mesaj gönderince",
@@ -132,39 +144,41 @@
     "app": {
       "irreversible-commands": {
         "title": "Geri alınamayan komutlardan önce sor",
-        "description": "İşi veya veriyi yok eden bir komuttan önce, her modda onay kartını gösterir: git reset --hard, zorla push, git clean, bütün bir klasör ağacını silme, disk biçimlendirme, veritabanı veya tablo silme."
+        "description": "Örneğin git reset --hard, zorla push, git clean, disk biçimlendirme, projenin tümünü ya da bir veritabanını silme."
       },
       "lock-files": {
         "title": "Kilit dosyalarını paket yöneticisine bırak",
-        "description": "Bağımlılık kilit dosyalarının (package-lock.json, pnpm-lock.yaml, Cargo.lock ve benzerleri) elle düzenlenmesini reddeder; ajan bunun yerine paket yöneticisini çalıştırır."
+        "description": "Ajan package-lock.json, Cargo.lock ve benzerlerini elle düzenleyemez; paket yöneticisini çalıştırır."
       },
       "secrets-in-files": {
         "title": "Bir sır dosyaya yazılmadan önce sor",
-        "description": "Ajanın yazmak üzere olduğu metin özel bir anahtar veya bilinen bir servisin erişim belirteci içeriyorsa, her modda onay kartını gösterir."
+        "description": "Yazılacak metinde bir özel anahtar ya da bilinen bir servisin erişim token'ı varsa onay kartı gösterir."
       }
     }
   },
   "nativeMcp": {
     "runtime": "Ajan çalışma zamanı",
     "description": "Yerleşik ajana araç ve veri kaynağı bağlayın. Sunucu ayarları bu bilgisayarda tüm projeler için saklanır.",
-    "protocols": "Desteklenen başlatılmış/oturumlu protokoller: {{versions}}.",
+    "protocols": "Desteklenen protokol sürümleri: {{versions}}.",
     "unsupported": "Yalnızca 2026 protokolünü kullanan sunucular, elicitation, görevler, kaynak abonelikleri/şablonları ve WebSocket desteklenmez. Sampling yalnızca stdio sunucularında çalışır ve her istek için onay ister. OAuth ile oturum açma yalnızca uzak HTTP/SSE sunucuları için geçerlidir. Metin dışı araç içeriği özgün günlükte saklanır, modele girdi olarak gönderilmez.",
     "readyMeaning": "Hazır, son keşfin başarılı olduğunu gösterir. Sohbet, bağlantılarını turlar arasında açık tutar; 30 dakika boşta kaldığında, silindiğinde ve uygulama kapanırken kapatır.",
     "codeModeLabel": "Kod Modu",
-    "codeModeDescription": "Yeni sohbetler, her istekte tüm araç şemalarını taşımak yerine MCP araçlarını arayıp çalıştıran üç küçük araç alır. Büyük sunucularda işe yarar. Sohbet başladığı şekilde devam eder ve her çağrı yine onayınızı ister.",
+    "codeModeDescription": "Yeni sohbetler, her istekte bütün araç şemalarını göndermek yerine MCP araçlarını üç küçük araçla arayıp çalıştırır; büyük sunucularda işe yarar. Araç çağrıları sohbetin moduna uyar.",
     "name": "Sunucu adı",
-    "transport": "Taşıma",
+    "transport": "Bağlantı türü",
     "publicConfig": "Sunucu yapılandırması (JSON)",
-    "invalidConfig": "Sunucu adını ve seçilen taşıma için geçerli yapılandırmayı girin.",
-    "headerReferences": "Üstbilgiler yalnızca ortam değişkeni başvuruları kabul eder; çözümlenen değerler asla gösterilmez.",
-    "stdioConfig": "Proje kökleri dışında kurulu bir mutlak yürütülebilir dosya ve sabit mutlak çalışma dizini kullanın. Sabit env değerleri herkese açıktır; sırlar için ortam değişkeni başvuruları kullanın.",
-    "saveInert": "Kaydetmek devre dışı bir sürüm oluşturur, hiçbir şey başlatmaz.",
-    "save": "Devre dışı kaydet",
+    "invalidConfig": "Sunucu adını ve seçilen bağlantı türü için geçerli yapılandırmayı girin.",
+    "headerReferences": "Üstbilgiye değerin kendisi değil, onu tutan ortam değişkeninin adı yazılır; değer asla gösterilmez.",
+    "stdioConfig": "Programın ve çalışma klasörünün tam yolunu yazın; ikisi de projelerinizin dışında olmalı. env'e yazdığınız değer gizli kalmaz; bir sır için ortam değişkeninin adını yazın.",
+    "saveInert": "Kaydedilen sunucu, siz Etkinleştir'e basana kadar çalışmaz.",
+    "save": "Kaydet",
     "cancel": "İptal",
     "add": "Sunucu ekle",
     "refresh": "Yapılandırmayı yenile",
     "loading": "Yapılandırma okunuyor…",
-    "empty": "Yapılandırılmış AI Bridge MCP sunucusu yok.",
+    "empty": "Kendi eklediğiniz sunucu yok.",
+    "pluginServers": "AI Bridge eklentilerinin sunucuları $t(settings:nav.plugins) sayfasındadır.",
+    "openPlugins": "Eklentiler'i aç",
     "commandLabel": "Komut",
     "urlLabel": "Adres",
     "cwdLabel": "Çalışma klasörü",
@@ -179,11 +193,11 @@
     "cancelDiscovery": "Keşfi iptal et",
     "edit": "Düzenle",
     "delete": "Sil",
-    "enableMeaning": "Bu yapılandırmayı tüm yerleşik sohbetler için etkinleştirin. Sunucuyu başlatmanın etkileri olabilir; işletim sistemi yalıtımı uygulanmaz. Her araç çağrısı yine bir kerelik izin gerektirir.",
+    "enableMeaning": "Bu yapılandırma yerleşik ajanın tüm sohbetlerinde etkinleşir. Burada başlatılan bir sunucu sizin adınıza, sandbox'ın dışında çalışır. Araç çağrıları sohbetin moduna uyar.",
     "enableExact": "Bu yapılandırmayı etkinleştir",
     "tools": "Özgün araçlar ({{count}})",
-    "resources": "Orijinal kaynaklar ({{count}})",
-    "prompts": "Orijinal istemler ({{count}})",
+    "resources": "Özgün kaynaklar ({{count}})",
+    "prompts": "Hazır mesajlar ({{count}})",
     "originalDiscovery": "Özgün keşif yanıtları",
     "status": {
       "disabled": "Devre dışı",
@@ -202,7 +216,7 @@
     "extensions": "Dosya uzantıları",
     "extensionsDescription": "Virgülle ayrılır, örneğin .rs, .ts.",
     "command": "Komut",
-    "commandDescription": "Korumalı alanda en çok 60 saniye çalışır. $FILE dosyadır; yazılmazsa yol sona eklenir."
+    "commandDescription": "Sandbox içinde en çok 60 saniye çalışır. $FILE dosyadır; yazılmazsa yol sona eklenir."
   },
   "webSearch": {
     "title": "Web araması",
@@ -256,7 +270,7 @@
     "clearKey": "Anahtarı sil",
     "keyStoredIn": "Anahtar deposu: {{location}}",
     "keyStoragePlanned": {
-      "windows_credential_manager": "Eklediğiniz anahtar Windows Kimlik Bilgileri Yöneticisi'nde saklanır.",
+      "windows_credential_manager": "Eklediğiniz anahtar Windows Kimlik Bilgisi Yöneticisi'nde saklanır.",
       "file_private": "Eklediğiniz anahtar yalnızca sizin okuyabildiğiniz bir dosyada saklanır.",
       "unknown": "Kimlik bilgisi deposu okunamadı; yeni bir anahtarın nerede saklanacağı bilinmiyor."
     },
@@ -273,7 +287,7 @@
       "use": "API anahtarı yerine oturum aç",
       "noApiKey": "Bu profil oturum açarak çalışır, API anahtarı kullanmaz.",
       "authorizationUrl": "Yetkilendirme adresi",
-      "tokenUrl": "Belirteç adresi",
+      "tokenUrl": "Token adresi",
       "deviceAuthorizationUrl": "Cihaz yetkilendirme adresi (isteğe bağlı)",
       "clientId": "İstemci kimliği",
       "scopes": "Kapsamlar",
@@ -288,19 +302,20 @@
     },
     "connectionTitle": "AI Bridge bağlantısı",
     "connectionTitleNamed": "AI Bridge bağlantısı — etkin profil: {{profile}}",
+    "connectionTitleEditing": "AI Bridge bağlantısı — düzenlenen profil: {{profile}}",
     "preset": "Sağlayıcı",
     "presetDescription": "Protokolü ve uç noktayı doldurur. Kendinizinkini girmek için Özel'i seçin.",
     "presetCustom": "Özel",
     "presetKeyNote": "Bu profilin API anahtarı korunur. Başka bir sağlayıcıya aitse değiştirin.",
     "capabilitiesTitle": "Model özellikleri",
     "helperModelsTitle": "Yardımcı modeller",
-    "helperModelsDescription": "Etkin profilin ana modelin yanında küçük işler, kod arama ve konuşma için kullandığı modeller.",
+    "helperModelsDescription": "Profilin, ana modelin yanında küçük işler ve sesle yazma için kullandığı modeller.",
     "endpoint": "Uç nokta URL’si",
-    "endpointDescription": "Tüm projeler için tam OpenAI Chat Completions URL’si.",
-    "endpointDescriptionAnthropic": "Tüm projeler için tam Anthropic Messages URL’si.",
+    "endpointDescription": "Tam OpenAI Chat Completions URL’si.",
+    "endpointDescriptionAnthropic": "Tam Anthropic Messages URL’si.",
     "endpointNeedsMessages": "Bu protokol /messages ile biten bir URL ister. O zamana dek sohbet başlatılamaz.",
-    "model": "AI Bridge modeli",
-    "modelDescription": "Tüm projeler için ağ geçidinizin kabul ettiği model kimliği.",
+    "model": "Varsayılan model",
+    "modelDescription": "Kendi modeli seçilmemiş sohbetler bunu kullanır.",
     "contextWindow": "Bağlam penceresi (token)",
     "contextWindowDescription": "Boş bırakılırsa ağ geçidinin değeri kullanılır.",
     "contextWindowSource": {
@@ -330,7 +345,7 @@
     "embeddingModelDescription": "Yerleşik ajanın projede anlama göre aramasını sağlar; kaynak dosyalar bu sağlayıcının embeddings ucuna gider, dizin bu bilgisayarda kalır.",
     "transcriptionModel": "Konuşmadan yazıya modeli",
     "transcriptionModelDescription": "Mesaj kutusuna konuşmayı yazıya çeviren bir mikrofon ekler, örneğin whisper-large-v3.",
-    "transcriptionLanguage": "Konuşulan dil",
+    "transcriptionLanguage": "Sesle yazarken konuştuğunuz dil",
     "transcriptionLanguageDetect": "Algıla",
     "codeIndexes": "Bu bilgisayardaki arama dizinleri: {{projects}}, {{size}}",
     "deleteCodeIndexes": "Dizinleri sil",
@@ -346,21 +361,22 @@
     "imageInput": "Model görsel kabul ediyor",
     "imageInputDescription": "AI Bridge sohbetleri için: yapılandırılmış model veya ağ geçidi görselleri reddediyorsa kapatın.",
     "commandEnv": "Komut ortam değişkenleri",
-    "commandEnvDescription": "Onaylanan komutlara aktarılan ortam değişkeni adları (örneğin CARGO_HOME, JAVA_HOME). Değerler bu uygulamada kalır; proje dosyaları değişken ekleyemez ve sağlayıcı kimlik bilgisi hiçbir zaman aktarılmaz.",
+    "commandEnvDescription": "Ajanın çalıştırdığı komutlara aktarılan ortam değişkenlerinin adları, örneğin JAVA_HOME. Değerleri kaydedilmez, sağlayıcı anahtarı hiç aktarılmaz.",
     "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
     "commandEnvError": "Harf, rakam ve alt çizgi içeren, virgülle ayrılmış adlar kullanın; en fazla 32.",
     "systemPrompt": "Sistem istemi",
-    "systemPromptDescription": "Yerleşik ajanın talimatları, bir sonraki isteğinden itibaren kullanılır. Onaylar ve korumalı alan geçerliliğini korur.",
+    "systemPromptDescription": "Yerleşik ajanın talimatları, bir sonraki isteğinden itibaren kullanılır. Onaylar ve sandbox geçerliliğini korur.",
+    "systemPromptDefault": "Varsayılan metin",
+    "systemPromptChanged": "Değiştirildi",
     "childConcurrency": "Aynı anda çalışan alt ajan",
     "childConcurrencyDescription": "Bir sohbetin kaç alt ajanı aynı anda çalışır; kalanlar bekler. Varsayılan {{value}}.",
     "systemPromptRestore": "Varsayılana dön",
-    "cliOnlySetting": "Bu ayar Claude Code ve ACP ajanları için geçerlidir. Yerleşik AI Bridge ajanı bunun yerine native MCP yapılandırmasını kullanır.",
-    "computerUseGlobalOnly": "Yerleşik AI Bridge ajanı bu ayarı yalnızca genel ayarlardan okur; böylece bir depo bunu açamaz. Tüm projeler sekmesinden değiştirin.",
+    "computerUseGlobalOnly": "Yerleşik AI Bridge ajanı bu ayarı yalnızca genel ayarlardan okur; böylece bir depo bunu açamaz. $t(settings:scope.global) sekmesinden değiştirin.",
     "apiKey": "API anahtarı",
-    "apiKeyDescription": "Tüm projeler için kullanılır; mevcut anahtarı korumak için boş bırakın. Nerede saklandığı aşağıda yazar.",
-    "keyStored": "API anahtarı ayarlandı",
-    "keyMissing": "API anahtarı ayarlanmadı",
-    "clearKey": "Anahtarı temizle",
+    "apiKeyDescription": "Mevcut anahtarı korumak için boş bırakın.",
+    "keyStored": "API anahtarı tanımlı",
+    "keyMissing": "API anahtarı tanımlı değil",
+    "clearKey": "Anahtarı sil",
     "environmentKey": "Ortam değişkeni: {{variable}}",
     "credentialLocation": {
       "oauth": "Oturum açık",
@@ -372,13 +388,13 @@
     "moveKeyToStore": "Anahtarı Windows Kimlik Bilgisi Yöneticisi'ne taşı",
     "movingKey": "Taşınıyor…",
     "moveKeyFailed": "Anahtar taşınamadı: {{error}}",
-    "saveError": "Sağlayıcı profili kaydedilemedi.",
     "test": "Bağlantıyı test et",
     "testDescription": "Kayıtlı AI Bridge sağlayıcı profilini test edin.",
     "testNeedsEndpoint": "Önce uç nokta URL’sini girin.",
     "testNeedsModel": "Önce modeli girin.",
     "testing": "Test ediliyor…",
     "testError": "Bağlantı testi başarısız oldu.",
+    "testPassed": "Bağlantı çalışıyor: model yanıt verdi.",
     "harnessDescription": "AI Bridge’e dahildir; harici ajan kurulumu gerekmez.",
     "protocol": "Protokol",
     "protocolDescription": "AI Bridge'in bu sağlayıcıyla iletişim biçimi. Model kimliği bunu seçmez.",
@@ -390,13 +406,14 @@
     "refreshModels": "Yenile",
     "refreshingModels": "Listeleniyor…",
     "profilesTitle": "Sağlayıcı profilleri",
-    "profilesDescription": "Adlandırılmış bağlantılar. Yeni sohbetler etkin profille başlar; her sohbet başka bir profil seçebilir. Kimlik bilgileri hiçbir zaman gösterilmez.",
-    "profilesName": "Ad",
+    "profilesDescription": "Adres, anahtar ve model bir profilde durur. Yeni sohbetler etkin profille başlar; bir sohbette başka bir profil seçebilirsiniz.",
+    "edit": "Düzenle",
+    "done": "Bitti",
     "profilesRename": "Profil adı",
     "profilesNoModel": "Henüz model yok",
-    "profilesKeySet": "API anahtarı tanımlı",
-    "profilesKeyMissing": "API anahtarı tanımlı değil",
     "profilesActive": "Etkin",
+    "profilesEditing": "Düzenleniyor",
+    "profilesShowActive": "Etkin profile dön",
     "profilesSetActive": "Yeni sohbetlerde kullan",
     "profilesDuplicate": "Çoğalt",
     "profilesDelete": "Sil",
@@ -404,12 +421,14 @@
     "profilesCancel": "Vazgeç",
     "profilesNewName": "Yeni profil adı",
     "profilesAdd": "Profil ekle",
+    "profilesAddSubmit": "Ekle",
     "profilesDuplicateNote": "Kopya, kayıtlı anahtar olmadan başlar; kullanmak için kimlik bilgisini yeniden girin.",
-    "profilesCopySuffix": "kopyası"
+    "profilesCopySuffix": "kopyası",
+    "summariesNeedSideModel": "Önce $t(settings:native.helperModelsTitle) altında bir yan model seçin."
   },
   "agentTabs": {
     "label": "Gösterilecek ajan ayarları",
-    "others": "Diğer ajanlar",
+    "others": "Başka ajan kur",
     "othersHint": "Bu bilgisayarda bulunamayan isteğe bağlı ajanlar.",
     "showSetup": "Kurulumu göster",
     "checking": "Denetleniyor…"
@@ -419,7 +438,10 @@
     "placeholder": "Ayarlarda ara…",
     "results": "Eşleşen ayarlar",
     "empty": "Eşleşen ayar bulunamadı",
-    "open": "Aç"
+    "close": "Bu kelimelerin hepsini içeren ayar yok. En yakınları:",
+    "found_one": "{{count}} ayar bulundu",
+    "found_other": "{{count}} ayar bulundu",
+    "open": "Ayara git"
   },
   "density": {
     "label": "Arayüz yoğunluğu",
@@ -442,36 +464,29 @@
   },
   "nav": {
     "model": "Ajanlar ve modeller",
-    "tools": "Araçlar",
-    "chat": "Sohbet",
+    "tools": "Araçlar ve MCP sunucuları",
+    "chat": "Sohbet ve bildirimler",
     "permissions": "İzinler",
     "commands": "Komutlar ve beceriler",
     "memory": "Hafıza",
     "plugins": "Eklentiler ve otomasyonlar (hooks)",
-    "mcp": "MCP sunucuları",
     "shortcuts": "Klavye kısayolları",
     "appearance": "Görünüm",
-    "editor": "Düzenleyici ve değişiklikler (diff)",
-    "integrations": "Entegrasyonlar",
+    "integrations": "Jira, Bitbucket ve Ofis",
     "usage": "Kullanım",
     "voice": "Sesle kontrol",
-    "system": "Cihazlar ve sistem",
-    "about": "Hakkında ve tanılama"
+    "system": "Bilgisayar ve uzaktan erişim",
+    "about": "Güncelleme ve hakkında"
   },
   "navSection": {
     "agent": "Ajan",
     "app": "Uygulama"
   },
   "groups": {
-    "permissions": "İzinler",
-    "chat": "Sohbet",
-    "agentTools": "Ajan araçları",
-    "notifications": "Bildirimler",
-    "language": "Dil",
-    "theme": "Tema ve metin",
-    "conversation": "Sohbet",
-    "diagnostics": "Tanılama",
-    "library": "Beceriler, ajanlar ve ekipler",
+    "chatView": "Sohbet görünümü",
+    "computerUse": "Ajanın bilgisayar kullanımı",
+    "library": "Alt ajanlar, beceriler ve ekipler",
+    "office": "Ofis",
     "advanced": "Gelişmiş",
     "advancedCount_one": "{{count}} ayar",
     "advancedCount_other": "{{count}} ayar"
@@ -483,9 +498,9 @@
     "openFolder": "Klasörü aç"
   },
   "agents": {
-    "title": "Ajanlar",
-    "description": "Sizin ve uygulamanın ajanları; Ajanlar sekmesinde oluşturulur ve düzenlenir.",
-    "open": "Ajanlar'ı aç"
+    "title": "Alt ajanlar",
+    "description": "Bir sohbetin iş devredebildiği yardımcılar: sizinkiler ve uygulamayla gelenler.",
+    "open": "Alt ajanlar'ı aç"
   },
   "skills": {
     "title": "Beceriler",
@@ -496,16 +511,23 @@
     "label": "Değişikliklerin geçerli olduğu yer",
     "global": "Tüm projeler",
     "project": "Bu proje",
+    "projectNamed": "Bu proje: {{name}}",
     "projectDisabledTooltip": "Proje ayarlarını kullanmak için bir proje açın",
+    "inherit": "Tüm projelerdeki gibi",
+    "inheritValue": "Tüm projelerdeki gibi: {{value}}",
+    "on": "Açık",
+    "off": "Kapalı",
     "globalOnly": "Tüm projeler için geçerli: bir proje, AI Bridge'in çalıştıracağı programı seçemez.",
+    "restGlobal": "Bu sayfadaki diğer ayarlar tüm projeler için geçerlidir.",
+    "allGlobal": "Buradaki ayarlar tüm projeler için geçerlidir.",
     "editInGlobal": "Tüm projeler sekmesinde düzenle"
   },
   "general": {
     "language": {
       "label": "Yanıt dili",
-      "description": "Yanıtların yazıldığı dil. Arayüz dili değildir.",
-      "notSet": "Belirtilmedi (genel ayarı kullan)",
-      "placeholder": "Türkçe"
+      "description": "AI Bridge'in ve Claude Code'un yanıt verdiği dil; arayüz dili değildir.",
+      "placeholder": "Türkçe",
+      "otherAgents": "Öteki ajanların bu projede yanıt verdiği dil; AI Bridge kendi dilini $t(settings:scope.global) sekmesinden alır."
     },
     "uiLanguage": {
       "label": "Arayüz dili",
@@ -513,7 +535,7 @@
     },
     "useCtrlEnterToSend": {
       "label": "Göndermek için {{modifier}}+Enter kullan",
-      "description": "Açıldığında istemleri yalnızca Enter yerine Ctrl/Cmd+Enter ile gönderirsiniz. Enter tuşu yeni satır ekler."
+      "description": "Açıkken Enter yeni satıra geçer, mesajı Ctrl/Cmd+Enter gönderir."
     },
     "enterWhileRunning": {
       "label": "Yanıt sürerken gönderme tuşu",
@@ -525,8 +547,8 @@
       }
     },
     "respectGitignore": {
-      "label": "@ dosya listesinde .gitignore kurallarını uygula",
-      "description": "Açıldığında .gitignore kalıplarıyla eşleşen dosyalar @ dosya önerilerinde gösterilmez."
+      "label": "Claude Code'un @ listesinde .gitignore'a uy",
+      "description": "Claude Code'un terminaldeki @ listesi içindir. AI Bridge'in kendi @ listesi Git projelerinde .gitignore'a her zaman uyar."
     },
     "fileCheckpointing": {
       "label": "Dosya kontrol noktaları",
@@ -537,13 +559,13 @@
       "description": "Eski mesajları kaydırdıkça yükler. Kapatıldığında tüm sohbet tek seferde yüklenir."
     },
     "configDir": {
-      "description": "Claude ayarlarının ana klasörü. CLAUDE_CONFIG_DIR ortam değişkeniyle aynıdır.",
+      "description": "Claude Code'un ayarlarını, oturum açma bilgisini ve sohbetlerini tuttuğu klasör. CLAUDE_CONFIG_DIR ortam değişkeniyle aynıdır.",
       "placeholder": "Varsayılan (~/.claude)",
       "active": "Etkin: {{value}}",
       "projectUnavailable": "Projeye özel bir değer belirlemek için bir proje açın."
     },
     "fileSuggestion": {
-      "description": "@ sonrasında Claude Code'un sunduğu dosyaları listeleyen komut; boş bırakılırsa kendi listesini kullanır.",
+      "description": "@ yazınca önerilen dosyaları bu komut listeler, Claude Code'da da. Boşsa hazır liste kullanılır.",
       "placeholder": "örn. git ls-files --recurse-submodules",
       "project": {
         "trusted": "Bu projenin kendi komutu, güvenildi: buradaki @ listesini o kurar.",
@@ -568,8 +590,8 @@
       "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
     },
     "promptSuggestions": {
-      "label": "İstem önerileri",
-      "description": "Yerleşik sohbetin yanıtından sonra göndereceğiniz mesajı önerir; Tab onu kutuya koyar.",
+      "label": "Mesaj önerileri",
+      "description": "Yerleşik sohbetin yanıtından sonra göndereceğiniz mesajı önerir; Tab onu mesaj kutusuna koyar.",
       "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
     },
     "idleCompaction": {
@@ -591,22 +613,20 @@
     },
     "computerUseFullControl": {
       "label": "Bilgisayarın tam kontrolü",
-      "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri sizin adınıza yapar ve geri yükleme bunları geri alamaz.",
-      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
+      "description": "Yerleşik ajan bilgisayarı her adımda onay istemeden kullanır; sizin adınıza yaptıklarını geri yükleme geri alamaz."
     },
     "computerUseLowEffort": {
       "label": "Ekranda daha hızlı adımlar",
-      "description": "Art arda iki yanıt yalnızca ekranda işlem yaptıysa modelden daha az düşünmesi istenir; zor ekranlarda hata yapıyorsa kapatın."
+      "description": "Yerleşik ajan yalnızca ekranda çalışırken daha az düşünür; ekranda hata yapıyorsa kapatın."
     },
     "commandSandbox": {
       "label": "Komut sandbox'ı (Windows)",
-      "description": "Komutlar bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",
-      "off": "Kapalı: komutlar kendi dosya ve ağ erişiminizle çalışır; her biri yine onay ister.",
-      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
+      "description": "Yerleşik ajanın komutları bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",
+      "off": "Kapalı: yerleşik ajanın komutları kendi dosya ve ağ erişiminizle çalışır."
     },
     "webTools": {
-      "label": "Web sayfası ve shader araçları (deneysel)",
-      "description": "Ajanın, izin ayarları dahilinde arka planda çalışan bir Chrome ya da Edge'de web sayfalarını açıp incelemesini ve shader çizdirmesini sağlar."
+      "label": "Harici ajanlara web sayfası ve shader araçları (deneysel)",
+      "description": "Claude Code gibi bir ajan arka planda bir Chrome ya da Edge açıp sayfaları inceler, shader çizdirir."
     },
     "textOnlyModels": {
       "label": "Görsel göremeyen Claude Code modelleri",
@@ -620,10 +640,9 @@
     }
   },
   "diffView": {
-    "sectionTitle": "Değişiklik görünümü",
     "autoOpen": {
       "label": "Değişiklik görünümünü otomatik aç",
-      "description": "İzin istendiğinde önerilen değişikliği açar. Kapatırsanız yalnızca onay istemi gösterilir; içindeki dosya adına tıklayarak değişiklik görünümünü açabilirsiniz."
+      "description": "İzin istenince önerilen değişikliği açar; kapalıyken dosya adına tıklayın."
     }
   },
   "appearance": {
@@ -633,15 +652,14 @@
         "background": "Arka plan",
         "accent": "Vurgu rengi",
         "label": "Renk teması",
-        "description": "Arayüzün renk temasını seçin",
-        "notSet": "Belirtilmedi (genel ayarı kullan)",
+        "description": "Arayüzün renkleri.",
         "systemOs": "Sistem (işletim sistemi)",
         "light": "Açık",
         "dark": "Koyu"
       },
       "fontSize": {
         "label": "Yazı boyutu",
-        "description": "Arayüzün temel yazı boyutu",
+        "description": "Arayüzün temel yazı boyutu.",
         "small": "Küçük",
         "medium": "Orta",
         "large": "Büyük",
@@ -649,24 +667,23 @@
       },
       "lineSpacing": {
         "label": "Satır aralığı",
-        "description": "Sohbet mesajlarındaki metnin satır yüksekliği",
-        "notSetPlaceholder": "Belirtilmedi"
+        "description": "Sohbet mesajlarındaki satırların aralığı."
       }
     },
     "ledgerView": {
       "classic": "Klasik",
-      "label": "Sohbet düzeni (Defter)",
-      "description": "Her mesajın yanında sıra numarası ve saat gösterir. Kapatınca klasik düzene dönersiniz."
+      "ledger": "Defter",
+      "label": "Sohbet düzeni",
+      "description": "Defter, her mesajın yanında saatini gösterir; tüm uygulama daha sade görünür."
     },
     "softWrap": {
-      "label": "Uzun satırları kaydır",
-      "description": "Değişikliklerde ve araç çıktılarında uzun satırları yatay kaydırma yerine alt satıra geçirir."
+      "label": "Uzun satırları alt satıra geçir",
+      "description": "Değişikliklerde ve araç çıktılarında."
     },
     "scrolling": {
       "autoScrollThreshold": {
         "label": "Otomatik kaydırmaya dönme mesafesi",
-        "description": "Ekranın altından bu piksel mesafesini aşınca rahatça okuyabilmeniz için otomatik kaydırma durur. Bu mesafeye geri geldiğinizde devam eder. Daha küçük bir değer, yeniden başlaması için alta daha fazla yaklaşmanızı gerektirir. Varsayılan: {{value}}.",
-        "notSetPlaceholder": "Belirtilmedi"
+        "description": "Sohbetin sonuna bu kadar piksel yaklaşınca yeni metin yine kendiliğinden kayar. Varsayılan: {{value}}."
       }
     },
     "messageNavigator": {
@@ -683,13 +700,13 @@
         "description": "Mesaj yuvarlaklarının rengi."
       },
       "themeAccent": "Tema",
-      "sameAsMessages": "Aynı",
+      "sameAsMessages": "Mesajlarımla aynı",
       "hexLabel": "{{label}} (hex)"
     }
   },
   "toolApprovals": {
     "title": "Araç onayları",
-    "description": "Yerleşik ajanın bir araç çalışmadan önce ne sıklıkla sorduğu. Komut kuralları ve tam erişim modu yine geçerlidir.",
+    "description": "Yerleşik ajanın bir araç çalışmadan önce ne sıklıkla sorduğu. İzinleri atla modunda bu kartlar çıkmaz; yasaklı komutlar yine reddedilir.",
     "groups": {
       "edits": "Dosya düzenlemeleri",
       "commands": "Komutlar ve arka plan işlemleri",
@@ -700,27 +717,31 @@
     },
     "modes": {
       "ask": "Her seferinde sor",
-      "default": "Sor ve “bu sohbet için” seçeneğini sun",
-      "chat": "Sohbet başına bir kez sor",
+      "default": "Sor, kartta seçeyim (varsayılan)",
+      "chat": "Sohbette bir kez sor",
       "always": "Bir kez sor, sonra hep izin ver"
     },
     "saved": {
       "title": "Her sohbette izinli",
-      "empty": "Henüz yok. Bir MCP aracı veya web erişimi için onay kartı bunu sunar.",
+      "empty": "Henüz yok. Bir MCP aracının veya web erişiminin onay kartından ekleyebilirsiniz.",
       "delete": "Sil",
       "group": "Tür",
       "created": "Eklendi"
     }
   },
+  "appChecks": {
+    "title": "Her modda çalışan denetimler",
+    "description": "AI Bridge'in yerleşik ajan için kendi denetimleri; İzinleri atla modu bunları atlamaz."
+  },
   "permissionRules": {
     "title": "Komut kuralları",
-    "description": "Önekle izin verdiğiniz komutlar; her biri oluşturulduğu kabuğa, projeye ve ortama bağlıdır. Başka her komut yeniden sorar.",
-    "empty": "Henüz komut kuralı yok. Bir komutun onay kartı bir kural hatırlamayı önerir.",
+    "description": "İlk sözcükleriyle izin verdiğiniz komutlar; her biri oluşturulduğu kabuğa, projeye ve ortama bağlıdır.",
+    "empty": "Henüz komut kuralı yok. Bir komutun onay kartından ekleyebilirsiniz.",
     "shell": "Kabuk",
     "project": "Proje",
     "delete": "Sil",
     "denyTitle": "Yasaklı komutlar",
-    "denyDescription": "Kart gösterilmeden, tam erişim modunda da, her projede reddedilir.",
+    "denyDescription": "Kart gösterilmeden, İzinleri atla modunda da, her projede reddedilir.",
     "denyEmpty": "Henüz yasaklı komut yok.",
     "denyAdd": "Ekle",
     "denyPlaceholder": "Bir komut ve ilk sözcükleri, örn. git push",
@@ -728,26 +749,25 @@
   },
   "permissions": {
     "fullAccessNetwork": {
-      "label": "Tam erişimde ağ (Windows)",
-      "description": "Tam erişimin sormadan çalıştırdığı komutlar ağa çıkabilir.",
-      "off": "Kapalı: tam erişimin sormadan çalıştırdığı komutların ağı yok.",
+      "label": "İzinleri atla modunda ağ (Windows)",
+      "description": "Yerleşik ajanın bu modda sormadan çalıştırdığı komutlar ağa çıkabilir.",
+      "off": "Kapalı: yerleşik ajanın bu modda sormadan çalıştırdığı komutların ağı yok.",
       "noSandbox": "Yalnızca komut sandbox'ı açıkken önemlidir."
     },
     "readDeny": {
-      "label": "Ajanın hiç okumadığı dosyalar",
-      "description": ".gitignore satırları gibi desenler; yerleşik ajanın dosya araçları bunları reddeder ve atlar.",
-      "placeholder": ".env, *.pem, secrets/**, ~/.ssh"
+      "label": "Dosya araçlarına kapalı dosyalar",
+      "description": "Yerleşik ajanın dosya araçları bu desenlere uyan dosyaları açmaz; bir komut yine okuyabilir.",
+      "placeholder": "Liste boş, örn. .env, *.pem, ~/.ssh"
     },
-    "notSet": "Belirtilmedi (genel ayarı kullan)",
     "defaultMode": {
-      "label": "Varsayılan giriş modu",
-      "description": "Yeni sohbet açılırken kullanılacak başlangıç izin modu"
+      "label": "Harici ajanların başlangıç modu",
+      "description": "Claude Code ve diğer harici ajanlar için; AI Bridge sohbetinin modu mesaj kutusundan seçilir."
     }
   },
   "about": {
     "versionInfo": {
       "cliVersion": "{{appName}} sürümü",
-      "environment": "Ortam",
+      "environment": "Sistem bilgisi",
       "ide": "Web görünümü",
       "os": "İşletim sistemi",
       "notDetected": "algılanamadı",
@@ -771,10 +791,9 @@
   "browser": {
     "notifications": {
       "sound": {
-        "label": "Ses",
-        "ariaLabel": "Bildirim sesi",
+        "label": "Bildirim sesi",
         "off": "Kapalı",
-        "description": "Masaüstü bildirimi geldiğinde çalınacak ses. Seçtiğiniz ses bir kez önizlenir.",
+        "description": "Masaüstü bildirimiyle birlikte çalar; seçtiğinizde bir kez duyarsınız.",
         "loadingDescription": "Sistem sesleri yükleniyor…",
         "emptyDescription": "Sistem sesi bulunamadı. Bildirimleri sessize almak için Kapalı'yı seçin.",
         "errorDescription": "Sistem sesleri yüklenemedi: {{error}}"
@@ -793,8 +812,8 @@
     },
     "terminal": {
       "app": {
-        "label": "Terminal uygulaması",
-        "description": "Claude'u terminalde aç işlemi için kullanılacak terminal uygulaması",
+        "label": "Claude'un açılacağı terminal",
+        "description": "\"Claude'u terminalde aç\" bu programı kullanır.",
         "detecting": "Terminaller algılanıyor…",
         "systemDefault": "Sistem varsayılanı",
         "defaultSuffix": "{{label}} (Varsayılan)",
@@ -804,12 +823,13 @@
     },
     "model": {
       "label": "Varsayılan model",
-      "description": "Yeni sohbetlerde kullanılacak varsayılan model",
+      "description": "Claude Code'un yeni sohbetlerde kullanacağı model.",
       "defaultRecommended": "Varsayılan (önerilen)",
       "syncToDefault": {
         "label": "Model değişikliklerini varsayılana da uygula",
-        "description": "Model değiştirildiğinde CLI varsayılanını da günceller; yeni sohbetler aynı modeli kullanır. CLI'daki /model davranışıyla aynıdır. Kapatıldığında değişiklik yalnızca mevcut sohbete uygulanır."
-      }
+        "description": "Bir sohbette seçtiğiniz model Claude CLI'ın varsayılanı da olur ve yeni sohbetler onunla başlar. Kapalıyken yalnızca o sohbet değişir."
+      },
+      "otherDefaultAgent": "Yalnızca varsayılan ajan Claude Code iken buradan seçilir; bir sohbetin modelini model seçiciden değiştirebilirsiniz."
     },
     "harness": {
       "defaultAgent": "Yeni sohbetlerin varsayılan ajanı",
@@ -860,7 +880,7 @@
   "ide": {
     "devTools": {
       "label": "Geliştirici araçları",
-      "description": "Sohbetin yerleşik tarayıcısına ait DevTools'u ayrı pencerede açar. Bunun için klavye kısayolu yoktur; buradan açabilirsiniz.",
+      "description": "Bu pencerenin DevTools'unu ayrı bir pencerede açar.",
       "action": "Aç"
     }
   },
@@ -870,8 +890,8 @@
   "connection": {
     "title": "Claude Code API bağlantısı",
     "description": "Windows kullanıcı ortam değişkenlerini düzenleyin.",
-    "showToken": "Tokenı göster",
-    "hideToken": "Tokenı gizle",
+    "showToken": "Token'ı göster",
+    "hideToken": "Token'ı gizle",
     "loading": "User Env. okunuyor…",
     "loadError": "User Env. okunamadı. Tekrar denemek için bu sayfayı yeniden açın.",
     "windowsOnly": "Windows kullanıcı ortam değişkenleri yalnızca Windows üzerinde çalışan arka uçta düzenlenebilir.",
@@ -881,7 +901,7 @@
     "saveError": "Kaydedilemedi. Tekrar denemek için alandan yeniden çıkın.",
     "testing": "Test ediliyor…",
     "result": {
-      "connected": "Bağlantı başarılı. API bu tokenı ve modeli kabul etti.",
+      "connected": "Bağlantı başarılı. API bu token'ı ve modeli kabul etti.",
       "invalidUrl": "http:// veya https:// ile başlayan API temel adresini girin.",
       "missingToken": "ANTHROPIC_AUTH_TOKEN alanını doldurun.",
       "missingModel": "ANTHROPIC_MODEL alanını doldurun.",
@@ -905,7 +925,7 @@
     "claudeDetails": "Sürüm ve yol aşağıda.",
     "refresh": "Yeniden denetle",
     "checking": "Denetleniyor…",
-    "loadError": "Altyapılar denetlenemedi. Yeniden deneyin.",
+    "loadError": "Ajanlar denetlenemedi. Yeniden deneyin.",
     "inUse": "Kullanımda",
     "ready": "Hazır",
     "readyVersion": "Hazır · {{version}}",
@@ -937,7 +957,7 @@
     "warningAgent": "Eşleştirilmiş bir cihaz, buradaki bir pencerenin yapabildiği her şeyi yapabilir; ajan aracılığıyla bu bilgisayarda komut çalıştırmak da buna dahildir.",
     "warningPlain": "Bağlantı şifreli değildir. Bir ağ adresinde, trafiği görebilen herkes sohbetlerinizi ve kodunuzu okuyabilir, cihaz anahtarını kopyalayıp o cihaz gibi davranabilir.",
     "warningNetwork": "Cihazlarınız arasındaki her şeyi şifreleyen Tailscale gibi özel bir ağ kullanın. Bunu herkese açık veya paylaşılan Wi-Fi'de kullanmayın.",
-    "enabled": "Diğer cihazları dinle",
+    "enabled": "Diğer cihazların bağlanmasına izin ver",
     "address": "Adres",
     "addressOther": "Başka adres",
     "addressKind": {
@@ -949,6 +969,7 @@
     "hostName": "Ana makine adı",
     "hostNameHint": "Yalnızca uygulamayı adres yerine bir adla açıyorsanız.",
     "openThis": "Diğer cihazda şunu açın:",
+    "onlyThisComputer": "Bu adres yalnızca bu bilgisayarda açılır. Telefon için Adres'te yerel ağ ya da Tailscale adresinizi seçin.",
     "createCode": "Eşleştirme kodu oluştur",
     "codeExpires": "{{seconds}} sn sonra geçersiz olur",
     "devices": "Eşleştirilmiş cihazlar",
@@ -957,9 +978,9 @@
     "remove": "Kaldır",
     "removeTitle": "Bu cihaz kaldırılsın mı?",
     "removeBody": "{{name}} şimdi bağlantıyı kaybeder ve geri dönmek için yeni bir koda ihtiyaç duyar.",
-    "confirmNetworkTitle": "{{address}} dinlensin mi?",
+    "confirmNetworkTitle": "Cihazlar {{address}} adresinden bağlanabilsin mi?",
     "confirmNetworkBody": "{{address}} adresine ulaşabilen cihazlar eşleştirme kodu ekranını açabilir ve eşleştirilmiş bir cihaz bu bilgisayarda komut çalıştırabilir. Ağın kendisi şifrelemiyorsa bu adrese giden trafik şifresizdir.",
-    "confirmNetwork": "Bu adresi dinle",
+    "confirmNetwork": "İzin ver",
     "reconnecting": "Bilgisayarla bağlantı kesildi. Yeniden bağlanılıyor…",
     "refused": {
       "window": "Bu, bilgisayardaki bir pencereyi denetler; bu yüzden buradan çalışmaz.",
@@ -971,7 +992,7 @@
     },
     "pair": {
       "title": "Bu cihazı eşleştir",
-      "description": "Bilgisayarda Ayarlar › Cihazlar ve sistem › Başka bir cihazdan erişim'i açın ve bir eşleştirme kodu oluşturun.",
+      "description": "Bilgisayarda Ayarlar › $t(settings:nav.system) sayfasındaki $t(settings:remote.title) satırını açın ve bir eşleştirme kodu oluşturun.",
       "code": "Eşleştirme kodu",
       "submit": "Eşleştir",
       "wait": "{{seconds}} sn sonra yeniden deneyin",
@@ -989,7 +1010,7 @@
   },
   "retention": {
     "title": "Saklanan görev dosyaları",
-    "description": "Devredilen görevlerden kalan çalışma kopyaları ve kaydedilmiş değişiklikler. Artık ihtiyaç duymadıklarınızı inceleyip silebilirsiniz.",
+    "description": "Alt görevlerden kalan çalışma kopyaları ve kaydedilmiş değişiklikler. Artık ihtiyaç duymadıklarınızı inceleyip silebilirsiniz.",
     "open": "Saklanan dosyaları incele",
     "explainer": "Saklanan bir görevi silmek; çalışma kopyasını, başlangıç/sonuç manifestlerini ve kaydedilmiş değişiklik blob'larını kalıcı olarak kaldırır. Kaynak proje, uygulamanın sohbet geçmişi ve saklanan klasörün dışındaki hiçbir şey silinmez.",
     "loading": "Saklanan klasörler okunuyor…",
@@ -1018,6 +1039,8 @@
     "resetOne": "{{name}} sıfırla",
     "rebind": "{{name}} tuşunu değiştir, şu an {{key}}",
     "pressKeys": "Tuşlara basın… (Esc iptal eder)",
+    "change": "Değiştir",
+    "sendMessage": "Mesajı gönder",
     "fixedTitle": "Sabit tuşlar",
     "refusedInUse": "Bu tuşu zaten “{{name}}” kullanıyor.",
     "refusedReserved": "Bu tuş metin düzenler, bu yüzden alınamaz.",
@@ -1031,17 +1054,17 @@
       "open-settings": "Ayarları aç",
       "find-in-chat": "Sohbette bul",
       "toggle-terminal": "Terminal paneli",
-      "toggle-task-board": "Görev panosu",
-      "focus-composer": "İleti kutusuna git",
+      "toggle-task-board": "Alt görevler",
+      "focus-composer": "Mesaj kutusuna git",
       "toggle-changes": "Değişiklikler sekmesi",
       "toggle-panels": "Panelleri göster veya gizle",
       "previous-chat": "Kenar çubuğundaki önceki sohbet",
       "next-chat": "Kenar çubuğundaki sonraki sohbet",
-      "mention-file": "Dosya bahset",
-      "command-panel": "Giriş kutusu komutları",
+      "mention-file": "Bu projeden dosya seç (@)",
+      "command-panel": "Mesaj kutusu komutları",
       "switch-model": "Model değiştir",
       "rotate-model": "Sonraki model",
-      "clear-conversation": "Sohbeti temizle",
+      "clear-conversation": "Durdur ve yeni sohbet aç (/clear)",
       "send-terminal-selection": "Terminal seçimini sohbete gönder"
     },
     "fixed": {
@@ -1059,18 +1082,18 @@
   "monitor": {
     "title": "İzleme",
     "description": "Yerleşik ajanın şu an ne yaptığı; yalnızca bu bilgisayarda okunur.",
-    "summary": "Çalışan: {{running}} · kullanılan yuva: {{active}}/{{limit}} · kuyrukta: {{queued}}",
-    "scanning": "Günlükler okunuyor…",
+    "summary": "Aynı anda çalışan: {{active}} / {{limit}} · sırada: {{queued}}",
+    "scanning": "sohbet kayıtları okunuyor…",
     "chats": "Sohbetler",
     "noChats": "Henüz sohbet yok.",
     "state": "Durum",
     "running": "Çalışıyor",
     "idle": "Boşta",
     "waitingUntil": "{{time}} saatine kadar sağlayıcı bekleniyor",
-    "goal": "Hedef: {{status}}, tur: {{turns}}",
+    "goal": "{{status}}, tur: {{turns}}",
     "turns": "Turlar",
     "retries": "Yeniden denemeler",
-    "journal": "Günlük",
+    "journal": "Kayıt boyutu",
     "unreadable": "Okunamıyor",
     "olderChats": "Listelenmeyen eski sohbetler: {{count}}",
     "errors": "Son hatalar",
@@ -1083,11 +1106,11 @@
     "exited": "Çıktı ({{code}})"
   },
   "usage": {
-    "title": "Jeton kullanımı",
-    "description": "Bu bilgisayardaki sohbet günlüklerinden okunur. Yalnızca jeton: fiyat bilinmiyor.",
-    "readProject": "Bu proje",
-    "readAll": "Tüm projeler",
-    "reading": "Günlükler okunuyor…",
+    "title": "Token kullanımı",
+    "description": "Bu bilgisayardaki sohbet kayıtlarından okunur. Fiyat bilinmediği için yalnızca token gösterilir.",
+    "scope": "Hangi projelerin kullanımı",
+    "readAll": "Tüm projeleri oku",
+    "reading": "Sohbet kayıtları okunuyor…",
     "empty": "Kayıtlı kullanım yok.",
     "truncated": "Tarama sona ermeden durdu: sayılar düşük olabilir.",
     "omitted": "{{count}} tane daha gösterilmiyor.",
@@ -1095,7 +1118,7 @@
     "requests": "{{count}} istek",
     "day": "Gün",
     "chat": "Sohbet",
-    "child": "Alt:",
+    "child": "Alt görev:",
     "prompt": "Girdi",
     "cached": "Önbellekten",
     "completion": "Çıktı",
@@ -1107,13 +1130,14 @@
     "description": "Yerleşik ajanın sohbetler arasında tuttukları: her sohbet için ve proje başına. Her sohbete ulaşan bir değişiklikten önce sorar.",
     "enabled": "Hafızayı kullan",
     "usage": "Kayıtlar: {{entries}} · bayt: {{bytes}}",
-    "empty": "Henüz bir şey kaydedilmedi. Ajandan bir şeyi hatırlamasını isteyin ya da bir kayıt ekleyin.",
-    "add": "Kayıt ekle",
+    "empty": "Henüz bir şey kaydedilmedi. Ajandan bir şeyi hatırlamasını isteyin ya da bir kural ekleyin.",
+    "add": "Kural ekle",
     "key": "Ad",
     "text": "Metin",
     "delete": "Sil",
     "fromChat": "Bir sohbetten kaydedildi",
     "offNote": "Kapalı: sohbetlere hiçbir şey eklenmez ve ajan kaydedemez.",
+    "optionsTitle": "Hafıza nasıl çalışsın",
     "save": "Ekle",
     "cancel": "Vazgeç",
     "changed": "Değiştirildi {{date}}",
@@ -1123,12 +1147,12 @@
     "refine": "Notları yan model yazsın",
     "refineDescription": "Not başına bir kısa istek. Kapalıyken uygulamanın kendi metni kalır.",
     "curate": "Düzeltmelerden ve zorlanmalardan öğren",
-    "curateDescription": "Ajanı düzelttiğiniz ya da birkaç komut hata verip sonunda biri geçtiği bir turdan sonra, yan modele giden bir istek turun ne öğrettiğini söyler. En çok iki not kaydeder, asla kural değil; dışarıdan içerik okunduysa notlar burada sizi bekler.",
+    "curateDescription": "Ajanı düzelttiğiniz ya da ajanın zorlandığı bir turdan sonra en çok iki not kaydeder; dışarıdan içerik okunduysa not burada sizi bekler.",
     "promptBytes": "Sohbet başındaki hafıza",
     "promptBytesDescription": "Depolamanın sınırı yok. Bu yalnızca her sohbetin başta taşıdığını sınırlar.",
     "kib": "{{size}} KiB",
     "pendingTitle": "Sizi bekleyenler",
-    "pendingDescription": "Ajan bunları, yanıtlayacak kimse yokken kaydetmek istedi.",
+    "pendingDescription": "Siz onaylayana kadar hafızada hiçbir şey değişmez.",
     "approve": "Onayla",
     "discard": "Reddet",
     "goesEveryChat": "Her sohbet için",
@@ -1136,7 +1160,7 @@
     "pendingRemoves": "Bu kaydı kaldırır.",
     "projectsTitle": "Projeler",
     "projectsDescription": "Tek bir proje için tutulan kurallar ve notlar. Not, ters giden bir şey ve onu düzelten şeydir.",
-    "projectsEmpty": "Henüz hiçbir projenin hafızası yok.",
+    "projectsEmpty": "Henüz hiçbir projenin hafızası yok. O projedeki bir sohbette “bu projede şunu hatırla: …” yazın.",
     "projectCount": "Kayıtlar: {{count}}",
     "rule": "Kural",
     "note": "Not",
@@ -1164,14 +1188,14 @@
   },
   "teams": {
     "title": "Ekipler",
-    "description": "Ekipler, bir iş için ajanları ve adımları belirler. Bunları Ekipler sayfasında oluşturup düzenleyin.",
+    "description": "Bir iş için alt ajanlar ve adımlar; Ekipler sekmesinde oluşturulur ve düzenlenir.",
     "open": "Ekipler'i aç"
   },
   "integrations": {
-    "jiraDescription": "Açık işlerinizin board'u için Jira Data Center sunucunuz.",
-    "bitbucketDescription": "Pull request açmak ve incelemek için Bitbucket Data Center sunucunuz.",
+    "jiraDescription": "$t(shell:rail.board) sayfasındaki Jira işleri için Jira Data Center sunucunuz.",
+    "bitbucketDescription": "$t(shell:rail.board) sayfasındaki pull request'ler için Bitbucket Data Center sunucunuz.",
     "address": "Adres",
-    "addressDescription": "Sunucunun adresi; varsa context path'iyle birlikte.",
+    "addressDescription": "Sunucunun adresi; varsa yol kısmıyla birlikte, örneğin {{path}}.",
     "addressOf": "{{product}} adresi",
     "token": "Kişisel erişim token’ı",
     "tokenOf": "{{product}} kişisel erişim token’ı",
@@ -1186,19 +1210,23 @@
     "connected": "Bağlandı",
     "connectedAs": "{{user}} olarak bağlandı",
     "serverVersion": "{{product}} {{version}}",
-    "repositories": "Depolar",
-    "repositoriesDescription": "Proje klasörlerinizden bir Bitbucket deposunun klonu olanlar; git remote'larından okunur.",
-    "repositoriesNeedServer": "Önce Bitbucket adresini ekleyin.",
-    "repositoriesNoProjects": "Henüz proje klasörü yok.",
-    "repositoryLooking": "Bakılıyor…",
-    "repositoryNone": "Bu sunucudan bir klon değil"
+    "autoReview": "Pull request'leri kendiliğinden incele",
+    "autoReviewDescription": "Açtığınız ve incelemeniz istenen pull request'lerin kodu model sağlayıcınıza gider; her inceleme token harcar.",
+    "clones": "Klonu olan projeler",
+    "clonesLooking": "Bakılıyor…",
+    "clonesNone": "Hiçbir projenizin git remote'u bu sunucuda değil.",
+    "clonesFailed_one": "{{count}} klasöre bakılamadı.",
+    "clonesFailed_other": "{{count}} klasöre bakılamadı."
   },
   "officeRoom": {
-    "label": "Ofis",
+    "label": "Ofise katıl",
     "description": "Ortak ofis odasında oturun; adınız, durumunuz ve günlük token sayınız ofis sunucusuna gider.",
-    "statusLabel": "Bilgisayar başında, uzakta ya da toplantıda olduğumu göster",
+    "statusLabel": "Durumumu göster",
     "statusDescription": "Bilgisayarınızı kullanıp kullanmadığınızı ve klasik Outlook'taki toplantınızın yalnızca bitiş saatini ofise bildirir.",
     "serverLabel": "Ofis sunucusu",
-    "serverDescription": "Ofis sunucusunun adresi; boş bırakılırsa bu sürüme gömülü adres kullanılır."
+    "serverDescription": "Ofis yöneticinizin verdiği adres."
+  },
+  "related": {
+    "title": "İlgili ayarlar"
   }
 }

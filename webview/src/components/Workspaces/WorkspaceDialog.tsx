@@ -40,7 +40,7 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
   const { t } = useTranslation('workspaces');
   const { send } = useBridgeContext();
   const workspaces = useWorkspaces();
-  const known = useProjectsList(true);
+  const known = useProjectsList();
 
   const editing = request.mode === 'edit';
   const existing = request.mode === 'edit'
@@ -62,7 +62,9 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const nameRef = useRef<HTMLInputElement>(null);
-  const cancelDeleteRef = useRef<HTMLButtonElement>(null);
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const ids = { name: useId(), mainChooser: useId(), linkedChooser: useId(), switchLabel: useId(), rule: useId() };
 
   /** The known projects, the most recently used first. */
@@ -78,6 +80,19 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
   const linkedProjects = mainPath ? projects.slice(1) : projects;
   const linked = linkedProjects.map((project) => project.path);
   const git = useGitStates(projects.map((project) => project.path));
+
+  // A project that is chosen or removed, and a deletion that is not confirmed, take the pressed button
+  // away with them: the keyboard goes on at the button that stays.
+  const linkedCount = linkedProjects.length;
+  const before = useRef({ chooser, linkedCount, confirmingDelete });
+  useEffect(() => {
+    const was = before.current;
+    before.current = { chooser, linkedCount, confirmingDelete };
+    if (document.activeElement !== document.body) return;
+    if (was.confirmingDelete && !confirmingDelete) deleteButton.current?.focus();
+    else if (was.chooser === 'main' && !chooser) mainButton.current?.focus();
+    else if ((was.chooser === 'linked' && !chooser) || linkedCount < was.linkedCount) addButton.current?.focus();
+  }, [chooser, linkedCount, confirmingDelete]);
 
   const isMember = (path: string) => projects.some((member) => isSameWorkingDir(member.path, path));
   /** What the main chooser offers: every known project but the current main one (a linked one may become main). */
@@ -225,6 +240,7 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
                   branch={git.get(mainProject.path)?.branch}
                   trailing={editing ? undefined : (
                     <button
+                      ref={mainButton}
                       type="button"
                       aria-expanded={chooser === 'main'}
                       aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
@@ -237,6 +253,7 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
                 />
               ) : (
                 <button
+                  ref={mainButton}
                   type="button"
                   aria-expanded={chooser === 'main'}
                   aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
@@ -284,6 +301,7 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
                 ))}
                 <li>
                   <button
+                    ref={addButton}
                     type="button"
                     aria-expanded={chooser === 'linked'}
                     aria-controls={chooser === 'linked' ? ids.linkedChooser : undefined}
@@ -328,7 +346,6 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
             </div>
             <div className="flex justify-end gap-2">
               <Button variant="line" size="lg"
-                ref={cancelDeleteRef}
                 autoFocus
                 onClick={() => setConfirmingDelete(false)}
               >
@@ -346,6 +363,7 @@ export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
           <div className="mt-3.5 flex items-center gap-2 border-t border-border-subtle px-[22px] pb-[18px] pt-4">
             {existing ? (
               <button
+                ref={deleteButton}
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
                 className="h-[34px] rounded-[9px] px-2 text-body font-semibold text-state-error-fg hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"

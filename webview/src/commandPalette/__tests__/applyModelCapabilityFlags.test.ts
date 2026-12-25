@@ -24,7 +24,6 @@ function makeSection(id: PanelSectionId, items: PanelItem[]): PanelSection {
     id,
     title: id,
     items,
-    showDividerAbove: false,
   };
 }
 

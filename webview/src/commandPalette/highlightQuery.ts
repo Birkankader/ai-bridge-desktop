@@ -1,11 +1,14 @@
+import { foldInPlace } from '@/utils/textSearch';
+
 export interface HighlightSegment {
   text: string;
   matched: boolean;
 }
 
 /**
- * Split `text` into alternating matched/unmatched segments for every
- * case-insensitive occurrence of `query`, preserving the original casing.
+ * Split `text` into alternating matched/unmatched segments for every occurrence
+ * of `query` as the palette compares it (no case, no accents), preserving the
+ * original letters.
  * Used to bold the matched portion of a slash command's name/description in
  * the palette (issue #167), mirroring how the CLI highlights matches.
  *
@@ -15,8 +18,8 @@ export interface HighlightSegment {
 export function highlightQuery(text: string, query: string): HighlightSegment[] {
   if (!query) return [{ text, matched: false }];
 
-  const haystack = text.toLowerCase();
-  const needle = query.toLowerCase();
+  const haystack = foldInPlace(text);
+  const needle = foldInPlace(query);
   const segments: HighlightSegment[] = [];
 
   let i = 0;

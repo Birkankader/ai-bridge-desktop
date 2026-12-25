@@ -79,7 +79,7 @@ path were not part of the review and did not change.
   [Bypass permissions](../081-bypass_permissions_on_the_built_in_agent/en.md).
 - **MCP tools by their Claude Code names.** Hooks match `mcp__<server>__<tool>` (see
   [Command hooks](../072-hooks/en.md)), and an agent file's `tools` list names MCP tools the same way
-  (see [Agents as files](../093-agents_as_files/en.md)).
+  (see [Subagents as files](../093-agents_as_files/en.md)).
 - **Earlier in the same work:** the `@` index command is read from your global Claude settings only
   ([@ file mentions](../015-file_mention_submodules_and_filesuggestion/en.md)), **Enable these hooks**
   grants only what the page showed ([Command hooks](../072-hooks/en.md)), a bare name in `cmd` runs
@@ -88,8 +88,9 @@ path were not part of the review and did not change.
   ([Bypass permissions](../081-bypass_permissions_on_the_built_in_agent/en.md)).
 - **A project's own `@` index command can be trusted.** A `fileSuggestion` command in a project's
   `.claude/settings.json` or `settings.local.json` still never runs by itself. A line above the input
-  names the project and the command and offers **Trust this command**, and the project tab of the
-  `fileSuggestion` row (Settings › Chat) offers **Trust** and **Stop trusting**.
+  names the project and the command and offers **Trust this command**, and the command's row,
+  `fileSuggestion` (Settings › Chat & notifications › **This project**, under **Advanced**), offers
+  **Trust** and **Stop trusting**.
   Trust is kept for that folder and that exact command text, so an edited command asks again; trusted,
   it builds the `@` list in that project ahead of your global command. See
   [@ file mentions](../015-file_mention_submodules_and_filesuggestion/en.md).
@@ -140,7 +141,7 @@ field keeps the port. See [Access from another device](../116-access_from_anothe
 - **Long chats stay quick.** The window used to do work as large as the whole chat for every piece
   of a streamed reply and to keep every piece. The built-in agent's streamed records are now joined
   as they arrive, the screen is updated once per frame, and a repeated record is recognised by its
-  sequence number. While the chat runs, the **AI Bridge event records** dialog says that the pieces
+  sequence number. While the chat runs, the **Raw records (JSON)** dialog says that the pieces
   of a reply are shown joined and the provider's frames without their original data; reopening the
   chat shows every record as it was saved, and nothing is trimmed on disk.
 - **Dismissing the cards declined while you were away** hides that list for that chat only.

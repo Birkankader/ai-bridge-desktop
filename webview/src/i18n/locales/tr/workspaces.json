@@ -1,9 +1,8 @@
 {
-  "newWorkspace": "Yeni çalışma alanı",
   "dialog": {
     "createTitle": "Yeni ortam",
     "editTitle": "Ortamı düzenle",
-    "purpose": "Birbirine bağlı projeleri tek sohbette çalıştırın. Ajan hepsini aynı bağlamda okur ve düzenler.",
+    "purpose": "Birbirine bağlı projelerde tek sohbette çalışın. Ajan hepsini aynı bağlamda okur ve düzenler.",
     "editPurpose": "Adını değiştirin, bağlı projeleri düzenleyin ya da CLAUDE.md anahtarını açın veya kapatın.",
     "close": "Kapat",
     "nameLabel": "Ad",
@@ -12,7 +11,7 @@
     "main": "Ana proje",
     "chooseMain": "Ana projeyi seç",
     "changeMain": "Değiştir",
-    "removeProject": "{{project}} projesini çalışma alanından çıkar",
+    "removeProject": "{{project}} projesini ortamdan çıkar",
     "addProject": "Proje ekle",
     "addProjectHint": "bilinen bir proje ya da bir klasör seçin",
     "knownProjects": "Bilinen projeler",
@@ -20,33 +19,33 @@
     "pickFolder": "Klasör seç…",
     "rule": "Sohbetler ana projede saklanır ve komutlar varsayılan olarak orada çalışır. Ana proje sonradan değişmez; bağlı projeleri istediğiniz zaman ekleyip çıkarabilirsiniz.",
     "claudeMdTitle": "Bağlı projelerin CLAUDE.md dosyalarını da oku",
-    "claudeMdHint": "Her bağlı projenin kendi talimatları da Claude'a gider.",
+    "claudeMdHint": "Claude Code her bağlı projenin talimatlarını da alır. Yerleşik ajan onları zaten okur.",
     "summary_one": "{{count}} proje",
     "summary_other": "{{count}} proje",
-    "needName": "Çalışma alanına bir ad verin.",
+    "needName": "Ortama bir ad verin.",
     "needMain": "Ana projeyi seçin.",
     "needLinked": "En az bir bağlı proje ekleyin.",
     "cancel": "İptal",
-    "create": "Çalışma alanını oluştur",
+    "create": "Ortamı oluştur",
     "save": "Değişiklikleri kaydet",
     "delete": "Ortamı sil",
     "deleteConfirmTitle": "“{{name}}” silinsin mi?",
     "deleteConfirmBody": "Sohbetleri yine {{project}} altında listelenir. Diskteki hiçbir şey silinmez.",
     "deleteConfirm": "Sil",
     "deleteCancel": "Vazgeç",
-    "errorFallback": "Çalışma alanı kaydedilemedi.",
-    "unsupported": "Uygulamanın bu sürümü henüz çalışma alanlarını yönetemiyor."
+    "errorFallback": "Ortam kaydedilemedi.",
+    "unsupported": "Uygulamanın bu sürümü henüz ortamları yönetemiyor."
   },
   "list": {
-    "heading": "Çalışma alanları",
-    "empty": "Henüz çalışma alanı yok. Birbirine bağlı projeleri tek sohbette çalıştırmak için bir alan oluşturun.",
+    "heading": "Ortamlar",
+    "empty": "Birbirine bağlı projelerde tek sohbette çalışmak için çok klasörlü bir ortam oluşturun.",
     "edit": "Düzenle",
-    "editLabel": "{{name}} çalışma alanını düzenle",
+    "editLabel": "{{name}} ortamını düzenle",
     "delete": "Sil",
-    "deleteLabel": "{{name}} çalışma alanını sil"
+    "deleteLabel": "{{name}} ortamını sil"
   },
   "header": {
-    "workspace": "Çalışma alanı"
+    "workspace": "Ortam"
   },
   "permission": {
     "runsIn": "Çalışacağı yer",
@@ -58,8 +57,8 @@
     "summaryProjects_other": "{{projects}} projede {{count}} dosya değişti"
   },
   "composer": {
-    "placeholder": "{{agent}} ile konuşun. @ ile bu çalışma alanındaki her projeden dosya seçebilirsiniz, / komutlar için…",
-    "queuePlaceholder": "Sıraya mesaj ekleyin. @ ile bu çalışma alanındaki her projeden dosya seçebilirsiniz…"
+    "placeholder": "{{agent}} ile konuşun. @ ile bu ortamdaki her projeden dosya seçebilirsiniz, / komutlar için…",
+    "queuePlaceholder": "Sıraya mesaj ekleyin. @ ile bu ortamdaki her projeden dosya seçebilirsiniz…"
   },
   "mention": {
     "inChat": "bu sohbette",
@@ -68,7 +67,7 @@
     "linking": "Bağlanıyor…",
     "explain": "{{project}} projesini bağlarsanız bu sohbete eklenir. Ajan oradaki dosyaları da okuyup düzenleyebilir; sohbet bir sonraki mesajdan itibaren bağlı projeyle sürer.",
     "cli": "Komut satırında:",
-    "saveAsWorkspace": "Çalışma alanı olarak kaydet",
+    "saveAsWorkspace": "Ortam olarak kaydet",
     "linkFailed": "Proje bağlanamadı: {{error}}",
     "linkUnavailable": "Bağlama şu anda kullanılamıyor."
   },
@@ -79,7 +78,7 @@
     "kickerProjects_one": "Bu sohbetteki değişiklikler, {{count}} projede",
     "kickerProjects_other": "Bu sohbetteki değişiklikler, {{count}} projede",
     "group": "{{project}} dosyaları",
-    "groupOutside": "Çalışma alanının dışında",
+    "groupOutside": "Ortamın dışında",
     "git_one": "{{count}} değişiklik, commit edilmedi",
     "git_other": "{{count}} değişiklik, commit edilmedi",
     "gitClean": "Commit edilmemiş bir şey yok"

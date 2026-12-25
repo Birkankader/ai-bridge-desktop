@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
+import { Route } from '@/router';
 import type { EngineEvent } from '@/shared';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 
 type HookRun = Extract<EngineEvent, { type: 'hook_run' }>;
 
@@ -10,6 +13,8 @@ const IGNORED_SESSION_START = 'A SessionStart hook cannot block; its result was 
 /** What the core recorded for a hook a stopped turn killed, before it had its own decision word. */
 const CANCELLED_BY_STOP = 'The hook was stopped because the turn was cancelled.';
 
+const ROW = 'my-1.5 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-2 text-sm text-text-secondary';
+
 /**
  * One of the user's own hook commands had something to say. A block, a denial, an `ask`, a
  * warning or added context is one compact row; the exact command is behind the disclosure, and a
@@ -18,7 +23,7 @@ const CANCELLED_BY_STOP = 'The hook was stopped because the turn was cancelled.'
  * The wording follows the event: a `PostToolUse` block cannot stop what already ran and a `Stop`
  * block asks for one more step, so neither of them reads "blocked this".
  */
-export function NativeHookNotice({ hook }: { hook: HookRun }) {
+function HookRunNotice({ hook }: { hook: HookRun }) {
   const { t } = useTranslation('chat');
   const [open, setOpen] = useState(false);
   const reason = hook.reason ?? hook.stderrSummary ?? '';
@@ -48,7 +53,7 @@ export function NativeHookNotice({ hook }: { hook: HookRun }) {
                 ? t('native.hook.blocked', { event: hook.hookEvent, reason: given })
                 : hook.systemMessage ?? t('native.hook.context', { event: hook.hookEvent });
   return (
-    <div role="status" className="my-1.5 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-2 text-sm text-text-secondary">
+    <div role="status" className={ROW}>
       <button
         type="button"
         aria-expanded={open}
@@ -79,4 +84,28 @@ export function NativeHookNotice({ hook }: { hook: HookRun }) {
       )}
     </div>
   );
+}
+
+/**
+ * One of the app's own checks asked or refused: its name in the reader's language and the way to its
+ * switch. The recorded reason is an English sentence for the model, and there is no command to show.
+ */
+function AppCheckNotice({ hook }: { hook: HookRun }) {
+  const { t } = useTranslation(['chat', 'settings']);
+  const title = t(`settings:hooks.app.${hook.appHook}.title`, { defaultValue: '' });
+  // A check of a newer version has no name here: its recorded sentence is shown, as a hook's is.
+  if (!title) return <HookRunNotice hook={hook} />;
+  return (
+    <div role="status" className={`${ROW} flex flex-wrap items-center justify-between gap-x-4 gap-y-1`}>
+      <span className={hook.decision === 'deny' ? 'text-state-warning-fg' : undefined}>{t('native.hook.appCheck', { title })}</span>
+      <Button variant="quiet" size="sm"
+        onClick={() => { void openSettingsAt(Route.SETTINGS_PERMISSIONS, { settingId: 'app-checks' }); }}>
+        {t('settings:search.open')}
+      </Button>
+    </div>
+  );
+}
+
+export function NativeHookNotice({ hook }: { hook: HookRun }) {
+  return hook.appHook ? <AppCheckNotice hook={hook} /> : <HookRunNotice hook={hook} />;
 }

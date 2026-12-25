@@ -183,7 +183,7 @@ fn refuse<T>(message: impl Into<String>) -> Result<T, WorkspaceError> {
 fn clean_name(name: &str) -> Result<String, WorkspaceError> {
     let name = name.trim();
     if name.is_empty() {
-        return refuse("The workspace needs a name.");
+        return refuse("The environment needs a name.");
     }
     Ok(name.to_owned())
 }
@@ -372,15 +372,15 @@ impl WorkspaceService {
         self.commit(move |document| {
             document.with_parts(|list, _| {
                 let Some(at) = position_of(list, &input.id) else {
-                    return refuse("This workspace no longer exists.");
+                    return refuse("This environment no longer exists.");
                 };
                 let Some(current) = Workspace::from_value(&list[at]) else {
-                    return refuse("This workspace cannot be read.");
+                    return refuse("This environment cannot be read.");
                 };
                 if let Some(main) = &input.main_project {
                     if !is_same_working_dir(main, &current.main_project) {
                         return refuse(
-                            "The main project of a workspace cannot change: its chats are stored there.",
+                            "The main project of an environment cannot change: its chats are stored there.",
                         );
                     }
                 }
@@ -483,15 +483,15 @@ impl WorkspaceService {
 
                 let entry = &mut list[at];
                 let Some(current) = Workspace::from_value(entry) else {
-                    return refuse("This chat's workspace cannot be read.");
+                    return refuse("This chat's environment cannot be read.");
                 };
                 if !is_same_working_dir(&current.main_project, &input.working_dir) {
                     return refuse(
-                        "This chat belongs to a workspace whose main project is another folder.",
+                        "This chat belongs to an environment whose main project is another folder.",
                     );
                 }
                 if is_same_working_dir(&input.project, &current.main_project) {
-                    return refuse("This is already the main project of the workspace.");
+                    return refuse("This is already the main project of the environment.");
                 }
                 let mut linked = current.linked_projects.clone();
                 if !linked

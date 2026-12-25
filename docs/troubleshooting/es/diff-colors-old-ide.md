@@ -52,7 +52,7 @@ Puedes ver tu versión en **Help → About**.
 
 También puedes revisar el cambio en el **visor de diferencias del propio IDE**. Ese lo dibuja el IDE, así que no le afecta este problema.
 
-Ve a **Ajustes → Vista de diferencias → Revisar los cambios en** y elige **Visor de diferencias del IDE**.
+Ve a **Ajustes → Editor → Vista de diferencias → Revisar los cambios en** y elige **Visor de diferencias del IDE**.
 
 Ten en cuenta que allí no están disponibles ni las decisiones por bloque ni la edición directa de la propuesta: esas las ofrecemos solo en nuestra pantalla.
 

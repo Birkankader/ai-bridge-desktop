@@ -103,7 +103,7 @@
     "titleNoLine": "Bu satır için yorum",
     "placeholder": "Ajan bu satır hakkında ne bilmeli?",
     "hint": "Yukarı ve aşağı oklar satırlar arasında gezer. Enter seçili satıra yorum yazar.",
-    "composerHint": "Sohbet kutusuna eklenir; göndermeden önce değiştirebilirsiniz.",
+    "composerHint": "Mesaj kutusuna eklenir; göndermeden önce değiştirebilirsiniz.",
     "save": "Sohbet taslağına ekle"
   },
   "panel": {
@@ -125,7 +125,7 @@
     "noLabel": "(metin yok)",
     "noFiles": "Bu turda kayıtlı dosya düzenlemesi yok.",
     "commands": "Bu turda çalışan komutlar: {{count}}. Değiştirdikleri burada listelenmez; Çalışma ağacı'na bakın.",
-    "ledger": "Bu turun kontrol noktasında {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
+    "ledger": "Bu turdan geri yüklenebilecek {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
   },
   "tree": {
     "findFile": "Dosya adı veya yoluyla ara",
@@ -154,14 +154,14 @@
     "revertConfirm": "{{target}}? Bu dosyaya yazılacak.",
     "revertYes": "Geri al",
     "revertCancel": "Vazgeç",
-    "revertDone": "Geri alındı. Bunu Dosya kontrol noktalarından geri yükleyebilirsiniz.",
+    "revertDone": "Geri alındı. Dönmek isterseniz sohbetin ⋮ menüsünde Dosyaları geri yükle var.",
     "revertUnchanged": "Geri alınacak bir şey yok.",
     "appliedChanges": "Uygulanan değişiklikler",
     "netChange": "Net değişim",
     "netBasis": "Her uygulanan düzenlemenin kaydettiği tam metinden.",
     "noNetChange": "Uygulanan düzenlemeler dosyanın metnini değiştirmiyor.",
     "individualEdits": "Tek tek düzenlemeler",
-    "wrapLines": "Uzun satırları sar",
+    "wrapLines": "Uzun satırları alt satıra geçir",
     "openFile": "Dosyayı aç",
     "showDocument": "Son belgeyi göster",
     "hideDocument": "Son belgeyi gizle",
@@ -179,7 +179,7 @@
       "failed": "Başarısız",
       "pending": "Yanıtınızı bekliyor"
     },
-    "notLoaded": "Bu düzenlemelerin kaydı sohbette henüz yüklenmedi. Önceki iletileri yüklemek için sohbette yukarı kaydırın.",
+    "notLoaded": "Bu düzenlemelerin kaydı sohbette henüz yüklenmedi. Önceki mesajları yüklemek için sohbette yukarı kaydırın.",
     "unavailable": "Sohbetin kaydettiği bilgiyle bu değişiklik fark olarak gösterilemiyor.",
     "newFile": "Ajan bu dosyayı oluşturdu.",
     "noLineNumbers": "Bu düzenlemenin dosyadaki yeri kaydedilmediği için satır numaraları gösterilmiyor.",

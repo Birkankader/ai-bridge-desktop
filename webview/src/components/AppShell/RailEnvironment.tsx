@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronRightIcon, EllipsisHorizontalIcon, ChatBubbleLeftEllipsisIcon } from '@heroicons/react/24/outline';
 import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
 import { useTranslation } from '@/i18n';
@@ -66,6 +66,29 @@ function EnvironmentTile({ environment, several }: { environment: Environment; s
 }
 
 /**
+ * The chats hang from the tile on a line, so it is plain which project a chat is in; the line of
+ * the environment this window is in takes the accent.
+ */
+const chatsClass = (current: boolean) => (
+  `ms-[19px] mt-0.5 flex flex-col gap-0.5 border-s ps-1.5 pb-1 ${current ? 'border-accent-primary/45' : 'border-border-default'}`
+);
+
+/** An environment in a search of every project: its name over the chats that matched, with nothing to open or close. */
+export function RailEnvironmentMatches({ environment, current, nameHint, children }: Pick<Props, 'environment' | 'current' | 'nameHint' | 'children'>) {
+  const folders = [environment.mainProject, ...environment.linkedProjects];
+  return (
+    <section aria-label={environment.name} data-rail-matches-in={environment.key} className="mt-1.5">
+      <h3 title={folders.join('\n')} className="flex h-[34px] items-center gap-1.5 px-2.5 text-title font-semibold text-text-secondary">
+        <EnvironmentTile environment={environment} several={folders.length > 1} />
+        <span className="truncate">{environment.name}</span>
+        {nameHint && <span className="max-w-[45%] shrink-0 truncate text-label font-normal text-text-tertiary">{nameHint}</span>}
+      </h3>
+      <div className={chatsClass(current)}>{children}</div>
+    </section>
+  );
+}
+
+/**
  * One environment in the rail: a heading with its coloured tile and its name, and under
  * it, while it is open, its folders (when it has more than one) and its chats, hung
  * from the tile on a line. A click opens
@@ -77,7 +100,8 @@ export function RailEnvironment({
   environment, current, expanded, activity, tabStop, onFocusRow, onToggle, onNewChat, onRename, menuItems, children, pinned, nameHint,
 }: Props) {
   const { t } = useTranslation('shell');
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // With the button that opened it. A menu asked for on the row itself gives the focus back to where it was.
+  const [menu, setMenu] = useState<{ x: number; y: number; trigger?: RefObject<HTMLElement> } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(environment.name);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -131,8 +155,12 @@ export function RailEnvironment({
     setMenu({ x: event.clientX, y: event.clientY });
   };
   const openMenuFromButton = () => {
+    if (menu) {
+      setMenu(null);
+      return;
+    }
     const box = moreRef.current?.getBoundingClientRect();
-    setMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+    setMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0, trigger: moreRef });
   };
 
   const folders = [environment.mainProject, ...environment.linkedProjects];
@@ -140,9 +168,6 @@ export function RailEnvironment({
   const newChatLabel = t('rail.newChatIn', { name: environment.name });
   const actionClass = 'rail-touch-action grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-secondary hover:bg-surface-pressed hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
   const activityLabel = activity ? t(activity === 'waiting' ? 'rail.waiting' : 'rail.running') : '';
-  // The chats hang from the tile on a line, so it is plain which project a chat is in; the
-  // line of the environment this window is in takes the accent.
-  const listClass = `ms-[19px] mt-0.5 flex flex-col gap-0.5 border-s ps-1.5 pb-1 ${current ? 'border-accent-primary/45' : 'border-border-default'}`;
 
   return (
     <section aria-label={environment.name} data-rail-environment-key={environment.key} className="mt-1.5">
@@ -199,14 +224,14 @@ export function RailEnvironment({
             <button type="button" onClick={onNewChat} tabIndex={tabStop ? 0 : -1} aria-label={newChatLabel} title={newChatLabel} className={actionClass}>
               <ChatBubbleLeftEllipsisIcon width={16} height={16} aria-hidden="true" />
             </button>
-            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={actionClass}>
+            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" aria-expanded={menu !== null} tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={actionClass}>
               <EllipsisHorizontalIcon width={16} height={16} aria-hidden="true" />
             </button>
           </div>
         )}
       </div>
       {expanded && (
-        <div className={listClass}>
+        <div className={chatsClass(current)}>
           {several && (
             <p className="truncate px-2.5 pb-1 text-label text-text-tertiary" title={folders.join('\n')}>
               {folders.map(workingDirName).join(' · ')}
@@ -216,7 +241,7 @@ export function RailEnvironment({
         </div>
       )}
       {!expanded && pinned && (
-        <div className={listClass}>{pinned}</div>
+        <div className={chatsClass(current)}>{pinned}</div>
       )}
       {menu && (
         <RailMenu
@@ -224,7 +249,7 @@ export function RailEnvironment({
           y={menu.y}
           label={environment.name}
           items={menuItems(startRename)}
-          trigger={moreRef}
+          trigger={menu.trigger}
           onClose={() => setMenu(null)}
         />
       )}

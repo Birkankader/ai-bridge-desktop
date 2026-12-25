@@ -21,14 +21,10 @@ export const PanelSectionComponent: React.FC<{
   onItemClick,
   onItemExecute,
 }) => {
-  const sectionStyle: React.CSSProperties = section.scrollable
-    ? { maxHeight: section.maxHeight ?? 200, overflowY: 'auto' }
-    : {};
-
   return (
     <div className="pb-1.5">
       {/* Section Divider */}
-      {section.showDividerAbove && (
+      {sectionIndex > 0 && (
         <div
           style={{
             height: '1px',
@@ -53,7 +49,7 @@ export const PanelSectionComponent: React.FC<{
       </div>
 
       {/* Section Items */}
-      <div style={sectionStyle}>
+      <div>
         {section.items.map((item, itemIndex) => {
           const isSelected =
             sectionIndex === selectedSectionIndex &&

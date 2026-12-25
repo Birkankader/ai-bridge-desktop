@@ -4,9 +4,9 @@ import { AppliesTo, SettingRow } from '../common';
 import { OpenPageButton } from './OpenPageButton';
 
 /**
- * The agents of the built-in agent: the user's files, plugin agents and the app's own. They are made,
- * edited and turned on or off on the Agents tab, so this is one row and the way there: one editor,
- * not two.
+ * The subagents of the built-in agent: the user's files, plugin agents and the app's own. They are
+ * made, edited and turned on or off on the Subagents tab, so this is one row and the way there: one
+ * editor, not two.
  */
 export function AgentsRow() {
   const { t } = useTranslation('settings');

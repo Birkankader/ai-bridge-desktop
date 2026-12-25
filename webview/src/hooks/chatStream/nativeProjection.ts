@@ -386,7 +386,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     case 'mcp_server_skipped':
       break;
     case 'memory_saved': {
-      if (!Array.isArray(event.entries) || event.entries.length === 0) break;
+      const named = [event.entries, event.waiting].some(list => Array.isArray(list) && list.length > 0);
+      if (!Array.isArray(event.entries) || !named) break;
       const id = `native-memory-saved:${envelope.seq}`;
       messages.push({
         type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,

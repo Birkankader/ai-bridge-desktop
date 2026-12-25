@@ -8,6 +8,8 @@ import { TOGGLE_COMMAND_PALETTE_EVENT } from '@/components/AppShell/railState';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useNewBuiltInChat } from '@/hooks/useNewBuiltInChat';
 import { useTranslation } from '@/i18n';
+import { SUPPORTED_LOCALES } from '@/i18n/languageMap';
+import { useEveryLanguage } from '@/i18n/useEveryLanguage';
 import { setPendingComposerText } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { comboLabel, shortcutLabel, useShortcutsVersion } from '@/shortcuts/registry';
@@ -15,6 +17,7 @@ import { openBoard } from '@/utils/openBoard';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openNativeSetup } from '@/utils/openNativeSetup';
 import { openTeams } from '@/utils/openTeams';
+import { searchItems } from '@/utils/textSearch';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { resolveChatHarness } from '@/hooks/useChatHarness';
 import { SettingKey } from '@/types/settings';
@@ -22,7 +25,8 @@ import { GUIDE_SECTIONS, GUIDE_TOPICS, type GuideTopic } from './topics';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
 const CARD = 'rounded-[12px] border border-border-subtle bg-surface-raised shadow-token-sm';
-const TRY = `inline-flex h-[28px] items-center gap-1.5 rounded-[8px] bg-accent-primary-subtle px-2.5 text-xs font-medium text-accent-primary-hover transition-colors hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-accent-primary-subtle ${FOCUS}`;
+// A page's name can be long: the button then takes a second line instead of spilling out of its shape.
+const TRY = `inline-flex min-h-[28px] items-center gap-1.5 rounded-[8px] bg-accent-primary-subtle px-2.5 py-1 text-start text-xs font-medium text-accent-primary-hover transition-colors hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-accent-primary-subtle ${FOCUS}`;
 
 /**
  * The keys the texts name, as they are bound now: a text says `{{paletteKey}}` and the user reads
@@ -53,15 +57,6 @@ interface ShownTopic {
   title: string;
   body: string;
   how: string;
-}
-
-/** Whether every word of [query] is somewhere in the topic's own text. */
-export function topicMatches(shown: Pick<ShownTopic, 'title' | 'body' | 'how'>, query: string, locale?: string): boolean {
-  const lower = (text: string) => {
-    try { return text.toLocaleLowerCase(locale); } catch { return text.toLowerCase(); }
-  };
-  const text = lower(`${shown.title} ${shown.body} ${shown.how}`);
-  return lower(query).split(/\s+/).filter(Boolean).every(word => text.includes(word));
 }
 
 function TopicCard({ shown, step, tryLabel, disabledWhy, onTry }: {
@@ -107,31 +102,38 @@ function TopicCard({ shown, step, tryLabel, disabledWhy, onTry }: {
  * app already does.
  */
 export function GuidePage() {
-  const { t, i18n } = useTranslation('guide');
+  const { t } = useTranslation('guide');
   useStaticDocumentTitle(t('title'));
   const navigate = useNavigate();
   const keys = useKeyLabels();
   // A draft is plain words, so a chat on any agent takes it.
   const { block, startWith } = useNewBuiltInChat(true);
   const [query, setQuery] = useState('');
+  // Draws the page again once they are there: a search takes the words of every language of the app.
+  useEveryLanguage();
   const news = useWhatsNew(useAppUpdateOrNull()?.currentVersion ?? null);
   const newChatHarness = resolveChatHarness(null, useSettingsOrNull()?.settings[SettingKey.HARNESS]);
 
   // Twenty-odd short texts: read and filtered at each draw, with nothing to keep in step.
-  const shown = GUIDE_TOPICS
-    .map<ShownTopic>(topic => ({
-      topic,
-      title: t(`topics.${topic.id}.title`),
-      body: t(`topics.${topic.id}.body`, keys),
-      how: t(`topics.${topic.id}.how`, keys),
-    }))
-    .filter(each => topicMatches(each, query, i18n.language));
+  const textsOf = (topic: GuideTopic, lng?: string): ShownTopic => ({
+    topic,
+    title: t(`topics.${topic.id}.title`, { lng }),
+    body: t(`topics.${topic.id}.body`, { ...keys, lng }),
+    how: t(`topics.${topic.id}.how`, { ...keys, lng }),
+  });
+  const topicTexts = GUIDE_TOPICS.map(topic => textsOf(topic));
+  const found = searchItems(topicTexts, query, ({ topic }) => {
+    const texts = SUPPORTED_LOCALES.map(lng => textsOf(topic, lng));
+    return { label: texts.map(({ title }) => title), rest: texts.map(({ body, how }) => `${body} ${how}`).join(' ') };
+  });
+  const searching = query.trim() !== '';
+  const shown = searching ? found.items : topicTexts;
 
   const run = (topic: GuideTopic) => {
     const action = topic.action;
     if (!action) return;
     switch (action.kind) {
-      case 'settings': void openSettingsAt(action.route); break;
+      case 'settings': void openSettingsAt(action.route, { agent: action.agent, settingId: action.settingId }); break;
       // The setup configures the built-in agent; a user whose new chats start on another agent
       // connects that one in Settings.
       case 'setup':
@@ -145,6 +147,26 @@ export function GuidePage() {
       case 'draft': startWith(() => setPendingComposerText(t(`topics.${topic.id}.draft`), true)); break;
     }
   };
+
+  const cards = (topics: ShownTopic[]) => (
+    <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      {topics.map(each => {
+        const { topic } = each;
+        const action = topic.action;
+        return (
+          <TopicCard
+            key={topic.id}
+            shown={each}
+            // The first section is a path: a topic keeps its number while others are filtered away.
+            step={topic.section === 'start' ? GUIDE_TOPICS.filter(other => other.section === 'start').indexOf(topic) + 1 : undefined}
+            tryLabel={action ? t(`topics.${topic.id}.try`) : undefined}
+            disabledWhy={action?.kind === 'draft' && block ? t('needsWindow') : undefined}
+            onTry={() => run(topic)}
+          />
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
@@ -177,9 +199,10 @@ export function GuidePage() {
           {shown.length === 0 && (
             <p role="status" className="rounded-[12px] border border-dashed border-border-subtle px-6 py-10 text-center text-sm text-text-tertiary">{t('none')}</p>
           )}
-          {GUIDE_SECTIONS.map(section => {
-            const topics = shown.filter(each => each.topic.section === section);
-            if (topics.length === 0) return null;
+          {found.close && shown.length > 0 && <p role="status" className="text-sm text-text-secondary">{t('close')}</p>}
+          {/* What a search finds is one list, the best first: under the headings a topic that only
+              mentions the words would stand above the one that is about them. */}
+          {searching ? cards(shown) : GUIDE_SECTIONS.map(section => {
             const headingId = `guide-section-${section}`;
             return (
               <section key={section} aria-labelledby={headingId} className="space-y-3">
@@ -187,22 +210,7 @@ export function GuidePage() {
                   <h2 id={headingId} className="text-sm font-semibold text-text-primary">{t(`sections.${section}.title`)}</h2>
                   <p className="text-xs text-text-tertiary">{t(`sections.${section}.hint`)}</p>
                 </div>
-                <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {topics.map(each => {
-                    const action = each.topic.action;
-                    return (
-                      <TopicCard
-                        key={each.topic.id}
-                        shown={each}
-                        // The first section is a path: a topic keeps its number while others are filtered away.
-                        step={section === 'start' ? GUIDE_TOPICS.filter(topic => topic.section === 'start').indexOf(each.topic) + 1 : undefined}
-                        tryLabel={action ? t(`topics.${each.topic.id}.try`) : undefined}
-                        disabledWhy={action?.kind === 'draft' && block ? t('needsWindow') : undefined}
-                        onTry={() => run(each.topic)}
-                      />
-                    );
-                  })}
-                </ul>
+                {cards(shown.filter(each => each.topic.section === section))}
               </section>
             );
           })}

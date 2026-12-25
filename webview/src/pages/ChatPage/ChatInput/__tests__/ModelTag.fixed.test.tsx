@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 describe('model chip', () => {
   it('is a fact, not a button, when this chat cannot switch models', () => {
-    const { container } = render(<ModelTag />);
+    const { container } = render(<ModelTag open={false} />);
     const chip = container.querySelector('[data-model-chip="fixed"]');
     expect(chip).not.toBeNull();
     expect(chip?.tagName).toBe('SPAN');

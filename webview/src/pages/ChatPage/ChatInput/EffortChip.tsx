@@ -6,6 +6,12 @@ import { useTranslation } from '@/i18n';
 import { Tag } from './Tag';
 import { cn } from '@/utils/cn';
 import { useEscapeLayer } from '@/components/escapeLayer';
+import { useChoiceKeys } from './hooks/useChoiceKeys';
+
+interface Props {
+  /** The list closed because the user chose a level or pressed Escape: the button that had the keyboard is gone. */
+  onDone: () => void;
+}
 
 /**
  * The effort level as a chip in the composer's bottom row (board 2A): it names
@@ -15,7 +21,7 @@ import { useEscapeLayer } from '@/components/escapeLayer';
  *
  * Draws nothing for a model that does not support effort.
  */
-export function EffortChip() {
+export function EffortChip({ onDone }: Props) {
   const { t } = useTranslation('common');
   const { supportsEffort, levels, current, def, ultracodeAvailable, ultracodeEnabled, setLevel, enableUltracode, isSaving } = useEffort();
   const [open, setOpen] = useState(false);
@@ -25,22 +31,7 @@ export function EffortChip() {
   // While the list is open Escape closes it, not the question waiting in the stream.
   useEscapeLayer(open);
 
-  // Opening moves focus into the list, onto the current level, so the arrows work at once.
-  useEffect(() => {
-    if (!open) return;
-    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]');
-    const current = Array.from(items ?? []).find(item => item.getAttribute('aria-checked') === 'true');
-    (current ?? items?.[0])?.focus();
-  }, [open]);
-
-  const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const next = event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
-    event.preventDefault();
-    items[next]?.focus();
-  };
+  const moveFocus = useChoiceKeys(menuRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -53,6 +44,7 @@ export function EffortChip() {
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      onDone();
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown, true);
@@ -60,7 +52,7 @@ export function EffortChip() {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open]);
+  }, [open, onDone]);
 
   if (!supportsEffort) return null;
 
@@ -90,6 +82,7 @@ export function EffortChip() {
         <div
           id={menuId}
           ref={menuRef}
+          data-escape-layer="effort"
           onKeyDown={moveFocus}
           role="menu"
           aria-label={t('effortControl.label')}
@@ -101,7 +94,8 @@ export function EffortChip() {
               type="button"
               role="menuitemradio"
               aria-checked={item.key === selected}
-              onClick={() => { item.apply(); setOpen(false); }}
+              data-chosen={item.key === selected || undefined}
+              onClick={() => { item.apply(); setOpen(false); onDone(); }}
               className={cn(
                 'flex w-full items-center justify-between gap-[12px] px-[12px] py-[6px] text-start text-body text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none',
                 item.key === selected && 'font-semibold',

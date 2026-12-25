@@ -7,7 +7,7 @@ import { DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
 import { ConversationDialog } from './ConversationDialog';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
-import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
+import { useOpenChatTasks } from '@/pages/ChatPage/taskBoard/useOpenChatTasks';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { checked } from '@/utils/checked';
@@ -71,12 +71,12 @@ export function NativeCheckpointsDialog({ onClose, messageId, childScope, onUndo
   const { currentSessionId, workingDirectory } = useSessionContext();
   const { t } = useTranslation('chat');
   const native = useNativeTasks();
-  const workflow = useWorkflowStateOrNull();
+  const openTasks = useOpenChatTasks();
   // Only a chat that really delegated work has child checkpoints to explain.
   const hasChildren = !!native?.group?.tasks.length;
   return <ConversationDialog title={t(onUndone ? (mode === 'regenerate' ? 'regenerate.title' : 'undoTurn.title') : 'checkpoints.title')} onClose={onClose}>
     {!childScope && hasChildren && <div className="space-y-2 px-4 pt-4 text-sm text-text-secondary"><p>{t('delegation.rootCheckpointScope')}</p>
-      {workflow && <button type="button" className="text-text-link underline" onClick={() => { onClose(); workflow.openPanel(); }}>{t('delegation.checkpoints')}</button>}
+      {openTasks && <button type="button" className="text-text-link underline" onClick={() => { onClose(); openTasks(); }}>{t('taskBoard.title')}</button>}
     </div>}
     {(childScope?.sessionId ?? currentSessionId) && (childScope?.workingDir ?? workingDirectory)
       ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} onUndone={onUndone} mode={mode} onClose={onClose} />

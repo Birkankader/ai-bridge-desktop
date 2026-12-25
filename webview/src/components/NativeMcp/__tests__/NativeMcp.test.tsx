@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
 import { McpServersPanel } from '@/pages/SettingsPage/McpServersPanel';
 import { MessageType, NATIVE_MCP_AUTH_TIMEOUT_MS, NATIVE_MCP_DISCOVERY_TIMEOUT_MS, type NativeMcpServer } from '@/shared';
+import { Route } from '@/router';
+import { OPEN_SETTINGS_EVENT, type OpenSettingsDetail } from '@/utils/openSettingsAt';
 
 const state = vi.hoisted(() => ({ send: vi.fn(), claude: vi.fn(), updateSetting: vi.fn(), codeMode: false, runtime: 'native', handlers: new Map<string, (message: IPCMessage) => void>() }));
 vi.mock('@/contexts/BridgeContext', () => {
@@ -57,6 +59,32 @@ describe('native MCP route', () => {
     expect(state.updateSetting).toHaveBeenCalledWith('mcpCodeMode', true, 'global');
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Code Mode' })).toBeChecked());
   });
+  it('says that none is the user\'s own and leads to the plugins, whose servers are not listed here', async () => {
+    servers = [];
+    const order: string[] = [];
+    const onOpen = (event: Event) => { order.push((event as CustomEvent<OpenSettingsDetail>).detail.route); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, onOpen);
+    render(<RuntimeMcpModal runtime="native" onClose={() => { order.push('closed'); }} />);
+    expect(await screen.findByText(/^You have not added a server\. The servers of AI Bridge's plugins are on the .+ page\.$/)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Open Plugins' }));
+    window.removeEventListener(OPEN_SETTINGS_EVENT, onOpen);
+    // The dialog of a chat is gone before the page behind it changes.
+    expect(order).toEqual(['closed', Route.SETTINGS_PLUGINS]);
+  });
+  it('keeps that way to the plugins under the user\'s servers, and Code Mode under both', async () => {
+    render(<McpServersPanel />);
+    const card = await screen.findByText('Local service');
+    const line = screen.getByText(/^The servers of AI Bridge's plugins are on the .+ page\.$/);
+    const mode = screen.getByRole('switch', { name: 'Code Mode' });
+    expect(card.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(mode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('does not call a list it could not read empty', async () => {
+    state.send.mockImplementation(async () => ({ status: 'error', error: 'native-mcp.json could not be read' }));
+    render(<McpServersPanel />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('native-mcp.json could not be read');
+    expect(screen.queryByText(/You have not added a server/)).not.toBeInTheDocument();
+  });
   it('uses the actual chat runtime even when the configured runtime is Claude', async () => {
     state.runtime = 'claude';
     render(<RuntimeMcpModal runtime="native" onClose={vi.fn()} />);
@@ -99,21 +127,55 @@ describe('native MCP route', () => {
   it('saves a disabled server without enabling, discovery, installation or network probes', async () => {
     const user = userEvent.setup(); render(<RuntimeMcpModal runtime="native" embedded onClose={vi.fn()} />);
     await user.click(await screen.findByRole('button', { name: 'Add server' }));
+    expect(screen.getByText('A saved server does not run until you press Enable.')).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Connection type' })).toBeVisible();
     await user.type(screen.getByRole('textbox', { name: 'Server name' }), 'New service');
-    await user.click(screen.getByRole('button', { name: 'Save disabled' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Enter the server URL.');
     expect(state.send).not.toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MCP_SERVER, expect.anything());
     await user.type(screen.getByRole('textbox', { name: 'Server URL' }), 'https://example.com/mcp');
-    await user.click(screen.getByRole('button', { name: 'Save disabled' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('New service')).toBeVisible();
     expect(state.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MCP_SERVER, { name: 'New service', config: { type: 'http', url: 'https://example.com/mcp', headers: {} } });
     expect(state.send.mock.calls.every(([type]) => [MessageType.GET_NATIVE_MCP_SERVERS, MessageType.CREATE_NATIVE_MCP_SERVER].includes(type))).toBe(true);
+  });
+  it('puts the keyboard into the form, and back on the button that opened it', async () => {
+    const user = userEvent.setup(); render(<RuntimeMcpModal runtime="native" embedded onClose={vi.fn()} />);
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(screen.getByRole('textbox', { name: 'Server name' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
+    // Saved with new settings, the server has a new card: on from the button that adds one.
+    const base = state.send.getMockImplementation()!;
+    state.send.mockImplementation((type, payload) => {
+      if (type !== MessageType.UPDATE_NATIVE_MCP_SERVER) return base(type, payload);
+      servers = [{ ...disabled, revision: 'revision-2' }];
+      return Promise.resolve({ status: 'ok' });
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Server name' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Add server' })).toHaveFocus();
+  });
+  it('keeps the keyboard at Enable while its question opens, is refused or is answered', async () => {
+    const user = userEvent.setup(); render(<RuntimeMcpModal runtime="native" embedded onClose={vi.fn()} />);
+    const card = await screen.findByRole('group', { name: 'Local service' });
+    const enable = within(card).getByRole('button', { name: 'Enable…' });
+    expect(enable).toHaveAttribute('aria-expanded', 'false');
+    await user.click(enable);
+    expect(enable).toHaveAttribute('aria-expanded', 'true');
+    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
+    expect(enable).toHaveAttribute('aria-expanded', 'false');
+    expect(enable).toHaveFocus();
+    await user.click(enable);
+    await user.click(within(card).getByRole('button', { name: 'Enable this exact configuration' }));
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Disable' })).toHaveFocus());
   });
   it('requires explicit Enable of the exact public config and revision before testing', async () => {
     const user = userEvent.setup(); render(<RuntimeMcpModal runtime="native" embedded onClose={vi.fn()} />);
     expect(await screen.findByRole('button', { name: 'Test & discover' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Enable…' }));
-    expect(screen.getByText(/Every tool call still requires Allow once/)).toBeVisible();
+    expect(screen.getByText(/Tool calls follow the chat's mode\./, { selector: 'section p' })).toBeVisible();
     expect(screen.getByText(/"environmentVariable": "MCP_TOKEN"/)).toBeVisible();
     expect(state.send.mock.calls.map(([type]) => type)).toEqual([MessageType.GET_NATIVE_MCP_SERVERS]);
     await user.click(screen.getByRole('button', { name: 'Enable this exact configuration' }));
@@ -146,7 +208,7 @@ describe('native MCP route', () => {
     const url = screen.getByRole('textbox', { name: 'Server URL' });
     await user.clear(url);
     await user.type(url, 'https://other.example/mcp');
-    await user.click(screen.getByRole('button', { name: 'Save disabled' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Configuration revision is stale');
     expect(screen.getByRole('textbox', { name: 'Server name' })).toHaveValue('Edited');
     expect(state.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MCP_SERVER, { serverId: 'server-1', revision: 'revision-1', name: 'Edited', config: { ...disabled.config, url: 'https://other.example/mcp' } });

@@ -7,8 +7,9 @@ fn keep_created(row: &mut Value, mut next: Value) {
     *row = next;
 }
 impl NativeRuntime {
-    /// The tombstone closes admission before asynchronous stop/join begins.
-    pub fn begin_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
+    /// The tombstone closes admission before asynchronous stop/join begins. The answer is whether
+    /// this call wrote it, and not an earlier delete that did not finish.
+    pub fn begin_native_delete(&self, cwd: &str, root: &str) -> Result<bool, String> {
         let _admission = lock(&self.admission);
         if self.store.delegation(cwd, root)?.is_some() {
             return Err("Owned tasks can only be deleted with their parent".into());
@@ -16,7 +17,7 @@ impl NativeRuntime {
         let dir = self.store.directory(cwd, root)?;
         let path = dir.join("deletion.json");
         if path.exists() {
-            return Ok(());
+            return Ok(false);
         }
         // A headless run writing this chat is not stopped from here, so the chat stays until it ends.
         let _writer = self.store.hold(cwd, root)?;
@@ -64,7 +65,14 @@ impl NativeRuntime {
         {
             group.cancel_all();
         }
-        Ok(())
+        Ok(true)
+    }
+    /// Takes the tombstone of a refused delete back while everything of the chat is still there:
+    /// with it the chat would take no message until a later delete went through.
+    pub fn withdraw_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
+        let _admission = lock(&self.admission);
+        std::fs::remove_file(self.store.directory(cwd, root)?.join("deletion.json"))
+            .map_err(|_| "Native deletion tombstone cannot be removed".into())
     }
     pub fn finish_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
         let dir = self.store.directory(cwd, root)?;

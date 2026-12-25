@@ -72,7 +72,7 @@ export function AibCommandRow() {
         <>
           {t('aibCommand.description')}
           {status && (
-            <span role={error ? 'alert' : undefined} className={`mt-1 block break-all ${error ? 'text-status-error' : ''}`}>
+            <span role={error ? 'alert' : undefined} className={`mt-1 block break-all ${error ? 'text-state-error-fg' : ''}`}>
               {status}
             </span>
           )}

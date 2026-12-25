@@ -60,7 +60,7 @@ describe('catalog runtime selection', () => {
   it('refreshes the model catalog after saving the provider without a Claude catalog probe', async () => {
     render(<CliConfigProvider><NativeModelRow /><ModelLabel /></CliConfigProvider>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
     await waitFor(() => expect(screen.getByTestId('catalog-model')).toHaveTextContent('company-model'));
-    const model = screen.getByLabelText('AI Bridge model');
+    const model = screen.getByLabelText('Default model');
     await waitFor(() => expect(model).toHaveValue('company-model'));
     fireEvent.change(model, { target: { value: 'new-company-model' } }); fireEvent.blur(model);
     await waitFor(() => expect(screen.getByTestId('catalog-model')).toHaveTextContent('new-company-model'));

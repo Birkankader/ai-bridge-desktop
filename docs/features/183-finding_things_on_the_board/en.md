@@ -1,6 +1,6 @@
 # Finding things on the Board
 
-The Board ([155](../155-jira_issues_board/en.md), [165](../165-pull_request_readiness_and_automatic_review/en.md)) now keeps itself current when you come back to it, narrows what it shows as you type, and lets you go from card to card with the keyboard.
+The Board (**Jira & PRs** in the session rail; [155](../155-jira_issues_board/en.md), [165](../165-pull_request_readiness_and_automatic_review/en.md)) now keeps itself current when you come back to it, narrows what it shows as you type, and lets you go from card to card with the keyboard.
 
 ## It asks again when you come back
 

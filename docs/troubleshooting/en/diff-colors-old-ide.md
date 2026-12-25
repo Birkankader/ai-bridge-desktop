@@ -52,7 +52,7 @@ You can check your version under **Help → About**.
 
 You can review the change in the **IDE's own diff viewer** instead. The IDE draws that one itself, so this does not affect it.
 
-Go to **Settings → Diff View → Review edits in** and choose **IDE diff viewer**.
+Go to **Settings → Editor → Diff View → Review edits in** and choose **IDE diff viewer**.
 
 Note that per-hunk decisions and editing the proposal are not available there — those are ours to offer, and only our screen has them.
 

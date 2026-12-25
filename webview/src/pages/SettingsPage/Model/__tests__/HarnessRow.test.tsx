@@ -6,14 +6,20 @@ import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choos
 import type { HarnessStatus } from '@/shared';
 
 const hoisted = vi.hoisted(() => ({
+  scope: 'global' as 'global' | 'project',
   settings: {} as Record<string, unknown>,
+  own: undefined as Record<string, unknown> | undefined,
   updateSetting: vi.fn(),
+  reset: vi.fn(),
   send: vi.fn(),
 }));
 
 vi.mock('@/contexts/SettingsContext', () => ({
   useSettingsOrNull: () => null,
-  useSettings: () => ({ settings: hoisted.settings, scopeSettings: hoisted.settings, updateSetting: hoisted.updateSetting }),
+  useSettings: () => ({
+    scope: hoisted.scope, settings: hoisted.settings, scopeSettings: hoisted.own ?? hoisted.settings,
+    updateSetting: hoisted.updateSetting, resetToGlobal: hoisted.reset,
+  }),
 }));
 vi.mock('@/contexts/ClaudeSettingsContext', () => ({ useClaudeSettingsOrNull: () => null }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ workingDirectory: '/project' }) }));
@@ -33,8 +39,11 @@ const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Pro
 beforeEach(() => {
   client = createTestQueryClient();
   window.localStorage.clear();
+  hoisted.scope = 'global';
   hoisted.settings = { harness: 'native' };
+  hoisted.own = undefined;
   hoisted.updateSetting.mockReset();
+  hoisted.reset.mockReset();
   hoisted.send.mockReset();
   hoisted.send.mockResolvedValue({ status: 'ok', harnesses: found('opencode') });
 });
@@ -63,6 +72,24 @@ describe('HarnessRow', () => {
       { value: 'opencode', label: 'OpenCode' },
     ]);
     expect(hoisted.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it('lets a project follow the agent of all projects, and go back to that', async () => {
+    hoisted.scope = 'project';
+    hoisted.own = {};
+    renderRow();
+    await settle();
+    expect(trigger()).toHaveTextContent('Same as all projects: AI Bridge');
+    chooseValue(trigger(), 'opencode');
+    expect(hoisted.updateSetting).toHaveBeenCalledWith('harness', 'opencode');
+    cleanup();
+
+    hoisted.own = { harness: 'opencode' };
+    hoisted.settings = { harness: 'opencode' };
+    renderRow();
+    expect(trigger()).toHaveTextContent('OpenCode');
+    chooseValue(trigger(), 'inherit');
+    expect(hoisted.reset).toHaveBeenCalledWith('harness');
   });
 
   it('offers the default agent before the check answers, without a word on it', () => {

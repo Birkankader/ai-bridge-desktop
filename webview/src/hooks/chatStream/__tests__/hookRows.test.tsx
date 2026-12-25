@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { projectNativeEvent } from '../nativeProjection';
 import { i18n } from '@/i18n';
 import type { EngineEvent, EngineEventEnvelope } from '@/shared';
 import { SystemMessageRenderer } from '@/pages/ChatPage/message-renderers/SystemMessageRenderer';
+import { Route } from '@/router';
+import { OPEN_SETTINGS_EVENT } from '@/utils/openSettingsAt';
 
 const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
   schemaVersion: 1, runtimeId: 'native', sessionId: 'session', runId: 'run', seq,
@@ -162,5 +164,40 @@ describe('hook rows in the transcript', () => {
     })).find(message => message.nativeHook !== undefined)!;
     render(<SystemMessageRenderer message={row} />);
     expect(screen.getByText('A SessionStart hook added context.')).toBeInTheDocument();
+  });
+});
+
+describe('a row of one of the app\'s own checks', () => {
+  afterEach(() => i18n.changeLanguage('en'));
+
+  const reason = 'This command cannot be undone: `git reset --hard`. AI Bridge asks before it runs.';
+  const check = (overrides: Partial<Extract<EngineEvent, { type: 'hook_run' }>> = {}) =>
+    projectNativeEvent([], blocked(1, {
+      command: 'ai-bridge:irreversible-commands', appHook: 'irreversible-commands', decision: 'ask', exitCode: null, reason,
+      ...overrides,
+    })).find(message => message.nativeHook !== undefined)!;
+
+  it('names the check in the reader\'s language and leaves the English sentence to the model', async () => {
+    await i18n.changeLanguage('tr');
+    render(<SystemMessageRenderer message={check()} />);
+    expect(screen.getByText('AI Bridge denetimi: Geri alınamayan komutlardan önce sor')).toBeInTheDocument();
+    expect(screen.queryByText(/cannot be undone/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ai-bridge:/)).not.toBeInTheDocument();
+  });
+
+  it('leads to the switches of the checks', () => {
+    const opened: unknown[] = [];
+    const listen = (event: Event) => { opened.push((event as CustomEvent).detail); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, listen);
+    render(<SystemMessageRenderer message={check({ appHook: 'lock-files', decision: 'deny' })} />);
+    expect(screen.getByText('AI Bridge check: Keep lock files to the package manager')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to setting' }));
+    window.removeEventListener(OPEN_SETTINGS_EVENT, listen);
+    expect(opened).toEqual([{ route: Route.SETTINGS_PERMISSIONS, settingId: 'app-checks' }]);
+  });
+
+  it('shows the recorded sentence of a check this window has no name for', () => {
+    render(<SystemMessageRenderer message={check({ appHook: 'from-a-newer-version', decision: 'deny' })} />);
+    expect(screen.getByText(i18n.t('chat:native.hook.blocked', { reason }))).toBeInTheDocument();
   });
 });

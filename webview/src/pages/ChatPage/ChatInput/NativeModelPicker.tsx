@@ -1,12 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckIcon, ArrowPathIcon } from '@heroicons/react/16/solid';
+import { ArrowPathIcon, CheckIcon, ChevronRightIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
 import { useBridge } from '@/hooks/useBridge';
+import { useKeepsFocus } from '@/hooks/useKeepsFocus';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useEscapeLayer } from '@/components/escapeLayer';
+import { useChoiceKeys } from './hooks/useChoiceKeys';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
+import { editProfile } from '@/pages/SettingsPage/Model/useShownProfile';
+import { Route } from '@/router';
+import { chatModels } from '@/utils/chatModels';
+import { openNativeSetup } from '@/utils/openNativeSetup';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 import {
   MessageType,
   type NativeModelList,
@@ -17,6 +24,7 @@ import {
 import { Button } from '@/components/Button';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+const HEADING = 'm-0 px-3 pt-1 text-label font-semibold text-text-primary';
 const EFFORTS = ['default', 'low', 'high', 'max'] as const;
 
 interface NativeModelPickerProps {
@@ -24,10 +32,12 @@ interface NativeModelPickerProps {
 }
 
 /**
- * The composer's model picker for the built-in agent: the chat's profile and model, the models
- * the provider itself lists, a typed ID, and every other profile. A choice applies from the next
- * request; picking another profile says once, in one line, that the conversation goes there. The
- * reasoning effort belongs to the profile, so a gateway that refuses it is cured here as well.
+ * The composer's model picker for the built-in agent, under two headings that say what a choice
+ * reaches. This chat: its profile and model, from the models the provider itself lists, a typed ID
+ * or another profile; a choice applies from the next request, and picking another profile says once,
+ * in one line, that the conversation goes there. All chats of the profile: their default model,
+ * which leads to its settings row, and the reasoning effort, so a gateway that refuses it is cured
+ * here as well.
  */
 export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
   useEscapeLayer(true);
@@ -35,9 +45,8 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
   const { t } = useTranslation(['chat', 'settings']);
   const { send, isConnected } = useBridge();
   const { currentSessionId, workingDirectory } = useSessionContext();
-  const { nativeModel, setNativeModel, setNativeModelChoice } = useChatStreamContext();
+  const { nativeModel, nativeModelChoice, setNativeModel, setNativeModelChoice } = useChatStreamContext();
   const { update } = useNativeProvider();
-  const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   // Mounted only while open: it closes on Escape and on a press outside itself, and tells the
   // waiting card in the stream to leave Escape to it.
@@ -70,38 +79,48 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
   });
   const profiles = useMemo(() => providers.data?.profiles ?? [], [providers.data]);
   const activeProfileId = providers.data?.activeProfileId ?? '';
-  const currentProfileId = nativeModel?.profileId ?? activeProfileId;
+  // What the next message goes to: picked before the first one, the chat's own, or the default.
+  const chosen = nativeModelChoice ?? nativeModel;
+  const currentProfileId = chosen?.profileId ?? activeProfileId;
   const profileId = selectedProfileId || currentProfileId;
   const profile = profiles.find(candidate => candidate.id === profileId);
+  const currentModel = profileId === currentProfileId ? chosen?.model ?? profile?.model : undefined;
+  // Without an address or a key there is no model to list or to use: the way on is the setup.
+  const unconnected = !!profile && !(profile.endpoint && profile.hasApiKey);
   const [listed, setListed] = useState<string[]>([]);
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState('');
+  // The profile the list is of. Another one may be picked while an answer is on its way, and must
+  // not be offered this one's models.
+  const listedFor = useRef('');
   const list = async (refresh: boolean) => {
     if (!profileId) return;
+    if (listedFor.current !== profileId) setListed([]);
+    listedFor.current = profileId;
     setListing(true);
     setListError('');
     try {
       const result = await send<NativeModelList>(MessageType.GET_NATIVE_MODELS,
         refresh ? { profileId, refresh: true } : { profileId });
+      if (listedFor.current !== profileId) return;
       setListed(result.models);
       // A list the gateway could not give still offers the default; the reason stays beside it.
       setListError(result.error ?? '');
     } catch (failure) {
+      if (listedFor.current !== profileId) return;
       setListed([]);
       setListError(failure instanceof Error ? failure.message : String(failure));
     } finally {
-      setListing(false);
+      if (listedFor.current === profileId) setListing(false);
     }
   };
-  const listedFor = useRef('');
   // One bounded listing per profile the picker shows; the button repeats it on request.
   useEffect(() => {
-    if (!profileId || listedFor.current === profileId) return;
-    listedFor.current = profileId;
+    if (!profileId || providers.isPending || unconnected || listedFor.current === profileId) return;
     void list(false);
     // The listing belongs to the profile it was asked for; the ref keeps it to one per profile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId]);
+  }, [profileId, providers.isPending, unconnected]);
   const apply = async (model: string) => {
     const modelID = model.trim();
     if (!modelID || !profileId || busy) return;
@@ -127,7 +146,8 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
         contextWindow: profiles.find(candidate => candidate.id === switched.profileId)?.contextWindow,
         choiceMissing: false,
       });
-      onClose();
+      // Not when it was closed meanwhile: the user has gone on elsewhere.
+      if (panelRef.current) onClose();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
@@ -147,8 +167,26 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       setSavingEffort(false);
     }
   };
+  const openDefaultModel = () => {
+    onClose();
+    // The row there shows the active profile unless told otherwise.
+    editProfile(profileId === activeProfileId ? null : profileId);
+    void openSettingsAt(Route.SETTINGS_MODEL, { agent: 'native', settingId: 'native-model' });
+  };
+  const connect = () => {
+    onClose();
+    // The setup's steps are the active profile's; another one is filled in on its own rows.
+    if (profileId === activeProfileId) { openNativeSetup(); return; }
+    editProfile(profileId);
+    void openSettingsAt(Route.SETTINGS_MODEL, { agent: 'native', settingId: 'native-endpoint' });
+  };
+  const offered = chatModels(listed, profile, profile?.model, currentModel);
   const switching = !!profileId && profileId !== currentProfileId;
   const known = providers.data !== undefined;
+  // The models come from the provider a moment later: the keyboard starts at the profile over them.
+  const moveFocus = useChoiceKeys(panelRef, known);
+  const refreshRef = useRef<HTMLButtonElement>(null);
+  useKeepsFocus(refreshRef, listing);
   const missing = !!nativeModel?.choiceMissing
     || (known && !!nativeModel && !profiles.some(candidate => candidate.id === nativeModel.profileId));
 
@@ -156,12 +194,11 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
     <div
       ref={panelRef}
       role="dialog"
-      aria-labelledby={titleId}
-      className="flex max-h-[22rem] w-full min-w-0 flex-col gap-1 overflow-y-auto rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg"
+      aria-label={t('native.modelPickerTitle')}
+      onKeyDown={moveFocus}
+      className="flex max-h-[70vh] w-full min-w-0 flex-col gap-1 overflow-y-auto rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg"
     >
-      <div id={titleId} className="px-3 py-1.5 text-caption text-text-tertiary">
-        {t('native.modelPickerTitle')}
-      </div>
+      <h3 className={HEADING}>{t('native.modelPickerChat')}</h3>
       {missing && (
         <p role="status" className="mx-3 mb-1 rounded border border-state-warning-border bg-state-warning-bg px-2 py-1 text-2xs text-state-warning-fg">
           {t('native.modelPickerMissing')}
@@ -172,6 +209,7 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           key={candidate.id}
           type="button"
           aria-pressed={candidate.id === profileId}
+          data-chosen={candidate.id === profileId || undefined}
           onClick={() => { setSelectedProfileId(candidate.id); setTyped(''); setError(''); }}
           className={`mx-1 flex items-start gap-2.5 rounded-md px-2.5 py-2 text-start transition-colors ${FOCUS} ${
             candidate.id === profileId ? 'bg-surface-hover' : 'hover:bg-surface-hover'
@@ -184,15 +222,21 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           {candidate.id === profileId && <CheckIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-secondary" />}
         </button>
       ))}
-      {switching && profile && (
+      {switching && profile && !unconnected && (
         <p role="status" className="mx-3 my-1 rounded border border-border-subtle bg-surface-hover px-2 py-1 text-2xs text-text-secondary">
           {t('native.modelPickerProviderSwitch', { profile: profile.name, protocol: t(`native.protocols.${profile.protocol}`, { ns: 'settings' }) })}
         </p>
       )}
       <div className="mx-1 my-1 border-t border-border-subtle" />
+      {unconnected ? (
+        <div className="mx-3 my-1 flex flex-col items-start gap-2">
+          <p className="m-0 text-label text-text-secondary">{t('native.modelPickerUnconnected')}</p>
+          <Button variant="primary" size="sm" onClick={connect}>{t('native.modelPickerConnect')}</Button>
+        </div>
+      ) : (<>
       <div className="flex items-center justify-between px-3 py-1">
         <span className="text-caption text-text-tertiary">{t('native.modelPickerModels')}</span>
-        <Button variant="line" size="sm"
+        <Button ref={refreshRef} variant="line" size="sm"
           disabled={!profileId || listing}
           onClick={() => void list(true)}
         >
@@ -203,24 +247,23 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       {listError && (
         <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{listError}</p>
       )}
-      {!listError && !listing && listed.length === 0 && (
+      {!listError && !listing && offered.length === 0 && (
         <p className="mx-3 mb-1 text-2xs text-text-tertiary">{t('native.modelPickerEmpty')}</p>
       )}
-      {listed.map(model => (
+      {offered.map(model => (
         <button
           key={model}
           type="button"
-          disabled={busy}
+          aria-pressed={model === currentModel}
+          // Not `disabled`: that would take the keyboard from the row just pressed.
+          aria-disabled={busy || undefined}
           onClick={() => void apply(model)}
-          className={`mx-1 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-label hover:bg-surface-hover disabled:opacity-45 ${FOCUS}`}
+          className={`mx-1 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-label hover:bg-surface-hover aria-disabled:opacity-45 ${FOCUS}`}
         >
           <span className="min-w-0 flex-1 truncate" dir="ltr">{model}</span>
-          {model === nativeModel?.model && profileId === currentProfileId && (
-            <CheckIcon className="h-4 w-4 flex-shrink-0 text-text-secondary" />
-          )}
+          {model === currentModel && <CheckIcon className="h-4 w-4 flex-shrink-0 text-text-secondary" />}
         </button>
       ))}
-      <div className="mx-1 mt-1 border-t border-border-subtle" />
       <form
         className="mx-3 my-1 flex items-end gap-2"
         onSubmit={event => { event.preventDefault(); void apply(typed); }}
@@ -242,30 +285,45 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           {t('native.modelPickerUse')}
         </Button>
       </form>
-      {profile?.protocol === 'openai_chat_completions' && (
+      </>)}
+      {profile && (
         <>
-          <div className="mx-1 mt-1 border-t border-border-subtle" />
-          <div role="group" aria-label={t('native.reasoningEffort', { ns: 'settings' })} className="px-3 py-1">
-            <div className="text-caption text-text-tertiary">{t('native.reasoningEffort', { ns: 'settings' })}</div>
-            <div className="mt-1 flex flex-wrap gap-1">
-              {EFFORTS.map(effort => (
-                <button
-                  key={effort}
-                  type="button"
-                  aria-pressed={(profile.reasoningEffort ?? 'default') === effort}
-                  disabled={savingEffort}
-                  onClick={() => void chooseEffort(effort)}
-                  className={`rounded border border-border-default px-2 py-0.5 text-2xs disabled:opacity-45 ${FOCUS} ${
-                    (profile.reasoningEffort ?? 'default') === effort ? 'bg-surface-hover text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
-                  }`}
-                >
-                  {t(`native.reasoningEffortOptions.${effort}`, { ns: 'settings' })}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1 text-2xs text-text-tertiary">{t('native.modelPickerEffortHint')}</p>
-          </div>
+          <div className="mt-1 border-t border-border-default" />
+          <h3 className={HEADING}>{t('native.modelPickerProfileChats')}</h3>
+          <button
+            type="button"
+            onClick={openDefaultModel}
+            className={`mx-1 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-label hover:bg-surface-hover ${FOCUS}`}
+          >
+            <span className="min-w-0 flex-1 truncate">
+              {profile.model ? t('native.modelPickerDefault', { model: profile.model }) : t('native.modelPickerNoDefault')}
+            </span>
+            <span className="flex-shrink-0 text-2xs text-text-tertiary">{t('native.modelPickerDefaultOpen')}</span>
+            <ChevronRightIcon className="h-4 w-4 flex-shrink-0 text-text-tertiary rtl:rotate-180" aria-hidden="true" />
+          </button>
         </>
+      )}
+      {profile?.protocol === 'openai_chat_completions' && (
+        <div role="group" aria-label={t('native.reasoningEffort', { ns: 'settings' })} className="px-3 py-1">
+          <div className="text-caption text-text-tertiary">{t('native.reasoningEffort', { ns: 'settings' })}</div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {EFFORTS.map(effort => (
+              <button
+                key={effort}
+                type="button"
+                aria-pressed={(profile.reasoningEffort ?? 'default') === effort}
+                aria-disabled={savingEffort || undefined}
+                onClick={() => void chooseEffort(effort)}
+                className={`rounded border border-border-default px-2 py-0.5 text-2xs aria-disabled:opacity-45 ${FOCUS} ${
+                  (profile.reasoningEffort ?? 'default') === effort ? 'bg-surface-hover text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
+                }`}
+              >
+                {t(`native.reasoningEffortOptions.${effort}`, { ns: 'settings' })}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-2xs text-text-tertiary">{t('native.modelPickerEffortHint')}</p>
+        </div>
       )}
       {error && <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{error}</p>}
       <div className="flex justify-end px-3 py-1">

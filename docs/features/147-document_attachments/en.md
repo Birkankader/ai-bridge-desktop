@@ -1,6 +1,6 @@
 # Documents as attachments
 
-On the built-in agent, **Attach files** in the composer takes Word, Excel and OpenDocument files as
+On the built-in agent, **Attach file** in the composer takes Word, Excel and OpenDocument files as
 well as text files and [PDFs](../150-pdf_reading/en.md): `.docx`, `.xlsx`, `.odt` and `.ods`. The
 message carries the document's text, the way it carries a text file, so it works on any model and
 any gateway. The agent can also read the same files itself: `read_file` on a document returns its

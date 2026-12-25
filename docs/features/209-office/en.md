@@ -8,7 +8,7 @@ spent become things for your desk or for the office. Say something to the room a
 bubble over your figure for a few seconds; click a window, the water cooler or a plant and your figure
 walks there to look outside, drink or water it.
 
-Last updated 2026-12-15. Which tokens count, the office's admin and the admin's own things are in
+Last updated 2026-12-25. Which tokens count, the office's admin and the admin's own things are in
 [The Office: fair play, an admin who can step in, and an admin's own things](../214-office_fair_play_and_admin/en.md).
 
 ## Open it
@@ -55,9 +55,11 @@ not its own. When their agent starts working they head straight back to their de
 at your desk on your screen while the Shop or Figure tab shows it up close; back on the Office tab it
 joins in again from its next walk.
 
-The light theme shows the room by day, the dark theme in the evening with the lamps on. With reduced
-motion or low-resource mode the room stands still, and a line in its corner says why. **Play anyway**
-there makes the room move on this computer whatever the setting says; **Keep still** stops it again.
+The light theme shows the room by day, the dark theme in the evening with the lamps on. The sun or moon
+button in the room's lower corner shows it the other way, and this computer keeps your choice. With
+reduced motion or low-resource mode the room stands still, and a line in its corner says why. **Play
+anyway** there makes the room move on this computer whatever the setting says; **Keep still** stops it
+again.
 
 ## Do something in the room
 
@@ -96,7 +98,7 @@ Open the **Shop** tab beside the room and choose **Desk**. The tokens your built
 you ask at your computer go into your wallet
 ([which ones count](../214-office_fair_play_and_admin/en.md#which-tokens-count)), and you spend them on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
 keyboards, mice and mouse pads, lamps (a lava lamp, a neon sign), plants, drinks, speakers and
-headphones, a rubber duck, a cat, a trophy, a laptop and more, forty things in all. Everyone in the office
+headphones, a rubber duck, a cat, a trophy, a laptop and more, about fifty things in all. Everyone in the office
 sees your desk as you set it.
 
 - **Your wallet** shows the tokens you can spend, how many you earned and how many you spent. Tokens of
@@ -105,7 +107,8 @@ sees your desk as you set it.
 - **Try before you buy.** Choose an item and it stands on your own desk in the room while the camera
   comes close, until you choose something else. Nobody else sees it until you buy it.
 - **Buying** takes two clicks: **Buy for … tokens**, then **Buy**, which says how many tokens stay. The
-  item is yours and goes on your desk at once, in place of what stood there.
+  item is yours and goes on your desk at once: in its usual place, or in a free spot when another of its
+  kind already stands there.
 - **Your things stay yours.** Put an item you own back on your desk with **Put on the desk**, or take it
   off with **Take off the desk**; nothing is sold back. Turning the office off and on again keeps your
   wallet and your things.
@@ -118,13 +121,13 @@ office server.
 
 The **Office** side of the **Shop** tab sells things for everyone: a bean bag, an armchair, a sofa, a
 monstera, a ficus, a palm, a rug, a coffee table, a whiteboard, a bookcase, a floor lamp, an arc lamp, an
-aquarium, a jukebox, a foosball table and an arcade machine. They stand in the lounge, a carpeted corner
-beside the desks with a window of its own; the lounge appears once something stands in it.
+aquarium, a jukebox, a foosball table and an arcade machine. They stand among the desks or in the lounge,
+a carpeted corner beside the desks with a window of its own; the lounge appears once something stands in it.
 
-- **Place, then buy.** Choose a thing and it stands in the lounge with a yellow ring, while the camera
-  turns to it. Drag it where you want it, turn it with the wheel, Q and E or the buttons in the panel, or
-  move it with the arrow keys (Shift for bigger steps). **Buy for … tokens** buys it right there; **Cancel**
-  or Escape leaves it in the shop.
+- **Place, then buy.** Choose a thing and it stands in a free spot among the desks with a yellow ring,
+  while the camera turns to it. Drag it where you want it, or choose **Lounge** in the panel. Turn it with
+  the wheel, Q and E or the buttons in the panel, or move it with the arrow keys (Shift for bigger
+  steps). **Buy for … tokens** buys it right there; **Cancel** or Escape leaves it in the shop.
 - **Yours to move.** Your things are listed above the shop with **Move** and **Put away**, and a thing you
   put away with **Place**. Clicking your own thing in the room offers **Move** and **Put away** too.
   Clicking someone else's thing says who bought it. Everyone can [carry a thing to another
@@ -132,17 +135,16 @@ beside the desks with a window of its own; the lounge appears once something sta
   put yours away.
 - You can have up to 10 things in the office, put away ones included, and the office holds 60 at most.
   You can buy the same thing more than once.
-- Everyone sees what stands in the lounge, as soon as their app next asks the office server (every few
-  seconds). The aquarium's fish swim, the jukebox and the arcade machine blink, and the lamps light up in
-  the evening.
+- Everyone sees what stands in the office within a moment. The aquarium's fish swim, the jukebox and the
+  arcade machine blink, and the lamps light up in the evening.
 
 ## Arrange your desk
 
 Everything on your desk starts in its usual place. To put things where you like them, press **Arrange my
-desk** in the **Shop** tab. The camera turns to the front of your desk, wherever your seat faces, and
-shows your desk alone: the rest of the room steps away until you are done, so things can go only on your
-desk top. Every thing on it can be moved: what you bought and what every desk starts with, such as the
-plain monitor, keyboard, mouse and mug.
+desk** on the **Desk** side of the **Shop** tab. The camera turns to the front of your desk, wherever your
+seat faces, and shows your desk alone: the rest of the room steps away until you are done, so things can
+go only on your desk top. Every thing on it can be moved: what you bought and what every desk starts with,
+such as the plain monitor, keyboard, mouse and mug.
 
 - **Drag** a thing along the desk with the mouse. It stays on your part of the desk.
 - **Turn** it with the mouse wheel while the pointer is over it, with **Q** and **E**, or with **Turn
@@ -228,18 +230,23 @@ go too, and when you send your figure to a window, the cooler or a plant, what i
 server keeps that for a minute and a half and never writes it down. A line you say in the office goes to the office server, which shows it to
 everyone in the room and forgets it after half an hour.
 
+What came to the office later sends what it needs: a gift and who it is for, the song or the match you
+start, what you write on a whiteboard, what you do with the snow and the lamps, and where your figure is
+while you [walk around](../227-office_walking/en.md).
+
 Nothing else: none of your chats with an agent, no prompt, project, file or model name. When you close the app nothing more is sent,
 so after 45 seconds the server shows you asleep.
 
 ## Turn it off
 
 The office is on unless you turn it off. The first time the app finds an office server, a notice says so
-once. To turn it off, or to use another server, open **Settings › Devices & system**:
+once. To turn it off, or to use another server, press **Office settings** on the Office page, or open
+**Settings › Jira, Bitbucket & Office**:
 
-- **Office**: the switch. Turned off, the app tells the server to forget this computer's seat and
+- **Join the office**: the switch. Turned off, the app tells the server to forget this computer's seat and
   token totals; turned on again, it sends them again. Your shop wallet and your things are kept, and
   no token is counted twice.
-- **Show when I am at the computer, away or in a meeting**: on unless you turn it off. Turned off, AI
+- **Show my status**: on unless you turn it off. Turned off, AI
   Bridge neither looks at how long the computer has been unused nor asks Outlook, and your desk shows
   only whether your agent works.
 - **Office server**: the server's address, such as `http://office-pc:7420`. Leave it empty to use the

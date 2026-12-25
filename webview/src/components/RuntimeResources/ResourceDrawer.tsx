@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
+import { useDismissableLayer } from '@/components/Dialog';
 import { Portal } from '@/components/Portal';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type RuntimeResources, type RuntimeProcessUsage, type RuntimeTask } from '@/shared';
@@ -7,7 +8,7 @@ import { useRuntimeLabels } from './labels';
 import { isPageActive, usePageActivity } from '@/pages/ChatPage/performance/usePageActivity';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
-import { Select } from '@/components/Select';
+import { ConcurrentChatsSelect } from './ConcurrentChatsSelect';
 
 export function formatMemory(bytes: number | null): string {
   if (bytes === null) return '—';
@@ -24,42 +25,16 @@ function ProcessUsage({ name, usage }: { name: string; usage: RuntimeProcessUsag
 
 export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
   const labels = useRuntimeLabels();
-  const { t } = useTranslation('chat');
+  const { t, i18n } = useTranslation('chat');
   const { navigateToSession } = useSessionContext();
   const { send, subscribe, isConnected } = useBridgeContext();
   const pageActive = usePageActivity();
   const [snapshot, setSnapshot] = useState<RuntimeResources | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    closeButton.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); }
-      if (event.key === 'Tab') {
-        const nodes = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), [tabindex="0"]');
-        if (!nodes?.length) return;
-        const first = nodes[0], last = nodes[nodes.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-        if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-      }
-    };
-    const onFocus = (event: FocusEvent) => {
-      if (event.target instanceof Node && !dialog.current?.contains(event.target)) closeButton.current?.focus();
-    };
-    window.addEventListener('keydown', onKey, true);
-    document.addEventListener('focusin', onFocus);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      document.removeEventListener('focusin', onFocus);
-      if (opener?.isConnected) opener.focus();
-    };
-  }, []);
+  // The layers' own Escape: an open list of the select in here closes before the drawer does.
+  useDismissableLayer({ root: dialog, onClose, modal: true, initialFocus: closeButton });
 
   useEffect(() => {
     if (!isConnected || !pageActive) return;
@@ -88,15 +63,6 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
     return () => { alive = false; if (timer) clearTimeout(timer); unsubscribe(); };
   }, [isConnected, pageActive, send, subscribe]);
 
-  const changeLimit = useCallback(async (limit: number) => {
-    setSaving(true); setError(null);
-    try {
-      await send(MessageType.SET_TASK_CONCURRENCY, { limit });
-      setSnapshot((current) => current ? { ...current, limit } : current);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
-    finally { setSaving(false); }
-  }, [send]);
-
   const activeCount = snapshot?.tasks.filter((task) => task.slotHeld ?? ['starting', 'running', 'stopping'].includes(task.state)).length ?? 0;
   const queuedCount = snapshot?.tasks.filter((task) => task.state === 'queued').length ?? 0;
   const orderedTasks: RuntimeTask[] = [];
@@ -121,6 +87,30 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
         {!isConnected && <p role="status" className="text-xs text-state-error-fg">{labels.disconnected}</p>}
         {!snapshot ? <p role="status" className="text-sm text-text-secondary">{labels.loading}</p> : <>
           <div>
+            <h3 className="text-xs font-semibold mb-2">{labels.active} {activeCount} <span className="font-normal text-text-tertiary mx-2">·</span>{labels.queued} {queuedCount}</h3>
+            {!snapshot.tasks.length && <p className="text-xs text-text-tertiary py-4">{labels.empty}</p>}
+            {orderedTasks.map((task) => <div key={task.id} className={`flex items-center justify-between gap-3 py-3 border-b border-border-default last:border-0 ${task.native?.nativeTaskId ? 'ps-4' : ''}`}>
+              <div className="min-w-0"><p id={`runtime-task-${task.id}`} className="truncate text-xs font-medium" title={task.workingDir}>{task.workingDir.split(/[\\/]/).filter(Boolean).pop() || task.sessionId.slice(0, 8)}</p>
+                <p className="text-caption text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p>
+                {task.native && <><p className="break-all text-caption text-text-secondary">{t(task.native.nativeTaskId ? 'delegation.resourceChild' : 'delegation.resourceRoot', { id: task.native.rootSessionId.slice(0, 8) })}</p>
+                  {!!task.native.pendingPermissionCount && <p role="status" className="text-xs text-state-warning-fg">{t('delegation.reviewRequests', { count: task.native.pendingPermissionCount })}</p>}
+                  <button type="button" className="mt-1 text-xs text-text-link underline" onClick={() => { navigateToSession(task.native!.rootSessionId, task.workingDir); onClose(); }}>{t(task.native.nativeTaskId ? 'delegation.openParent' : 'delegation.openChat')}</button></>}
+              </div>
+              <button type="button" aria-describedby={`runtime-task-${task.id}`} disabled={task.state === 'stopping'} className="shrink-0 text-xs text-text-link hover:underline disabled:opacity-40" onClick={() => {
+                void send(task.native?.nativeTaskId ? MessageType.CANCEL_NATIVE_TASK : task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK,
+                  task.native?.nativeTaskId ? { workingDir: task.workingDir, rootSessionId: task.native.rootSessionId, rootRunId: task.native.rootRunId, taskId: task.native.nativeTaskId } : { taskId: task.id })
+                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+              }}>{task.state === 'queued' ? labels.cancel : labels.stop}</button>
+            </div>)}
+          </div>
+          <div className="border-t border-border-default pt-4">
+            <label className="flex items-center justify-between gap-4 text-sm font-medium">
+              {labels.limit}<ConcurrentChatsSelect limit={snapshot.limit} onError={setError}
+                onSaved={(limit) => setSnapshot((current) => current ? { ...current, limit } : current)} />
+            </label>
+            <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.limitHint}</p>
+          </div>
+          <div className="border-t border-border-default pt-4">
             <p className="text-xs text-text-secondary mb-3 leading-relaxed">{labels.local}</p>
             <p className="text-xs text-text-secondary mb-3">{labels.connectedViews} <span className="font-medium tabular-nums">{snapshot.connectedViews}</span></p>
             <div className="grid grid-cols-[1fr_72px_84px] gap-2 text-2xs uppercase tracking-wide text-text-tertiary">
@@ -135,35 +125,10 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
             {snapshot.measurementError && <p className="text-xs text-state-error-fg mt-2">{snapshot.measurementError}</p>}
             <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.sampling}</p>
           </div>
-          <div className="border-t border-border-default pt-4">
-            <label className="flex items-center justify-between gap-4 text-sm font-medium">
-              {labels.limit}<Select ariaLabel={labels.limit} value={String(snapshot.limit)} disabled={saving} searchable={false}
-                onChange={(value) => { void changeLimit(Number(value)); }}
-                options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-            </label>
-            <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.limitHint}</p>
-          </div>
-          <div className="border-t border-border-default pt-4">
-            <h3 className="text-xs font-semibold mb-2">{labels.active} {activeCount} <span className="font-normal text-text-tertiary mx-2">·</span>{labels.queued} {queuedCount}</h3>
-            {!snapshot.tasks.length && <p className="text-xs text-text-tertiary py-4">{labels.empty}</p>}
-            {orderedTasks.map((task) => <div key={task.id} className={`flex items-center justify-between gap-3 py-3 border-b border-border-default last:border-0 ${task.native?.nativeTaskId ? 'ps-4' : ''}`}>
-              <div className="min-w-0"><p className="truncate text-xs font-medium" title={task.workingDir}>{task.workingDir.split(/[\\/]/).filter(Boolean).pop() || task.sessionId.slice(0, 8)}</p>
-                <p className="text-caption text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p>
-                {task.native && <><p className="break-all text-caption text-text-secondary">{t(task.native.nativeTaskId ? 'delegation.resourceChild' : 'delegation.resourceRoot', { id: task.native.rootSessionId.slice(0, 8) })}</p>
-                  {!!task.native.pendingPermissionCount && <p role="status" className="text-xs text-state-warning-fg">{t('delegation.reviewRequests', { count: task.native.pendingPermissionCount })}</p>}
-                  <button type="button" className="mt-1 text-xs text-text-link underline" onClick={() => { navigateToSession(task.native!.rootSessionId, task.workingDir); onClose(); }}>{t('delegation.openParent')}</button></>}
-              </div>
-              <button type="button" disabled={task.state === 'stopping'} className="shrink-0 text-xs text-text-link hover:underline disabled:opacity-40" onClick={() => {
-                void send(task.native?.nativeTaskId ? MessageType.CANCEL_NATIVE_TASK : task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK,
-                  task.native?.nativeTaskId ? { workingDir: task.workingDir, rootSessionId: task.native.rootSessionId, rootRunId: task.native.rootRunId, taskId: task.native.nativeTaskId } : { taskId: task.id })
-                  .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
-              }}>{task.state === 'queued' ? labels.cancel : labels.stop}</button>
-            </div>)}
-          </div>
         </>}
       </div>
       {snapshot && <footer className="px-5 py-3 border-t border-border-default text-2xs text-text-tertiary tabular-nums">
-        {labels.updated} <time dateTime={new Date(snapshot.sampledAt).toISOString()}>{new Date(snapshot.sampledAt).toLocaleTimeString()}</time>
+        {labels.updated} <time dateTime={new Date(snapshot.sampledAt).toISOString()}>{new Date(snapshot.sampledAt).toLocaleTimeString(i18n.language)}</time>
       </footer>}
     </section>
   </div></Portal>;

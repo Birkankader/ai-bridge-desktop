@@ -7,20 +7,24 @@ interface Props {
   pending: NativeMemoryPending[];
   busy: boolean;
   run: RunMemory;
+  /** The one at this place in the list is answered, and leaves with its buttons. */
+  onAnswer: (index: number) => void;
 }
 
 /**
- * Saves the agent asked for while nobody was there to answer their card. Nothing here is in memory until
- * the user approves it; Discard drops it.
+ * Saves the agent asked for while nobody was there to answer their card, and notes the app made of a turn
+ * that read something from outside the project. Nothing here is in memory until the user approves it;
+ * Discard drops it.
  */
-export function MemoryPending({ pending, busy, run }: Props) {
+export function MemoryPending({ pending, busy, run, onAnswer }: Props) {
   const { t } = useTranslation('settings');
   if (pending.length === 0) return null;
   const resolve = (id: string, approved: boolean) => {
+    onAnswer(pending.findIndex(item => item.id === id));
     void run(MessageType.RESOLVE_NATIVE_MEMORY_PENDING, { id, approved });
   };
   return (
-    <section data-memory-pending aria-label={t('memory.pendingTitle')} className="mt-5 rounded-xl border border-state-warning-fg/40 bg-surface-overlay p-3">
+    <section data-memory-pending aria-label={t('memory.pendingTitle')} className="rounded-xl border border-state-warning-fg/40 bg-surface-overlay p-3">
       <h3 className={heading}>{t('memory.pendingTitle')}</h3>
       <p className="m-0 mt-0.5 text-xs text-text-tertiary">{t('memory.pendingDescription')}</p>
       <ul className="m-0 mt-2 list-none divide-y divide-border-subtle p-0">
@@ -29,7 +33,8 @@ export function MemoryPending({ pending, busy, run }: Props) {
             ? t('memory.goesProject', { projects: item.folders.map(folder => folder.name).join(', ') })
             : t('memory.goesEveryChat');
           return (
-            <li key={item.id} data-memory-pending-item={item.id} className="py-2.5">
+            // The next one takes the keyboard itself, not its button: a second Enter must not answer it unread.
+            <li key={item.id} data-memory-pending-item={item.id} tabIndex={-1} className="py-2.5 outline-none">
               <div className="flex flex-wrap items-center gap-2">
                 <span dir="ltr" className={keyChip}>{item.key}</span>
                 <span className="text-xs text-text-secondary">{where}</span>

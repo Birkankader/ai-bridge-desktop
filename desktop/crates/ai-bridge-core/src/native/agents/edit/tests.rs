@@ -455,7 +455,7 @@ fn a_save_that_would_not_load_or_read_back_is_refused_and_writes_nothing() {
     let large = format!("---\ndescription: d\n---\n{}", "x".repeat(MAX_AGENT_FILE));
     assert!(raw(&large)
         .unwrap_err()
-        .starts_with("[field instructions] An agent file can be at most 32 KiB"));
+        .starts_with("[field instructions] A subagent file can be at most 32 KiB"));
     assert!(rig
         .agents
         .create(
@@ -518,12 +518,12 @@ fn a_file_changed_outside_the_app_is_not_overwritten_or_deleted() {
             &rig.teams,
         )
         .unwrap_err();
-    assert_eq!(error, frontmatter::stale("agent's file"));
+    assert_eq!(error, frontmatter::stale("subagent's file"));
     let error = rig
         .agents
         .delete("sql", Some(&loaded), &rig.teams)
         .unwrap_err();
-    assert_eq!(error, frontmatter::stale("agent's file"));
+    assert_eq!(error, frontmatter::stale("subagent's file"));
     assert_eq!(
         rig.file("sql"),
         "---\ndescription: theirs\n---\nTheir body.\n"
@@ -590,7 +590,7 @@ fn renaming_renames_it_in_the_team_templates_and_keeps_it_off() {
     );
     assert_eq!(
         rig.agents.detail("postgis", &rig.teams).unwrap_err(),
-        "Unknown agent"
+        "Unknown subagent"
     );
 
     // A name the user already has is refused, in any case, and nothing moves.
@@ -606,7 +606,7 @@ fn renaming_renames_it_in_the_team_templates_and_keeps_it_off() {
             )
             .unwrap_err();
         assert!(
-            error.starts_with("[field name] You already have an agent named"),
+            error.starts_with("[field name] You already have a subagent named"),
             "{error}"
         );
     }
@@ -700,7 +700,7 @@ fn a_rename_that_cannot_finish_leaves_nothing_behind() {
         };
         let error = result.unwrap_err();
         assert!(
-            error.starts_with("The agent could not be renamed ("),
+            error.starts_with("The subagent could not be renamed ("),
             "{error}"
         );
         assert!(error.ends_with("nothing changed."), "{error}");
@@ -743,7 +743,7 @@ fn customizing_an_app_agent_replaces_it_and_deleting_the_copy_brings_it_back() {
         .unwrap_err();
     assert!(error.contains("comes with the app"), "{error}");
     let error = rig.agents.delete(name, None, &rig.teams).unwrap_err();
-    assert!(error.starts_with("Only your own agents"), "{error}");
+    assert!(error.starts_with("Only your own subagents"), "{error}");
     assert!(rig.folder().is_empty());
 
     // Customize: a file of the user's under the same name, which replaces the app's.
@@ -785,7 +785,7 @@ fn customizing_an_app_agent_replaces_it_and_deleting_the_copy_brings_it_back() {
     );
     assert_eq!(
         rig.agents.delete("nobody", None, &rig.teams).unwrap_err(),
-        "Unknown agent"
+        "Unknown subagent"
     );
 }
 
@@ -816,7 +816,7 @@ fn a_plugins_agent_is_read_only_and_a_copy_of_the_users_replaces_it() {
         .agents
         .delete("sample-review", None, &rig.teams)
         .unwrap_err();
-    assert!(error.starts_with("Only your own agents"), "{error}");
+    assert!(error.starts_with("Only your own subagents"), "{error}");
 
     let saved = rig
         .agents
@@ -880,13 +880,13 @@ fn an_import_copies_the_file_unchanged_under_its_own_name_after_the_same_checks(
     assert_eq!(saved["agent"]["description"], "Old");
     assert_eq!(rig.file("my-agent"), SQL);
     let again = rig.agents.import(&good, &rig.teams).unwrap_err();
-    assert_eq!(again, "You already have an agent named \"my-agent\".");
+    assert_eq!(again, "You already have a subagent named \"my-agent\".");
 
     let error = rig
         .agents
         .import(&source("bad name.md", SQL.as_bytes()), &rig.teams)
         .unwrap_err();
-    assert!(error.contains("is not an agent name"), "{error}");
+    assert!(error.contains("is not a subagent name"), "{error}");
     let error = rig
         .agents
         .import(&source("broken.md", b"no frontmatter"), &rig.teams)

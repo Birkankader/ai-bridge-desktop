@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { Button } from '@/components/Button';
 
@@ -10,9 +10,9 @@ import { Button } from '@/components/Button';
  * a key already sitting in the provider file can be moved to Windows Credential Manager by one
  * explicit action that only removes it from the file after reading it back.
  */
-export function NativeApiKeyRow() {
+export const NativeApiKeyRow = perProfile(function NativeApiKeyRow() {
   const { t } = useTranslation('settings');
-  const { data, moveKey } = useNativeProvider();
+  const { data, moveKey } = useShownProfile();
   const save = useProviderSave();
   const [draft, setDraft] = useState('');
   const [moving, setMoving] = useState(false);
@@ -39,7 +39,7 @@ export function NativeApiKeyRow() {
   if (data?.credentialSource === 'oauth') {
     return <SettingRow stacked label={t('native.apiKey')} description={t('native.signIn.noApiKey')}>{null}</SettingRow>;
   }
-  return <SettingRow stacked label={t('native.apiKey')} description={t('native.apiKeyDescription')}>
+  return <SettingRow stacked label={t('native.apiKey')} description={data?.hasApiKey ? t('native.apiKeyDescription') : undefined}>
     <div className="w-full space-y-1"><div className="flex gap-2">
       <input type="password" autoComplete="new-password" aria-label={t('native.apiKey')} value={draft}
         placeholder={data?.hasApiKey ? t('native.keyStored') : t('native.keyMissing')}
@@ -57,4 +57,4 @@ export function NativeApiKeyRow() {
     <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.apiKey')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

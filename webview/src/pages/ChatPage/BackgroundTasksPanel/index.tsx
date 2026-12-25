@@ -130,6 +130,8 @@ function LegacyBackgroundTasksPanel() {
         <Portal>
             <div
                 ref={panelRef}
+                role="region"
+                aria-label={t('backgroundTasks.title')}
                 tabIndex={-1}
                 onKeyDown={(e) => {
                     if (e.key === 'Escape') {
@@ -137,7 +139,8 @@ function LegacyBackgroundTasksPanel() {
                         closePanel();
                     }
                 }}
-                className="fixed end-0 top-0 bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-border-default shadow-2xl outline-none"
+                // Under the title bar: over it, the close button here would lie on the window's own.
+                className="fixed end-0 top-[44px] bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-t border-border-default shadow-2xl outline-none"
             >
                 <div className="flex items-center justify-between px-4 h-[44px] border-b border-border-subtle shrink-0">
                     <div className="text-text-primary text-body font-semibold">{t('backgroundTasks.title')}</div>

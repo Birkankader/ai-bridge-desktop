@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router-dom';
 import { useBridgeContext } from './BridgeContext';
 import { useApi } from './ApiContext';
 import { ROOT_UP_PARAM_KEY } from './rootUpParam';
@@ -93,8 +93,10 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   const [newChatLink, setNewChatLink] = useState<{ workspaceId: string; locationKey: string; sessionId: string } | null>(null);
   const [dialog, setDialog] = useState<WorkspaceDialogRequest | null>(null);
 
-  const locationKeyRef = useRef(location.key);
-  locationKeyRef.current = location.key;
+  // Settings opens over a chat: until it is left, a new chat's place is the one behind it.
+  const place: Location = location.state?.backgroundLocation ?? location;
+  const locationKeyRef = useRef(place.key);
+  locationKeyRef.current = place.key;
 
   // Read when a link finishes, which is long after the render that started it.
   const placeRef = useRef({ pathname: location.pathname, search: location.search, state: location.state });
@@ -197,8 +199,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
 
   const visible = useMemo(() => visibleWorkspaces(snapshot.workspaces), [snapshot.workspaces]);
 
-  const background = (location.state as { backgroundLocation?: { pathname: string } } | null)?.backgroundLocation;
-  const sessionId = parseSessionIdFromPath(background?.pathname ?? location.pathname);
+  const sessionId = parseSessionIdFromPath(place.pathname);
   const hasProject = searchParams.has('workingDir');
   const urlWorkspaceId = hasProject ? readWorkspaceFromSearch(searchParams.toString()) : null;
 
@@ -209,7 +210,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
 
   // The link holds for the place it was made in, and for the place the move into its workspace led to.
   const newChatWorkspaceId = newChatLink
-    && (newChatLink.locationKey === location.key || readKeptPendingSession(location.state) === newChatLink.sessionId)
+    && (newChatLink.locationKey === place.key || readKeptPendingSession(place.state) === newChatLink.sessionId)
     ? newChatLink.workspaceId
     : null;
   const chatWorkspace = useMemo(() => {

@@ -8,10 +8,11 @@ export const RAIL_MIN_PX = 240;
 export const RAIL_MAX_PX = 400;
 
 /**
- * At this width and below the rail stops taking room from the conversation and
- * becomes a drawer over it (board 2A hides it altogether below 900px).
+ * Below 900px the rail stops taking room from the conversation and becomes a
+ * drawer over it. At 900px it stays: that is the window's own least width, and
+ * half of a laptop's screen.
  */
-export const NARROW_QUERY = '(max-width: 900px)';
+export const NARROW_QUERY = '(max-width: 899px)';
 
 /**
  * Asks the shell to show or hide the rail. Dispatched by the command palette's

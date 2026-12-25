@@ -70,7 +70,7 @@ Web search is a separate feature now: see [Web search for the built-in agent](..
 
 A retained child task's **Changes** view now has **Preview apply**. It shows the exact diff against
 the parent workspace's files as they are at that moment, and names each conflict per file (the file
-changed, already exists, no longer exists, is binary or is too large). **Apply to workspace** is
+changed, already exists, no longer exists, is binary or is too large). **Apply to the project** is
 offered only when there is no conflict, and it is one confirmation.
 
 An apply is not a copy: every file is written through the same checkpoint ledger as a native edit,

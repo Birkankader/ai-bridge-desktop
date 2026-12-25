@@ -4,8 +4,9 @@
 
 ## What's new
 
-**The dock is gone.** The top bar now ends in the task board button of a built-in chat and a plain ⋮ menu,
-with no eye icons, no drag handles and nothing to arrange: see [a simpler top bar](../134-simpler_top_bar/en.md).
+**The dock is gone.** The top bar now ends in the panels button, the **Subtasks** button of a built-in chat that
+has subtasks, and a plain ⋮ menu, with no eye icons, no drag handles and nothing to arrange: see
+[a simpler top bar](../134-simpler_top_bar/en.md).
 A dock layout saved by an earlier version is ignored.
 
 This document is kept so the history is readable.

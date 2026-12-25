@@ -3,7 +3,7 @@
   "tool": {
     "in": "GİRDİ",
     "out": "ÇIKTI",
-    "softWrap": { "wrap": "Uzun satırları kaydır", "unwrap": "Satır kaydırmayı kapat" }
+    "softWrap": { "wrap": "Uzun satırları alt satıra geçir", "unwrap": "Alt satıra geçirmeyi kapat" }
   },
   "message": { "copyMessage": "Mesajı kopyala", "retry": "Yeniden dene", "unknownTool": "bilinmiyor" },
   "renderFailure": {
@@ -50,9 +50,9 @@
   "askUserQuestion": { "ask": "SORU", "out": "YANIT" },
   "exitPlanMode": {
     "title": "Claude'un planı",
-    "planModeTitle": "Planlama modu",
+    "planModeTitle": "Plan modu",
     "approved": "Kullanıcı planı onayladı",
-    "stayedInPlanMode": "Planlama modunda kalındı",
+    "stayedInPlanMode": "Plan modunda kalındı",
     "feedbackLabel": "YANIT:"
   },
   "task": {
@@ -78,14 +78,14 @@
     "stop": { "command": "komut" }
   },
   "workflow": {
-    "agentsMeta": "{{count}} ajan",
+    "agentsMeta": "{{count}} alt ajan",
     "tokensMeta": "{{value}} token",
     "phaseSuffix": " ({{count}} aşama)",
     "phaseSuffix_one": " ({{count}} aşama)",
     "phaseSuffix_other": " ({{count}} aşama)",
     "taskIdDetail": "Görev kimliği: {{taskId}}",
     "runningInBackground": "Arka planda çalışıyor…",
-    "agentsUsageLabel": "ajan {{count}}",
+    "agentsUsageLabel": "alt ajan {{count}}",
     "tokensUsageLabel": "token {{value}}",
     "toolsUsageLabel": "araç {{count}}"
   },
@@ -293,7 +293,7 @@
       "mergeTasksFailed": "Görevlerin sonuçları birleştirilemedi",
       "proposeTaskPlan": "Adım planı önerdi: {{target}}",
       "proposeTaskPlanFailed": "Görev planı çalışmadı",
-      "agent": "Ajan çalıştırıldı: {{target}}",
+      "agent": "Alt ajan çalıştırıldı: {{target}}",
       "skill": "{{target}} becerisi kullanıldı",
       "toolSearch": "Araçlar arandı",
       "enterPlan": "Plan moduna girildi",

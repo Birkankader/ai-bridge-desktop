@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getAdapter } from '@/adapters';
@@ -7,17 +7,18 @@ import { filterSessionsByQuery } from '@/components/SessionList/useSessionList';
 import { getSessionOriginLabel } from '@/components/SessionList/utils';
 import type { SessionMetaDto } from '@/dto';
 import { useTranslation } from '@/i18n';
-import { sessionToPath, withRootDir, withWorkingDir, withWorkspace } from '@/router/routes';
-import type { Environment } from './environments';
+import { environmentChatHref, type Environment } from './environments';
 import { RailChatList } from './RailChatList';
 import type { RailSessionStatus } from './RailSessionRow';
 import { useEnvironmentSessions } from './useEnvironmentSessions';
-import type { RailView } from './railView';
+import { isCustomRailView, type RailView } from './railView';
 import { pinPlace, type PinPlace, type SessionMarks } from './useSessionMarks';
 
 interface Props {
   environment: Environment;
   query: string;
+  /** The environment itself answers the search: its chats are what was looked for, so none is left out. */
+  found?: boolean;
   includeNested: boolean;
   statusOf: (sessionId: string) => RailSessionStatus;
   agentLabelOf: (session: SessionMetaDto) => string | undefined;
@@ -27,20 +28,25 @@ interface Props {
   marks?: SessionMarks;
   /** The rail's sort and filter. */
   view?: RailView;
+  /** What is drawn around the chats, and only while there is one to draw. */
+  frame?: (chats: ReactNode) => ReactNode;
+  /** Told which chats are listed here, once the core has answered. Must keep its identity between renders. */
+  onListed?: (sessionIds: readonly string[]) => void;
 }
 
 /**
  * The chats under an environment this window is not in. A click moves the window
  * there; whatever the current chat is doing goes on, and the rail keeps showing it.
  */
-export function OtherEnvironmentChats({ environment, query, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate, marks, view }: Props) {
+export function OtherEnvironmentChats({ environment, query, found = false, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate, marks, view, frame, onListed }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const { sessions, isLoading, hasMore, loadMore, loadAll, rename, remove } = useEnvironmentSessions(environment, includeNested);
-  // An order other than the last activity needs the whole list, as a search does.
-  const needsAll = view !== undefined && view.sort !== 'activity';
+  const { sessions, isLoading, loadFailed, hasMore, loadMore, loadAll, rename, remove } = useEnvironmentSessions(environment, includeNested);
+  // An order other than the last activity needs the whole list, and so do a search and a filter.
+  const searching = query.trim() !== '';
+  const needsAll = searching || (view !== undefined && isCustomRailView(view));
   useEffect(() => {
     if (needsAll && hasMore) void loadAll();
   }, [needsAll, hasMore, loadAll]);
@@ -48,7 +54,7 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
   const { mainProject } = environment;
   const workspaceId = environment.workspace?.id ?? null;
 
-  const rows = useMemo(() => filterSessionsByQuery(sessions, query), [sessions, query]);
+  const rows = useMemo(() => (found ? sessions : filterSessionsByQuery(sessions, query)), [found, sessions, query]);
   const isMerged = useMemo(
     () => includeNested && !workspaceId && rows.some((session) => session.sessionDir && session.sessionDir !== mainProject),
     [includeNested, workspaceId, rows, mainProject],
@@ -60,9 +66,7 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
   );
 
   const open = (session: SessionMetaDto) => {
-    const dir = session.sessionDir ?? mainProject;
-    const path = withWorkspace(withWorkingDir(sessionToPath(session.id), dir), workspaceId);
-    navigate(withRootDir(path, mainProject, dir));
+    navigate(environmentChatHref(environment, session.id, session.sessionDir ?? mainProject));
     onNavigate();
   };
   const openInNewWindow = (session: SessionMetaDto) => {
@@ -90,9 +94,9 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         sessions={rows}
         limit={limit}
         onLimitChange={setLimit}
-        hasMore={hasMore && !query.trim()}
-        // An order other than the last activity needs everything: Show more asks for it again,
-        // which is the way back when the first request failed.
+        hasMore={hasMore && !searching}
+        // Where everything is needed, Show more asks for it again: the way back when the first
+        // request failed.
         onLoadMore={() => { void (needsAll ? loadAll() : loadMore()); }}
         currentSessionId={null}
         tabStopId={rovingId}
@@ -107,8 +111,10 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         marks={marks}
         view={view}
         placeOf={placeOf}
-        searching={query.trim() !== ''}
-        empty={query.trim() ? null : isLoading ? tc('sessionList.loadingSessions') : t('rail.noChats')}
+        searching={searching}
+        frame={frame}
+        onListed={isLoading ? undefined : onListed}
+        empty={searching ? null : isLoading ? tc('sessionList.loadingSessions') : t(loadFailed ? 'rail.chatsFailed' : 'rail.noChats')}
       />
       {confirmDialog}
     </>

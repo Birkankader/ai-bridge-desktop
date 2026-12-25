@@ -1,5 +1,7 @@
 # Several projects in one repository, reachable from one place
 
+> The session dropdown is gone: the sidebar lists the chats of every folder now ([Environments](../073-environments/en.md)). **Include nested** is there too, as **Include chats from subfolders** in an environment's ⋯ menu.
+
 Some repositories keep a handful of sub-projects under `packages/`.
 
 Until now the session dropdown showed only **one level down**. A project two levels deep, like `packages/claude-code-battery`, never appeared at all — reaching it meant going back through "Browse all".
@@ -43,7 +45,7 @@ Starting a fresh conversation with `/clear` behaves the same way.
 
 Typing a project name into the session search finds it. A fragment is enough — `active`, or `packages/`.
 
-It is treated exactly like the title and the session id, so it works whether or not "Include nested" is on.
+It is treated exactly like the title and the session id, so it works whether or not "Include nested" is on. Only the folders that tell the listed conversations apart count: a word from the part of the path they all share would find every one of them.
 
 ## The side panel behaves the same
 

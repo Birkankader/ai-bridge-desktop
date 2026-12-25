@@ -29,7 +29,7 @@ With the steps opened, the welcome screen scrolls when the window is too short f
 | Open a project folder | a window has been in a project folder | opens the folder picker, then a chat in that folder |
 | Send your first message | a folder you are in has a chat | puts an example into the message box, unsent |
 | Ask for a plan before anything changes | you have picked Plan mode once | switches this chat to Plan mode |
-| Start a job with a team | you have picked a team once (the Team button, or Start a chat on a team) | opens the Teams page |
+| Start a job with a team | you have picked a team once (the **Team** button of the message box, there once you have a team, or **Start a chat** on a team) | opens the Teams tab of **Subagents & skills** |
 
 A step that was done stays done: moving to another folder does not untick it. The first one is the
 exception, because it is read from the connection each time; a profile that lost its key shows the
@@ -54,5 +54,5 @@ nothing is sent anywhere.
 ## Not in this version
 
 - No way to bring the list back after closing it.
-- The list is the same for everyone: it does not change with the agents, teams or integrations you
+- The list is the same for everyone: it does not change with the subagents, teams or integrations you
   have set up.

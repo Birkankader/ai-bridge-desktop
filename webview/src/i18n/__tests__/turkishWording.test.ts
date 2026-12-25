@@ -28,6 +28,8 @@ const L = String.raw`\p{L}`;
 interface Rule {
   readonly name: string;
   readonly pattern: RegExp;
+  /** The texts the rule does not speak of. */
+  readonly except?: RegExp;
 }
 
 const ADDRESS: readonly Rule[] = [
@@ -50,6 +52,10 @@ const TERMS: readonly Rule[] = [
   { name: 'chat (sohbet)', pattern: new RegExp(`(?<![${L}_-])chat(?![${L}_-]| completions)`, 'u') },
   { name: 'prompt (istem)', pattern: new RegExp(`(?<![${L}_-])prompt(?![${L}_-])`, 'u') },
   { name: 'English page name', pattern: /agents & models/u },
+  { name: 'belirteç (token)', pattern: /belirte[çc]/u },
+  { name: "jeton (token; the office's coin alone is a jeton)", pattern: new RegExp(`(?<!${L})jeton`, 'u'), except: /^office:/ },
+  { name: 'ileti (mesaj)', pattern: new RegExp(`(?<!${L})ileti(?:ler${L}*|yi|ye|de|den|si|sini|nin|niz|nizi)?(?!${L})`, 'u') },
+  { name: 'mesaj alanı, giriş alanı (mesaj kutusu)', pattern: /(?:mesaj|ileti|giriş|yazı|yazma) alanı|(?:sohbet|giriş|ileti|yazı) kutusu/u },
 ];
 
 /** Placeholders, nesting, code, addresses and paths are not words of the sentence. */
@@ -113,7 +119,7 @@ describe('the Turkish catalogs', () => {
   it('name one thing with one word', () => {
     const found = strings.flatMap(([key, text]) => {
       const words = prose(text);
-      const broken = TERMS.filter((rule) => rule.pattern.test(words)).map((rule) => rule.name);
+      const broken = TERMS.filter((rule) => rule.pattern.test(words) && !rule.except?.test(key)).map((rule) => rule.name);
       if (chatSenseOfOturum(words)) broken.push('oturum (sohbet, or oturum aç)');
       return broken.map((name) => `${key} (${name}): ${text}`);
     });

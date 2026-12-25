@@ -1,9 +1,10 @@
 import { useState, useCallback, useEffect, useMemo, useRef, KeyboardEvent, RefObject } from 'react';
-import { PanelSection, PanelItemType, ActionItem, CommandItem, PanelItem } from '@/types/commandPalette';
+import { PanelItemType, ActionItem, CommandItem, PanelItem } from '@/types/commandPalette';
 import { useCommandPaletteRegistry } from '../CommandPaletteProvider';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { isCaretInMentionToken } from '@/utils/isCaretInMentionToken';
 import { findSlashCommandToken } from '@/utils/findSlashCommandToken';
+import { foldText } from '@/utils/textSearch';
 
 interface UseCommandPaletteOptions {
   onChange: (value: string) => void;
@@ -53,22 +54,26 @@ export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: U
   }, [showSlashCommands, reloadCommands]);
 
   const filteredSections = useMemo(() => {
-    const query = filterQuery.toLowerCase();
+    const query = foldText(filterQuery);
     const hasQuery = query.length > 0;
 
-    // Rank a match so a name (label) hit beats a description-only hit, and an
-    // earlier name position (prefix) beats a later one — otherwise "/model"
-    // ranks below "/claude-api" just because its description mentions "model".
-    // Lower is better; items are already filtered so a match always exists.
-    const matchRank = (item: PanelItem): number => {
-      const labelIdx = item.label.toLowerCase().indexOf(query);
-      if (labelIdx !== -1) return labelIdx;
-      if (item.keywords?.some(k => k.toLowerCase().includes(query))) return 500;
-      return 1000; // description-only match
+    // What an item matches by, best first: its whole name (or another word it
+    // goes by), a part of its name, a part of another word, and last a command's
+    // description — otherwise "/model" ranks below "/claude-api" just because
+    // its description mentions "model". Items are already filtered, so one of
+    // them always holds.
+    const matchKind = (item: PanelItem): number => {
+      const label = foldText(item.label);
+      const keywords = item.keywords?.map(foldText) ?? [];
+      if (label === `/${query}` || keywords.includes(query)) return 0;
+      if (label.includes(query)) return 1;
+      return keywords.some(k => k.includes(query)) ? 2 : 3;
     };
+    // Within one kind an earlier name position (prefix) beats a later one.
+    const nameIndex = (item: PanelItem): number => foldText(item.label).indexOf(query);
 
-    return sections
-      .map((section, index) => {
+    const found = sections
+      .map((section) => {
         const filteredItems = section.items.filter(item => {
           // searchOnly items stay hidden until the user types a matching query.
           if (item.searchOnly && !hasQuery) return false;
@@ -76,34 +81,31 @@ export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: U
             // Argument mode: the command is settled ("/model sonnet"), so only
             // the exact command name stays — no fuzzy/description matches.
             if (argMode) {
-              return item.label.toLowerCase() === `/${query}`;
+              return foldText(item.label) === `/${query}`;
             }
-            const matchesLabel = item.label.toLowerCase().includes(query);
+            const matchesLabel = foldText(item.label).includes(query);
             const matchesKeyword = item.keywords?.some(keyword =>
-              keyword.toLowerCase().includes(query),
+              foldText(keyword).includes(query),
             );
             // Slash commands carry a CLI-provided description; match on it too
             // so e.g. "/review" surfaces on "github pull request" (issue #167).
             const matchesDescription =
               item.type === PanelItemType.Command &&
-              (item as CommandItem).description.toLowerCase().includes(query);
+              foldText((item as CommandItem).description).includes(query);
             return matchesLabel || (matchesKeyword ?? false) || matchesDescription;
           }
           return true;
         });
-        if (filteredItems.length === 0) return null;
         // Order by relevance when searching; keep the section's own order (e.g.
         // alphabetical) otherwise. Sort is stable, so equal ranks keep it.
-        const orderedItems = hasQuery
-          ? [...filteredItems].sort((a, b) => matchRank(a) - matchRank(b))
-          : filteredItems;
-        return {
-          ...section,
-          showDividerAbove: hasQuery ? index > 0 : section.showDividerAbove,
-          items: orderedItems,
-        };
+        if (hasQuery) filteredItems.sort((a, b) => matchKind(a) - matchKind(b) || nameIndex(a) - nameIndex(b));
+        return { ...section, items: filteredItems };
       })
-      .filter((section): section is PanelSection => section !== null);
+      .filter(section => section.items.length > 0);
+    // Enter runs the first row, so the section with the closest match goes
+    // first: "/clear" is the row that clears, not a command whose description
+    // says "clear".
+    return hasQuery ? found.sort((a, b) => matchKind(a.items[0]) - matchKind(b.items[0])) : found;
   }, [sections, filterQuery, argMode]);
 
   const selectItem = useCallback((sectionIndex: number, itemIndex: number) => {

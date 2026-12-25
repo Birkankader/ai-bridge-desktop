@@ -17,7 +17,7 @@ describe('contextItems — open-workflows', () => {
   it('is a search-only item that surfaces under the /workflows query', () => {
     const wf = byId('open-workflows');
     expect(wf).toBeDefined();
-    expect(wf.label).toBe('Workflow: Show background tasks');
+    expect(wf.label).toBe('Background tasks');
     expect(wf.searchOnly).toBe(true);
     expect(wf.keywords).toContain('workflows');
   });
@@ -41,11 +41,11 @@ describe('contextItems — open-workflows', () => {
 });
 
 describe('contextItems — toggle-sidebar', () => {
-  it('is a plain palette item that shows its shortcut', () => {
+  it('is found by typing only, because its button is always in sight, and shows its shortcut', () => {
     const item = byId('toggle-sidebar');
     expect(item).toBeDefined();
     expect(item.label).toBe('Toggle sidebar');
-    expect(item.searchOnly).toBeFalsy();
+    expect(item.searchOnly).toBe(true);
     expect(item.keywords).toContain('sidebar');
     expect(item.valueComponent).toBeDefined();
   });
@@ -67,6 +67,12 @@ describe('contextItems — toggle-sidebar', () => {
 });
 
 describe('contextItems — clear-conversation', () => {
+  it('says that it stops the chat, and answers to the name of the command', () => {
+    const item = byId('clear-conversation');
+    expect(item.label).toBe('Stop and start a new chat (/clear)');
+    expect(item.keywords).toContain('clear');
+  });
+
   it('runs the same clear as /clear, which asks before stopping a chat that is working', async () => {
     const services = { chatStream: {}, session: {} } as unknown as CommandPaletteServices;
     const item = byId('clear-conversation');

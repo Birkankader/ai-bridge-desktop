@@ -25,6 +25,8 @@ function setEffort(overrides: Record<string, unknown> = {}) {
   };
 }
 
+const onDone = vi.fn();
+
 beforeEach(() => setEffort());
 afterEach(() => {
   cleanup();
@@ -33,16 +35,16 @@ afterEach(() => {
 
 describe('EffortChip', () => {
   it('names the current level on the chip and draws nothing for a model without effort', () => {
-    const { container, rerender } = render(<EffortChip />);
+    const { container, rerender } = render(<EffortChip onDone={onDone} />);
     expect(screen.getByRole('button', { name: 'Effort: High' })).toHaveTextContent('High');
 
     setEffort({ supportsEffort: false });
-    rerender(<EffortChip />);
+    rerender(<EffortChip onDone={onDone} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('lists auto and the levels of the model with the current one checked, and picks one', () => {
-    render(<EffortChip />);
+    render(<EffortChip onDone={onDone} />);
     const chip = screen.getByRole('button', { name: 'Effort: High' });
     expect(chip).toHaveAttribute('aria-expanded', 'false');
 
@@ -58,11 +60,21 @@ describe('EffortChip', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
     expect(effort.setLevel).toHaveBeenCalledExactlyOnceWith('low');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    // The composer takes the keyboard back: the button that was pressed is gone.
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the keyboard alone when a press elsewhere closes the list', () => {
+    render(<EffortChip onDone={onDone} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Effort: High' }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it('offers ultracode when it is available and turns it on through the same setting', () => {
     setEffort({ ultracodeAvailable: true });
-    render(<EffortChip />);
+    render(<EffortChip onDone={onDone} />);
     fireEvent.click(screen.getByRole('button', { name: 'Effort: High' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Ultracode/ }));
     expect(effort.enableUltracode).toHaveBeenCalledTimes(1);
@@ -71,7 +83,7 @@ describe('EffortChip', () => {
   it('moves with the arrow keys and closes on Escape without leaving the key to anything else', () => {
     const outside = vi.fn();
     window.addEventListener('keydown', outside);
-    render(<EffortChip />);
+    render(<EffortChip onDone={onDone} />);
     fireEvent.click(screen.getByRole('button', { name: 'Effort: High' }));
 
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' });
@@ -80,13 +92,14 @@ describe('EffortChip', () => {
     outside.mockClear();
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(onDone).toHaveBeenCalledTimes(1);
     expect(outside).not.toHaveBeenCalled();
     window.removeEventListener('keydown', outside);
   });
 
   it('does not open while a change is being saved', () => {
     setEffort({ isSaving: true });
-    render(<EffortChip />);
+    render(<EffortChip onDone={onDone} />);
     expect(screen.getByRole('button', { name: 'Effort: High' })).toBeDisabled();
   });
 });

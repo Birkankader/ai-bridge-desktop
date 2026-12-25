@@ -48,7 +48,7 @@ export function clearConfirmMessage(work: RunningWork): string {
 }
 
 /**
- * Start a new chat in this window: `/clear`, its shortcut and the palette's Clear conversation.
+ * Start a new chat in this window: `/clear`, its shortcut and its row in the "/" list.
  * A chat that is idle is left at once, as before. One that is still working asks first, since
  * leaving it stops the reply, cancels its child tasks and its queued messages (a Stop does both)
  * and pauses its goal, which would otherwise start another turn in the chat left behind.

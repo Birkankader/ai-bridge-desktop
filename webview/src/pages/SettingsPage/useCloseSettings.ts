@@ -1,17 +1,17 @@
 import { useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useRouter } from '@/router';
+import { historyIndex, useRouter, type BackgroundLocation } from '@/router';
 import { Route } from '@/router/routes';
 
 /**
- * Leave settings, returning to the session they were opened from.
+ * Leave settings, returning to the page they were opened from.
  *
- * When opened from a chat (user menu, Ctrl+,), `location.state.backgroundLocation`
- * holds that session. We navigate straight there with `replace` so the
- * WHOLE settings stack collapses at once — history-back would only step one
- * sidebar sub-route at a time and not actually leave the page.
+ * `location.state.backgroundLocation` holds that page. We go back in the history to that very entry,
+ * over every settings page visited since, so it is as it was left (its own state, its own Back) and
+ * no settings page stays between it and the one before. An entry whose place in the history is not
+ * known is opened again in place of this one.
  *
- * When opened with no chat behind it (a window of its own, a direct URL) there is no
+ * When opened with nothing behind it (a window of its own, a direct URL) there is no
  * background: fall back to a new session.
  */
 export function useCloseSettings(): () => void {
@@ -20,13 +20,14 @@ export function useCloseSettings(): () => void {
   const location = useLocation();
 
   return useCallback(() => {
-    const bg = location.state?.backgroundLocation;
-    if (bg) {
-      nav(`${bg.pathname}${bg.search}`, { replace: true });
-    } else if (location.key === 'default') {
+    const background: BackgroundLocation | undefined = location.state?.backgroundLocation;
+    if (!background) {
       navigate(Route.NEW_SESSION);
-    } else {
-      navigate(Route.NEW_SESSION);
+      return;
     }
-  }, [location.state, location.key, nav, navigate]);
+    const here = historyIndex();
+    const there = background.historyIndex;
+    if (here !== null && typeof there === 'number' && there < here) nav(there - here);
+    else nav(`${background.pathname}${background.search}`, { replace: true, state: background.state });
+  }, [location.state, nav, navigate]);
 }

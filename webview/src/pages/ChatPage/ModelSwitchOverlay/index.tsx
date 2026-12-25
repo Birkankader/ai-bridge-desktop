@@ -21,6 +21,7 @@ import { useTranslation } from '@/i18n';
 import { EffortSelect } from '@/components/EffortSlider/EffortSelect';
 import { useEscapeLayer } from '@/components/escapeLayer';
 import { useChatHarness } from '@/hooks/useChatHarness';
+import { useChoiceKeys } from '../ChatInput/hooks/useChoiceKeys';
 
 export const SWITCH_MODEL_EVENT = 'switch-model';
 
@@ -60,6 +61,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   const { probedAvailable, probeFableAvailability } = useFableProbe();
   const { workingDirectory } = useWorkingDir();
   const panelRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const rawModels: ModelInfo[] = controlResponse?.response?.response?.models ?? [];
   const models: ModelInfo[] = native ? rawModels : withFableFallback(rawModels, cliVersion, probedAvailable);
@@ -105,7 +107,11 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
     };
   }, [onClose]);
 
+  const choosing = useRef(false);
   const handleSelect = useCallback(async (value: string) => {
+    // The list stays until the agent has switched: a key held down on a row chooses it once.
+    if (choosing.current) return;
+    choosing.current = true;
     // Instant local feedback (same label & dedup behavior as the rotate path):
     // the CLI's `/model` echo only appears on the next send, so this shows the
     // change immediately; UserMessageRenderer dedupes the echo against it.
@@ -118,7 +124,11 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       modelChangeValue: value,
     });
 
-    await switchModel(value);
+    try {
+      await switchModel(value);
+    } finally {
+      choosing.current = false;
+    }
 
     onClose();
   }, [models, appendMessage, t, switchModel, onClose]);
@@ -165,6 +175,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   // past the visible rows — the picker would open showing no ticked row and
   // hide which model is running. Bring it into view on open.
   const selectedRowRef = useRef<HTMLButtonElement>(null);
+  const moveFocus = useChoiceKeys(listRef, models.length > 0);
   useEffect(() => {
     // scrollIntoView is unimplemented in jsdom; guard so tests don't throw.
     selectedRowRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -211,7 +222,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       {!native && <EffortSelect />}
 
       {/* Model list */}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-1.5 px-1">
+      <div ref={listRef} onKeyDown={moveFocus} className="min-h-0 flex-1 overflow-y-auto pb-1.5 px-1">
         {models.length === 0 ? (
           <div className="px-2 py-1 text-label text-text-tertiary">{t('modelSwitch.loadingModels')}</div>
         ) : models.map((m, i) => {
@@ -227,6 +238,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
               // duplicated key makes React reuse the wrong row.
               key={i}
               ref={selected ? selectedRowRef : undefined}
+              data-chosen={selected || undefined}
               onClick={() => void handleSelect(m.value)}
               className={`w-full relative flex items-center justify-between px-2 py-1 rounded-md text-start transition-colors ${
                 selected ? 'bg-surface-pressed' : 'hover:bg-surface-hover'

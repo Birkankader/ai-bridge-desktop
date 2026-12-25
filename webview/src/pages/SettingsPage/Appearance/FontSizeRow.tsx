@@ -6,6 +6,7 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 import { SettingRow } from '../common';
 import { useSavedSetting } from '../common/useSavedSetting';
 import { SettingSaveStatus } from '../common/SettingSaveStatus';
+import { useInheritLabel } from '../common/useInheritLabel';
 
 /** The root size in px, which every rem in the interface follows. */
 const SIZES = [
@@ -21,7 +22,8 @@ export function FontSizeRow() {
 
 function FontSizeControl() {
   const { t } = useTranslation('settings');
-  const { scopeSettings, scope, updateSettingWithScope, resetToGlobal } = useSettings();
+  const inheritLabel = useInheritLabel();
+  const { settings, scopeSettings, scope, updateSettingWithScope, resetToGlobal } = useSettings();
   const isOverridden = useIsOverriddenByProject();
   const label = t('appearance.theme.fontSize.label');
   const stored = scopeSettings[SettingKey.FONT_SIZE];
@@ -31,14 +33,19 @@ function FontSizeControl() {
     else await updateSettingWithScope(SettingKey.FONT_SIZE, Number(next), scope, { throwOnError: true });
   }, label);
   // A size written by hand or by an older version is shown as it is, not rounded to a choice.
+  const nameOf = (size: string) => {
+    const known = SIZES.find((choice) => String(choice.size) === size);
+    return known ? t(known.label) : t('appearance.theme.fontSize.custom', { size });
+  };
   const isCustom = saved.value !== 'inherit' && !SIZES.some(({ size }) => String(size) === saved.value);
+  const inEffect = String(settings[SettingKey.FONT_SIZE] ?? DEFAULT_SETTINGS[SettingKey.FONT_SIZE]);
   return <SettingRow label={label} description={t('appearance.theme.fontSize.description')}
     isOverridden={isOverridden(SettingKey.FONT_SIZE)}>
     <Select value={saved.value} ariaLabel={label} disabled={saved.state === 'saving'}
       options={[
-        ...(scope === 'project' ? [{ value: 'inherit', label: t('appearance.theme.colorTheme.notSet') }] : []),
-        ...SIZES.map(({ size, label: name }) => ({ value: String(size), label: t(name) })),
-        ...(isCustom ? [{ value: saved.value, label: t('appearance.theme.fontSize.custom', { size: saved.value }) }] : []),
+        ...(scope === 'project' ? [{ value: 'inherit', label: inheritLabel(value === 'inherit', nameOf(inEffect)) }] : []),
+        ...SIZES.map(({ size }) => ({ value: String(size), label: nameOf(String(size)) })),
+        ...(isCustom ? [{ value: saved.value, label: nameOf(saved.value) }] : []),
       ]} onChange={saved.change} />
     <SettingSaveStatus state={saved.state} label={label} onRetry={saved.flush} />
   </SettingRow>;

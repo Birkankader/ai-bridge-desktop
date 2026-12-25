@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useRouter, isSettingsRoute, pathToRoute } from '@/router';
+import { useRouter, historyIndex, isSettingsRoute, pathToRoute } from '@/router';
+import { letGoOfField } from '@/pages/SettingsPage/common/letGoOfField';
 import { useCloseSettings } from '@/pages/SettingsPage/useCloseSettings';
 import {
   CLOSE_SETTINGS_EVENT,
@@ -25,18 +26,29 @@ export function useSettingsNavigation(): void {
 
   useEffect(() => {
     const open = (e: Event) => {
+      letGoOfField();
       const { route, agent, settingId } = (e as CustomEvent<OpenSettingsDetail>).detail;
       // Opening one settings page from another keeps the chat behind them;
       // opening settings from settings must not name settings as the place to
       // return to.
+      const here = pathToRoute(location.pathname);
       const background = location.state?.backgroundLocation
-        ?? (isSettingsRoute(pathToRoute(location.pathname)) ? undefined : location);
-      navigate(route, { backgroundLocation: background, agent, settingId });
+        ?? (isSettingsRoute(here) ? undefined : { ...location, historyIndex: historyIndex() });
+      // The page already open takes its own place, so Back never stops on a second copy of it.
+      navigate(route, { backgroundLocation: background, agent, settingId, replace: here === route });
     };
-    const onClose = () => close();
+    const onClose = () => {
+      letGoOfField();
+      close();
+    };
+    // The web view's own Back (Alt+Left, a mouse button) takes the page off too; caught before the
+    // router hears of it, while the field is still there to save.
+    const onBack = () => { if (isSettingsRoute(pathToRoute(location.pathname))) letGoOfField(); };
+    window.addEventListener('popstate', onBack, true);
     window.addEventListener(OPEN_SETTINGS_EVENT, open);
     window.addEventListener(CLOSE_SETTINGS_EVENT, onClose);
     return () => {
+      window.removeEventListener('popstate', onBack, true);
       window.removeEventListener(OPEN_SETTINGS_EVENT, open);
       window.removeEventListener(CLOSE_SETTINGS_EVENT, onClose);
     };

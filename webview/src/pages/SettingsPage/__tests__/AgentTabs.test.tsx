@@ -10,13 +10,15 @@ import type { SettingEntry } from '../catalog';
 
 const hoisted = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
+  own: {} as Record<string, unknown>,
+  scope: 'global',
   target: null as { id: string } | null,
   answer: null as null | (() => Promise<unknown>),
   send: vi.fn(),
 }));
 
 vi.mock('@/contexts/SettingsContext', () => ({
-  useSettings: () => ({ settings: hoisted.settings, scopeSettings: {} }),
+  useSettings: () => ({ scope: hoisted.scope, settings: hoisted.settings, scopeSettings: hoisted.own }),
 }));
 vi.mock('../SettingsSearch', () => ({ useSettingsSearch: () => ({ target: hoisted.target }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ workingDirectory: '/project' }) }));
@@ -49,6 +51,8 @@ const settle = () => act(async () => { for (let i = 0; i < 5; i++) await new Pro
 beforeEach(() => {
   client = createTestQueryClient();
   hoisted.settings = { harness: 'native' };
+  hoisted.own = {};
+  hoisted.scope = 'global';
   hoisted.target = null;
   window.localStorage.clear();
   answerWith(found('claude', 'opencode', 'deepseek', 'codex'));
@@ -64,6 +68,12 @@ describe('AgentTabs', () => {
     expect(pressed()).toEqual(['AI Bridge']);
     expect(screen.getByText('native-row')).toBeInTheDocument();
     expect(screen.queryByText('claude-row')).toBeNull();
+  });
+
+  it('says in sight what the switch chooses, and once to a screen reader', () => {
+    render(tree());
+    expect(screen.getByText('Agent settings to show')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('tablist', { name: 'Agent settings to show' })).toBeInTheDocument();
   });
 
   it('switches what is on screen without changing the default', async () => {
@@ -84,6 +94,27 @@ describe('AgentTabs', () => {
     expect(pressed()).toEqual(['Claude Code']);
   });
 
+  it('keeps the agent looked at while nobody picked another default', async () => {
+    const { rerender } = render(tree());
+    await settle();
+    fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' }));
+    // The scope's own value arrives after the page was drawn.
+    hoisted.own = { harness: 'native' };
+    rerender(tree());
+    expect(pressed()).toEqual(['OpenCode']);
+    // The other scope brings its own along.
+    hoisted.scope = 'project';
+    hoisted.own = { harness: 'claude' };
+    hoisted.settings = { harness: 'claude' };
+    rerender(tree());
+    expect(pressed()).toEqual(['OpenCode']);
+    // Picked in the row above, on this scope.
+    hoisted.own = { harness: 'native' };
+    hoisted.settings = { harness: 'native' };
+    rerender(tree());
+    expect(pressed()).toEqual(['AI Bridge']);
+  });
+
   it('opens on the agent a link names', () => {
     render(tree({ agent: 'claude' }));
     expect(pressed()).toEqual(['Claude Code']);
@@ -97,13 +128,13 @@ describe('AgentTabs', () => {
 });
 
 describe('AgentTabs and the agents this computer has', () => {
-  it('lists the built-in agent and the ones found, and keeps the rest under Other agents', async () => {
+  it('lists the built-in agent and the ones found, and keeps the rest under Set up another agent', async () => {
     answerWith(found('opencode'));
     render(tree());
     await settle();
     expect(tabs()).toEqual(['AI Bridge', 'OpenCode']);
 
-    const others = screen.getByRole('button', { name: 'Other agents' });
+    const others = screen.getByRole('button', { name: 'Set up another agent' });
     expect(others).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(others);
     expect(others).toHaveAttribute('aria-expanded', 'true');
@@ -136,7 +167,7 @@ describe('AgentTabs and the agents this computer has', () => {
     hoisted.answer = () => new Promise((resolve) => { reply = resolve; });
     render(tree());
     expect(tabs()).toEqual(['AI Bridge', 'OpenCode']);
-    fireEvent.click(screen.getByRole('button', { name: 'Other agents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set up another agent' }));
     expect(screen.getAllByText('Checking…')).toHaveLength(3);
 
     await act(async () => reply({ status: 'ok', harnesses: found('deepseek') }));
@@ -174,8 +205,8 @@ describe('AgentTabs and the agents this computer has', () => {
     render(tree());
     await settle();
     expect(tabs()).toEqual(['AI Bridge']);
-    fireEvent.click(screen.getByRole('button', { name: 'Other agents' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not check the harnesses. Try again.');
+    fireEvent.click(screen.getByRole('button', { name: 'Set up another agent' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not check the agents. Try again.');
     expect(screen.queryByText('Not found')).toBeNull();
 
     answerWith(found('claude'));
@@ -184,10 +215,10 @@ describe('AgentTabs and the agents this computer has', () => {
     expect(tabs()).toEqual(['AI Bridge', 'Claude Code']);
   });
 
-  it('has no Other agents when every agent is offered', async () => {
+  it('has nothing left to set up when every agent is offered', async () => {
     render(tree());
     await settle();
     expect(tabs()).toEqual(['AI Bridge', 'Claude Code', 'OpenCode', 'DeepSeek Harness', 'Codex']);
-    expect(screen.queryByRole('button', { name: 'Other agents' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set up another agent' })).toBeNull();
   });
 });

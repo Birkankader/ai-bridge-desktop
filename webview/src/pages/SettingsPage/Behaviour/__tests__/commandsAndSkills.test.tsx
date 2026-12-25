@@ -48,13 +48,13 @@ describe('the user content settings', () => {
     expect(await screen.findByText(/No commands yet/)).toBeInTheDocument();
   });
 
-  // The lists, their switches and their reasons live on the Agents and Skills tabs now
+  // The lists, their switches and their reasons live on the Subagents and Skills tabs now
   // (pages/TeamsPage/__tests__/AgentsTab.test.tsx and SkillsTab.test.tsx): settings keep one
   // row and the way there, so there is one editor and not two.
-  it('sends the agents to the Agents tab, asking the core for nothing', () => {
+  it('sends the subagents to their tab, asking the core for nothing', () => {
     render(<AgentsRow />);
-    expect(screen.getByText('Agents')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open Agents' }));
+    expect(screen.getByText('Subagents')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Subagents' }));
     expect(openTeams).toHaveBeenCalledWith({ tab: 'agents' });
     expect(bridge.send).not.toHaveBeenCalled();
     expect(screen.queryByRole('switch')).toBeNull();

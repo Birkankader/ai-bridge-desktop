@@ -43,7 +43,7 @@ the conversation as your message, and stays there when you reopen the chat.
 If the task ends before it reads your message (it finished with no request left, you or the lead
 stopped it, it failed or the app is closing), the text **comes back into the box** with the line
 **The task ended before it read your message.** Nothing is sent later. A task that has ended shows no
-box; it keeps the usual notice and says: **To say more to this task, ask the parent chat to follow
+box; it keeps the usual notice and says: **To say more to this task, ask the lead agent to follow
 up on it.**
 
 Waiting messages are kept in memory only. A task that is running when the app closes does not
@@ -54,8 +54,8 @@ same way.
 
 ## What the lead sees
 
-The parent chat is told only **that** you wrote to a task, not what you wrote: the task's entry on
-the task board carries `userMessages`, the number of messages the task read. A lead that sees it
+The parent chat is told only **that** you wrote to a task, not what you wrote: the task's entry
+among the subtasks carries `userMessages`, the number of messages the task read. A lead that sees it
 knows the result may answer a redirected request rather than exactly what it asked for.
 
 ## What is not possible, and why
@@ -71,7 +71,7 @@ knows the result may answer a redirected request rather than exactly what it ask
   task's chat and come back, or open it in a second window, while a message waits, that list is not
   shown (so **Withdraw** is not offered) until it changes. The message is still read by the task, or
   comes back to the box when the task ends.
-- **The turn inspector does not show these messages as a step.** They are in the task's
-  conversation and its journal as `steer_message`; the inspector lists only the events it already
+- **Look at a turn step by step** does not show these messages as a step. They are in the task's
+  conversation and its journal as `steer_message`; that view lists only the events it already
   knew.
 - Tasks of Claude Code, OpenCode and DeepSeek (opened read-only from the parent) have no box.

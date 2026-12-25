@@ -1,6 +1,6 @@
 # Load tools when needed
 
-Settings › Tools › **Load tools when needed**, on by default. A built-in chat used to send the definition of every tool it has in every request: the screen, the child task tools, the canvas, notes, memory, Jira and Bitbucket, and every tool of every MCP server. In a chat with computer use and a few MCP servers that was more than a hundred tools, over 100 KB of each request, sent again at every step whether the turn needed them or not. On a gateway that bills by input tokens, that was most of the cost of a step.
+Settings › Tools & MCP servers › Advanced › **Load tools when needed**, on by default. A built-in chat used to send the definition of every tool it has in every request: the screen, the child task tools, the canvas, notes, memory, Jira and Bitbucket, and every tool of every MCP server. In a chat with computer use and a few MCP servers that was more than a hundred tools, over 100 KB of each request, sent again at every step whether the turn needed them or not. On a gateway that bills by input tokens, that was most of the cost of a step.
 
 Now a chat's requests carry the tools most turns use, plus one more, `load_tools`. The rest wait behind it in named groups, and the model loads a group when the task needs one of its tools.
 
@@ -52,4 +52,4 @@ Measured on the requests of one chat with computer use, Serena, context-mode and
 
 ## Turning it off
 
-Switch off **Load tools when needed** under Settings › Tools (`"deferTools": false` in `~/.ai-bridge/settings.js`). Chats then send every tool in every request again. A project cannot change it.
+Switch off **Load tools when needed** under Settings › Tools & MCP servers (`"deferTools": false` in `~/.ai-bridge/settings.js`). Chats then send every tool in every request again. A project cannot change it.

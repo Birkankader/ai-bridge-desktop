@@ -24,7 +24,7 @@ import { useAgents } from './useAgents';
 const messageOf = (caught: unknown) => parseFieldError(caught instanceof Error ? caught.message : String(caught)).message;
 
 /**
- * The Agents tab: every agent the core lists (the user's files, the plugins' and the app's) with
+ * The Subagents tab: every agent the core lists (the user's files, the plugins' and the app's) with
  * New agent and Import, and at `agents/<name>` one agent's editor; `agents` with `{newAgent: true}`
  * in the location's state is a new agent's editor (any word can be an agent's name, so a path
  * cannot say "new").

@@ -1,5 +1,9 @@
 # Fix the proposed code where you are reading it
 
+> In the desktop app the review opens over the chat, whatever is said below about the
+> IDE's diff window: **Edit proposal** at its foot lets you type into the proposed
+> side, and **Accept** writes what is on screen.
+
 Sometimes Claude proposes an edit that is right except for one thing. A
 constant is a bit too large, or a name does not match how you write them here.
 
@@ -49,16 +53,16 @@ next to each other.
 
 ## Prefer this screen inside the IDE too?
 
-Set **Settings → Editor → Diff View → Review edits in** to **Built-in diff viewer**.
-
-That setting used to decide whether you saw a diff at all. Now it decides
-**where** you see one: in the IDE's diff tab, or in the chat. Either way
-the change is never hidden.
+While AI Bridge was a plugin, a setting named **Review edits in** decided
+**where** you saw a diff: in the IDE's diff tab, or in the chat. The desktop app
+has no IDE window to open, so that setting is gone and the review in the chat is
+the only one. What you can choose is whether it opens by itself:
+**Settings → Permissions → Open the diff automatically**.
 
 ![The IDE settings screen with the diff viewer row in the list](./assets/ide-settings.png)
 
-*Outside an IDE the row is disabled — there is no IDE window to open, so the
-in-chat diff is the only route.*
+*The setting as it was then. Outside an IDE the row is disabled — there is no IDE
+window to open, so the in-chat diff is the only route.*
 
 ## Worth knowing
 

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
+import { useKeepsFocus } from '@/hooks/useKeepsFocus';
 import { SettingRow } from '../common';
-import { useAppUpdate, type CheckOutcome } from '@/contexts/AppUpdateContext';
+import { useAppUpdate } from '@/contexts/AppUpdateContext';
 import { canInstallAnyway, installStatusText, isInstalling } from '@/components/AppUpdate/installStatus';
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { useTranslation } from '@/i18n';
@@ -10,36 +11,51 @@ import { Button } from '@/components/Button';
 // Checking is a secondary action: an outline button. Installing is the one
 // primary action this row offers, so only that one is filled with the accent.
 
-type Shown = 'checking' | CheckOutcome | null;
+/** The time of a check, with its day when that was not today. */
+function whenText(at: number, language: string | undefined): string {
+  const date = new Date(at);
+  const today = date.toDateString() === new Date().toDateString();
+  return new Intl.DateTimeFormat(language, today
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+}
 
 /**
- * "Check now", with what it found written under it: up to date, an update (with "Install and restart"),
- * a build without an update feed, or the reason the check failed.
+ * The version that is running and, under it, how the last check for a newer one ended, whoever asked for
+ * it: the start-up check, the automatic install's, or "Check for updates" here or in another window. An
+ * update that was found brings "Install and restart", and an install that has begun replaces the line
+ * with how far it is. This is the only place that shows the result of a check; the banner is where an
+ * update is offered.
  *
  * A build that has no update feed says so here, once, in one sentence, and the button is disabled: the
  * answer is known from GET_VERSION, so nobody presses it to learn that.
- *
- * An update that the start-up check already found is shown as soon as the page opens, and an install
- * that has begun replaces the result with how far it is. This is the only place that shows the result
- * of a check; the banner is where an update is offered.
  */
 export function CheckForUpdatesRow() {
-  const { t } = useTranslation('aibridge');
-  const { available, install, checkNow, installAndRestart } = useAppUpdate();
-  const { updatesConfigured } = useVersionInfo();
-  const [shown, setShown] = useState<Shown>(null);
+  const { t, i18n } = useTranslation('aibridge');
+  // GET_VERSION also reads Claude Code's version, which takes a second or two. A build with an update
+  // feed has named its own version by then, so the row does not wait for that answer.
+  const { available, lastCheck, currentVersion, install, checkNow, installAndRestart } = useAppUpdate();
+  const { pluginVersion, updatesConfigured } = useVersionInfo();
+  const [checking, setChecking] = useState(false);
+  // The host said so only when it was asked.
+  const [noFeed, setNoFeed] = useState(false);
 
-  const unavailable = updatesConfigured === false || (shown !== null && shown !== 'checking' && shown.kind === 'not-configured');
-  const checking = shown === 'checking';
+  const unavailable = updatesConfigured === false || noFeed;
   const installing = isInstalling(install);
   const anyway = canInstallAnyway(install);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const cannotCheck = checking || installing || unavailable;
+  useKeepsFocus(checkButton, cannotCheck);
 
   const runCheck = async () => {
-    setShown('checking');
-    setShown(await checkNow());
+    setChecking(true);
+    const outcome = await checkNow();
+    setNoFeed(outcome.kind === 'not-configured');
+    setChecking(false);
   };
 
   // What is under the label, most specific first.
+  const failure = lastCheck?.error ? t('updates.checkFailed', { error: lastCheck.error }) : null;
   let text: string | null = null;
   let canInstall = false;
   if (unavailable) {
@@ -49,18 +65,19 @@ export function CheckForUpdatesRow() {
     canInstall = !installing;
   } else if (checking) {
     text = t('updates.checking');
-  } else if (shown && shown.kind === 'error') {
-    text = t('updates.checkFailed', { error: shown.error });
-  } else if (shown && shown.kind === 'up-to-date') {
-    text = t('updates.upToDate', { version: shown.currentVersion });
   } else if (available) {
-    text = t('updates.available', { version: available.version });
+    // It stays on offer when a later check fails, and both are said.
+    text = [t('updates.available', { version: available.version }), failure].filter(Boolean).join(' ');
     canInstall = true;
+  } else if (lastCheck) {
+    text = failure ?? t('updates.upToDate', { when: whenText(lastCheck.at, i18n.language) });
+  } else if (currentVersion || updatesConfigured !== null) {
+    text = t('updates.notChecked');
   }
 
   return (
     <SettingRow
-      label={t('updates.checkNow')}
+      label={t('updates.version', { version: currentVersion ?? pluginVersion })}
       description={text ? <span role="status" aria-live="polite">{text}</span> : undefined}
     >
       <div className="flex items-center gap-2">
@@ -71,8 +88,8 @@ export function CheckForUpdatesRow() {
             {anyway ? t('updates.installAnyway') : t('updates.install')}
           </Button>
         )}
-        <Button variant="line"
-          disabled={checking || installing || unavailable}
+        <Button ref={checkButton} variant="line"
+          disabled={cannotCheck}
           onClick={() => void runCheck()}
         >
           {checking && <ArrowPathIcon className="w-3 h-3 animate-spin" aria-hidden="true" />}

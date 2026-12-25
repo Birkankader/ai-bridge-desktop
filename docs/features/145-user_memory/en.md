@@ -67,7 +67,7 @@ written out), the text it would replace or remove, a warning that every new buil
 receive it, and the size memory would have afterwards. The warning line is shown for a save only; a removal shows the text it
 removes instead, since it hands nothing new to later chats. The only answers are **Allow once** and
 **Deny**. There is no "for this chat" and no "in every chat" answer, and **nothing skips the card**:
-not full-access mode (the card then says why it still asks), not a saved rule, and not the
+not Bypass permissions (the card then says why it still asks), not a saved rule, and not the
 `--allowed-tools` of a console run. The reason is that a memory entry outlives the chat: text planted
 in a file or a web page must not be able to become a lasting instruction without you seeing it.
 

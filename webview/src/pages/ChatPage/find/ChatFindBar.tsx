@@ -23,8 +23,9 @@ export const ChatFindBar = memo(function ChatFindBar({ transcript, sessionId, to
   const { t } = useTranslation('chat');
   const find = useChatFind(transcript, sessionId, onClosed);
   const input = useRef<HTMLInputElement>(null);
-  // The composer and the question waiting in the stream stand aside for Esc.
-  useEscapeLayer(find.open);
+  // The composer and the question waiting in the stream stand aside for Esc. The bar stays open
+  // while the user goes on in the chat, so it has the keyboard only while the focus is in it.
+  useEscapeLayer(find.open, true);
 
   useEffect(() => {
     if (!find.open) return;
@@ -52,6 +53,7 @@ export const ChatFindBar = memo(function ChatFindBar({ transcript, sessionId, to
       role="search"
       aria-label={t('chatFind.label')}
       data-chat-find-bar
+      data-escape-beside
       // A press on the bar's blank space stays here: the page gives it to the composer.
       onMouseDown={event => event.stopPropagation()}
       style={{ top: top + 8 }}

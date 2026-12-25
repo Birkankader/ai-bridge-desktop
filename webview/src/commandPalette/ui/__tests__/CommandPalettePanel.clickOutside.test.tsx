@@ -3,9 +3,10 @@ import { render, act, fireEvent, screen } from '@testing-library/react';
 import { CommandPalettePanel } from '../CommandPalettePanel';
 import { PanelItemType, PanelSectionId } from '@/types/commandPalette';
 import type { PanelSection } from '@/types/commandPalette';
-import { Route } from '@/router/routes';
-const { openSettingsAt } = vi.hoisted(() => ({ openSettingsAt: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
+import type { HarnessId } from '@/shared';
+const { openGuide } = vi.hoisted(() => ({ openGuide: vi.fn() }));
+vi.mock('@/utils/openGuide', () => ({ openGuide }));
 
 // The panel footer reads plugin/CLI versions over the bridge; the click-outside
 // behaviour under test does not involve them, so a static stub keeps the test
@@ -34,7 +35,6 @@ const sections: PanelSection[] = [
   {
     id: PanelSectionId.SlashCommands,
     title: 'Slash Commands',
-    showDividerAbove: false,
     items: [
       {
         id: 'clear',
@@ -48,30 +48,38 @@ const sections: PanelSection[] = [
   },
 ];
 
-function renderPanel(onClose: () => void) {
+function renderPanel(onClose: () => void, harness: HarnessId = 'claude') {
   return render(
-    <CommandPalettePanel
-      sections={sections}
-      selectedSectionIndex={0}
-      selectedItemIndex={0}
-      filterQuery="clear"
-      onItemClick={vi.fn()}
-      onItemExecute={vi.fn()}
-      onClose={onClose}
-    />,
+    <ChatHarnessContext.Provider value={harness}>
+      <CommandPalettePanel
+        sections={sections}
+        selectedSectionIndex={0}
+        selectedItemIndex={0}
+        filterQuery="clear"
+        onItemClick={vi.fn()}
+        onItemExecute={vi.fn()}
+        onClose={onClose}
+      />
+    </ChatHarnessContext.Provider>,
   );
 }
 
 describe('CommandPalettePanel click-outside', () => {
-  it('separates plugin and provider versions and opens local help without an external issue tracker', () => {
+  it('separates plugin and provider versions and opens the Guide without an external issue tracker', () => {
     const onClose = vi.fn();
     renderPanel(onClose);
     expect(screen.getAllByText(/AI Bridge v0.0.0/)).toHaveLength(2);
     expect(screen.getAllByText('Claude Code v2.0.0')).toHaveLength(2);
     expect(screen.queryByRole('link')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'aibridge:independence.helpTitle' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'support.viewHelpDocs' })[0]);
     expect(onClose).toHaveBeenCalledOnce();
-    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_ABOUT);
+    expect(openGuide).toHaveBeenCalledOnce();
+  });
+
+  it("names Claude Code's version only in a chat that runs on it", () => {
+    renderPanel(vi.fn(), 'native');
+    expect(screen.getAllByText(/AI Bridge v0.0.0/)).toHaveLength(2);
+    expect(screen.queryByText(/Claude Code/)).toBeNull();
   });
 
   beforeEach(() => {

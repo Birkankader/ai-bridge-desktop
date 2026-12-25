@@ -39,10 +39,22 @@ One word per thing. Product names, file names, settings keys and protocol names 
 | git worktree (a separate checkout of a task) | **worktree** | çalışma ağacı |
 | working tree (the files of a checkout) | **çalışma ağacı** | worktree |
 | the session rail | **kenar çubuğu** | oturum şeridi |
+| environment (a place to work in: one project or several folders) | **ortam** | çalışma alanı |
 | agent, child task, lead agent | **ajan**, **alt görev**, **ana ajan** | |
+| subagent (a helper a chat hands work to; *ajan* alone is the program a chat runs on) | **alt ajan** | ajan, yardımcı ajan |
+| schedule, scheduled (a message, a task) | **zamanla**, **zamanlanmış** | planla, planlanmış |
+| board (of Jira) | **pano** | (the app's own page is *Jira ve PR'lar*) |
 | tool, command, turn | **araç**, **komut**, **tur** | |
 | gateway, provider | **ağ geçidi**, **sağlayıcı** | |
 | pull request, commit, build, diff | kept in English, a suffix after an apostrophe: *pull request'ler*, *commit'i*, *build'ler*, *diff'ler* | |
+| token (what a model reads and writes; what signs in to a server) | **token**, a suffix after an apostrophe: *token'ı*, *token'lar* | belirteç, jeton |
+| coin (the office's music box and foosball) | **jeton** | (the only use of *jeton*) |
+| message | **mesaj** | ileti |
+| the box a message is written in (message box, never *composer* on screen) | **mesaj kutusu** | mesaj alanı, giriş alanı, yazı alanı, sohbet kutusu |
 
-A settings page, a panel or a button named in a sentence uses its Turkish name as the screen shows it
-(*Ayarlar › Ajanlar ve modeller*), never the English one.
+A panel or a button named in a sentence uses its Turkish name as the screen shows it, never the English one.
+
+A settings page named in a sentence takes its name from the navigation, in both languages, and is never typed:
+`Ayarlar › $t(settings:nav.model)`. A page that is renamed is then renamed in every sentence. The name can change, so an
+ending goes on a word after it, never on the name: a page is a *sayfa* (*… sayfasında*), a box on it a *bölüm*
+(*… › Web araması bölümünde*). `__tests__/settingsPageNames.test.ts` fails on a name written by hand.

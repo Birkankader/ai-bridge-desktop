@@ -15,7 +15,7 @@ each turn (one message of yours and the answers to it) two ways:
 - **By words.** The turns that hold more of the query's words come first, and a word that few turns
   hold counts more than a common one (BM25, as search engines rank pages).
 - **By meaning**, when the chat's profile has an embedding model (Settings › Agents & models ›
-  Embedding model, the same one search by meaning in code uses). A Turkish question can find a turn
+  Advanced › **Embedding model**, the same one search by meaning in code uses). A Turkish question can find a turn
   written in English.
 
 The two orders are joined into one, and the best five turns come back (the agent can ask for up to

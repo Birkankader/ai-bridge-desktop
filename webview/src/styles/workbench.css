@@ -35,7 +35,12 @@
 
 /* Message navigator: one dot per send, pinned to the transcript's start edge. */
 .workbench-transcript.has-message-navigator { padding-inline-start: 14px; }
-.workbench-setting-match { outline: 2px solid var(--border-focus); outline-offset: -2px; border-radius: 6px; }
+/* The setting a search result or a link led to. The ring stands clear of the row's words: a row starts
+   at the edge of its frame, so a ring on the frame would run through their first letter. */
+.workbench-setting-match { position: relative; outline: none; }
+.workbench-setting-match::after { content: ''; position: absolute; inset: 3px -11px; border: 2px solid var(--border-focus); border-radius: 8px; pointer-events: none; }
+/* A panel draws its own box: the ring lies on that box's line. */
+.workbench-setting-match[data-setting-kind='panel']::after { inset: 0; border-radius: 12px; }
 .workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; margin-top: 24px; }
 .workbench-starters button { height: 34px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 999px; font-size: var(--font-body); background: var(--surface-base); color: var(--text-secondary); }
 .workbench-starters button:hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -199,8 +204,23 @@
 /* Each setting sits in its own frame (data-setting-id), so its row is always that
    frame's last child: draw the divider between frames instead. */
 .workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom: 1px solid var(--border-subtle); }
+/* A row can draw nothing (the browser bridge on a paired device): a box with no other row would be a stray line. */
+.workbench-setting-section:has(.workbench-setting-entry:empty):not(:has(.workbench-setting-entry:not(:empty))) { display: none; }
+/* A search result whose row draws nothing here would be only the words of where it lives. */
+.workbench-setting-entry:has(> .workbench-setting-crumb:only-child) { display: none; }
 .workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: var(--font-label); }
 .workbench-setting-crumb:hover { color: var(--text-primary); text-decoration: underline; }
+/* The profile a row is about while one that is not in use is edited. The page's headings name it; a search
+   result has none, and in the Advanced box one line speaks for the rows that follow it. */
+.workbench-setting-profile { display: none; padding-top: 12px; margin-bottom: -8px; color: var(--text-secondary); font-size: var(--font-label); }
+#settings-results .workbench-setting-profile, .workbench-setting-fold .workbench-setting-profile { display: block; }
+.workbench-setting-fold .workbench-setting-entry:has(> .workbench-setting-profile) + .workbench-setting-entry > .workbench-setting-profile { display: none; }
+.workbench-related-settings { padding: 4px 0 24px; color: var(--text-tertiary); font-size: var(--font-label); }
+.workbench-related-settings h2 { margin: 0 0 6px; color: var(--text-secondary); font-size: inherit; font-weight: 500; }
+.workbench-related-settings ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0; padding: 0; list-style: none; }
+.workbench-related-settings li { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.workbench-related-settings button { color: var(--text-primary); text-align: start; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.workbench-related-settings button:hover { text-decoration-color: currentColor; }
 .workbench-setting-row > div:first-child { min-width: 0; }
 .workbench-setting-row > div:first-child > p { font-size: var(--font-body); line-height: 1.5; margin-top: 2px; }
 .workbench-setting-control { max-width: 100%; }
@@ -250,7 +270,8 @@
   .workbench-settings-column { padding-inline: 12px; }
   .workbench-settings-scope { padding-block: 12px 0; }
   .workbench-settings-content { padding-block: 16px 32px; }
-  .workbench-setting-section-heading { padding-inline: 16px; }
+  .workbench-setting-section-heading,
+  .workbench-setting-section > p,
   .workbench-setting-section-body { padding-inline: 16px; }
 }
 @media (max-width: 440px) {
@@ -288,7 +309,6 @@ html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
 .modern-technical .workbench-mcp-status[data-status='failed'] { color: var(--state-error-fg); background: var(--state-error-bg); border-color: var(--state-error-border); }
 .modern-technical .workbench-mcp-status[data-status='needs-auth'] { color: var(--state-warning-fg); background: var(--state-warning-bg); border-color: var(--state-warning-border); }
 
-.workbench-mcp.workbench-mcp-embedded { max-width: none; }
 
 /* The rail's brand row: the product mark at the size the old mint tile had. */
 .workbench-rail-brand .workbench-mark { width: 20px; height: 20px; }

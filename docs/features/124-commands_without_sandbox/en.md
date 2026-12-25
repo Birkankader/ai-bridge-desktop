@@ -29,7 +29,7 @@ macOS: with your own file and network access. Turn it on to put them back in the
   prompt say the commands are not sandboxed, so it stops steering around the container.
 - A background process from `start_process` can now be reached from your browser over
   `localhost`, which an AppContainer process could not.
-- Delegated tasks follow the same switch.
+- Subagents follow the same switch.
 
 The setting is read again for each command, so a command runs the way its card said. An exact
 grant you gave a command while the sandbox was on does not cover the same command after you
@@ -47,7 +47,7 @@ cannot run in that tool's place. The same holds for your command hooks.
 
 Only from your global settings file, `~/.ai-bridge/settings.js` (`commandSandbox: true` or
 `false`). A project's settings never change it, so a repository cannot widen what its own
-commands can reach. On the **This project** tab the switch is disabled and says so. A missing
+commands can reach. The **This project** tab does not have the switch. A missing
 value means off, the default. A value that is neither `true` nor `false`, a settings file the app
 cannot read, or no settings file at all keeps it on, so a broken file never widens a command's
 reach. The app writes the file with every default the first time a window reads its settings.

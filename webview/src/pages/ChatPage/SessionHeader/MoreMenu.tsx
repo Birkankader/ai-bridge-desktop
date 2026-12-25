@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   ArrowDownOnSquareStackIcon,
   ArrowDownTrayIcon,
@@ -28,7 +28,7 @@ import { useRuntimeLabels } from '@/components/RuntimeResources/labels';
 import { useSessionContextOrNull } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { shortcutLabel } from '@/shortcuts/registry';
-import { togglePanel, usePanelOpen } from '../panels/panelState';
+import { togglePanel, usePanelDock, usePanelOpen } from '../panels/panelState';
 import { requestChatExport } from '../exportChat';
 import { requestNativeChatExport, requestNativeChatImport } from './nativeChatTransfer';
 
@@ -47,12 +47,14 @@ function GitBranchIcon() {
 }
 
 /**
- * The rows of the ⋮ menu, in three groups: the bottom panels (each a switch, checked while open),
- * what can be done with this chat, and the app's resources. What the rail's user menu already
- * holds (Settings, MCP servers, scheduled messages, background tasks) is not repeated here, and
- * the task board has its own button beside ⋮.
+ * The rows of the ⋮ menu. `chat`: what can be done with this chat, how it is saved and read back,
+ * and what shows how it runs, each group under a caption. `panels`: the chat's panels, each a
+ * switch, checked while open. They are apart because the menu draws the panels only while they are
+ * docked at the foot, where nothing else in sight lists them; the command palette offers them
+ * always. What the rail's user menu holds is not repeated here, and the subtasks have a button of
+ * their own beside ⋮.
  */
-export function useMoreMenuItems(): RailMenuEntry[] {
+export function useMoreMenuItems(): { chat: RailMenuEntry[]; panels: RailMenuEntry[] } {
   const { t } = useTranslation('chat');
   const { t: ta } = useTranslation('aibridge');
   const currentSessionId = useSessionContextOrNull()?.currentSessionId ?? null;
@@ -68,37 +70,33 @@ export function useMoreMenuItems(): RailMenuEntry[] {
     preview: usePanelOpen('preview'),
   };
 
-  const panel = (id: keyof typeof open, label: string, icon: ReactNode, meta?: string): RailMenuEntry => ({
+  const panel = (id: keyof typeof open, label: string, icon: ReactNode, keywords: string, meta?: string): RailMenuEntry => ({
     id: `panel-${id}`,
     label,
     icon,
+    keywords,
     meta,
     checked: open[id],
     onSelect: () => togglePanel(id),
   });
 
-  const items: RailMenuEntry[] = [
-    panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />),
-    panel('canvas', t('canvas.title'), <PencilSquareIcon className={ICON} />),
-    panel('notes', t('notes.title'), <BookmarkSquareIcon className={ICON} />),
-    panel('terminal', t('terminal.title'), <CommandLineIcon className={ICON} />, shortcutLabel('toggle-terminal')),
-    panel('files', t('files.title'), <FolderIcon className={ICON} />),
-    panel('git', t('git.title'), <GitBranchIcon />),
-    panel('preview', t('preview.title'), <GlobeAltIcon className={ICON} />),
-    { id: 'separator-chat', separator: true },
+  const chat: RailMenuEntry[] = [
+    { id: 'caption-chat', caption: t('sessionHeader.thisChat') },
     {
       id: 'search',
       label: ta('conversationTools.title'),
       icon: <MagnifyingGlassIcon className={ICON} />,
+      keywords: 'search find bookmark history ara bul yer imi geçmiş',
       onSelect: () => requestConversationTool('search'),
     },
   ];
   if (tools.native) {
-    items.push(
+    chat.push(
       {
         id: 'checkpoints',
-        label: t('checkpoints.title'),
+        label: t('checkpoints.menu'),
         icon: <ClockIcon className={ICON} />,
+        keywords: 'undo rewind restore checkpoint files geri al geri dön eski hâl dosya kontrol noktası',
         disabled: !tools.rewind,
         onSelect: () => requestConversationTool('checkpoints'),
       },
@@ -106,14 +104,61 @@ export function useMoreMenuItems(): RailMenuEntry[] {
         id: 'compaction',
         label: t('compaction.title'),
         icon: <ArrowsPointingInIcon className={ICON} />,
+        keywords: 'compact summary context full özet sıkıştır bağlam doldu',
         disabled: !tools.compaction,
         onSelect: () => requestConversationTool('compaction'),
       },
+    );
+  }
+  chat.push(
+    { id: 'separator-transfer', separator: true },
+    { id: 'caption-transfer', caption: t('sessionHeader.transfer') },
+    {
+      id: 'export-markdown',
+      label: t('exportChat.action'),
+      icon: <ArrowDownTrayIcon className={ICON} />,
+      keywords: 'export save download markdown md share kaydet indir dışa aktar paylaş',
+      // A chat with no id yet has nothing to save.
+      disabled: !currentSessionId,
+      onSelect: requestChatExport,
+    },
+  );
+  // Only a chat of the built-in agent has a journal to save, and it needs an id.
+  if (tools.native && currentSessionId) {
+    chat.push({
+      id: 'export-native',
+      label: t('nativeTransfer.export'),
+      icon: <ArrowDownOnSquareStackIcon className={ICON} />,
+      keywords: 'export move backup another computer dışa aktar taşı yedek başka bilgisayar',
+      onSelect: requestNativeChatExport,
+    });
+  }
+  chat.push(
+    {
+      id: 'import-native',
+      label: t('nativeTransfer.import'),
+      icon: <ArrowUpOnSquareStackIcon className={ICON} />,
+      keywords: 'import open file içe aktar yükle dosyadan aç',
+      onSelect: requestNativeChatImport,
+    },
+    { id: 'separator-diagnostics', separator: true },
+    { id: 'caption-diagnostics', caption: t('sessionHeader.diagnostics') },
+    {
+      id: 'resources',
+      label: runtime.title,
+      icon: <CpuChipIcon className={ICON} />,
+      keywords: 'memory cpu processes resources tasks queue waiting bellek işlem süreç kaynak görev sırada bekleyen',
+      onSelect: () => window.dispatchEvent(new CustomEvent(OPEN_RUNTIME_RESOURCES_EVENT)),
+    },
+  );
+  if (tools.native) {
+    chat.push(
       {
         // One turn as an ordered list of requests, tool calls and tokens (doc 144).
         id: 'turns',
         label: t('turnInspector.title'),
         icon: <ChartBarIcon className={ICON} />,
+        keywords: 'turn inspector tokens requests tool calls cost tur denetçisi adım istek araç çağrısı maliyet',
         onSelect: () => requestConversationTool('turns'),
       },
       {
@@ -121,44 +166,32 @@ export function useMoreMenuItems(): RailMenuEntry[] {
         id: 'records',
         label: t('native.records'),
         icon: <CodeBracketIcon className={ICON} />,
+        keywords: 'events records journal json raw log olay kayıt ham',
         onSelect: () => requestConversationTool('records'),
       },
     );
   }
-  items.push({
-    id: 'export-markdown',
-    label: t('exportChat.action'),
-    icon: <ArrowDownTrayIcon className={ICON} />,
-    // A chat with no id yet has nothing to save.
-    disabled: !currentSessionId,
-    onSelect: requestChatExport,
-  });
-  // Only a chat of the built-in agent has a journal to save, and it needs an id.
-  if (tools.native && currentSessionId) {
-    items.push({
-      id: 'export-native',
-      label: t('nativeTransfer.export'),
-      icon: <ArrowDownOnSquareStackIcon className={ICON} />,
-      onSelect: requestNativeChatExport,
-    });
-  }
-  items.push(
-    {
-      id: 'import-native',
-      label: t('nativeTransfer.import'),
-      icon: <ArrowUpOnSquareStackIcon className={ICON} />,
-      onSelect: requestNativeChatImport,
-    },
-    { id: 'separator-app', separator: true },
-    {
-      id: 'resources',
-      label: runtime.title,
-      icon: <CpuChipIcon className={ICON} />,
-      onSelect: () => window.dispatchEvent(new CustomEvent(OPEN_RUNTIME_RESOURCES_EVENT)),
-    },
-  );
-  return items;
+  const panels: RailMenuEntry[] = [
+    { id: 'separator-panels', separator: true },
+    { id: 'caption-panels', caption: t('panels.tabs') },
+    panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />, 'changes diff review files değişiklik fark inceleme dosyalar'),
+    panel('canvas', t('canvas.title'), <PencilSquareIcon className={ICON} />, 'canvas document draft belge doküman taslak tuval'),
+    panel('notes', t('notes.title'), <BookmarkSquareIcon className={ICON} />, 'notes note not notlar'),
+    panel('terminal', t('terminal.title'), <CommandLineIcon className={ICON} />, 'terminal console shell command line uçbirim konsol komut satırı', shortcutLabel('toggle-terminal')),
+    panel('files', t('files.title'), <FolderIcon className={ICON} />, 'files folder tree explorer dosya klasör ağaç proje'),
+    panel('git', t('git.title'), <GitBranchIcon />, 'git commit push branch stage pull request dal'),
+    panel('preview', t('preview.title'), <GlobeAltIcon className={ICON} />, 'browser preview web page site localhost tarayıcı önizleme sayfa'),
+  ];
+  return { chat, panels };
 }
+
+let offered: readonly RailMenuEntry[] = [];
+/**
+ * What the ⋮ menu of the chat on screen offers now and its panels, wherever they are docked, for
+ * the command palette: the shell draws it, outside the chat page whose agent decides these rows.
+ * Empty while no chat is on screen.
+ */
+export const chatMenuItems = (): readonly RailMenuEntry[] => offered;
 
 /**
  * The ⋮ button at the end of the top bar and its menu. A plain menu: a row runs what it names and
@@ -171,8 +204,13 @@ export function MoreMenu() {
   const { t } = useTranslation('chat');
   const trigger = useRef<HTMLButtonElement>(null);
   const [at, setAt] = useState<{ x: number; y: number; align: 'start' | 'end' } | null>(null);
-  const items = useMoreMenuItems();
+  const { chat, panels } = useMoreMenuItems();
+  const atFoot = usePanelDock() === 'bottom';
   const title = t('sessionHeader.more');
+  useEffect(() => {
+    offered = [...chat, ...panels];
+    return () => { offered = []; };
+  });
 
   // Hung from the button's inline end, so it opens back over the bar (mirrored in right-to-left).
   const show = () => {
@@ -211,7 +249,7 @@ export function MoreMenu() {
           y={at.y}
           align={at.align}
           label={title}
-          items={items}
+          items={atFoot ? [...chat, ...panels] : chat}
           trigger={trigger}
           onClose={() => setAt(null)}
         />

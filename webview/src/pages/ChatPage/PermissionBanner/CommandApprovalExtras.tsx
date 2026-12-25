@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
 import { unsandboxedWarning, windowsSandbox } from './NativePermissionPreview';
 
-/** Why a card still asks in full-access mode (`policy::bypass_card_reason`). */
+/** Why a card asks in Bypass permissions too (`policy::bypass_card_reason`). */
 const ASK_REASONS = ['hook', 'gitMetadata', 'hardlinked', 'memory', 'memoryOutside', 'memoryShared'];
 
 /**
@@ -21,7 +21,7 @@ export function CommandApprovalExtras({ preview, networkAllowed, onNetworkChange
 }) {
   const { t } = useTranslation('chat');
   const proposal = preview && typeof preview === 'object' ? preview as Record<string, unknown> : {};
-  // Set only in full-access mode, where a card is rare enough to need saying why it is here.
+  // Set only in Bypass permissions, where a card is rare enough to need saying why it is here.
   const askReason = typeof proposal.askReason === 'string' && ASK_REASONS.includes(proposal.askReason)
     ? <p data-ask-reason className="m-0 text-xs text-state-warning-fg">{t(`native.askReason.${proposal.askReason}`)}</p>
     : null;

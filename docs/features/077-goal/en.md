@@ -28,7 +28,7 @@ A line above the input shows the condition, how many turns it has used, and **Pa
 
 A goal does not stop for an outage. If the provider cannot be reached, answers that it is overloaded or rate limited, or breaks off in the middle of an answer, the line says **Goal waiting for the provider** with the error, and the goal tries again by itself: after 30 seconds, then a minute, doubling up to every 10 minutes, or later if the provider asked for that. **Resume** tries right away and **Pause** stops the waiting. Tries do not count as turns, and each one is a short failed turn in the conversation, so a long outage leaves a row of them.
 
-The wait lives in the running app. After the app starts again, or after **Restart backend** in the menu, a goal that was waiting or working goes on by itself in the mode of its last turn, unless it was left for more than a day: then it is paused and waits for you, whether it was waiting or working.
+The wait lives in the running app. After the app starts again, or after **Restart backend** in the `/` panel, a goal that was waiting or working goes on by itself in the mode of its last turn, unless it was left for more than a day: then it is paused and waits for you, whether it was waiting or working.
 
 A usage quota that has run out looks like a rate limit from here, so the goal keeps waiting for it rather than pausing.
 

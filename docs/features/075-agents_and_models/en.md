@@ -4,10 +4,10 @@ Settings had two pages for one question. **Model & connection** set up the built
 
 ## One page, one agent at a time
 
-At the top is **Default agent for new chats**. Under it is a switch with the agents: **AI Bridge**, and **Claude Code**, **OpenCode**, **DeepSeek Harness** and **Codex** when they are found on this computer or are your default; **Other agents** after it leads to the rest ([Agents that are not installed](../200-agents_not_installed/en.md)). The page shows the settings of the agent chosen there and nothing else.
+At the top is **Default agent for new chats**. Under it is a switch with the agents: **AI Bridge**, and **Claude Code**, **OpenCode**, **DeepSeek Harness** and **Codex** when they are found on this computer or are your default; **Set up another agent** after it leads to the rest ([Agents that are not installed](../200-agents_not_installed/en.md)). The page shows the settings of the agent chosen there and nothing else.
 
 - **AI Bridge**: provider profiles, the connection, helper models, model capabilities and the system prompt, with the request options, the working budget and the other rows for experts folded in an **Advanced** box ([Advanced settings](../199-advanced_settings/en.md)).
-- **Claude Code**: whether it is installed, the default model, model sync, CLI version and path and the API connection, with image support and `CLAUDE_CONFIG_DIR` in its **Advanced** box.
+- **Claude Code**: the default model, model sync, version, CLI path, the terminal it opens in and the API connection, with image support, `CLAUDE_CONFIG_DIR`, file checkpointing and `.gitignore` in Claude Code's @ list in its **Advanced** box. Whether it is installed is shown only while it is not found or something is wrong with it.
 - **OpenCode**, **DeepSeek Harness** and **Codex**: whether it is installed, where it is, install or update.
 
 The switch opens on your default agent and follows it when you change it. Looking at another agent changes nothing. Search still finds every setting whichever agent is showing, and opening a result goes to that agent.
@@ -27,7 +27,7 @@ Old links and restored windows that name `/settings/agents` or `/settings/claude
 A chat keeps the agent it started on. That is on purpose: your Claude Code conversations stay Claude Code conversations after you choose AI Bridge as the default. Until now nothing on screen told you so, and a chat that said "Ask Claude" and listed Claude models looked like the setting had not worked.
 
 - When the chat on screen runs on another agent than a new chat would start on, a line above the input says so, with a **New chat with …** button. Close it and it stays closed for that chat until the window reloads.
-- In the sidebar, those chats have their agent's name at the end of the row and in the tooltip.
+- In the sidebar, those chats have two letters for their agent at the end of the row, such as **CC** for Claude Code, and its name in the tooltip.
 - A built-in agent chat with no model yet shows **Choose a model** in the input, which opens the model picker. It used to show nothing there.
 - With several provider profiles, a new built-in agent chat now starts labelled with the model of the active profile rather than whichever profile was listed first.
 

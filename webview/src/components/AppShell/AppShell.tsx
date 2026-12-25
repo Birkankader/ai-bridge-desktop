@@ -22,6 +22,8 @@ import { BugReportHost } from '../BugReport/BugReportHost';
 import { OfficeFoosballProvider } from '@/pages/OfficePage/foosball/OfficeFoosball';
 import { OfficeMusicProvider } from '@/pages/OfficePage/OfficeMusic';
 import { OfficeNoticeHost } from '@/pages/OfficePage/OfficeNotice';
+import { CHAT_MIN_PX } from '@/pages/ChatPage/panels/BottomPanelHost';
+import { SIDE_DEFAULT_PX, useSideDockWidth } from '@/pages/ChatPage/panels/panelState';
 import {
   NARROW_QUERY,
   TOGGLE_RAIL_EVENT,
@@ -50,6 +52,39 @@ function useNarrow(): boolean {
 }
 
 /**
+ * Whether the docked rail would leave the side dock of a chat too little room for its tabs: less
+ * than the width it opens at, or than the smaller one the user gave it. The shell measures itself,
+ * because the page is enlarged with CSS zoom, which a media query does not see.
+ */
+function useCrowded(shell: RefObject<HTMLElement>, onChatRoute: boolean, railWidth: number): boolean {
+  const dockWidth = useSideDockWidth();
+  // The panels are still open behind another page: settings keeps its docked list of pages.
+  const needed = onChatRoute && dockWidth > 0 ? railWidth + CHAT_MIN_PX + Math.min(dockWidth, SIDE_DEFAULT_PX) : 0;
+  const [crowded, setCrowded] = useState(false);
+  useLayoutEffect(() => {
+    const element = shell.current;
+    // A shell that is not laid out has no width, and is not a narrow one.
+    const measure = () => setCrowded(element !== null && element.clientWidth > 0 && element.clientWidth < needed);
+    measure();
+    if (!element || needed === 0) return;
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [shell, needed]);
+  return crowded;
+}
+
+/** The field of the rail that has the keyboard. */
+function typedInRail(railId: string): HTMLInputElement | null {
+  const field = document.activeElement;
+  return field instanceof HTMLInputElement && document.getElementById(railId)?.contains(field) ? field : null;
+}
+
+/**
  * The app shell around the chat routes (board 2A): the session rail on the
  * left and the routed screen in the rest, which is the conversation column or,
  * with no project chosen yet, the project selector.
@@ -58,19 +93,24 @@ function useNarrow(): boolean {
  * main area; the rail, its scroll position and its project list stay put.
  *
  * The rail takes its width (288px at first, resizable) from the conversation. Collapsing it is remembered
- * (per webview, in localStorage). On a narrow window (900px and below) it
- * stops taking room and becomes a drawer over the conversation instead, opened
- * and closed with the same button and shortcut but not remembered.
+ * (per webview, in localStorage). On a narrow window, and beside a chat whose
+ * side dock needs the room, it stops taking room and becomes a drawer over the
+ * conversation instead, opened and closed with the same button and shortcut but
+ * not remembered.
  */
 export function AppShell() {
-  const narrow = useNarrow();
   const location = useLocation();
+  const here = pathToRoute(location.pathname);
+  const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
   const railId = useId();
   const [collapsed, setCollapsed] = useState(readRailCollapsed);
   // The docked rail's live width, reported by the rail (it is resizable).
   const [railWidth, setRailWidth] = useState(readRailWidth);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const crowded = useCrowded(shellRef, onChatRoute, railWidth);
+  const narrow = useNarrow() || crowded;
 
   // A drawer left open does not come back when the window is widened again.
   useEffect(() => {
@@ -83,7 +123,7 @@ export function AppShell() {
   // a window that opens with the rail collapsed does not spend the request.
   const [everVisible, setEverVisible] = useState(railVisible);
   if (railVisible && !everVisible) setEverVisible(true);
-  const projects = useProjectsList(everVisible);
+  const projects = useProjectsList(everVisible, { withChatFolder: true });
 
   const setRailVisible = useCallback((visible: boolean) => {
     if (narrow) {
@@ -118,8 +158,28 @@ export function AppShell() {
     () => ({ get current() { return document.getElementById(railId); } }),
     [railId],
   );
+  const railFocus = useMemo<RefObject<HTMLElement>>(
+    () => ({ get current() { return typedInRail(railId) ?? document.getElementById(railId); } }),
+    [railId],
+  );
+  // The side dock can open by itself (the agent wrote a document). A rail the user is typing in
+  // stays then, as the open drawer, instead of going away under their hands.
+  useLayoutEffect(() => {
+    if (crowded && typedInRail(railId)) setDrawerOpen(true);
+  }, [crowded, railId]);
   useInert(() => mainRef.current, drawerActive);
-  useDismissableLayer({ enabled: drawerActive, root: railRef, onClose: hideRail, modal: true, initialFocus: railRef });
+  // Escape is first for the field the user is typing in: it empties the search and gives up a
+  // rename. The layer below leaves a prevented key alone, so this listener stands before it.
+  useLayoutEffect(() => {
+    if (!drawerActive) return;
+    const onKey = (event: KeyboardEvent) => {
+      const field = event.key === 'Escape' ? typedInRail(railId) : null;
+      if (field && (field.value !== '' || !field.matches('[role="searchbox"], [type="search"]'))) event.preventDefault();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [drawerActive, railId]);
+  useDismissableLayer({ enabled: drawerActive, root: railRef, onClose: hideRail, modal: true, initialFocus: railFocus });
 
   // The drawer gives focus back to whatever opened it. If that control is gone by
   // now (a toggle drawn only while the rail is away unmounts when the drawer
@@ -134,10 +194,14 @@ export function AppShell() {
     }
     if (!wasDrawerActive.current) return;
     wasDrawerActive.current = false;
+    // What is inside the rail is out of sight with it: a field that had the keyboard before the
+    // drawer opened, and the rail's own toggle.
+    const rail = document.getElementById(railId);
+    const inSight = (element: Element) => railVisible || !rail?.contains(element);
     const active = document.activeElement;
-    if (active && active !== document.body) return;
-    document.querySelector<HTMLElement>(`[aria-controls="${railId}"]`)?.focus();
-  }, [drawerActive, railId]);
+    if (active && active !== document.body && inSight(active)) return;
+    Array.from(document.querySelectorAll<HTMLElement>(`[aria-controls="${railId}"]`)).find(inSight)?.focus();
+  }, [drawerActive, railId, railVisible]);
 
   const value = useMemo<AppShellValue>(
     () => ({ railVisible, narrow, toggleRail, showRail, hideRail, railId, projects }),
@@ -148,15 +212,14 @@ export function AppShell() {
   // The conversation draws its own header, which carries the toggle while the
   // rail is away. Every other screen gets a thin bar for it, except settings,
   // whose own header row carries the toggle (SettingsHeader).
-  const here = pathToRoute(location.pathname);
   // The Teams page and the board draw their own header row too, like settings.
   const settingsRoute = isSettingsRoute(here) || isTeamsRoute(here) || isBoardRoute(here);
-  const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
 
   return (
     <AppShellContext.Provider value={value}>
       <SessionActivityContext.Provider value={activity}>
         <div
+          ref={shellRef}
           data-app-shell
           // The fixed-position pieces of the chat that anchor to the window's
           // start edge (the model picker) read this to stay clear of the rail.

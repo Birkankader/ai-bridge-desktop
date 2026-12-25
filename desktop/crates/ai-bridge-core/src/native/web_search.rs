@@ -345,12 +345,12 @@ impl Search {
     /// mode and SearXNG has no address of its own.
     pub fn unusable(&self, provider: Provider) -> Option<String> {
         match provider {
-            Provider::Serper if self.key(Service::Serper).is_none() => {
-                Some("Serper needs an API key in Settings › Tools › Web search.".into())
-            }
-            Provider::Searxng if self.searxng_url.is_none() => {
-                Some("SearXNG needs its address in Settings › Tools › Web search.".into())
-            }
+            Provider::Serper if self.key(Service::Serper).is_none() => Some(
+                "Serper needs an API key in Settings › Tools & MCP servers › Web search.".into(),
+            ),
+            Provider::Searxng if self.searxng_url.is_none() => Some(
+                "SearXNG needs its address in Settings › Tools & MCP servers › Web search.".into(),
+            ),
             _ => None,
         }
     }

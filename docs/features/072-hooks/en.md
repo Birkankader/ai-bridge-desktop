@@ -6,7 +6,7 @@ about to end. A hook can stop an action or ask you about it. It can never approv
 
 The app also ships three hooks of its own, listed above yours with a switch each. They are checks
 built into the app, not commands, and need no enabling:
-[Skills, agents, hooks and a plugin come with the app](../162-skills_agents_hooks_and_a_plugin_come_with_the_app/en.md).
+[Skills, subagents, hooks and a plugin come with the app](../162-skills_agents_hooks_and_a_plugin_come_with_the_app/en.md).
 
 ## Starting from a preset
 

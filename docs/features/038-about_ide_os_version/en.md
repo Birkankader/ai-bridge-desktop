@@ -2,6 +2,8 @@
 
 > Related: [#320](https://github.com/Swttch/swttch/issues/320)
 
+> This was the About page of the JetBrains plugin. The desktop app lists what a report needs under **System details** in Settings › Updates & about.
+
 ## The report
 
 A user opened [#320](https://github.com/Swttch/swttch/issues/320).

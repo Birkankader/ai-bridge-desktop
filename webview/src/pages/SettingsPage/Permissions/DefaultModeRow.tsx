@@ -1,4 +1,5 @@
 import { SettingRow } from '../common';
+import { useInheritLabel } from '../common/useInheritLabel';
 import { Select, type SelectOption } from '@/components/Select';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
@@ -12,9 +13,13 @@ import { usePermissionsSetting } from './usePermissionsSetting';
 
 const NOT_SET_VALUE = '__NOT_SET__';
 
-/** Claude's native `permissions.defaultMode`: the mode a new session starts in. */
+/**
+ * Claude's native `permissions.defaultMode`: the mode a new chat on an external agent starts in.
+ * A built-in chat never reads it (`SessionContext`), because a repository can set it.
+ */
 export function DefaultModeRow() {
   const { t } = useTranslation('settings');
+  const inheritLabel = useInheritLabel();
   const { settings, scope } = useClaudeSettings();
   const { controlResponse } = useCliConfig();
   const { sessionModel } = useChatStreamContext();
@@ -42,14 +47,14 @@ export function DefaultModeRow() {
   // Claude Code's own policy; the app no longer offers a switch for it.
   const bypassDisabled = mergedPermissions.disableBypassPermissionsMode === 'disable';
 
+  // The composer's own words, so a mode has one name in both places.
+  const nameOf = (modeId: InputMode) => t(`aibridge:modes.${modeId}.label`, { defaultValue: INPUT_MODES[modeId].label });
+  const inEffect = resolveInitialInputMode(mergedPermissions.defaultMode, bypassDisabled);
   const options: SelectOption[] = [
     ...(scope === 'project'
-      ? [{ value: NOT_SET_VALUE, label: t('permissions.notSet'), italic: true }]
+      ? [{ value: NOT_SET_VALUE, label: inheritLabel(isNotSet, nameOf(inEffect)) }]
       : []),
-    ...getAvailableModes(bypassDisabled, showAuto).map((modeId) => ({
-      value: modeId,
-      label: INPUT_MODES[modeId].label,
-    })),
+    ...getAvailableModes(bypassDisabled, showAuto).map((modeId) => ({ value: modeId, label: nameOf(modeId) })),
   ];
 
   return (
@@ -75,7 +80,6 @@ export function DefaultModeRow() {
           const cliFlag = INPUT_MODE_TO_CLI_FLAG[value as InputMode];
           if (cliFlag) void savePermissionsKey('defaultMode', cliFlag);
         }}
-        className={isNotSet ? 'text-text-tertiary' : undefined}
       />
     </SettingRow>
   );

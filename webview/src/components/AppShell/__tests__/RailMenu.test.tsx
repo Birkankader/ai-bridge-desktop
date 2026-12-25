@@ -38,6 +38,20 @@ describe('RailMenu - items', () => {
     expect(screen.getByRole('menuitem', { name: 'Gamma' })).toBeEnabled();
   });
 
+  it('says a caption as the name of the group of the items under it, up to the next line', () => {
+    renderMenu({ items: [
+      { id: 'first', label: 'Alone', onSelect: () => {} },
+      { id: 'sort', caption: 'Sort by' }, { id: 'name', label: 'Name', onSelect: () => {} }, { id: 'date', label: 'Date', onSelect: () => {} },
+      { id: 'line', separator: true },
+      { id: 'show', caption: 'Show' }, { id: 'archived', label: 'Archived', onSelect: () => {}, checked: false },
+    ] });
+    const namesIn = (group: string) => Array.from(screen.getByRole('group', { name: group }).querySelectorAll('[role^="menuitem"]')).map(item => item.textContent);
+    expect(namesIn('Sort by')).toEqual(['Name', 'Date']);
+    expect(namesIn('Show')).toEqual(['Archived']);
+    expect(screen.getAllByRole('group')).toHaveLength(2);
+    expect(screen.getByRole('menuitem', { name: 'Alone' }).closest('[role="group"]')).toBeNull();
+  });
+
   it('draws a caption as plain text that is no item, so the arrows skip it', () => {
     const { menu } = renderMenu({ items: [{ id: 'cap', caption: 'Sort by' }, { id: 'x', label: 'One', onSelect: () => select('x') }] });
     expect(menu).toHaveTextContent('Sort by');
@@ -105,11 +119,23 @@ describe('RailMenu - placement', () => {
     }
   });
 
-  it('keeps clear of the top edge of a window too short for it', () => {
+  it('keeps clear of the edges of a window too short for it, and scrolls inside', () => {
     const restore = menuHeight(80);
     try {
       const { menu } = renderMenu({ x: 20, y: 30, placement: 'above' });
       expect(menu.style.top).toBe('4px');
+      expect(menu.style.maxHeight).toBe(`${window.innerHeight - 8}px`);
+    } finally {
+      restore();
+    }
+  });
+
+  it('never lies over the button it hangs from: too long for the window, it scrolls under it', () => {
+    const restore = menuHeight(window.innerHeight - 60);
+    try {
+      const { menu } = renderMenu({ x: 20, y: 100, trigger: { current: document.createElement('button') } });
+      expect(menu.style.top).toBe('100px');
+      expect(menu.style.maxHeight).toBe(`${window.innerHeight - 104}px`);
     } finally {
       restore();
     }

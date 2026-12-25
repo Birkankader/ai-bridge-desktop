@@ -78,7 +78,7 @@ export function QueueStatusBanner() {
   // with it the claim on Escape, away.
   const editorOpen = (editing !== null && tasks.some(task => task.id === editing.id))
     || (heldEdit !== null && heldMessages.some(held => held.userMessageId === heldEdit.id));
-  useEscapeLayer(editorOpen);
+  useEscapeLayer(editorOpen, true);
   const editable = tasks.filter(task => task.state === 'queued' && !task.steering && task.userMessageId);
   const selected = editable.filter(task => selectedIds.includes(task.id));
   // Picking rows only means something when there are two to merge.

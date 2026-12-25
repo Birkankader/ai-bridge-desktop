@@ -14,7 +14,7 @@ export { UI_LANGUAGE_STORAGE_KEY } from './config';
 
 /**
  * Keeps the active UI locale in sync with the "Interface Language" setting
- * (Settings → General → Interface Language), which is independent from
+ * (Settings › Appearance › Interface language), which is independent from
  * `language` (Claude's response language). Also mirrors it onto `<html lang>`
  * for screen readers (an incorrect `lang` mispronounces/misprocesses the UI
  * text, independent of the `dir` mirroring bug). Renders nothing.

@@ -1,7 +1,7 @@
 //! `aib`: AI Bridge's built-in agent from a console, with the command line of `claude -p`.
 //!
 //! A small launcher. The Windows installer puts it in a folder of its own (`bin` in the install
-//! folder), so that folder alone can go on the user's PATH (Settings › About & diagnostics) without the
+//! folder), so that folder alone can go on the user's PATH (Settings › Computer & remote access) without the
 //! app's other programs, its uninstaller among them. It runs `ai-bridge-agent-tools run` with the same
 //! arguments, standard streams and exit code; everything else is that program's.
 

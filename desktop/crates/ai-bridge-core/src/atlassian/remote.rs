@@ -129,11 +129,13 @@ pub fn parse_remotes(output: &str) -> Vec<(String, String)> {
 /// The Bitbucket repository of the folder `working_dir`: `origin` first, then the other remotes
 /// in git's order. Never the remote's address itself, which may carry a user name.
 pub async fn detect(server: &Server, working_dir: &str) -> Result<Option<Value>, String> {
+    // In English whatever the user's locale: Settings tells a folder without Git by these words.
+    let english = [("LC_ALL", "C".to_owned())];
     let done = SafeGit::new()
-        .exec(working_dir, &[], &["remote", "-v"], READ)
+        .exec_with(working_dir, &english, &["remote", "-v"], READ, None)
         .await
         .map_err(|error| format!("Could not read the git remotes of this folder: {error}"))?;
-    let mut remotes = parse_remotes(&done.stdout);
+    let mut remotes = parse_remotes(&String::from_utf8_lossy(&done.stdout));
     remotes.sort_by_key(|(name, _)| name != "origin");
     Ok(find(server, &remotes).await)
 }

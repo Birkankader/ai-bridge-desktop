@@ -84,7 +84,8 @@ passes, the app asks once, after the turn has ended, what that turn taught:
   marks that one as seen again instead.
 - It is saved like a note learned from a command: no card, and a line in the chat with **Undo**.
   When the turn read a web page, an MCP server's answer, the screen or a delegated task's result,
-  every action waits under **Waiting for you** in Settings instead.
+  every action waits under **Waiting for you** in Settings instead. The line in the chat then says
+  that the notes were left for you to approve, and leads there.
 - The chat is idle while it is asked; the request ends after a minute, and a failure changes nothing.
 
 Three switches in **Settings › Memory** turn this off: **Save notes automatically** (all of it),
@@ -165,7 +166,7 @@ The agent saves with `set_memory`, which now takes a `scope` (`project` or `glob
 
 | The save | Asks you first |
 |---|---|
-| To memory for every chat | Always, in full-access mode too |
+| To memory for every chat | Always, in Bypass permissions too |
 | To a project's memory | No. The chat shows a line with **Undo** |
 | To a project's memory, from a folder that names another project's remote, when the memory already has entries and this folder was never confirmed | Yes. The card names the project and the paths it is shared with |
 | To a project's memory, in a turn that read a web page, an MCP server's answer, the screen or a delegated task's result since your last message | Yes |
@@ -193,15 +194,15 @@ no memory, as before.
 
 ## Settings › Memory
 
+- **Waiting for you**, first while there is any: saves that needed your answer while nobody was
+  there, and notes made of a turn that read something from outside, with Approve and Discard.
 - The list **for every chat**, as before.
-- **Save notes automatically**, **Let the side model word them**, **Learn from corrections and
-  struggles**, and the size of what a chat carries at its start.
-- **Waiting for you**: saves that needed your answer while nobody was there, with Approve and
-  Discard.
 - **Projects**: each project that has memory, with its entries. You can add a rule, change an
   entry's text, and delete one. Deleting moves the file to the project's archive; **Delete archive**
   is the one action that removes memory files for good. A note that names files lists them under its
   text.
+- **How memory works**, last: **Save notes automatically**, **Let the side model word them**,
+  **Learn from corrections and struggles**, and the size of what a chat carries at its start.
 - **Marks** on an entry that may need a look, each with why in its tooltip: **Gone** (every folder
   and file it names no longer exists in any place the project was seen at), **Unused** (never
   delivered to a chat or listed in front of one, and older than 30 days), **Like another** (its

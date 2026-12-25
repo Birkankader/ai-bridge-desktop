@@ -38,6 +38,14 @@ describe('highlightQuery', () => {
     ]);
   });
 
+  it('marks what the palette found, in the letters it has', () => {
+    expect(highlightQuery('Tüm İzinleri göster', 'izin')).toEqual([
+      { text: 'Tüm ', matched: false },
+      { text: 'İzin', matched: true },
+      { text: 'leri göster', matched: false },
+    ]);
+  });
+
   it('handles the whole string matching', () => {
     expect(highlightQuery('review', 'REVIEW')).toEqual([
       { text: 'review', matched: true },

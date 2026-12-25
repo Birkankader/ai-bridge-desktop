@@ -21,7 +21,10 @@ const subscribe = (type: string, callback: (message: { payload: unknown }) => vo
   return () => { listeners.delete(callback); };
 };
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, subscribe, isConnected: true }) }));
-vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ currentSessionId: 'root', currentSession: { harness: 'native' }, currentSessionHarness: 'native', workingDirectory: '/workspace' }) }));
+vi.mock('@/contexts/SessionContext', () => {
+  const session = () => ({ currentSessionId: 'root', currentSession: { harness: 'native' }, currentSessionHarness: 'native', workingDirectory: '/workspace' });
+  return { useSessionContext: session, useSessionContextOrNull: session };
+});
 vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {} }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => mocks.messages }));
 vi.mock('@/contexts/WorkflowStateContext', () => ({ useWorkflowState: () => ({ openPanel: mocks.open }), useWorkflowStateOrNull: () => ({ openPanel: mocks.open }) }));
@@ -56,7 +59,7 @@ describe('native Background tasks surfaces', () => {
   });
   it('labels old children as shared and never requests saved worktree changes for them', async () => {
     render(<Harness />); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Inspect parser' })); await flush();
-    expect(screen.getAllByText('Legacy shared workspace').length).toBeGreaterThan(0);
+    expect(screen.getAllByText("The chat's folder (older release)").length).toBeGreaterThan(0);
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.GET_NATIVE_TASK_CHANGES)).toBe(false);
   });
   it('counts only the tasks still at work on the inline card and removes it once none runs', async () => {
@@ -65,7 +68,7 @@ describe('native Background tasks surfaces', () => {
     const second = running({ taskId: 'child-task-2', childSessionId: 'child-session-2', childRunId: 'child-run-2', title: 'Inspect lexer' });
     group = nativeGroup({ status: 'running', tasks: [first, second] });
     render(<Harness panel={false} />); await flush();
-    expect(screen.getByRole('button', { name: 'Delegated tasks · 2' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Subtasks · 2' })).toBeVisible();
     const emit = async (seq: number, event: Parameters<typeof nativeEnvelope>[1]) => {
       await act(async () => { for (const listener of mocks.listeners.get(MessageType.ENGINE_EVENT) ?? []) listener({ payload: nativeEnvelope(seq, event) }); });
     };
@@ -73,12 +76,12 @@ describe('native Background tasks surfaces', () => {
     const failed = { ...first, status: 'failed' as const, error: 'Provider refused the request' };
     group = nativeGroup({ revision: 6, status: 'running', tasks: [failed, second] });
     await emit(6, { type: 'delegation_task_updated', task: failed });
-    expect(screen.getByRole('button', { name: 'Delegated tasks · 1' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Subtasks · 1' })).toBeVisible();
     // The run ends: the context keeps its group for the board, and the card goes away.
     group = nativeGroup({ revision: 7, status: 'completed', tasks: [failed, { ...second, status: 'completed' }] });
     await emit(7, { type: 'delegation_finished', group });
     await flush();
-    expect(screen.queryByRole('button', { name: /Delegated tasks/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Subtasks/ })).not.toBeInTheDocument();
   });
   it('reviews paged child changes independently of a missing live worktree and opens only verified saved folder targets', async () => {
     group = nativeGroup({ tasks: [isolatedTask()] });
@@ -93,8 +96,8 @@ describe('native Background tasks surfaces', () => {
       return Promise.resolve({ status: 'ok' });
     });
     render(<Harness />); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Inspect parser' })); await flush();
-    expect(screen.getByText(/2 dirty source paths were inherited/)).toBeVisible();
-    expect(screen.getByText(/have not been applied to the source project/)).toBeVisible();
+    expect(screen.getByText(/Files copied with their uncommitted changes: 2/)).toBeVisible();
+    expect(screen.getByText(/are not in your project until they are applied/)).toBeVisible();
     expect(screen.getByText(/Global Git ignore rules are not read, so files ignored only globally may be copied/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Open worktree folder' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Open saved changes folder' })); await flush();
@@ -132,7 +135,7 @@ describe('native Background tasks surfaces', () => {
   it('renders separate approvals with exact previews and sends Allow once for the selected child only', async () => {
     group.tasks.push(nativeTask({ taskId: 'second', title: 'Inspect tests', childSessionId: 'child-two', childRunId: 'run-two', pendingPermission: { requestId: 'request-two', toolCallId: 'command-two', name: 'run_command', arguments: { command: 'echo test' }, preview: { command: 'echo test', shell: 'powershell', cwd: '/workspace' } } }));
     render(<Harness />); await flush();
-    expect(screen.getByText('Review child requests (2)')).toBeVisible();
+    expect(screen.getByText('Review subtask requests (2)')).toBeVisible();
     expect(screen.getByText('original')).toBeVisible(); expect(screen.getByText('updated')).toBeVisible();
     expect(screen.getByText('echo test')).toBeVisible();
     expect(screen.getAllByText(/powershell/).length).toBeGreaterThan(0);
@@ -140,31 +143,31 @@ describe('native Background tasks surfaces', () => {
     const approval = heading.closest('section')!;
     fireEvent.click(within(approval).getByRole('button', { name: /Allow once/ })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.ANSWER_NATIVE_TASK_PERMISSION, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'second', childSessionId: 'child-two', childRunId: 'run-two', requestId: 'request-two', toolCallId: 'command-two', approved: true });
-    expect(screen.getByText('Review child requests (1)')).toBeVisible();
+    expect(screen.getByText('Review subtask requests (1)')).toBeVisible();
     expect(screen.getAllByRole('button', { name: /Allow once/ })).toHaveLength(1);
   });
   it('keeps the pending action above the composer when closing the board, with no cancel or deny', async () => {
     const close = vi.fn(); const view = render(<Harness onClose={close} />); await flush();
     // Escape belongs to whatever has focus: outside the board it does not close it.
-    screen.getByRole('button', { name: 'Review child requests (1)' }).focus();
+    screen.getByRole('button', { name: 'Review subtask requests (1)' }).focus();
     fireEvent.keyDown(window, { key: 'Escape' }); expect(close).not.toHaveBeenCalled();
-    screen.getByRole('heading', { name: 'Task board' }).focus();
+    screen.getByRole('heading', { name: 'Subtasks' }).focus();
     fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.CANCEL_NATIVE_TASK || type === MessageType.ANSWER_NATIVE_TASK_PERMISSION)).toBe(false);
     view.rerender(<Harness panel={false} />);
     expect(screen.getByTestId('board-open')).toHaveTextContent('false');
-    fireEvent.click(screen.getByRole('button', { name: 'Review child requests (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review subtask requests (1)' }));
     expect(screen.getByTestId('board-open')).toHaveTextContent('true');
     expect(isClosedInChat('root')).toBe(false);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
   it('distinguishes waiting parent, exact bounds and incomplete provider usage without an invented token total', async () => {
     render(<Harness />); await flush(); openDetails();
-    expect(screen.getAllByText('Parent is waiting for children; it holds no execution slot.').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('The lead agent is waiting for its subtasks.').length).toBeGreaterThan(0);
     expect(screen.getByText('Requests 2/8 · tools 1/32')).toBeVisible();
     expect(screen.getByText('Context sent: 2000 bytes total · up to 2097152 bytes per request')).toBeVisible();
     expect(screen.getByText(/Combined usage: 4 requests · known input 200 \/ output 60 tokens/)).toHaveTextContent('Incomplete: input unknown for 2 requests; output unknown for 2 requests');
-    expect(screen.getByText(/Child deadlines include queue, workspace and approval waits/)).toBeVisible();
+    expect(screen.getByText(/When a subtask has a time limit, its waits for the queue, the folder and your approval count too/)).toBeVisible();
   });
   it('renders authoritative checked aggregate usage without overflowing safe parent and child subtotals', async () => {
     group = nativeGroup({
@@ -177,14 +180,14 @@ describe('native Background tasks surfaces', () => {
     expect(total).toHaveTextContent('known input 9007199254740991 / output 12 tokens');
     expect(total).toHaveTextContent('Incomplete: input unknown for 1 requests; output unknown for 0 requests');
     expect(total).not.toHaveTextContent('9007199254741000');
-    expect(screen.getByText(/Children usage: 1 requests · known input 10 \/ output 7 tokens/)).toBeVisible();
+    expect(screen.getByText(/Usage of the subtasks: 1 requests · known input 10 \/ output 7 tokens/)).toBeVisible();
   });
   it('labels combined usage unavailable for an older snapshot and keeps both original subtotals visible', async () => {
     group = nativeGroup({ totalUsage: undefined });
     render(<Harness />); await flush(); openDetails();
-    expect(screen.getByText('Combined usage is unavailable for this historical snapshot. Inspect the parent and children subtotals.')).toBeVisible();
-    expect(screen.getByText(/Parent usage: 2 requests/)).toBeVisible();
-    expect(screen.getByText(/Children usage: 2 requests/)).toBeVisible();
+    expect(screen.getByText('Combined usage is unavailable for this historical snapshot. See the subtotals of the lead agent and the subtasks.')).toBeVisible();
+    expect(screen.getByText(/Usage of the lead agent: 2 requests/)).toBeVisible();
+    expect(screen.getByText(/Usage of the subtasks: 2 requests/)).toBeVisible();
     expect(screen.queryByText(/Combined usage: 4 requests/)).not.toBeInTheDocument();
   });
   it('opens independently projected child history, complete originals and exact seed, without a child composer or subscription switch', async () => {
@@ -195,7 +198,7 @@ describe('native Background tasks surfaces', () => {
     expect(within(detail).getByText('Read parser.ts and report the exact grammar.')).toBeVisible();
     expect(within(detail).getByText('Only the parser is relevant.')).toBeVisible();
     expect(within(detail).getByText('Found a parser issue.')).toBeVisible();
-    fireEvent.click(within(detail).getByText('AI Bridge event records'));
+    fireEvent.click(within(detail).getByText('Raw records (JSON)'));
     expect(within(detail).getByText(/"future_extension"/)).toHaveTextContent('"extension": [');
     expect(within(detail).queryByRole('textbox')).not.toBeInTheDocument();
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.LOAD_SESSION || type === MessageType.SEND_MESSAGE)).toBe(false);
@@ -213,7 +216,7 @@ describe('native Background tasks surfaces', () => {
     expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TASK, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1', resultOffset: 6 });
     expect(screen.getByText('first last')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Load more saved result' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Child checkpoints and recovery' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'File checkpoints' })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_CHECKPOINTS, { workingDir: '/workspace', sessionId: 'child-session-1', nativeTask: { rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1' } });
     expect(screen.getByRole('button', { name: 'Keep current files' })).toBeVisible();
   });
@@ -223,7 +226,7 @@ describe('native Background tasks surfaces', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop Inspect parser' })); await flush(); openDetails();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_TASK, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1' });
     expect(screen.getByText(/Unknown effects; inspection required/)).toBeVisible();
-    expect(screen.getByText(/Effects may be incomplete or unknown/)).toBeVisible();
+    expect(screen.getByText(/may be incomplete or unknown/)).toBeVisible();
   });
   it('keeps Escape and focus in the innermost child detail before closing the task panel', async () => {
     const close = vi.fn(); render(<Harness onClose={close} />); await flush();
@@ -276,25 +279,25 @@ describe('native Background tasks surfaces', () => {
       return Promise.resolve({ status: 'ok' });
     });
     const view = render(<Harness />); await flush();
-    expect(screen.getByRole('button', { name: 'Review child requests (1)' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review subtask requests (1)' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: /Earlier tasks · run earlier-/ })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TASKS, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'earlier-run' });
-    expect(screen.getByRole('button', { name: 'Review current child requests (1)' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review current subtask requests (1)' })).toBeVisible();
     expect(screen.queryByRole('button', { name: /Allow once|Cancel this child/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Earlier parser' })); await flush();
     expect(screen.getByText('Saved result from the first run.')).toBeVisible();
-    fireEvent.click(screen.getByText('AI Bridge event records'));
+    fireEvent.click(screen.getByText('Raw records (JSON)'));
     expect(screen.getByText(/"future_extension"/)).toHaveTextContent('earlier-child-run');
-    fireEvent.click(screen.getByRole('button', { name: 'Child checkpoints and recovery' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'File checkpoints' })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_CHECKPOINTS, { workingDir: '/workspace', sessionId: 'earlier-child', nativeTask: { rootSessionId: 'root', rootRunId: 'earlier-run', taskId: 'earlier-task' } });
-    expect(screen.getByRole('button', { name: 'Review child requests (1)' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review subtask requests (1)' })).toBeVisible();
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.LOAD_SESSION || type === MessageType.SEND_MESSAGE || type === MessageType.ANSWER_NATIVE_TASK_PERMISSION || type === MessageType.CANCEL_NATIVE_TASK)).toBe(false);
     view.unmount(); // Restore the same intact root journal in a freshly mounted view.
     render(<Harness />); await flush();
     fireEvent.click(screen.getByRole('button', { name: /Earlier tasks · run earlier-/ })); await flush();
     expect(screen.getByRole('button', { name: 'Earlier parser' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Review child requests (1)' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Review current child requests (1)' })); await flush();
+    expect(screen.getByRole('button', { name: 'Review subtask requests (1)' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Review current subtask requests (1)' })); await flush();
     expect(screen.getByRole('button', { name: /Allow once/ })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Inspect parser' })).toBeVisible();
   });
@@ -309,12 +312,12 @@ describe('native Background tasks surfaces', () => {
     });
     render(<Harness />); await flush();
     fireEvent.click(screen.getByRole('button', { name: /Earlier tasks · run earlier-/ })); await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Review current child requests (1)' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Review current subtask requests (1)' })); await flush();
     await act(async () => reply({ group: earlier }));
     expect(screen.getByRole('button', { name: 'Inspect parser' })).toBeVisible();
     expect(screen.getByRole('button', { name: /Allow once/ })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Earlier child' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Review child requests (1)' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Review subtask requests (1)' })).toBeVisible();
   });
 
   it('does not invent a delegation group for a new turn that only recovers earlier receipts', async () => {
@@ -353,9 +356,9 @@ describe('native Background tasks surfaces', () => {
     expect(mocks.send).toHaveBeenCalledWith(MessageType.PREVIEW_NATIVE_TASK_APPLY, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1' });
     expect(screen.getByText('old parent')).toBeVisible();
     expect(screen.getByText('child result')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Apply to workspace' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to the project' })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.APPLY_NATIVE_TASK_RESULT, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1', applyId: 'apply-1' });
-    expect(screen.getByText('Applied 1 file(s) to this workspace.')).toBeVisible();
+    expect(screen.getByText('Applied 1 file(s) to your project.')).toBeVisible();
   });
 
   it('offers nothing to apply when the preview reports a conflict', async () => {
@@ -377,7 +380,7 @@ describe('native Background tasks surfaces', () => {
     render(<Harness />); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Inspect parser' })); await flush();
     fireEvent.click(screen.getByRole('button', { name: 'Load changed files' })); await flush();
     fireEvent.click(screen.getByRole('button', { name: 'Preview apply' })); await flush();
-    expect(screen.getByRole('button', { name: 'Apply to workspace' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply to the project' })).toBeDisabled();
     expect(screen.getAllByText(/src\/a\.txt: This file changed since the child task recorded it/).length).toBeGreaterThan(0);
   });
 });

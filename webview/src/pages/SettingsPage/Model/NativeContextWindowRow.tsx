@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
-export function NativeContextWindowRow() {
+export const NativeContextWindowRow = perProfile(function NativeContextWindowRow() {
   const { t } = useTranslation('settings');
-  const { data, models } = useNativeProvider();
+  const { data, models } = useShownProfile();
   const save = useProviderSave();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState(false);
@@ -26,7 +26,7 @@ export function NativeContextWindowRow() {
   const effective = data?.effectiveContextWindow;
   const source = data?.contextWindowSource;
   return <SettingRow label={t('native.contextWindow')} description={t('native.contextWindowDescription')}>
-    <div><input aria-label={t('native.contextWindow')} type="number" min={1} max={2000000} value={draft}
+    <div className="flex flex-col items-end"><input aria-label={t('native.contextWindow')} type="number" min={1} max={2000000} value={draft}
       placeholder={effective ? String(effective) : t('native.contextWindowUnknown')}
       className="w-40 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
       onChange={event => setDraft(event.target.value)} onBlur={() => {
@@ -43,4 +43,4 @@ export function NativeContextWindowRow() {
       </p>}
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.contextWindow')} onRetry={save.retry} /></div>
   </SettingRow>;
-}
+});

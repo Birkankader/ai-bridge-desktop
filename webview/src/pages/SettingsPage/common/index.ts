@@ -1,5 +1,6 @@
 export * from './AppliesTo';
 export * from './GlobalOnlyNote';
+export * from './ScopedSwitch';
 export * from './SettingDescription';
 export * from './SettingDetails';
 export * from './SettingRow';

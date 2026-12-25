@@ -8,4 +8,4 @@ Settings › Usage › Monitor shows what the built-in agent is doing, and refre
 - **MCP servers.** Name, state, how many tools it offers, and its error. Never its configuration, which can hold secrets.
 - **Background processes.** What this app run started: command, running or exit code, bytes of output.
 
-It changes nothing and collects nothing. The live part is what the app already holds and the rest is read from the chats' journals; nothing is written and nothing leaves the machine. A journal is read once: a refresh reads only what was appended. While a very large one is read for the first time the page says "Reading journals…" and its numbers grow to their true value.
+It changes nothing and collects nothing. The live part is what the app already holds and the rest is read from the chats' journals; nothing is written and nothing leaves the machine. A journal is read once: a refresh reads only what was appended. While a very large one is read for the first time the page says "reading the chat records…" and its numbers grow to their true value.

@@ -10,14 +10,14 @@ import { TeamsHeader } from './TeamsHeader';
 import { TeamsTab } from './TeamsTab';
 
 /**
- * The Teams area, a page of the app shell like settings but not one: teams, agents and skills are
- * made and used here, not set up. One header with the tab row (Teams, Agents, Skills) over the
+ * The Teams area, a page of the app shell like settings but not one: subagents, skills and teams are
+ * made and used here, not set up. One header with the tab row (Subagents, Skills, Teams) over the
  * tab's list or one editor in it. Global: it opens with no project.
  */
 export function TeamsPage() {
   const { t } = useTranslation('teams');
   const { pathname } = useLocation();
-  const tab = teamsAreaTab(pathToRoute(pathname)) ?? 'teams';
+  const tab = teamsAreaTab(pathToRoute(pathname)) ?? 'agents';
   useStaticDocumentTitle(t(`tabs.${tab}`));
   const editing = Boolean(parseTeamIdFromPath(pathname) ?? parseAgentNameFromPath(pathname) ?? parseSkillNameFromPath(pathname));
   const ledger = useLedgerView();

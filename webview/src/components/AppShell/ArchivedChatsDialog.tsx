@@ -53,6 +53,7 @@ export function ArchivedChatsDialog({
   const [sessions, setSessions] = useState<SessionMetaDto[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   // A later request wins: an answer for a list that has since been asked for again is dropped.
   const request = useRef(0);
@@ -64,8 +65,10 @@ export function ArchivedChatsDialog({
       if (ticket !== request.current) return;
       setSessions(result.sessions);
       setHasMore(result.hasMore);
+      setFailed(false);
     } catch (error) {
       console.error('[ArchivedChatsDialog] Failed to load the archived chats of', mainProject, error);
+      if (ticket === request.current) setFailed(true);
     } finally {
       if (ticket === request.current) setIsLoading(false);
     }
@@ -158,7 +161,7 @@ export function ArchivedChatsDialog({
         <div data-archived-chats className="min-h-[120px] overflow-y-auto p-2">
           {rows.length === 0 && !hasMore ? (
             <p className="px-2.5 py-3 text-body text-text-tertiary">
-              {isLoading ? tc('sessionList.loadingSessions') : t('rail.archivedEmpty')}
+              {isLoading ? tc('sessionList.loadingSessions') : t(failed ? 'rail.archivedFailed' : 'rail.archivedEmpty')}
             </p>
           ) : (
             <ul className="flex flex-col gap-0.5">
@@ -174,7 +177,7 @@ export function ArchivedChatsDialog({
                       </div>
                     </div>
                     <button type="button" className={button} onClick={() => open(session)}>{t('rail.open')}</button>
-                    <button type="button" className={button} onClick={() => { focusAfterLeaving(session); marks.setArchived(session.id, false); }}>{t('rail.unarchiveChat')}</button>
+                    <button type="button" className={button} onClick={() => { focusAfterLeaving(session); void marks.setArchived(session.id, false); }}>{t('rail.unarchiveChat')}</button>
                     <button type="button" className={`${button} !text-state-error-fg`} onClick={() => { void remove(session); }}>
                       {tc('sessionList.deleteSession')}
                     </button>

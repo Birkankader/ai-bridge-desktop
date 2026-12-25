@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ComponentType } from 'react';
 import { i18n } from '@/i18n';
-import { Route, ROUTE_META, SETTINGS_REDIRECTS } from '@/router';
+import { Route, ROUTE_META, SETTINGS_REDIRECTS, SETTINGS_REDIRECT_SETTING } from '@/router';
 import {
   SETTINGS_CATEGORIES,
   SETTINGS_ENTRIES,
   categoryById,
   categoryForRoute,
-  findSettings,
+  searchSettings,
   type SettingEntry,
 } from '../catalog';
 import { NativeConnectionTitle } from '../Model/NativeConnectionTitle';
-import { SettingKey } from '@/types/settings';
+import { CapabilitiesTitle, HelperModelsTitle } from '../Model/ProfileBoxTitle';
+import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 
 const en = i18n.getFixedT('en', 'settings');
 const tr = i18n.getFixedT('tr', 'settings');
@@ -25,19 +26,19 @@ const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSe
 
 describe('settings catalog', () => {
   it('does not find wake and update controls through the middle of kendiliğinden', () => {
-    const matches = findSettings('dil', tr);
+    const matches = searchSettings('dil', tr).items;
     expect(matches.some(entry => entry.category === 'appearance')).toBe(true);
     expect(matches.some(entry => entry.category === 'chat')).toBe(true);
     expect(matches.some(entry => ['system', 'about'].includes(entry.category))).toBe(false);
   });
   it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
-      'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',
-      'shortcuts', 'appearance', 'editor', 'integrations', 'usage', 'voice', 'system', 'about',
+      'model', 'permissions', 'chat', 'tools', 'commands', 'plugins', 'memory', 'usage',
+      'appearance', 'shortcuts', 'voice', 'integrations', 'system', 'about',
     ]);
     // Two headings in the navigation: what the agent does first, then the app.
     expect(SETTINGS_CATEGORIES.filter((c) => c.section === 'agent').map((c) => c.id)).toEqual([
-      'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',
+      'model', 'permissions', 'chat', 'tools', 'commands', 'plugins', 'memory', 'usage',
     ]);
     expect(SETTINGS_CATEGORIES.findIndex((c) => c.section === 'app'))
       .toBe(SETTINGS_CATEGORIES.filter((c) => c.section === 'agent').length);
@@ -69,6 +70,16 @@ describe('settings catalog', () => {
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_CLAUDE_CODE]).toBe(Route.SETTINGS_MODEL);
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_AGENTS]).toBe(Route.SETTINGS_MODEL);
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_ADVANCED]).toBe(Route.SETTINGS_ABOUT);
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_MCP]).toBe(Route.SETTINGS_TOOLS);
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_EDITOR]).toBe(Route.SETTINGS_SYSTEM);
+    // The MCP page was about one thing, which is not the first of the page that has it now: aim at it.
+    // Claude Code's is behind the agent switch.
+    expect(SETTINGS_REDIRECT_SETTING).toEqual({ [Route.SETTINGS_MCP]: 'mcp-servers', [Route.SETTINGS_CLAUDE_CODE]: 'claude-status' });
+    expect(SETTINGS_ENTRIES.find((entry) => entry.id === 'claude-status')?.agent).toBe('claude');
+    for (const [from, setting] of Object.entries(SETTINGS_REDIRECT_SETTING)) {
+      const entry = SETTINGS_ENTRIES.find((candidate) => candidate.id === setting);
+      expect(entry && categoryById(entry.category).route, setting).toBe(SETTINGS_REDIRECTS[from as Route]);
+    }
     const targets = new Set(SETTINGS_CATEGORIES.map((category) => category.route));
     for (const [from, to] of Object.entries(SETTINGS_REDIRECTS)) {
       expect(ROUTE_META[from as Route].path, from).toMatch(/^\/settings\//);
@@ -90,7 +101,7 @@ describe('settings catalog', () => {
       expect(category.scoped, category.id).toBe(hasScopedRow);
     }
     // The pages that edit only app-wide values keep the tabs away.
-    expect(categoryById('mcp').scoped).toBe(false);
+    expect(categoryById('memory').scoped).toBe(false);
     expect(categoryById('about').scoped).toBe(false);
   });
 
@@ -107,7 +118,7 @@ describe('settings catalog', () => {
     expect(ofAgent(undefined)).toEqual(['harness']);
     expect(ofAgent('native')).toEqual([
       'native-profiles',
-      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
+      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test', 'native-sign-in',
       'native-side-model', 'native-summary-model', 'native-embedding-model', 'native-transcription-model',
       'native-context-window', 'native-compact-at', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt', 'native-child-concurrency',
@@ -116,7 +127,7 @@ describe('settings catalog', () => {
     expect(ofAgent('claude')).toEqual([
       'claude-status',
       'default-model', 'sync-model', 'text-only-models', 'chat-completions-image-models',
-      'cli-version', 'cli-path', 'claude-config-dir',
+      'cli-version', 'cli-path', 'terminal-app', 'claude-config-dir', 'file-checkpointing', 'respect-gitignore',
       'api-connection',
     ]);
     expect(ofAgent('opencode')).toEqual(['opencode-status']);
@@ -132,16 +143,20 @@ describe('settings catalog', () => {
     expect(i18n.exists('native.advancedTitle', { lng: 'en', ns: 'settings' })).toBe(false);
   });
 
-  it('names the active profile in the connection box it heads', () => {
-    // Every connection row edits the active profile; the box heading has to say so, and it can
-    // only know the name at render time, so the box takes a title component instead of a key.
+  it('names the profile in the connection box it heads', () => {
+    // Every connection row edits one profile; the box heading has to say which, and it can only
+    // know the name at render time, so the box takes a title component instead of a key.
     const connection = entriesOf('model')
       .filter((entry) => entry.kind === 'row' && entry.group === 'native.connectionTitle');
     expect(connection.map((entry) => entry.id)).toEqual([
-      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
+      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test', 'native-sign-in',
     ]);
     expect(connection.filter((entry) => entry.groupTitle)).toHaveLength(1);
     expect(connection.filter((entry) => entry.groupTitle)[0].groupTitle).toBe(NativeConnectionTitle);
+    // The two boxes under it hold the same profile's rows, and say so while it is not the active one.
+    const heads = (group: string) => entriesOf('model').find((entry) => entry.group === group)?.groupTitle;
+    expect(heads('native.helperModelsTitle')).toBe(HelperModelsTitle);
+    expect(heads('native.capabilitiesTitle')).toBe(CapabilitiesTitle);
   });
 
   it('keeps the models beside the main one in a box of their own, right under the connection', () => {
@@ -152,46 +167,77 @@ describe('settings catalog', () => {
     // One box: consecutive rows, described once, straight after the connection's last row.
     const first = rows.indexOf(helpers[0]);
     expect(rows.slice(first, first + helpers.length)).toEqual(helpers);
-    expect(rows[first - 1].id).toBe('native-test');
+    expect(rows[first - 1].id).toBe('native-sign-in');
     expect(helpers.filter((entry) => entry.groupDescription)).toHaveLength(1);
     expect(en('native.helperModelsTitle')).toBe('Helper models');
   });
 
-  it('gives the tools, the memory and this computer a page each', () => {
-    expect(ids(entriesOf('tools'))).toEqual(['defer-tools', 'web-search', 'native-formatter']);
+  it('gives the tools, the memory, the servers of a team and this computer a page each', () => {
+    // What the agent can use: MCP servers, the web, the browser, the formatter.
+    expect(ids(entriesOf('tools'))).toEqual([
+      'mcp-servers', 'web-search', 'browser-bridge', 'native-formatter', 'defer-tools', 'web-tools',
+    ]);
     expect(ids(entriesOf('memory'))).toEqual(['memory']);
-    expect(ids(entriesOf('system'))).toEqual(['start-with-system', 'keep-awake', 'keep-screen-awake', 'remote-access', 'aib-command', 'office', 'office-status', 'office-server']);
-    // One box of rows each, so none takes a group of its own.
-    expect(entriesOf('system').filter((entry) => entry.group)).toEqual([]);
+    expect(ids(entriesOf('integrations'))).toEqual(['jira-connection', 'bitbucket-connection', 'office', 'office-status', 'office-server']);
+    // The office's rows have a titled box, the server's address last.
+    expect(ids(entriesOf('integrations').filter((entry) => entry.group))).toEqual(['office', 'office-status', 'office-server']);
+    // Computer use is here and not with the tools: readers looked for it under the word computer.
+    expect(ids(entriesOf('system'))).toEqual([
+      'start-with-system', 'keep-awake', 'keep-screen-awake', 'open-files-with',
+      'computer-use', 'computer-use-full-control', 'computer-use-low-effort', 'remote-access', 'aib-command', 'retained-tasks',
+    ]);
+    expect(ids(entriesOf('system').filter((entry) => entry.shownWhile))).toEqual(['computer-use-full-control', 'computer-use-low-effort']);
     expect(ids(entriesOf('about'))).toEqual([
-      'update-version', 'check-updates-on-start', 'auto-install-updates', 'update-channel', 'check-for-updates',
-      'dev-tools', 'retained-tasks', 'environment', 'about-app', 'privacy',
+      'check-for-updates', 'check-updates-on-start', 'auto-install-updates', 'update-channel',
+      'dev-tools', 'environment', 'about-app', 'privacy',
     ]);
   });
 
-  it('splits what was Behaviour & permissions into pages of one subject each', () => {
+  it('keeps to one subject a page, where readers who saw only the names of the pages looked for it', () => {
     expect(ids(entriesOf('chat'))).toEqual([
-      'response-language', 'send-key', 'enter-while-running', 'file-checkpointing', 'respect-gitignore',
-      'file-suggestion', 'chat-pagination', 'generate-chat-titles', 'prompt-suggestions',
-      'idle-compaction', 'notification-sound',
+      'response-language', 'send-key', 'enter-while-running', 'notification-sound', 'concurrent-chats',
+      'generate-chat-titles', 'prompt-suggestions', 'idle-compaction',
+      'ledger-view', 'message-navigator', 'auto-scroll', 'file-suggestion', 'chat-pagination',
     ]);
     expect(ids(entriesOf('permissions'))).toEqual([
-      'default-mode', 'command-sandbox', 'full-access-network', 'read-deny',
-      'computer-use', 'browser-bridge', 'computer-use-full-control', 'computer-use-low-effort', 'web-tools',
-      'tool-approvals', 'permission-rules',
+      'command-sandbox', 'full-access-network', 'read-deny', 'default-mode', 'diff-auto-open',
+      'tool-approvals', 'app-checks', 'permission-rules',
     ]);
-    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);
+    expect(ids(entriesOf('commands'))).toEqual(['commands', 'agents', 'skills', 'teams']);
     expect(ids(entriesOf('plugins'))).toEqual(['plugins', 'hooks']);
     expect(ids(entriesOf('shortcuts'))).toEqual(['shortcuts']);
-    // A panel brings its own box, so only the rows take a group.
+    // A panel brings its own box, so only the rows take a group. A page's first box has no title:
+    // the page's own name stands right above it.
     const rowGroups = (category: string) => new Set(entriesOf(category)
       .filter((entry) => entry.kind === 'row')
       .map((entry) => entry.group));
-    expect(rowGroups('chat')).toEqual(new Set(['groups.chat', 'groups.notifications', 'groups.advanced']));
-    expect(rowGroups('permissions')).toEqual(new Set(['groups.permissions', 'groups.agentTools']));
+    expect(rowGroups('chat')).toEqual(new Set([undefined, 'groups.chatView', 'groups.advanced']));
+    expect(rowGroups('permissions')).toEqual(new Set([undefined]));
+    expect(rowGroups('tools')).toEqual(new Set([undefined, 'groups.advanced']));
+    expect(rowGroups('system')).toEqual(new Set([undefined, 'groups.computerUse']));
     // Skills, agents and teams are three ways to a page of their own: rows of one box, not three boxes.
     expect(rowGroups('commands')).toEqual(new Set(['groups.library']));
-    expect(ids(entriesOf('commands').filter((entry) => entry.kind === 'row'))).toEqual(['skills', 'agents', 'teams']);
+    expect(ids(entriesOf('commands').filter((entry) => entry.kind === 'row'))).toEqual(['agents', 'skills', 'teams']);
+  });
+
+  it('never gives a box the name of its page', () => {
+    for (const entry of SETTINGS_ENTRIES) {
+      if (!entry.group) continue;
+      for (const t of [en, tr]) expect(t(entry.group), entry.id).not.toBe(t(categoryById(entry.category).label));
+    }
+  });
+
+  it('links a setting from the pages people look for it on, a few links a page and never from its own', () => {
+    const links = new Map<string, string[]>();
+    for (const entry of SETTINGS_ENTRIES) {
+      for (const page of entry.soughtOn ?? []) {
+        expect(page, entry.id).not.toBe(entry.category);
+        links.set(page, [...(links.get(page) ?? []), entry.id]);
+      }
+    }
+    expect(links.get('permissions')).toContain('computer-use');
+    expect(links.get('chat')).toContain('default-mode');
+    for (const [page, found] of links) expect(found.length, page).toBeLessThanOrEqual(4);
   });
 
   it('keeps what the built-in agent spent and is doing on a page of its own, for every agent', () => {
@@ -199,19 +245,27 @@ describe('settings catalog', () => {
     expect(entriesOf('usage').filter((entry) => entry.agent)).toEqual([]);
   });
 
-  it('keeps low resource mode on the appearance page, under Theme and text', () => {
-    expect(ids(entriesOf('appearance'))).toContain('low-resource');
-    expect(entriesOf('appearance').find((entry) => entry.id === 'low-resource')?.group).toBe('groups.theme');
+  it('keeps to Appearance what changes the whole app, and its colours and spacing folded', () => {
+    const inBox = (group: string | undefined) => ids(entriesOf('appearance').filter((entry) => entry.group === group));
+    // Low resource mode with the first ones: it also stills the Office room and every pulse in the app.
+    expect(inBox(undefined)).toEqual(['ui-language', 'theme', 'font-size', 'density', 'low-resource', 'soft-wrap']);
+    expect(inBox('groups.advanced')).toEqual(['line-spacing', 'user-message-color', 'navigator-color']);
+    // One after another in the list, or the page would draw a box twice.
+    expect(ids(entriesOf('appearance'))).toEqual([...inBox(undefined), ...inBox('groups.advanced')]);
     expect(entriesOf('about').map((entry) => entry.id)).not.toContain('low-resource');
   });
 
   it('folds the rows for experts into one Advanced box per page and agent, never a panel or a permission', () => {
     const folded = SETTINGS_ENTRIES.filter((entry) => entry.advanced);
     expect(ids(folded).sort()).toEqual([
-      'chat-completions-image-models', 'chat-pagination', 'claude-config-dir', 'file-suggestion', 'line-spacing',
+      'auto-scroll', 'chat-completions-image-models', 'chat-pagination', 'check-updates-on-start', 'claude-config-dir',
+      'defer-tools', 'dev-tools', 'environment', 'file-checkpointing', 'file-suggestion', 'line-spacing',
       'native-child-concurrency', 'native-command-env', 'native-compact-at', 'native-embedding-model',
       'native-extra-body', 'native-headers', 'native-prompt-cache-key', 'native-summary-model',
-      'navigator-color', 'text-only-models', 'user-message-color',
+      'navigator-color', 'respect-gitignore', 'text-only-models', 'update-channel', 'user-message-color',
+      'voice-clap', 'voice-confirm', 'voice-cost', 'voice-display', 'voice-instructions', 'voice-live-model', 'voice-mark-colour',
+      'voice-mark-size', 'voice-mouse', 'voice-pace', 'voice-place', 'voice-profile', 'voice-resume', 'voice-skin',
+      'voice-token-limit', 'voice-wake-word', 'web-tools',
     ]);
     for (const entry of folded) {
       expect(entry.kind, entry.id).toBe('row');
@@ -263,10 +317,20 @@ describe('settings catalog', () => {
       }
     }
   });
+
+  it('has a default to fill in for a description that names it', () => {
+    // The search shows a row without its control in two cases, and then it fills the text in itself.
+    const naming = SETTINGS_ENTRIES.filter((entry) => entry.description && en(entry.description).includes('{{'));
+    expect(naming.length).toBeGreaterThan(0);
+    for (const entry of naming) {
+      expect(en(entry.description!).match(/\{\{.*?\}\}/g), entry.id).toEqual(['{{value}}']);
+      expect((DEFAULT_SETTINGS as unknown as Record<string, unknown>)[entry.settingKey ?? ''], entry.id).toBeDefined();
+    }
+  });
 });
 
-describe('findSettings', () => {
-  const find = (query: string, t = en) => ids(findSettings(query, t, SETTINGS_ENTRIES));
+describe('searchSettings', () => {
+  const find = (query: string, t = en) => ids(searchSettings(query, t, SETTINGS_ENTRIES).items);
   const pageOf = (id: string) => categoryById(SETTINGS_ENTRIES.find((entry) => entry.id === id)!.category);
 
   it('finds the rows the old nine-entry list could not', () => {
@@ -283,6 +347,7 @@ describe('findSettings', () => {
     expect(find('prefix')).toContain('permission-rules');
     expect(find('önek', tr)).toContain('permission-rules');
     expect(find('command rule')).toContain('permission-rules');
+    expect(find('.env', tr)).toContain('read-deny');
   });
 
   it('finds each row on the page that now holds it', () => {
@@ -291,7 +356,10 @@ describe('findSettings', () => {
     expect(pageOf('hooks').id).toBe('plugins');
     expect(pageOf('skills').id).toBe('commands');
     expect(pageOf('native-monitor').id).toBe('usage');
-    expect(pageOf('open-files-with').id).toBe('editor');
+    expect(pageOf('open-files-with').id).toBe('system');
+    expect(pageOf('mcp-servers').id).toBe('tools');
+    expect(pageOf('office').id).toBe('integrations');
+    expect(pageOf('terminal-app').id).toBe('model');
     expect(pageOf('default-model').id).toBe('model');
     expect(pageOf('cli-version').id).toBe('model');
     expect(pageOf('low-resource').id).toBe('appearance');
@@ -306,10 +374,10 @@ describe('findSettings', () => {
   });
 
   it('puts the setting named after the query first', () => {
-    // "model" names the AI Bridge model row in the connection section; the
-    // Claude Code default is found by its own two words.
+    // The built-in agent's model before Claude Code's, which has the same name; the results name the agent.
     expect(find('model')[0]).toBe('native-model');
-    expect(find('default model')[0]).toBe('default-model');
+    expect(find('default model').slice(0, 2)).toEqual(['native-model', 'default-model']);
+    expect(find('varsayılan model', tr).slice(0, 2)).toEqual(['native-model', 'default-model']);
     expect(find('ram')[0]).toBe('low-resource');
   });
 
@@ -329,7 +397,7 @@ describe('findSettings', () => {
 
   it('matches the page and box a setting sits on', () => {
     expect(find('diff view')[0]).toBe('diff-auto-open');
-    expect(find('değişiklik görünümü', tr)).toEqual(['diff-auto-open']);
+    expect(find('değişiklik görünümü', tr)[0]).toBe('diff-auto-open');
     expect(find('debugging')).toEqual(['dev-tools']);
     expect(find('hata ayıklama', tr)).toEqual(['dev-tools']);
     expect(find('permissions')).toContain('default-mode');
@@ -345,10 +413,17 @@ describe('findSettings', () => {
     expect(find('advanced')).toEqual(expect.arrayContaining(folded));
   });
 
-  it('ignores case and Turkish diacritics, and needs every word', () => {
-    expect(find('YOĞUNLUK')).toEqual(['density']);
-    expect(find('yogunluk')).toEqual(['density']);
-    expect(find('ram izin')).toEqual([]);
+  it('ignores case and Turkish diacritics', () => {
+    expect(find('YOĞUNLUK')[0]).toBe('density');
+    expect(find('yogunluk')[0]).toBe('density');
     expect(find('   ')).toEqual([]);
+  });
+
+  it('offers the nearest settings when none has every word, and says that they are only near', () => {
+    expect(searchSettings('ram', en, SETTINGS_ENTRIES).close).toBe(false);
+    const near = searchSettings('ram izin', en, SETTINGS_ENTRIES);
+    expect(near.close).toBe(true);
+    expect(ids(near.items)).toEqual(expect.arrayContaining(['low-resource', 'default-mode']));
+    expect(searchSettings('qqqq', en, SETTINGS_ENTRIES)).toEqual({ items: [], close: true });
   });
 });

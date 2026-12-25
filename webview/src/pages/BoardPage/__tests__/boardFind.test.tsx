@@ -109,7 +109,7 @@ describe('the quick filter on the issues board', () => {
     const searches = asked(MessageType.GET_JIRA_ISSUES);
 
     fireEvent.keyDown(document.body, { key: '/' });
-    const field = screen.getByRole('textbox', { name: 'Filter the cards on the board' });
+    const field = screen.getByRole('textbox', { name: 'Filter the cards' });
     expect(document.activeElement).toBe(field);
 
     fireEvent.change(field, { target: { value: 'ISLEM' } });
@@ -121,7 +121,7 @@ describe('the quick filter on the issues board', () => {
     expect(within(screen.getByRole('region', { name: 'In Progress' })).queryByText('Café menu')).toBeNull();
 
     fireEvent.change(field, { target: { value: 'nothing like it' } });
-    expect(screen.getByText('No card on the board matches “nothing like it”.')).toBeTruthy();
+    expect(screen.getByText('No card matches “nothing like it”.')).toBeTruthy();
 
     fireEvent.keyDown(field, { key: 'Escape' });
     expect((field as HTMLInputElement).value).toBe('');

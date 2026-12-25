@@ -222,7 +222,7 @@ function ProjectFiles() {
         onHeight={setHeight}
         onClose={closePanel}
       >
-        <div className="flex w-64 shrink-0 flex-col border-e border-border-subtle">
+        <div data-alone={viewing ? undefined : ''} className="files-panel-tree flex shrink-0 flex-col border-border-subtle">
           <ProjectSearch
             workingDir={workingDir}
             onOpen={(path, line) => {

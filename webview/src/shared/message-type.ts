@@ -154,7 +154,9 @@ export enum MessageType {
    */
   GET_SESSION_MARKS = 'GET_SESSION_MARKS',
   /**
-   * Pin or unpin one chat so it stays on top of its environment: { sessionId, pinned }.
+   * Pin or unpin one chat so it stays on top of its environment: { sessionId, pinned, place?,
+   * before? }. `place` ({ workingDir, title?, workspace? }) is where the chat is, `before` the
+   * pinned chat it goes before (an undo); left out, it goes last.
    * inbound webview→backend; every window hears SESSION_MARKS_CHANGED.
    */
   SET_SESSION_PINNED = 'SET_SESSION_PINNED',
@@ -315,7 +317,8 @@ export enum MessageType {
    * `{ status: 'disabled', reason: 'not-configured' }` when this build has no update feed, or
    * `{ status: 'error', error }`. A check that finds an update also pushes UPDATE_AVAILABLE to every window.
    * With `{ cached: true }` it asks nothing of the feed and answers with what the last check found
-   * (`available: false` when none did), so a window that opened or reloaded after the push learns of the update.
+   * (`available: false` when none did) and the fields of UPDATE_CHECKED once one was made, so a window that
+   * opened or reloaded after the pushes learns of the update and of the check.
    */
   CHECK_FOR_UPDATE = 'CHECK_FOR_UPDATE',
   /**
@@ -333,10 +336,16 @@ export enum MessageType {
    */
   REPORT_USER_ACTIVITY = 'REPORT_USER_ACTIVITY',
   /**
-   * A check found a newer AI Bridge: `{ version, currentVersion, notes?, date? }`. Sent by the check at start-up
-   * and by "Check now". outbound backend→webview, to every window
+   * A check found a newer AI Bridge: `{ version, currentVersion, notes?, date? }`, whoever asked for it.
+   * outbound backend→webview, to every window
    */
   UPDATE_AVAILABLE = 'UPDATE_AVAILABLE',
+  /**
+   * A check of the feed ended, whoever asked for it (a window, the start-up check, the automatic install):
+   * `{ checkedAt, checkError? }`, the time in milliseconds and why the feed could not be read. What it found
+   * was pushed before it as UPDATE_AVAILABLE. outbound backend→webview, to every window
+   */
+  UPDATE_CHECKED = 'UPDATE_CHECKED',
   /**
    * The update on offer no longer is, because the user saved another update channel. Outbound
    * broadcast (host → every webview), no payload. A check of the new channel follows.

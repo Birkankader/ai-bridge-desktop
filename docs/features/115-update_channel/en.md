@@ -1,6 +1,6 @@
 # Update channel
 
-Settings › About & diagnostics › **Update channel** chooses where the app looks for new versions: **Stable**, the default, or **Beta**. The choice is global; a project's settings file cannot change it.
+Settings › Updates & about › Advanced › **Update channel** chooses where the app looks for new versions: **Stable**, the default, or **Beta**. The choice is global; a project's settings file cannot change it.
 
 - **Stable** reads `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`: the feed of the release GitHub marks Latest.
 - **Beta** reads `https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json` as well, the feed of the release tagged `beta`, and offers the newer of the two, so a stable release newer than the last beta still reaches you. The app derives the beta address from the stable one. The same key signs both, and the same checks apply.

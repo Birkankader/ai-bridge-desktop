@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
@@ -67,12 +67,16 @@ export interface SessionMarks {
    */
   places?: ReadonlyMap<string, PinPlace>;
   isUnread: (sessionId: string, updatedAt: Date | undefined) => boolean;
-  /** [place] says where the chat is; pinning a chat that is already pinned only updates it. */
-  setPinned: (sessionId: string, pinned: boolean, place?: PinPlace) => void;
+  /**
+   * [place] says where the chat is; pinning a chat that is already pinned only updates it. A chat
+   * pinned now goes last, or before the first of [behind] that is pinned by then.
+   */
+  setPinned: (sessionId: string, pinned: boolean, place?: PinPlace, behind?: readonly string[]) => void;
   markSeen: (sessionId: string) => void;
   /** The archived chats and when each was archived. */
   archived: ReadonlyMap<string, string>;
-  setArchived: (sessionId: string, archived: boolean) => void;
+  /** Answers whether the core kept it; when it did not, the user has been told. */
+  setArchived: (sessionId: string, archived: boolean) => Promise<boolean>;
 }
 
 /** Which chats are pinned and unread: the core's answer, kept current across windows. */
@@ -83,6 +87,8 @@ export function useSessionMarks(): SessionMarks {
   const subscribe = bridge?.subscribe;
   const isConnected = bridge?.isConnected;
   const [marks, setMarks] = useState<SessionMarksPayload>({});
+  const newest = useRef(marks);
+  useLayoutEffect(() => { newest.current = marks; }, [marks]);
   const pushed = useRef(false);
 
   useEffect(() => {
@@ -107,7 +113,8 @@ export function useSessionMarks(): SessionMarks {
     };
   }, [send, isConnected]);
 
-  const setPinned = useCallback((sessionId: string, next: boolean, place?: PinPlace) => {
+  const setPinned = useCallback((sessionId: string, next: boolean, place?: PinPlace, behind: readonly string[] = []) => {
+    const before = behind.find((id) => newest.current.pinnedSessions?.includes(id));
     // The first read may still be on its way and predates this; the push is newer.
     pushed.current = true;
     setMarks((current) => {
@@ -115,15 +122,16 @@ export function useSessionMarks(): SessionMarks {
       const others = ids.filter(id => id !== sessionId);
       const { [sessionId]: known, ...places } = current.pinnedSessionPlaces ?? {};
       const kept = next ? place ?? known : undefined;
+      const at = before !== undefined && others.includes(before) ? others.indexOf(before) : others.length;
       return {
         ...current,
         // A chat that is already pinned keeps its turn in the pinning order.
-        pinnedSessions: next ? (ids.includes(sessionId) ? ids : [...others, sessionId]) : others,
+        pinnedSessions: next ? (ids.includes(sessionId) ? ids : [...others.slice(0, at), sessionId, ...others.slice(at)]) : others,
         pinnedSessionPlaces: kept ? { ...places, [sessionId]: kept } : places,
       };
     });
     // The push that follows says what was really saved, a failed write included.
-    void send?.(MessageType.SET_SESSION_PINNED, { sessionId, pinned: next, ...(next && place ? { place } : {}) })?.catch((error: unknown) => {
+    void send?.(MessageType.SET_SESSION_PINNED, { sessionId, pinned: next, ...(next && place ? { place } : {}), ...(next && before ? { before } : {}) })?.catch((error: unknown) => {
       console.warn('[useSessionMarks] SET_SESSION_PINNED failed', error);
     });
   }, [send]);
@@ -137,7 +145,7 @@ export function useSessionMarks(): SessionMarks {
     });
   }, [send]);
 
-  const setArchived = useCallback((sessionId: string, next: boolean) => {
+  const setArchived = useCallback(async (sessionId: string, next: boolean) => {
     pushed.current = true;
     setMarks((current) => {
       const { [sessionId]: _dropped, ...others } = current.archivedSessions ?? {};
@@ -149,14 +157,14 @@ export function useSessionMarks(): SessionMarks {
       };
     });
     // The push that follows says what was really saved; a failed write puts the list back.
-    void send?.<{ status?: string }>(MessageType.SET_SESSION_ARCHIVED, { sessionId, archived: next })
-      ?.then((answer) => {
-        if (answer?.status === 'error') toast.error(t('rail.archiveFailed'));
-      })
-      .catch((error: unknown) => {
-        console.warn('[useSessionMarks] SET_SESSION_ARCHIVED failed', error);
-        toast.error(t('rail.archiveFailed'));
-      });
+    try {
+      const answer = await send?.<{ status?: string }>(MessageType.SET_SESSION_ARCHIVED, { sessionId, archived: next });
+      if (answer?.status !== 'error') return true;
+    } catch (error) {
+      console.warn('[useSessionMarks] SET_SESSION_ARCHIVED failed', error);
+    }
+    toast.error(t('rail.archiveFailed'));
+    return false;
   }, [send, t]);
 
   return useMemo(() => ({

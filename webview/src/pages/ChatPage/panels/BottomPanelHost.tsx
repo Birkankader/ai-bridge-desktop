@@ -15,7 +15,10 @@ import { PreviewPanel } from './PreviewPanel';
 import {
   PANEL_IDS,
   SIDE_DEFAULT_PX,
+  SIDE_MAX_PX,
+  SIDE_MIN_PX,
   closePanels,
+  focusPanelsButton,
   setPanelDock,
   setPanelOpen,
   setSidePanelWidth,
@@ -42,11 +45,6 @@ const TITLE_KEY: Record<BottomPanelId, string> = {
   files: 'files.title',
   git: 'git.title',
   preview: 'preview.title',
-};
-
-/** The side dock's tabs share one narrow row: a tab whose title is long says less there, its title in full on hover. */
-const TAB_KEY: Partial<Record<BottomPanelId, string>> = {
-  preview: 'panels.previewTab',
 };
 
 const ICON_BUTTON = 'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
@@ -86,15 +84,14 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
           id,
           elementId: sideDockTabId(id),
           controls: sideDockPanelId(id),
-          title: TAB_KEY[id] ? t(TITLE_KEY[id]) : undefined,
-          label: <>{t(TAB_KEY[id] ?? TITLE_KEY[id])}{id === 'changes' && badge}</>,
+          label: <>{t(TITLE_KEY[id])}{id === 'changes' && badge}</>,
           data: { 'data-panel-tab': id },
         }))}
       />
-      <button type="button" onClick={() => setPanelDock('bottom')} title={t('panels.dockBottom')} aria-label={t('panels.dockBottom')} className={ICON_BUTTON}>
+      <button type="button" onClick={() => { setPanelDock('bottom'); focusPanelsButton(); }} title={t('panels.dockBottom')} aria-label={t('panels.dockBottom')} className={ICON_BUTTON}>
         <ArrowDownOnSquareIcon width={16} height={16} aria-hidden="true" />
       </button>
-      <button type="button" onClick={closePanels} title={t('panels.close')} aria-label={t('panels.close')} className={ICON_BUTTON}>
+      <button type="button" onClick={() => { closePanels(); focusPanelsButton(); }} title={t('panels.close')} aria-label={t('panels.close')} className={ICON_BUTTON}>
         <XMarkIcon width={16} height={16} aria-hidden="true" />
       </button>
     </div>
@@ -138,6 +135,9 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, projec
       role="separator"
       aria-orientation="vertical"
       aria-label={t('panels.resizeSide')}
+      aria-valuenow={width}
+      aria-valuemin={SIDE_MIN_PX}
+      aria-valuemax={SIDE_MAX_PX}
       tabIndex={0}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

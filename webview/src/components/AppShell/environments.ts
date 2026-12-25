@@ -1,8 +1,9 @@
 import { displayNameOf, type Project, type ProjectMeta } from '@/hooks/useProjectsList';
-import { Route, routeToPath, withWorkingDir } from '@/router/routes';
-import { isSameWorkingDir, workingDirName } from '@/shared';
+import { Route, routeToPath, sessionToPath, withRootDir, withWorkingDir, withWorkspace } from '@/router/routes';
+import { isInsideWorkingDir, isSameWorkingDir, workingDirName } from '@/shared';
 import { workspaceHref } from '@/workspaces/links';
 import type { Workspace } from '@/workspaces/types';
+import { foldText } from '@/utils/textSearch';
 
 /**
  * What the rail lists: a place to work, with a name the user can change and one or
@@ -117,6 +118,29 @@ export function environmentHref(environment: Environment): string {
     : withWorkingDir(routeToPath(Route.NEW_SESSION), environment.mainProject);
 }
 
+/** Where a chat of [environment] opens: in the folder it lives in, with the environment's list beside it. */
+export function environmentChatHref(environment: Environment, sessionId: string, dir: string): string {
+  const path = withWorkspace(withWorkingDir(sessionToPath(sessionId), dir), environment.workspace?.id ?? null);
+  return withRootDir(path, environment.mainProject, dir);
+}
+
+/**
+ * The environment a chat is listed under: the workspace it belongs to, else the one holding its
+ * folder (or, with [includeNested], a folder above it).
+ */
+export function environmentOfChat(
+  environments: readonly Environment[],
+  chat: { workingDir: string; workspaceId?: string },
+  includeNested: boolean,
+): Environment | undefined {
+  return (chat.workspaceId ? environments.find((environment) => environment.workspace?.id === chat.workspaceId) : undefined)
+    ?? environments.find((environment) => isSameWorkingDir(environment.mainProject, chat.workingDir)
+      && (environment.workspace === null || environment.workspace.includesProjectChats === true))
+    ?? (includeNested
+      ? environments.find((environment) => environment.workspace === null && isInsideWorkingDir(chat.workingDir, environment.mainProject))
+      : undefined);
+}
+
 /**
  * Words that tell apart environments drawn with the same name: the folders above each
  * one's main folder, as few as differ ("work" for D:\work\app beside D:\old\app).
@@ -146,12 +170,27 @@ export function environmentNameHints(environments: readonly Environment[]): Map<
   return hints;
 }
 
-/** Whether [environment] answers to [query], by its name or any of its folders. */
+const foldPath = (path: string) => foldText(path).replace(/\\/g, '/');
+
+/**
+ * Whether [query] names [environment] itself, so its list shows every chat: by the name it has on
+ * the rail, the name of one of its folders, or a path that leads to one. A word of the path that
+ * every project lies under names none of them.
+ */
+export function environmentIsNamed(environment: Environment, query: string): boolean {
+  const needle = foldPath(query.trim());
+  if (!needle) return false;
+  return foldText(environment.name).includes(needle)
+    || [environment.mainProject, ...environment.linkedProjects]
+      .some((folder) => foldPath(needle.includes('/') ? folder : workingDirName(folder)).includes(needle));
+}
+
+/** Whether [environment] stays on the rail under [query]: by its name or any part of its folders. */
 export function environmentMatches(environment: Environment, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+  const needle = foldText(query.trim());
   if (!needle) return true;
   return [environment.name, environment.mainProject, ...environment.linkedProjects]
-    .some((value) => value.toLowerCase().includes(needle));
+    .some((value) => foldText(value).includes(needle));
 }
 
 const EXPANDED_STORAGE_KEY = 'aibridge:shell:rail-expanded';

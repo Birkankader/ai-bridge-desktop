@@ -34,17 +34,20 @@ const hoisted = vi.hoisted(() => ({
   updateSetting: vi.fn(),
   resetToNewSession: vi.fn(),
   toastError: vi.fn(),
+  toast: vi.fn(),
   hasMore: false,
+  sessionsOfLastPlace: false,
   loadMore: vi.fn(),
   loadAll: vi.fn(),
 }));
 
 vi.mock('@/contexts/SessionContext', () => ({
+  useSessionContextOrNull: () => ({ currentSessionId: 's1' }),
   useSessionContext: () => ({
     sessions: hoisted.sessions,
     currentSessionId: 's1', isLoading: false, sessionsServiceError: null,
     switchSession: vi.fn(), resetToNewSession: hoisted.resetToNewSession, renameSession: vi.fn(), deleteSession: vi.fn(),
-    loadMoreSessions: hoisted.loadMore, loadAllSessions: hoisted.loadAll, hasMoreSessions: hoisted.hasMore,
+    loadMoreSessions: hoisted.loadMore, loadAllSessions: hoisted.loadAll, hasMoreSessions: hoisted.hasMore, sessionsOfLastPlace: hoisted.sessionsOfLastPlace,
   }),
 }));
 vi.mock('@/contexts/BridgeContext', () => {
@@ -74,9 +77,10 @@ vi.mock('@/adapters', () => ({ getAdapter: () => ({ openSession: hoisted.openSes
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
   useConfirmDialog: () => ({ confirmDialog: null, confirm: hoisted.confirm }),
 }));
-vi.mock('react-hot-toast', () => ({ default: { error: hoisted.toastError } }));
+vi.mock('react-hot-toast', () => ({ default: Object.assign(hoisted.toast, { error: hoisted.toastError, dismiss: vi.fn() }) }));
 
 import { resolvePanelId } from '@/api/bridge/resolvePanelId';
+import { getPendingMessageTarget } from '@/pages/ChatPage/performance/messageNavigation';
 import { SessionRail } from '../SessionRail';
 
 const ws = (over: Partial<Workspace> = {}): Workspace => ({
@@ -160,6 +164,7 @@ beforeEach(() => {
   hoisted.settings = {};
   hoisted.mode = {};
   hoisted.hasMore = false;
+  hoisted.sessionsOfLastPlace = false;
   hoisted.index.mockResolvedValue({ sessions: [], hasMore: false, nextOffset: 0 });
   answerSend({});
   hoisted.confirm.mockResolvedValue(true);
@@ -264,6 +269,24 @@ describe('the list of environments', () => {
     expect(headings()).toHaveLength(15);
   });
 
+  it('counts only what the button would show: one listed place in Chat needs none', () => {
+    provide([]);
+    hoisted.dir = { workingDirectory: '/home/me/chats', rootDir: '/home/me/chats' };
+    hoisted.mode = { chatWithoutFolder: true, chatDir: '/home/me/chats' };
+    renderRail();
+    expect(headings()).toEqual(['chats']);
+    expect(screen.queryByRole('button', { name: /^Show all/ })).not.toBeInTheDocument();
+  });
+
+  it('says how to start when the only place the core knows is the one of the chats without a project', () => {
+    provide([]);
+    hoisted.dir = { workingDirectory: null, rootDir: null };
+    hoisted.mode = { chatWithoutFolder: false, chatDir: '/home/me/chats' };
+    renderRail(shellWith({ projects: [{ name: 'chats', path: '/home/me/chats', sessionCount: 1, lastModified: '', createdAt: '' }] }));
+    expect(screen.getByText('Open a folder to start working in it.')).toBeInTheDocument();
+    expect(headings()).toEqual([]);
+  });
+
   it('remembers what the user left open, and closes with the arrow key', async () => {
     provide([]);
     renderRail();
@@ -300,6 +323,17 @@ describe('chats of another environment', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Shared header/ }));
     expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { limit: 20 }, 'w5');
     expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x2?workingDir=${SITE}&workspace=w5`);
+  });
+
+  it('does not say it has none when its chats could not be loaded', async () => {
+    provide([]);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    hoisted.index.mockRejectedValue(new Error('no answer'));
+    renderRail();
+    fireEvent.click(heading('site'));
+    expect(await screen.findByText('The chats could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
+    logged.mockRestore();
   });
 
   it('says when it has none, and opens a chat of its own in a window of its own', async () => {
@@ -631,6 +665,35 @@ describe('archived chats', () => {
     expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 's1', archived: true });
   });
 
+  it('say so when they are archived, with a way back, and only when the core kept it', async () => {
+    provide([]);
+    renderRail();
+    const archive = () => fireEvent.click(within(openMenu('Update the site card')).getByRole('menuitem', { name: 'Archive' }));
+    archive();
+    await waitFor(() => expect(hoisted.toast).toHaveBeenCalledTimes(1));
+    const message = render(hoisted.toast.mock.calls[0][0]({ id: 't1' }));
+    expect(message.container).toHaveTextContent('Archived');
+    fireEvent.click(message.getByRole('button', { name: 'Undo' }));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 's1', archived: false });
+    message.unmount();
+
+    hoisted.toast.mockClear();
+    answerSend({ [MessageType.SET_SESSION_ARCHIVED]: { status: 'error' } });
+    archive();
+    await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledTimes(1));
+    expect(hoisted.toast).not.toHaveBeenCalled();
+  });
+
+  it('are one press from the sort and filter button, for the environment this window is in', async () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Sort and filter chats' }));
+    const menu = screen.getByRole('menu', { name: 'Sort and filter chats' });
+    expect(menu.lastElementChild).toHaveTextContent('Archived chats…');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Archived chats…' }));
+    expect(await screen.findByRole('dialog', { name: 'Archived chats in ai-bridge' })).toBeInTheDocument();
+  });
+
   it('are archived from the row menu without dropping the keyboard to the page', async () => {
     provide([]);
     hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Old idea'), chat('s3', 'Another idea')];
@@ -639,6 +702,17 @@ describe('archived chats', () => {
     pushMarks({ archivedSessions: { s2: archivedAt } });
     await waitFor(() => expect(rowIds()).toEqual(['s1', 's3']));
     await waitFor(() => expect(document.activeElement?.getAttribute('data-rail-session')).toBe('s3'));
+  });
+
+  it('leave the keyboard on their environment when no other chat is listed there', async () => {
+    provide([]);
+    hoisted.sessions = [chat('s2', 'Old idea')];
+    renderRail();
+    fireEvent.click(within(openMenu('Old idea')).getByRole('menuitem', { name: 'Archive' }));
+    pushMarks({ archivedSessions: { s2: archivedAt } });
+    await waitFor(() => expect(rowIds()).toEqual([]));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-rail-environment'));
+    expect(document.activeElement).toHaveTextContent('ai-bridge');
   });
 
   it('are listed per environment in a dialog, which unarchives and opens', async () => {
@@ -676,6 +750,17 @@ describe('archived chats', () => {
     expect(await screen.findByText('No archived chats here.')).toBeInTheDocument();
   });
 
+  it('are not called missing when they could not be loaded', async () => {
+    provide([]);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    hoisted.index.mockRejectedValue(new Error('no answer'));
+    renderRail();
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    expect(await screen.findByText('The archived chats could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('No archived chats here.')).not.toBeInTheDocument();
+    logged.mockRestore();
+  });
+
   it('can be deleted from the dialog after asking', async () => {
     provide([]);
     hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Newest archive', SITE)], hasMore: false, nextOffset: 1 });
@@ -683,7 +768,7 @@ describe('archived chats', () => {
     pushMarks({ archivedSessions: { x1: archivedAt } });
     fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete session' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete chat' }));
     await waitFor(() => expect(hoisted.destroy).toHaveBeenCalledWith('x1', SITE));
     expect(hoisted.confirm).toHaveBeenCalled();
     // A chat that is not open here leaves this window where it is.
@@ -698,7 +783,7 @@ describe('archived chats', () => {
     pushMarks({ archivedSessions: { s1: archivedAt } });
     fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete session' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete chat' }));
     await waitFor(() => expect(hoisted.destroy).toHaveBeenCalledWith('s1', SITE));
     await waitFor(() => expect(hoisted.resetToNewSession).toHaveBeenCalledTimes(1));
   });
@@ -762,6 +847,20 @@ describe('sorting and filtering the rail', () => {
     expect(rowIds()).toEqual(['s1', 's3']);
   });
 
+  it('asks for the whole list when it shows the chats of some agents, so none of them waits behind Show more', async () => {
+    provide([]);
+    hoisted.hasMore = true;
+    hoisted.sessions = [Object.assign(chat('s1', 'Built-in chat'), { harness: 'native' })];
+    hoisted.index.mockResolvedValue({ sessions: [Object.assign(chat('x1', 'Zebra', SITE), { harness: 'native' })], hasMore: true, nextOffset: 1 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    await screen.findByRole('button', { name: /^Zebra/ });
+    expect(hoisted.loadAll).not.toHaveBeenCalled();
+    chooseView('Other agents');
+    expect(hoisted.loadAll).toHaveBeenCalled();
+    await waitFor(() => expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { offset: 1 }, null));
+  });
+
   it('applies to the chats of other environments and asks them for everything', async () => {
     provide([]);
     hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Zebra', SITE), chat('x2', 'Apple', SITE)], hasMore: true, nextOffset: 2 });
@@ -799,11 +898,14 @@ describe('the rest of the menu', () => {
     expect(writeText).toHaveBeenCalledWith(`${AI}\n${SITE}`);
   });
 
-  it('opens on right click too', () => {
+  it('opens on right click too, and gives the focus back to its row', () => {
     provide([]);
     renderRail();
+    heading('site').focus();
     fireEvent.contextMenu(heading('site'));
     expect(screen.getByRole('menu', { name: 'site' })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(heading('site')).toHaveFocus();
   });
 });
 
@@ -852,12 +954,254 @@ describe('search', () => {
     expect(screen.getByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Footer/ })).not.toBeInTheDocument();
   });
+
+  it('lists all the chats of a project that was found itself', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Landing page', SITE), chat('x2', 'Footer', SITE)], hasMore: false, nextOffset: 2 });
+    renderRail();
+    search('site');
+    fireEvent.click(heading('site'));
+    expect(await screen.findByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Footer/ })).toBeInTheDocument();
+  });
+
+  describe('of every project', () => {
+    const field = () => screen.getByRole('searchbox');
+    const searchAll = () => screen.queryByRole('button', { name: 'Search all projects' });
+    const groups = () => Array.from(document.querySelectorAll('[data-rail-matches-in]')).map((element) => element.getAttribute('aria-label'));
+    const rowIds = () => Array.from(document.querySelectorAll('[data-rail-session],[data-rail-match]'))
+      .map((element) => element.getAttribute('data-rail-session') ?? element.getAttribute('data-rail-match'));
+    const said = (sessionId: string, workingDir: string, title: string, snippet: string) => ({
+      workingDir, sessionId, messageUuid: `m-${sessionId}`, sourceMessageUuid: `m-${sessionId}`, title, role: 'user', snippet,
+    });
+    const found = (results: unknown[], nextCursor: string | null = null) => ({
+      results, nextCursor, scannedFiles: 1, totalFiles: 1, skippedEntries: 0, scopeTruncated: false,
+    });
+    /** What the core lists per folder. */
+    const chatsOf = (byDir: Record<string, SessionMetaDto[]>) => hoisted.index.mockImplementation(
+      (dir: string) => Promise.resolve({ sessions: byDir[dir] ?? [], hasMore: false, nextOffset: 0 }),
+    );
+
+    it('is offered under a search that found nothing here, which says where it looked', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      renderRail();
+      expect(searchAll()).not.toBeInTheDocument();
+      search('landing');
+      expect(await screen.findByText('No chats match in ai-bridge.')).toBeInTheDocument();
+      expect(searchAll()).toBeInTheDocument();
+    });
+
+    it('finds the chats of closed projects by title, each under its project, and leaves out the projects without one', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      // The match is not on the first page of its project.
+      hoisted.index.mockImplementation((dir: string, _nested: boolean, range: { offset?: number }) => Promise.resolve(
+        dir !== SITE
+          ? { sessions: [chat('p1', 'Queue', POSTKIT)], hasMore: false, nextOffset: 1 }
+          : range.offset
+            ? { sessions: [chat('x1', 'Landing page', SITE)], hasMore: false, nextOffset: 2 }
+            : { sessions: [chat('x2', 'Footer', SITE)], hasMore: true, nextOffset: 1 },
+      ));
+      renderRail();
+      search('landing');
+      fireEvent.click(searchAll()!);
+      expect(field()).toHaveFocus();
+      expect(await screen.findByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText('Searching…')).not.toBeInTheDocument());
+      expect(groups()).toEqual(['site']);
+      expect(rowIds()).toEqual(['x1']);
+      expect(searchAll()).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Landing page/ }));
+      expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x1?workingDir=${SITE}`);
+    });
+
+    it('finds a project by its name, but none by a word of the path all of them lie under', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      chatsOf({ [SITE]: [chat('x1', 'Landing page', SITE)], [POSTKIT]: [chat('x2', 'Weekly plan', POSTKIT)] });
+      renderRail();
+      search('SİTE');
+      fireEvent.click(searchAll()!);
+      expect(await screen.findByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Weekly plan/ })).not.toBeInTheDocument();
+
+      search(SITE.split('/').filter(Boolean)[0]);
+      expect(await screen.findByText('No chats match in any project.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Landing page/ })).not.toBeInTheDocument();
+    });
+
+    it('finds the project of this window by its name too', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Fix the build')];
+      renderRail();
+      search('AI-Bridge');
+      fireEvent.click(searchAll()!);
+      await waitFor(() => expect(rowIds()).toEqual(['s1', 's2']));
+      expect(groups()).toEqual(['ai-bridge']);
+      expect(screen.queryByText('No chats match in any project.')).not.toBeInTheDocument();
+    });
+
+    it('lists the pinned chats of a project found by its name as well, as the search beside it does', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      chatsOf({ [SITE]: [chat('x1', 'Landing page', SITE), chat('x2', 'Footer', SITE)] });
+      hoisted.sessions = [chat('s1', 'Update the card')];
+      renderRail();
+      act(() => {
+        hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload: {
+          pinnedSessions: ['x1', 's1'],
+          pinnedSessionPlaces: { x1: { workingDir: SITE, title: 'Landing page' }, s1: { workingDir: AI, title: 'Update the card' } },
+        } }));
+      });
+      const pinnedIds = () => Array.from(document.querySelectorAll('[data-rail-pinned-group] [data-rail-session]')).map((element) => element.getAttribute('data-rail-session'));
+      search('site');
+      fireEvent.click(heading('site'));
+      await waitFor(() => expect(rowIds()).toEqual(['x1', 'x2']));
+      expect(pinnedIds()).toEqual(['x1']);
+      // A word of the path that every project lies under is no name of one.
+      search(SITE.split('/').filter(Boolean)[0]);
+      await waitFor(() => expect(rowIds()).toEqual([]));
+      search('site');
+      await waitFor(() => expect(rowIds()).toEqual(['x1', 'x2']));
+
+      fireEvent.click(searchAll()!);
+      await waitFor(() => expect(rowIds()).toEqual(['x1', 'x2']));
+      expect(pinnedIds()).toEqual(['x1']);
+      // The plain search of the window's own project looks at its chats, not at its name.
+      search('ai-bridge');
+      await waitFor(() => expect(pinnedIds()).toEqual(['s1']));
+      fireEvent.keyDown(field(), { key: 'Escape' });
+      search('ai-bridge');
+      expect(pinnedIds()).toEqual([]);
+    });
+
+    it('gives the keyboard back to the field when the only match of a project is deleted', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      chatsOf({ [SITE]: [chat('x1', 'Landing page', SITE)], [POSTKIT]: [chat('x2', 'Landing plan', POSTKIT)] });
+      renderRail();
+      search('landing');
+      fireEvent.click(searchAll()!);
+      await waitFor(() => expect(rowIds()).toEqual(['x1', 'x2']));
+      const button = screen.getByRole('button', { name: 'More actions: Landing page' });
+      button.focus();
+      chatsOf({ [SITE]: [], [POSTKIT]: [chat('x2', 'Landing plan', POSTKIT)] });
+      fireEvent.click(within(openMenu('Landing page')).getByRole('menuitem', { name: 'Delete chat' }));
+      await waitFor(() => expect(rowIds()).toEqual(['x2']));
+      await waitFor(() => expect(field()).toHaveFocus());
+    });
+
+    it('finds the words inside the chats of every project, names the project and opens the chat in its own folder', async () => {
+      provide([ws({ id: 'w5', name: 'Site and postkit', mainProject: SITE, linkedProjects: [POSTKIT] })], null, 'ready', { x9: 'w5' });
+      answerSend({
+        [MessageType.SEARCH_CONVERSATIONS]: found([
+          said('x9', SITE, 'Shared header', 'the landing block'),
+          said('g1', '/home/me/gone', 'Old site', 'landing again'),
+        ]),
+      });
+      renderRail();
+      search('landing');
+      fireEvent.click(searchAll()!);
+      const match = await screen.findByRole('button', { name: /Shared header.*Site and postkit.*the landing block/ });
+      expect(hoisted.send).toHaveBeenCalledWith(
+        MessageType.SEARCH_CONVERSATIONS,
+        expect.objectContaining({ query: 'landing', workingDir: AI, allProjects: true }),
+      );
+      // A folder that is on no list goes by its own name.
+      expect(screen.getByRole('button', { name: /Old site.*gone.*landing again/ })).toBeInTheDocument();
+      fireEvent.click(match);
+      expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x9?workingDir=${SITE}&workspace=w5`);
+      expect(getPendingMessageTarget()).toEqual({ sessionId: 'x9', messageUuid: 'm-x9' });
+    });
+
+    it('does not say that a chat is in this environment when it is in another one with the same folder', async () => {
+      const both = ws();
+      provide([both], both, 'ready', { c2: 'w1' });
+      hoisted.sessions = [];
+      answerSend({
+        [MessageType.SEARCH_CONVERSATIONS]: found([
+          said('c1', AI, 'Of the folder', 'the landing page'),
+          said('c2', AI, 'Of both folders', 'landing again'),
+        ]),
+      });
+      renderRail();
+      search('landing');
+      expect(await screen.findByRole('button', { name: /Of both folders/ })).toBeInTheDocument();
+      expect(rowIds()).toEqual(['c2']);
+      fireEvent.click(searchAll()!);
+      expect(await screen.findByRole('button', { name: /Of the folder.*ai-bridge/ })).toBeInTheDocument();
+      expect(rowIds()).toEqual(['c1', 'c2']);
+    });
+
+    it('says when no project has it, and only then', async () => {
+      provide([]);
+      let answer: (value: unknown) => void = () => {};
+      hoisted.send.mockImplementation((type: MessageType, payload: { allProjects?: boolean }) => (
+        type === MessageType.SEARCH_CONVERSATIONS && payload.allProjects
+          ? new Promise((resolve) => { answer = resolve; })
+          : Promise.resolve(type === MessageType.SEARCH_CONVERSATIONS ? found([]) : {})
+      ));
+      renderRail();
+      search('nowhere');
+      fireEvent.click(searchAll()!);
+      await waitFor(() => expect(hoisted.send).toHaveBeenCalledWith(MessageType.SEARCH_CONVERSATIONS, expect.objectContaining({ allProjects: true })));
+      expect(screen.getByText('Searching…')).toBeInTheDocument();
+      expect(screen.queryByText('No chats match in any project.')).not.toBeInTheDocument();
+      await act(async () => { answer(found([])); });
+      expect(await screen.findByText('No chats match in any project.')).toBeInTheDocument();
+    });
+
+    it('is the last row the arrow keys reach', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([said('c1', AI, 'Of the folder', 'the landing page')]) });
+      renderRail();
+      search('landing');
+      const match = await screen.findByRole('button', { name: /Of the folder/ });
+      act(() => match.focus());
+      fireEvent.keyDown(match, { key: 'ArrowDown' });
+      expect(searchAll()).toHaveFocus();
+      fireEvent.keyDown(searchAll()!, { key: 'ArrowUp' });
+      expect(match).toHaveFocus();
+    });
+
+    it('is a search like the other: Enter widens it when nothing is found, and emptying the field narrows it again', async () => {
+      provide([]);
+      answerSend({ [MessageType.SEARCH_CONVERSATIONS]: found([]) });
+      chatsOf({ [SITE]: [chat('x1', 'Landing page', SITE)] });
+      renderRail();
+      search('landing');
+      fireEvent.keyDown(field(), { key: 'Enter' });
+      await screen.findByRole('button', { name: /^Landing page/ });
+      // Down goes into the rows, and the one stop of the Tab key is the first of them.
+      expect(sessionRow('x1')).toHaveAttribute('tabindex', '0');
+      fireEvent.keyDown(field(), { key: 'ArrowDown' });
+      expect(sessionRow('x1')).toHaveFocus();
+
+      fireEvent.keyDown(field(), { key: 'Escape' });
+      expect(headings()).toEqual(['ai-bridge', 'site', 'postkit']);
+      search('landing');
+      expect(groups()).toEqual([]);
+      expect(searchAll()).toBeInTheDocument();
+    });
+  });
+});
+
+describe('the pages under New chat', () => {
+  it('open the area of agents, skills and teams on its agents', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Subagents & skills' }));
+    expect(screen.getByTestId('place')).toHaveTextContent(/^\/agents/);
+  });
 });
 
 describe('Chat and Code', () => {
   const CHATS = '/home/me/AI Bridge Chats';
   const chatsProject = { name: 'AI Bridge Chats', path: CHATS, sessionCount: 1, lastModified: '2026-10-28T10:00:00Z', createdAt: '' };
-  const pinnedTitles = () => Array.from(document.querySelectorAll('[data-rail-pinned-chat]')).map((element) => element.getAttribute('data-rail-pinned-chat'));
+  const pinnedTitles = () => Array.from(document.querySelectorAll('[data-rail-pinned-group] [data-rail-session]')).map((element) => element.getAttribute('data-rail-session'));
   const pushMarks = (payload: unknown) => act(() => {
     hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload }));
   });
@@ -926,5 +1270,135 @@ describe('Chat and Code', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Code' }));
     expect(place()).toBe(`/sessions/new?workingDir=${AI}`);
+  });
+});
+
+describe('the pinned chats and the keyboard', () => {
+  const pins = {
+    pinnedSessions: ['s1', 'p1'],
+    pinnedSessionPlaces: {
+      s1: { workingDir: AI, title: 'Update the site card' },
+      p1: { workingDir: SITE, title: 'Landing page' },
+    },
+  };
+  const pin = (payload: unknown) => act(() => {
+    hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload }));
+  });
+  const field = () => screen.getByRole('searchbox');
+  const place = () => screen.getByTestId('place').textContent;
+  beforeEach(() => {
+    hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Fix the build')];
+    provide([]);
+    renderRail();
+    pin(pins);
+  });
+
+  it('are walked first by the arrows, and the open one is the way into the list for Tab', () => {
+    expect(sessionRow('s1').closest('[data-rail-pinned-group]')).not.toBeNull();
+    expect(sessionRow('s1')).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(field(), { key: 'ArrowDown' });
+    expect(sessionRow('s1')).toHaveFocus();
+    fireEvent.keyDown(sessionRow('s1'), { key: 'ArrowDown' });
+    expect(sessionRow('p1')).toHaveFocus();
+    fireEvent.keyDown(sessionRow('p1'), { key: 'ArrowDown' });
+    expect(heading('ai-bridge')).toHaveFocus();
+  });
+
+  it('are opened by Enter in the search when their title is the one it finds', () => {
+    fireEvent.change(field(), { target: { value: 'landing' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(place()).toBe(`/sessions/p1?workingDir=${SITE}`);
+  });
+
+  it('are on the way of the previous and next chat keys', () => {
+    fireEvent.keyDown(window, { key: 'PageDown', ctrlKey: true });
+    expect(place()).toBe(`/sessions/p1?workingDir=${SITE}`);
+  });
+
+  it('leave their environment with a word on where its chats are, only while it is open', () => {
+    pin({ ...pins, pinnedSessions: ['s1', 's2'], pinnedSessionPlaces: { ...pins.pinnedSessionPlaces, s2: { workingDir: AI, title: 'Fix the build' } } });
+    expect(screen.getByText('All its chats are above, under Pinned.')).toBeInTheDocument();
+    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
+    fireEvent.click(heading('ai-bridge'));
+    expect(screen.queryByText('All its chats are above, under Pinned.')).not.toBeInTheDocument();
+  });
+
+  it('leave their environment with a word on the others too when those are archived', async () => {
+    hoisted.index.mockResolvedValue({ sessions: [chat('p1', 'Landing page'), chat('p2', 'Old page')], hasMore: false, nextOffset: 0 });
+    pin({ ...pins, archivedSessions: { p2: '2026-12-01T10:00:00Z' } });
+    fireEvent.click(heading('site'));
+    expect(await screen.findByText('The pinned chats are above, the others are archived.')).toBeInTheDocument();
+    expect(screen.queryByText('All its chats are above, under Pinned.')).not.toBeInTheDocument();
+  });
+});
+
+describe('a window that has just moved', () => {
+  it('does not give the pinned chats of the place it left the place it is in now', async () => {
+    const told = () => hoisted.send.mock.calls.filter((call) => call[0] === MessageType.SET_SESSION_PINNED).map((call) => call[1]);
+    const payload = { pinnedSessions: ['s1'], pinnedSessionPlaces: { s1: { workingDir: SITE, title: 'Update the site card' } } };
+    const renderPinned = () => {
+      renderRail();
+      act(() => { hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload })); });
+      expect(screen.getByRole('region', { name: 'Pinned' })).toBeInTheDocument();
+    };
+    hoisted.sessionsOfLastPlace = true;
+    provide([]);
+    renderPinned();
+    expect(told()).toEqual([]);
+    cleanup();
+
+    // The same rows once the list is this place's: the chat is here, and the core learns it.
+    hoisted.sessionsOfLastPlace = false;
+    renderPinned();
+    await waitFor(() => expect(told()).toEqual([{ sessionId: 's1', pinned: true, place: { workingDir: AI, title: 'Update the site card' } }]));
+  });
+});
+
+describe('what the rail does not show', () => {
+  const saved = (id: string, title: string, harness: string) => Object.assign(chat(id, title), { harness });
+
+  it('says that a filter hides chats, over the environments and in a list it empties, and shows them all again', async () => {
+    localStorage.setItem('aibridge:shell:rail-view', JSON.stringify({ sort: 'activity', agent: 'other' }));
+    hoisted.index.mockResolvedValue({ sessions: [saved('n1', 'Landing page', 'native')], hasMore: false, nextOffset: 0 });
+    provide([]);
+    renderRail();
+    fireEvent.click(heading('site'));
+    expect(await screen.findByText('No chats with this filter.')).toBeInTheDocument();
+    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
+    expect(screen.getByText("Only other agents' chats")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(sessionRow('n1')).toBeInTheDocument();
+    expect(screen.queryByText("Only other agents' chats")).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sort and filter chats' })).toHaveFocus();
+  });
+
+  it('says that the chats of a place are archived, and that there are none only when there are none', async () => {
+    hoisted.index.mockResolvedValue({ sessions: [chat('n1', 'Landing page')], hasMore: false, nextOffset: 0 });
+    provide([]);
+    renderRail();
+    act(() => {
+      hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload: { archivedSessions: { n1: '2026-12-01T10:00:00Z' } } }));
+    });
+    fireEvent.click(heading('site'));
+    expect(await screen.findByText('All its chats are archived.')).toBeInTheDocument();
+    hoisted.index.mockResolvedValue({ sessions: [], hasMore: false, nextOffset: 0 });
+    fireEvent.click(heading('postkit'));
+    expect(await screen.findByText('No chats yet')).toBeInTheDocument();
+  });
+
+  it('closes a menu with a second press on the button that opened it', () => {
+    provide([]);
+    renderRail();
+    for (const name of ['Add an environment', 'Sort and filter chats', 'More actions: site']) {
+      const button = screen.getByRole('button', { name });
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    }
   });
 });

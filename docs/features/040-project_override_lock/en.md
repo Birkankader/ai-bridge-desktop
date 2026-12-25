@@ -24,8 +24,8 @@ A setting the project has already decided appears like this on the global tab.
 
 ## Also fixed
 
-Picking `Not set (use global setting)` on the project tab did not bring the
-global value back. That is fixed too.
+Picking `Not set (use global setting)` (today **Same as all projects**) on the
+project tab did not bring the global value back. That is fixed too.
 
 ## Notes
 

@@ -32,7 +32,7 @@ describe('the first run screen', () => {
     render(<ProjectSelectorPage />);
     expect(screen.getByRole('heading', { name: 'AI Bridge' })).toBeInTheDocument();
     expect(screen.getByText('firstRun.lead')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'firstRun.openFolder' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'shell:rail.openFolder' })).toBeInTheDocument();
     // Asked the host whether the built-in agent is connected.
     expect(send).toHaveBeenCalledWith(MessageType.GET_NATIVE_PROVIDER, {});
     expect(await screen.findByRole('button', { name: 'firstRun.connect.action' })).toBeInTheDocument();

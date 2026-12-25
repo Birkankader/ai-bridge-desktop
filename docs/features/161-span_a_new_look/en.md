@@ -23,7 +23,7 @@ what is working.
 - **Replies.** Tables are rounded cards with a header band, in the reading face instead of the code face.
   Code blocks have rounder corners and a header strip. Your own messages have a soft wash and a tucked
   corner. A quote has a bar of the gradient.
-- **Cards and fields everywhere.** The cards of teams, agents, skills, tasks and board issues lift under the
+- **Cards and fields everywhere.** The cards of teams, subagents, skills, tasks and Jira issues lift under the
   pointer. Settings sections are raised cards. A field glows in the accent when it has the keyboard, a
   switch that is on carries the gradient, and a filled accent button is the same everywhere.
 - **What opens.** Dialogs, menus and the command palette arrive with a short rise instead of appearing, and
@@ -44,13 +44,13 @@ what is working.
   moves by itself.
 - With **reduced motion** turned on in the operating system, every animation and transition is off and the
   running composer shows a still gradient edge.
-- **Low resource mode** (Settings) keeps the look and drops what repaints every frame: the travelling arc,
+- **Low resource mode** (Settings › Appearance) keeps the look and drops what repaints every frame: the travelling arc,
   the blur behind dialogs and the palette, and the glow of the welcome screen.
 - On a window shorter than 700px the welcome screen leaves the picture out and keeps the words.
 
 ## Also fixed
 
-- The primary button of the Teams, Agents and Skills pages (**New agent**, **Customize**, **Save**) drew the
+- The primary button of the Teams, Subagents and Skills tabs (**New subagent**, **Customize**, **Save**) drew the
   normal text colour on the accent, which was hard to read in both themes. It now uses the accent's own
   text colour.
 

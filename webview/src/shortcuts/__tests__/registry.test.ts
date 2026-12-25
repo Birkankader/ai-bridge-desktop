@@ -145,6 +145,10 @@ describe('reading a pressed key and writing a binding', () => {
     expect(comboLabel('Mod++')).toBe('Ctrl++');
   });
 
+  it('writes an arrow key as its arrow', () => {
+    expect(comboLabel('Alt+ArrowDown')).toBe('Alt+↓');
+  });
+
   it('gives assistive technology both keys Mod stands for', () => {
     expect(shortcutAria('search-chats')).toBe('Control+Shift+K Meta+Shift+K');
   });

@@ -1572,10 +1572,10 @@ async fn native_delegation_capture_failure_stops_parent_synthesis_and_siblings()
             assert_eq!(
             native
                 .checkpoints
-                .reserve_delete("capture-restore-probe", &[intent.tree()])
+                .reserve_apply("capture-restore-probe", &[intent.tree()])
                 .err()
                 .as_deref(),
-            Some("A native turn or file restore is running in this conversation or overlapping workspace.")
+            Some("A turn or a file restore is running in this chat or in another chat on the same folder.")
         );
             hook_checked.store(true, Ordering::SeqCst);
             let baseline = intent.tree().parent().unwrap().join("baseline.json");

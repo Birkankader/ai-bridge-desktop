@@ -142,6 +142,34 @@ describe('ScheduledMessagesContext', () => {
     });
   });
 
+  it('opens the panel on arrival at the chat it was asked for, and only that once', () => {
+    ctx.currentSessionId = null;
+    const { result, rerender } = renderHook(() => useScheduledMessages(), { wrapper });
+    act(() => result.current.openPanelIn('sess-b'));
+    expect(result.current.panelOpen).toBe(false);
+    ctx.currentSessionId = 'sess-b';
+    rerender();
+    expect(result.current.panelOpen).toBe(true);
+    // Another chat, and a later way back to the same one, open as any chat does.
+    ctx.currentSessionId = 'sess-a';
+    rerender();
+    expect(result.current.panelOpen).toBe(false);
+    ctx.currentSessionId = 'sess-b';
+    rerender();
+    expect(result.current.panelOpen).toBe(false);
+  });
+
+  it('forgets the chat it was asked for when the window goes to another one', () => {
+    ctx.currentSessionId = null;
+    const { result, rerender } = renderHook(() => useScheduledMessages(), { wrapper });
+    act(() => result.current.openPanelIn('sess-b'));
+    ctx.currentSessionId = 'sess-a';
+    rerender();
+    ctx.currentSessionId = 'sess-b';
+    rerender();
+    expect(result.current.panelOpen).toBe(false);
+  });
+
   it('does not overwrite a live reservation with an older pending GET response', async () => {
     let resolveGet!: (value: { schedules: ScheduledMessage[] }) => void;
     sendMock.mockImplementationOnce(() => new Promise((resolve) => { resolveGet = resolve; }));

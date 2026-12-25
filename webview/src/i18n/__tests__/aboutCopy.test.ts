@@ -5,7 +5,7 @@ import { resources } from './allCatalogs';
  * Copy that was left in English (or worded for something else) in some locales, and that the locale
  * parity test cannot see: it checks that a key exists, not that its text was translated.
  *
- * - The About page's "No telemetry" and "Local help" texts were English in some locales; Turkish is pinned.
+ * - The About page's "No telemetry" text was English in some locales; Turkish is pinned, with the privacy list.
  * - The command palette's "Copy UI log" toast said "Front-end log copied": the command and its answer named
  *   different things.
  */
@@ -30,22 +30,30 @@ function copiedForms(locale: string): Record<string, string> {
   return forms;
 }
 
-describe('About: the independence texts are translated', () => {
-  for (const key of ['noTelemetry', 'help']) {
-    it(`independence.${key} is in the language of every locale, not English`, () => {
-      const english = text('en', 'aibridge', 'independence', key);
-      for (const locale of LOCALES.filter((l) => l !== 'en')) {
-        const translated = text(locale, 'aibridge', 'independence', key);
-        expect(translated, locale).not.toBe(english);
-        expect(translated.length, locale).toBeGreaterThan(40);
-      }
-    });
-  }
+/** The lines of About's privacy list: who gets what. */
+function dataLines(locale: string): Record<string, { label: string; text: string }> {
+  return catalogs[locale].aibridge.independence.data as Record<string, { label: string; text: string }>;
+}
 
-  it('keeps the meaning that matters: the product name stays, and so does the Claude Code name', () => {
+describe('About: the independence texts are translated', () => {
+  it('independence.noTelemetry is in the language of every locale, not English, and names the product', () => {
+    const english = text('en', 'aibridge', 'independence', 'noTelemetry');
     for (const locale of LOCALES) {
-      expect(text(locale, 'aibridge', 'independence', 'noTelemetry'), locale).toContain('AI Bridge');
-      expect(text(locale, 'aibridge', 'independence', 'help'), locale).toMatch(/Claude[- ]Code/);
+      const line = text(locale, 'aibridge', 'independence', 'noTelemetry');
+      expect(line, locale).toContain('AI Bridge');
+      expect(line.length, locale).toBeGreaterThan(40);
+      if (locale !== 'en') expect(line, locale).not.toBe(english);
+    }
+  });
+
+  it('says in every locale, for each line of the privacy list, who gets what', () => {
+    const english = dataLines('en');
+    for (const locale of LOCALES) {
+      expect(Object.keys(dataLines(locale)), locale).toEqual(Object.keys(english));
+      for (const [fact, line] of Object.entries(dataLines(locale))) {
+        expect(line.text.length, `${locale} ${fact}`).toBeGreaterThan(40);
+        if (locale !== 'en') expect(line.text, `${locale} ${fact}`).not.toBe(english[fact].text);
+      }
     }
   });
 });

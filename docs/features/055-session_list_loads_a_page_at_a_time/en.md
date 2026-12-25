@@ -50,7 +50,7 @@ Typing a query fetches everything still unloaded, in one request, and then filte
 
 **The screen no longer states what it does not know.**
 
-While the list is loading it says **"Loading sessions…"** rather than "No sessions yet". Before the list arrives there is no way to tell an empty list from an unfetched one, and it was asserting the first.
+While the list is loading it says **"Loading chats…"** rather than "No chats yet". Before the list arrives there is no way to tell an empty list from an unfetched one, and it was asserting the first.
 
 ## Worth knowing
 

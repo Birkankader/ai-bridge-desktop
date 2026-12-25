@@ -1,6 +1,6 @@
 # Images reach models whose gateway reads them only on Chat Completions
 
-> Related: **Models that can't see images** (`textOnlyModels`, AI Bridge 0.6); `Ai-Bridge-UI-Refactor` branch
+> Related: **Claude Code models that can't see images** (`textOnlyModels`, AI Bridge 0.6); `Ai-Bridge-UI-Refactor` branch
 
 ## What's new
 
@@ -12,8 +12,8 @@ on both, but a message with an image fails on `/v1/messages` (an
 image sent to `/v1/chat/completions` gets a proper answer.
 
 For such a model you can now send images anyway. List it in
-**Settings → Agents & connections → Claude Code models and image support**, by its id,
-and a message with a picture gets an answer about the picture
+**Settings → Agents & models → Claude Code → Advanced → Claude Code images through /v1/chat/completions**,
+by its id, and a message with a picture gets an answer about the picture
 instead of silence. The list starts with the models the build names
 (`AI_BRIDGE_ORG_CHAT_COMPLETIONS_IMAGE_MODELS`), else empty; empty it to turn the feature off.
 
@@ -24,9 +24,9 @@ with an image never gets an answer, in AI Bridge and in the terminal alike.
 If the same model answers about the image in another chat screen on the same
 gateway, this setting is for you.
 
-If the model cannot see images at all, use **Models that can't see images**
-instead: that one sends a text description (OCR text, layout, colors) in place
-of the image.
+If the model cannot see images at all, use **Claude Code models that can't see
+images**, the setting above it, instead: that one sends a text description (OCR
+text, layout, colors) in place of the image.
 
 ## How it works
 

@@ -94,9 +94,6 @@ export interface PanelSection {
   id: PanelSectionId;
   title: string;
   items: PanelItem[];
-  scrollable?: boolean;
-  maxHeight?: number;
-  showDividerAbove: boolean;
   onHeaderClick?: () => void;
 }
 

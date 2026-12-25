@@ -46,8 +46,9 @@ export function PermissionRulesPanel() {
   // The sibling settings rows read the singleton too: this page must render where no provider is
   // installed. Until the bridge is connected there is nothing to list, so nothing is requested.
   const { send, isConnected } = useBridge();
-  const [rules, setRules] = useState<CommandRule[]>([]);
-  const [deny, setDeny] = useState<DenyRule[]>([]);
+  // Null until the core has read them: before that, or with a file it cannot read, "none yet" is not true.
+  const [rules, setRules] = useState<CommandRule[] | null>(null);
+  const [deny, setDeny] = useState<DenyRule[] | null>(null);
   const [denyDraft, setDenyDraft] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -58,9 +59,10 @@ export function PermissionRulesPanel() {
       const response = checked(await send<{ rules: CommandRule[]; deny?: DenyRule[]; notice?: string }>(
         MessageType.GET_NATIVE_PERMISSION_RULES, {},
       ));
-      setRules(Array.isArray(response.rules) ? response.rules : []);
-      setDeny(Array.isArray(response.deny) ? response.deny : []);
-      setNotice(typeof response.notice === 'string' ? response.notice : '');
+      const unusable = typeof response.notice === 'string' ? response.notice : '';
+      setRules(unusable ? null : Array.isArray(response.rules) ? response.rules : []);
+      setDeny(unusable ? null : Array.isArray(response.deny) ? response.deny : []);
+      setNotice(unusable);
       setError('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -104,7 +106,7 @@ export function PermissionRulesPanel() {
     <SettingSection title={t('permissionRules.title')} description={t('permissionRules.description')}>
       {notice && <p role="status" className="pb-2 text-sm text-state-warning-fg">{notice}</p>}
       {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
-      {!isConnected ? null : rules.length === 0
+      {!rules ? null : rules.length === 0
         ? <p className="py-2 text-sm text-text-secondary">{t('permissionRules.empty')}</p>
         : <ul className="m-0 list-none divide-y divide-border-default p-0">
           {rules.map((rule) => (
@@ -122,6 +124,7 @@ export function PermissionRulesPanel() {
               </div>
               <Button variant="line"
                 disabled={busy === rule.id}
+                aria-label={`${t('permissionRules.delete')}: ${rule.prefix}`}
                 onClick={() => { void remove(rule.id); }}
               >
                 {t('permissionRules.delete')}
@@ -129,10 +132,10 @@ export function PermissionRulesPanel() {
             </li>
           ))}
         </ul>}
-      {isConnected && <div className="border-t border-border-default pt-3">
+      {isConnected && <div className="border-t border-border-default pb-4 pt-3">
         <h4 className="m-0 text-sm font-medium text-text-primary">{t('permissionRules.denyTitle')}</h4>
         <p className="m-0 pb-2 text-xs text-text-secondary">{t('permissionRules.denyDescription')}</p>
-        {deny.length === 0
+        {!deny ? null : deny.length === 0
           ? <p className="py-2 text-sm text-text-secondary">{t('permissionRules.denyEmpty')}</p>
           : <ul className="m-0 list-none divide-y divide-border-default p-0">
             {deny.map((rule) => (
@@ -140,6 +143,7 @@ export function PermissionRulesPanel() {
                 <p dir="ltr" className="m-0 min-w-0 flex-1 basis-48 break-all font-mono text-sm text-text-primary">{rule.prefix}</p>
                 <Button variant="line"
                   disabled={busy === rule.id}
+                  aria-label={`${t('permissionRules.delete')}: ${rule.prefix}`}
                   onClick={() => { void remove(rule.id); }}
                 >
                   {t('permissionRules.delete')}

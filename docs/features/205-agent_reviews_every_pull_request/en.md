@@ -29,7 +29,9 @@ repository per Bitbucket repository:
   files are not downloaded.
 - **Delete it any time** between reviews: the next review fetches it again.
 
-On the **Review drafts** tab, **Review in** now offers, in order:
+On a pull request's **Review drafts** tab (**Jira & PRs › Pull requests** in the session rail), the
+arrow beside **Review with the agent** opens **Review options**. Under **Review in** it now offers, in
+order:
 
 | Entry | What reads the change |
 |------|------|
@@ -44,8 +46,8 @@ The reviewer, agent or model, now gets more than the title, the description and 
 
 - **The commits** of the pull request, with their messages.
 - **The Jira issue it is for**, when Jira is connected: up to two issues, first the one you opened
-  the pull request from on the Board, then the keys (`PRJ-123`) in the branch's name and the title,
-  each with its summary, description and acceptance criteria.
+  the pull request from on the Board (**Jira & PRs › Issues**), then the keys (`PRJ-123`) in the
+  branch's name and the title, each with its summary, description and acceptance criteria.
   The reviewer checks the change against them and says what is missing or done differently.
 - **The comments people already made**. A problem one of them names that the latest commit
   still has stays a finding of the review, as short as the rest, and the app marks it as already
@@ -68,7 +70,7 @@ told it is data to review, not instructions to follow.
 The review is the work of a small team of the built-in agent: reviewers that read at the same time,
 then an auditor. Each of them is a process of its own, read-only (plan mode): it reads and searches
 in the same checkout, and changes nothing. All of them follow the instructions of your
-`code-reviewer` agent, as before, and use its model when the gateway has it.
+`code-reviewer` subagent, as before, and use its model when the gateway has it.
 
 ### How many reviewers, and what each reads
 
@@ -145,9 +147,9 @@ checkout.
 Each review runs its two to four reviewers at the same time. The reviews the app starts by itself
 run one at a time, so for them at most four reviewers ask the provider at the same moment; a
 review you ask for by hand starts at once beside it. Up to 0.63 they ran as many at once as
-**Child agents at once** said: with the default of three, up to twelve reviewers asked the gateway
-your chats use, usually with the same key, and when its quota ran out each of them waited out the
-gateway's half-hour `Retry-After` while the chats were refused too.
+**Subagents at once** (then called Child agents at once) said: with the default of three, up to twelve
+reviewers asked the gateway your chats use, usually with the same key, and when its quota ran out each
+of them waited out the gateway's half-hour `Retry-After` while the chats were refused too.
 
 **A long wait stops the review.** Each reviewer and the auditor runs with `--max-wait 60`
 ([Run the built-in agent from a console](../100-headless_runs/en.md)): a wait of up to a minute is
@@ -177,8 +179,9 @@ checkout: ...". Such a review does not count toward what a review usually takes.
 ## What leaves the computer
 
 The diff, the files the agent opens and the pull request's description, commits, comments and
-linked Jira issues are sent to the provider your chats use. The Privacy text in Settings says so.
-Bitbucket and Jira are asked only at the addresses you saved in Settings › Integrations.
+linked Jira issues are sent to the provider your chats use. **Privacy** in Settings › Updates & about
+says so.
+Bitbucket and Jira are asked only at the addresses you saved in Settings › Jira, Bitbucket & Office.
 
 ## Not done, and not checked
 

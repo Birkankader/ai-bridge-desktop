@@ -10,8 +10,8 @@ import { useTranslation } from '@/i18n';
  *
  * It exists in the global scope only (GLOBAL_ONLY_SETTING_KEYS): it is decided at the start, before
  * any project is open. So the row reads the effective value, which a project cannot change, and
- * every save goes to the global file whatever scope the settings were last switched to. It sits on a
- * page without the scope tabs, so there is no project tab to make it read-only on.
+ * every save goes to the global file whatever scope the settings were last switched to. It is
+ * on a page without the scope tabs, so it needs no read-only state.
  */
 export function CheckForUpdatesOnStartRow() {
   const { t } = useTranslation('aibridge');

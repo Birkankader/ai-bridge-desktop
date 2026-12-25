@@ -18,10 +18,21 @@ export interface AppUpdateInfo {
   date?: string;
 }
 
-/** The ACK of CHECK_FOR_UPDATE. */
+/** How a check of the feed ended: the payload of UPDATE_CHECKED. */
+export interface AppUpdateChecked {
+  /** When, in milliseconds since 1970. */
+  checkedAt: number;
+  /** Why the feed could not be read; absent when it answered. */
+  checkError?: string;
+}
+
+/**
+ * The ACK of CHECK_FOR_UPDATE. Asked with `{ cached: true }` an `ok` one also carries how the last
+ * check ended ({@link AppUpdateChecked}), once one was made since the app started.
+ */
 export type CheckForUpdateResult =
-  | ({ status: 'ok'; available: true } & AppUpdateInfo)
-  | { status: 'ok'; available: false; currentVersion: string }
+  | ({ status: 'ok'; available: true } & AppUpdateInfo & Partial<AppUpdateChecked>)
+  | ({ status: 'ok'; available: false; currentVersion: string } & Partial<AppUpdateChecked>)
   /** This build has no update feed. */
   | { status: 'disabled'; reason: 'not-configured' }
   | { status: 'error'; error: string };

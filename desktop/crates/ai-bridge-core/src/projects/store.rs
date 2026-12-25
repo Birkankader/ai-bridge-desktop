@@ -345,17 +345,20 @@ impl<'a> ProjectsStore<'a> {
 
     /// Pin or unpin one chat. False when the file could not be written.
     pub async fn set_session_pinned(&self, session_id: &str, pinned: bool) -> bool {
-        self.set_session_pinned_at(session_id, pinned, None).await
+        self.set_session_pinned_at(session_id, pinned, None, None)
+            .await
     }
 
     /// [`Self::set_session_pinned`], with where the chat is (`{ workingDir, title?, workspace? }`).
     /// A chat that is already pinned takes a new place (its title changed, or an older release
-    /// pinned it without one). Unpinning forgets the place.
+    /// pinned it without one). Unpinning forgets the place. A chat pinned now goes last, or before
+    /// the pinned chat `before`, where an undo puts it back.
     pub async fn set_session_pinned_at(
         &self,
         session_id: &str,
         pinned: bool,
         place: Option<&Value>,
+        before: Option<&str>,
     ) -> bool {
         let place = place.and_then(normalize_pin_place);
         update_json_file(self.file, |mut current| {
@@ -368,7 +371,8 @@ impl<'a> ProjectsStore<'a> {
             let mut changed = was_pinned != pinned;
             if pinned {
                 if !was_pinned {
-                    ids.push(session_id.to_owned());
+                    let at = ids.iter().position(|id| Some(id.as_str()) == before);
+                    ids.insert(at.unwrap_or(ids.len()), session_id.to_owned());
                 }
                 if let Some(place) = place {
                     if places.get(session_id) != Some(&place) {
@@ -707,12 +711,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_chat_pinned_again_goes_back_before_the_one_it_stood_before() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        for id in ["s1", "s2", "s3"] {
+            assert!(store.set_session_pinned(id, true).await);
+        }
+        assert!(store.set_session_pinned("s1", false).await);
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, None, Some("s2"))
+                .await
+        );
+        let order = || async { store.read_session_marks("t").await.pinned_sessions };
+        assert_eq!(order().await, vec!["s1", "s2", "s3"]);
+        // One that is pinned keeps its turn, and after a chat that is gone there is only the end.
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, None, Some("s3"))
+                .await
+        );
+        assert_eq!(order().await, vec!["s1", "s2", "s3"]);
+        assert!(store.set_session_pinned("s1", false).await);
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, None, Some("gone"))
+                .await
+        );
+        assert_eq!(order().await, vec!["s2", "s3", "s1"]);
+    }
+
+    #[tokio::test]
     async fn a_pinned_chat_keeps_where_it_is_until_it_is_unpinned() {
         let (_dir, file) = fixture();
         let store = ProjectsStore::new(&file);
         let place =
             json!({"workingDir":" /p/app ","title":"Fix login","workspace":"ws-1","other":true});
-        assert!(store.set_session_pinned_at("s1", true, Some(&place)).await);
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, Some(&place), None)
+                .await
+        );
         assert!(store.set_session_pinned("s2", true).await);
         let marks = store.read_session_marks("t").await;
         assert_eq!(marks.pinned_sessions, vec!["s1", "s2"]);
@@ -725,13 +764,13 @@ mod tests {
         let renamed = json!({"workingDir":"/p/app","title":"Fix the login page"});
         assert!(
             store
-                .set_session_pinned_at("s1", true, Some(&renamed))
+                .set_session_pinned_at("s1", true, Some(&renamed), None)
                 .await
         );
         let before = std::fs::read(&file).unwrap();
         assert!(
             store
-                .set_session_pinned_at("s1", true, Some(&renamed))
+                .set_session_pinned_at("s1", true, Some(&renamed), None)
                 .await
         );
         assert_eq!(std::fs::read(&file).unwrap(), before);
@@ -742,7 +781,7 @@ mod tests {
         // A place with no folder is no place, and it does not unpin anything.
         assert!(
             store
-                .set_session_pinned_at("s2", true, Some(&json!({"title":"x"})))
+                .set_session_pinned_at("s2", true, Some(&json!({"title":"x"})), None)
                 .await
         );
         assert!(!store

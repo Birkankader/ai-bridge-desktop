@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
-import { MoreMenu } from '../SessionHeader/MoreMenu';
-import { closePanels, isPanelOpen } from '../panels/panelState';
+import { chatMenuItems, MoreMenu } from '../SessionHeader/MoreMenu';
+import { isPanelOpen, resetPanelLayout, setPanelDock } from '../panels/panelState';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const mockSend = vi.fn();
@@ -45,8 +45,14 @@ const renderMenu = (harness?: string) => render(
   { wrapper: QueryWrapper },
 );
 
+const PANELS = ['Changes', 'Canvas', 'Notes', expect.stringMatching(/^Terminal/), 'Files', 'Git', 'Preview'];
+const rowsOf = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((item) => item.textContent);
+/** The captions, in order: text over a group, never an item. */
+const captionsOf = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role="presentation"]')).map((item) => item.textContent);
+
 beforeEach(() => {
-  closePanels();
+  window.localStorage.clear();
+  resetPanelLayout();
   mockSend.mockReset();
   mockSettingsValue = { settings: {}, updateSettingWithScope: vi.fn() };
 });
@@ -55,39 +61,51 @@ describe('the ⋮ menu of the top bar', () => {
   it('draws nothing beside ⋮ for a dock layout an older version saved', () => {
     mockSettingsValue.settings.dockLayout = { order: [], visible: ['newTab', 'terminal', 'files', 'git', 'preview', 'mcpServers'] };
     renderMenu();
-    for (const name of ['Open New Tab', 'Terminal', 'Files', 'Git', 'Browser preview', 'MCP Servers', 'Export as Markdown', 'Search conversations and bookmarks']) {
+    for (const name of ['Open New Tab', 'Terminal', 'Files', 'Git', 'Preview', 'MCP Servers', 'Export as Markdown', 'Search conversations and bookmarks']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
 
-  it('holds the panels, the chat tools and the resources in one plain menu, and nothing the user menu has', async () => {
+  it("holds the chat's own rows under captions, and nothing the user menu or the side dock's tabs have", async () => {
     const user = userEvent.setup();
     renderMenu('claude');
     await user.click(screen.getByRole('button', { name: 'More' }));
     const menu = screen.getByRole('menu', { name: 'More' });
-    const names = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((item) => item.textContent);
-    expect(names).toEqual([
-      'Changes',
-      'Canvas',
-      'Notes',
-      expect.stringMatching(/^Terminal/),
-      'Files',
-      'Git',
-      'Browser preview',
+    expect(captionsOf(menu)).toEqual(['This chat', 'Export and import', 'Diagnostics']);
+    expect(rowsOf(menu)).toEqual([
       'Search conversations and bookmarks',
       'Export as Markdown',
-      'Import built-in chat',
-      'Resources & tasks',
+      'Import a chat from a file',
+      'Running chats & resources',
     ]);
-    // A switch for each panel; no drag handle, no eye, no second copy of the user menu.
-    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(7);
+    // The panels stand as tabs beside the chat; no drag handle, no eye, no second copy of the user menu.
+    expect(within(menu).queryByRole('menuitemcheckbox')).not.toBeInTheDocument();
     expect(within(menu).getAllByRole('separator')).toHaveLength(2);
     for (const gone of ['Drag to rearrange', 'Add to dock', 'Remove from dock']) {
       expect(within(menu).queryByTitle(gone)).not.toBeInTheDocument();
     }
-    for (const gone of ['Settings', 'MCP Servers', 'Scheduled messages', 'Background tasks', 'Task board', 'Open New Tab']) {
+    for (const gone of ['Settings', 'MCP Servers', 'Scheduled messages', 'Background tasks', 'Subtasks', 'Open New Tab']) {
       expect(within(menu).queryByText(gone)).not.toBeInTheDocument();
     }
+  });
+
+  it('lists the panels last while they are docked at the foot, where no tab names them', async () => {
+    const user = userEvent.setup();
+    setPanelDock('bottom');
+    renderMenu('claude');
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const menu = screen.getByRole('menu', { name: 'More' });
+    expect(captionsOf(menu)).toEqual(['This chat', 'Export and import', 'Diagnostics', 'Panels']);
+    expect(rowsOf(menu).slice(4)).toEqual(PANELS);
+    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(7);
+  });
+
+  it('offers the command palette the panels wherever they are docked, and nothing once the chat is gone', () => {
+    const { unmount } = renderMenu('claude');
+    const labels = () => chatMenuItems().flatMap((entry) => ('onSelect' in entry ? [entry.label] : []));
+    expect(labels()).toEqual(['Search conversations and bookmarks', 'Export as Markdown', 'Import a chat from a file', 'Running chats & resources', ...PANELS]);
+    unmount();
+    expect(chatMenuItems()).toEqual([]);
   });
 
   it("adds the built-in agent's own tools for a built-in chat", async () => {
@@ -95,9 +113,18 @@ describe('the ⋮ menu of the top bar', () => {
     renderMenu('native');
     await user.click(screen.getByRole('button', { name: 'More' }));
     const menu = screen.getByRole('menu', { name: 'More' });
-    for (const name of ['File checkpoints', 'Compact context', 'AI Bridge event records', 'Export built-in chat']) {
-      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument();
-    }
+    expect(captionsOf(menu)).toEqual(['This chat', 'Export and import', 'Diagnostics']);
+    expect(rowsOf(menu)).toEqual([
+      'Search conversations and bookmarks',
+      'File checkpoints',
+      'Compact context',
+      'Export as Markdown',
+      'Export as an AI Bridge file',
+      'Import a chat from a file',
+      'Running chats & resources',
+      'Look at a turn step by step',
+      'Raw records (JSON)',
+    ]);
     // The engine has advertised neither here, so the two wait for it.
     expect(within(menu).getByRole('menuitem', { name: 'File checkpoints' })).toBeDisabled();
     expect(within(menu).getByRole('menuitem', { name: 'Compact context' })).toBeDisabled();
@@ -105,6 +132,7 @@ describe('the ⋮ menu of the top bar', () => {
 
   it("shows on a panel's row whether that panel is open, and its row opens and closes it", async () => {
     const user = userEvent.setup();
+    setPanelDock('bottom');
     renderMenu();
     await user.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByRole('menuitemcheckbox', { name: 'Git' })).toHaveAttribute('aria-checked', 'false');

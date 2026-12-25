@@ -68,6 +68,8 @@ function EntryRow({ entry, busy, onUpdate, onDelete }: RowProps) {
  * entries for every chat, and each project's rules and notes. What the user types here is the user's
  * own act. The agent's saves for every chat go through an approval card; a save that needed one while
  * nobody was there waits here. A chat carries memory at its start up to the ceiling set here.
+ *
+ * What waits for an answer comes first, then what is remembered; the switches, set once, come last.
  */
 export function MemoryPanel() {
   const { t } = useTranslation('settings');
@@ -80,10 +82,10 @@ export function MemoryPanel() {
   const [revision, setRevision] = useState(0);
   // The switch has its own flag: a click on it must not be lost to a row's save that is in flight.
   const [switching, setSwitching] = useState(false);
-  const listRef = useRef<HTMLUListElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  // Where focus goes once the control it was on is gone: the delete button now at this index, or the add button.
-  const refocus = useRef<{ index: number } | 'add' | null>(null);
+  // Where focus goes once the control it was on is gone: the one of these now at this index, or the add button.
+  const refocus = useRef<{ among: string; index: number } | 'add' | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -106,10 +108,19 @@ export function MemoryPanel() {
       addRef.current?.focus();
       return;
     }
-    const buttons = listRef.current?.querySelectorAll<HTMLElement>('[data-memory-delete]');
-    if (buttons && buttons.length > 0) buttons[Math.min(target.index, buttons.length - 1)].focus();
+    const left = panelRef.current?.querySelectorAll<HTMLElement>(target.among);
+    if (left && left.length > 0) left[Math.min(target.index, left.length - 1)].focus();
     else addRef.current?.focus();
   }, [view, adding]);
+
+  // Leaving a text saves it, and every control is disabled meanwhile, the one the keyboard was moving to
+  // as well: it gets the keyboard once it is enabled again.
+  const movingTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    if (document.activeElement === document.body) movingTo.current?.focus({ preventScroll: true });
+    movingTo.current = null;
+  }, [busy]);
 
   const run: RunMemory = async (type, payload) => {
     setBusy(true);
@@ -152,13 +163,18 @@ export function MemoryPanel() {
         {view?.notice && <p role="status" className="m-0 pb-2 text-sm text-state-warning-fg">{view.notice}</p>}
         {error && <p role="alert" className="m-0 pb-2 text-sm text-state-error-fg">{error}</p>}
         {isConnected && view && (
-          <>
+          <div ref={panelRef} className="space-y-6"
+            onBlur={(event) => { movingTo.current = event.relatedTarget as HTMLElement | null; }}>
             {!view.enabled && (
-              <p className="m-0 mb-3 rounded-lg bg-surface-hover px-3 py-2 text-sm text-text-secondary">{t('memory.offNote')}</p>
+              <p className="m-0 rounded-lg bg-surface-hover px-3 py-2 text-sm text-text-secondary">{t('memory.offNote')}</p>
             )}
-            <MemoryOptions view={view} run={run} />
-            <MemoryPending pending={view.pending ?? []} busy={busy} run={run} />
-            <section data-memory-every-chat aria-label={t('memory.everyChat')} className="mt-6">
+            <MemoryPending
+              pending={view.pending ?? []}
+              busy={busy}
+              run={run}
+              onAnswer={(index) => { refocus.current = { among: '[data-memory-pending-item]', index }; }}
+            />
+            <section data-memory-every-chat aria-label={t('memory.everyChat')}>
               {/* The add button sits above the list: memory has no size limit, so the list can be long. */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -184,7 +200,7 @@ export function MemoryPanel() {
               )}
               {entries.length === 0
                 ? <p className="m-0 mt-3 rounded-lg border border-dashed border-border-default px-3 py-5 text-center text-sm text-text-secondary">{t('memory.empty')}</p>
-                : <ul ref={listRef} className="m-0 mt-2 list-none divide-y divide-border-subtle p-0">
+                : <ul className="m-0 mt-2 list-none divide-y divide-border-subtle p-0">
                   {entries.map(entry => (
                     <EntryRow
                       key={`${entry.key}:${entry.updatedAt ?? ''}:${revision}`}
@@ -192,7 +208,7 @@ export function MemoryPanel() {
                       busy={busy}
                       onUpdate={(entryKey, value) => { void run(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, { key: entryKey, text: value }); }}
                       onDelete={(entryKey) => {
-                        refocus.current = { index: entries.findIndex(item => item.key === entryKey) };
+                        refocus.current = { among: '[data-memory-delete]', index: entries.findIndex(item => item.key === entryKey) };
                         void run(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: entryKey });
                       }}
                     />
@@ -200,7 +216,8 @@ export function MemoryPanel() {
                 </ul>}
             </section>
             <MemoryProjects projects={view.projects ?? []} busy={busy} revision={revision} run={run} />
-          </>
+            <MemoryOptions view={view} run={run} />
+          </div>
         )}
       </div>
     </SettingSection>

@@ -54,7 +54,7 @@ body:
         - File / Image Attachment
         - Streaming / Rendering
         - Review (diff sheet)
-        - Workspaces
+        - Environments (several folders together)
         - Backend (Rust core)
         - Desktop app (windows, tray, installer, updates)
         - Other

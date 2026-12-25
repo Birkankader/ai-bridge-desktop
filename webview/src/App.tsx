@@ -22,7 +22,7 @@ import { useBoardNavigation } from './hooks/useBoardNavigation';
 import { useGuideNavigation } from './hooks/useGuideNavigation';
 import { useOfficeNavigation } from './hooks/useOfficeNavigation';
 import { isDev } from './config/environment';
-import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
+import { SETTINGS_REDIRECTS, SETTINGS_REDIRECT_SETTING, ROUTE_META, type Route as AppRoute } from './router/routes';
 import { useWindowChrome } from './hooks/useWindowChrome';
 import { useWindowDrag } from './hooks/useWindowDrag';
 import { useWindowTheme } from './hooks/useWindowTheme';
@@ -97,7 +97,7 @@ function AppContent() {
               element={
                 <Navigate
                   to={`${ROUTE_META[to].path}${location.search}`}
-                  state={location.state}
+                  state={{ settingId: SETTINGS_REDIRECT_SETTING[from as AppRoute], ...location.state }}
                   replace
                 />
               }

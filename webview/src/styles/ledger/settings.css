@@ -111,6 +111,7 @@ html.ledger .workbench-setting-match {
   box-shadow: inset 2px 0 0 rgb(var(--ledger-live-rgb));
 }
 html.ledger[dir='rtl'] .workbench-setting-match { box-shadow: inset -2px 0 0 rgb(var(--ledger-live-rgb)); }
+html.ledger .workbench-setting-match::after { content: none; }
 html.ledger .workbench-setting-match > .workbench-setting-row { padding-inline-start: 12px; }
 html.ledger .workbench-setting-match:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
 

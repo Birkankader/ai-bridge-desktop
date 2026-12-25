@@ -2,8 +2,10 @@ import { useTranslation } from '@/i18n';
 import { SettingSaveStatus } from '../common/SettingSaveStatus';
 import { useSavedSetting } from '../common/useSavedSetting';
 
-export function ResponseLanguageInput({ value, onSave }: {
+export function ResponseLanguageInput({ value, inherited, onSave }: {
   value: string;
+  /** The language in effect while the field is empty; none means the app's own default. */
+  inherited?: string | null;
   onSave: (value: string) => Promise<void>;
 }) {
   const { t } = useTranslation('settings');
@@ -19,7 +21,7 @@ export function ResponseLanguageInput({ value, onSave }: {
           setting.flush();
         }
       }}
-      placeholder={t('general.language.placeholder')} aria-label={label}
+      placeholder={inherited || t('general.language.placeholder')} aria-label={label}
       aria-invalid={setting.state === 'error' || undefined}
       className="w-48 bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary" />
     <SettingSaveStatus state={setting.state} label={label} onRetry={setting.flush} />

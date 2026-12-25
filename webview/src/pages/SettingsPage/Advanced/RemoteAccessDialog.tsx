@@ -95,7 +95,7 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
   const confirmedNetwork = async (target: string) =>
     isLoopback(target) ||
     confirm({
-      title: t('remote.confirmNetworkTitle'),
+      title: t('remote.confirmNetworkTitle', { address: target }),
       message: t('remote.confirmNetworkBody', { address: target }),
       confirmLabel: t('remote.confirmNetwork'),
       variant: 'danger',
@@ -149,15 +149,15 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
   return (
     <ConversationDialog title={t('remote.title')} onClose={onClose}>
       <div className="flex flex-col gap-4 overflow-y-auto p-4 text-sm">
-        <div role="note" className="flex flex-col gap-1 rounded-md border border-status-warning p-3">
+        <div role="note" className="flex flex-col gap-1 rounded-md border border-state-warning-border p-3">
           <p className="font-medium">{t('remote.warningTitle')}</p>
           <p>{t('remote.warningAgent')}</p>
           <p>{t('remote.warningPlain')}</p>
           <p>{t('remote.warningNetwork')}</p>
         </div>
 
-        {error && <p role="alert" className="text-status-error">{error}</p>}
-        {view?.notice && <p role="alert" className="text-status-error">{view.notice}</p>}
+        {error && <p role="alert" className="text-state-error-fg">{error}</p>}
+        {view?.notice && <p role="alert" className="text-state-error-fg">{view.notice}</p>}
 
         {view && (
           <>
@@ -227,9 +227,15 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
             </label>
 
             {shownUrl && (
-              <p>
-                {t('remote.openThis')} <span className="select-all font-mono">{shownUrl}</span>
-              </p>
+              <div className="flex flex-col gap-1">
+                <p>
+                  {t('remote.openThis')} <span className="select-all font-mono">{shownUrl}</span>
+                </p>
+                {/* A host name means something on this computer passes connections on, as Tailscale's serve does. */}
+                {isLoopback(view.address) && !view.hostName && (
+                  <p className="text-xs text-state-warning-fg">{t('remote.onlyThisComputer')}</p>
+                )}
+              </div>
             )}
 
             <div className="flex flex-wrap items-center gap-3">

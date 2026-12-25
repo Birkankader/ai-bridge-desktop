@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from '@/i18n';
-import { MessageType, type NativeModelList } from '@/shared';
+import { MessageType, type NativeModelList, type NativeProviderFile } from '@/shared';
+import { chatModels } from '@/utils/chatModels';
 import { field, fieldError, fieldHint, fieldLabel } from '../styles';
 import { MAX_MODEL } from './agentRules';
 
@@ -24,18 +25,24 @@ export function ModelField({ value, onChange, send, disabled = false, error }: P
   const { t } = useTranslation('teams');
   const ids = useId();
   // Only a list the gateway itself gave can say a model is missing; the fallback list says nothing.
-  const [offered, setOffered] = useState<string[] | null>(null);
+  const [listed, setListed] = useState<string[] | null>(null);
+  // Its active profile names the models of the list that answer no chat.
+  const [provider, setProvider] = useState<NativeProviderFile | null>(null);
 
   useEffect(() => {
     let current = true;
     send<NativeModelList>(MessageType.GET_NATIVE_MODELS, {})
-      .then((list) => { if (current && list.source === 'gateway') setOffered(list.models); })
+      .then((list) => { if (current && list.source === 'gateway') setListed(list.models); })
       .catch(() => { /* No list: the field is plain text. */ });
+    send<NativeProviderFile>(MessageType.GET_NATIVE_PROVIDER)
+      .then((file) => { if (current) setProvider(file); })
+      .catch(() => { /* The whole list is offered then. */ });
     return () => { current = false; };
   }, [send]);
 
   const typed = value.trim();
-  const unlisted = offered !== null && typed !== '' && typed.toLowerCase() !== 'inherit' && !offered.includes(typed);
+  const offered = listed && chatModels(listed, provider, typed);
+  const unlisted = listed !== null && typed !== '' && typed.toLowerCase() !== 'inherit' && !listed.includes(typed);
   const describedBy = [`${ids}-hint`, unlisted && `${ids}-unlisted`, error && `${ids}-error`].filter(Boolean).join(' ');
 
   return (

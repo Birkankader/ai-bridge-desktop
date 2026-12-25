@@ -40,7 +40,7 @@ describe('clearConversation', () => {
     expect(services.ui.confirm).toHaveBeenCalledTimes(1);
     expect(vi.mocked(services.ui.confirm).mock.calls[0][0]).toMatchObject({
       title: 'Stop and start a new chat?',
-      confirmLabel: 'Stop and start new',
+      confirmLabel: 'Stop and start a new chat',
       variant: 'danger',
     });
   });
@@ -91,7 +91,7 @@ describe('clearConfirmMessage', () => {
     expect(clearConfirmMessage({ ...IDLE, busy: true, replying: true }))
       .toBe('This chat is still working. The reply in progress is stopped. The chat stays in the sidebar.');
     expect(clearConfirmMessage({ ...IDLE, busy: true, queued: 1, children: 3 }))
-      .toBe('This chat is still working. 3 child tasks are cancelled. 1 queued message is not sent. The chat stays in the sidebar.');
+      .toBe('This chat is still working. 3 subtasks are cancelled. 1 queued message is not sent. The chat stays in the sidebar.');
     expect(clearConfirmMessage({ ...IDLE, goal: true }))
       .toBe('This chat is still working. Its goal is paused. The chat stays in the sidebar.');
   });

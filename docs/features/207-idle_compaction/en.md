@@ -40,7 +40,7 @@ the request that would have sent the whole history again.
 
 ## Turning it off
 
-Settings › Chat › **Summarize idle chats**. The switch is saved for all projects, as `idleCompaction` in
+Settings › Chat & notifications › **Summarize idle chats**. The switch is saved for all projects, as `idleCompaction` in
 `~/.ai-bridge/settings.js`, the same key Claude Code uses in its own settings. A project's settings never
 turn it on or off.
 

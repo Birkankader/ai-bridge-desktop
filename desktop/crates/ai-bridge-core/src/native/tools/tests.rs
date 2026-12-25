@@ -118,7 +118,7 @@ async fn files_the_user_keeps_from_the_agent_are_refused_and_skipped() {
             Ok(_) => panic!("{name} {args} was not refused"),
         };
         assert!(
-            error.contains("Files the agent never reads"),
+            error.contains("Files closed to the file tools"),
             "{name}: {error}"
         );
     }

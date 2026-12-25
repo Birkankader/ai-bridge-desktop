@@ -27,7 +27,6 @@ export function AutoScrollRow() {
         min={AUTO_SCROLL_THRESHOLD_MIN}
         max={AUTO_SCROLL_THRESHOLD_MAX}
         step={1}
-        notSetPlaceholder={t('appearance.scrolling.autoScrollThreshold.notSetPlaceholder')}
         ariaLabel={t('appearance.scrolling.autoScrollThreshold.label')}
         parse={(text) => {
           const parsed = parseInt(text, 10);

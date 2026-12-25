@@ -17,7 +17,7 @@ Now the answer shows the lines around each change, numbered as `read_file` numbe
 - up to eight places and 4 KiB for one file. A larger change ends with the line to read from, for
   example `[12 more changed regions; read_file from line 340]`;
 - for a patch over several files, 6 KiB shared among them, each file getting at least 512 bytes;
-- after the formatter ran (Settings › Tools), the lines as the formatter left them.
+- after the formatter ran (Settings › Tools & MCP servers), the lines as the formatter left them.
 
 A file replaced as a whole with `write_file` gets no excerpt: the model wrote every line itself.
 Very long lines are cut at 200 characters and end with `[...]`. The chat keeps the full result in its

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { PageHeader } from '../PageHeader';
 
@@ -27,6 +27,19 @@ describe('PageHeader', () => {
     </MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'navigation.back' }));
     expect(screen.getByText('Original chat')).toBeInTheDocument();
+  });
+
+  it('opens a new chat where nothing is behind, also when another page took the window\'s first place', () => {
+    // A page opened with `replace` has a key of its own and still nothing before it.
+    window.history.replaceState({ idx: 0, key: 'later', usr: null }, '', '/guide');
+    render(<BrowserRouter>
+      <Routes>
+        <Route path="/guide" element={<PageHeader back title="Guide" />} />
+        <Route path="/sessions/new" element={<p>New chat</p>} />
+      </Routes>
+    </BrowserRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'navigation.back' }));
+    expect(screen.getByText('New chat')).toBeInTheDocument();
   });
 
   it('is one row of one height that drags the window, with the title as the page\'s h1 in the chat title\'s type', () => {

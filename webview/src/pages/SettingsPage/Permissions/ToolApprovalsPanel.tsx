@@ -45,7 +45,7 @@ function dateOf(value: string, language: string): string {
 /**
  * How often the built-in agent asks before a tool runs, for each kind of tool, and the approvals a
  * card kept "in every chat". A group left at the default behaves exactly as before. Command rules,
- * a console run's allowed tools and full-access mode are separate choices and still apply, and a
+ * a console run's allowed tools and Bypass permissions are separate choices and still apply, and a
  * delegated child never uses a saved approval.
  *
  * Deleting a saved approval is immediate: it only brings the card back.
@@ -56,7 +56,8 @@ export function ToolApprovalsPanel() {
   // installed. Until the bridge is connected there is nothing to list, so nothing is requested.
   const { send, isConnected } = useBridge();
   const [modes, setModes] = useState<Partial<Record<Group, Exclude<Mode, 'default'>>>>({});
-  const [grants, setGrants] = useState<SavedGrant[]>([]);
+  // Null until the core has read them: before that, or with a file it cannot read, "none yet" is not true.
+  const [grants, setGrants] = useState<SavedGrant[] | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,9 +71,10 @@ export function ToolApprovalsPanel() {
       for (const [group, mode] of Object.entries(response.modes ?? {})) {
         if (isGroup(group) && isMode(mode)) next[group] = mode;
       }
+      const unusable = typeof response.notice === 'string' ? response.notice : '';
       setModes(next);
-      setGrants(Array.isArray(response.grants) ? response.grants : []);
-      setNotice(typeof response.notice === 'string' ? response.notice : '');
+      setGrants(unusable ? null : Array.isArray(response.grants) ? response.grants : []);
+      setNotice(unusable);
       setError('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -126,17 +128,19 @@ export function ToolApprovalsPanel() {
               <Select
                 ariaLabel={label}
                 value={modes[group] ?? 'default'}
-                disabled={busy === group || !!notice}
-                onChange={(value) => { void setMode(group, value as Mode); }}
+                // A choice that could not be read must not be offered as the default. While one is
+                // saved it stays enabled: a disabled control lets go of the keyboard's focus.
+                disabled={!!notice || (!!error && !grants)}
+                onChange={(value) => { if (busy !== group) void setMode(group, value as Mode); }}
                 options={optionsFor(group).map((mode) => ({ value: mode, label: t(`toolApprovals.modes.${mode}`) }))}
               />
             </li>
           );
         })}
       </ul>}
-      {isConnected && <div className="border-t border-border-default pt-3">
+      {isConnected && !notice && <div className="border-t border-border-default pb-2 pt-3">
         <h4 className="m-0 pb-1 text-sm font-medium text-text-primary">{t('toolApprovals.saved.title')}</h4>
-        {grants.length === 0
+        {!grants ? null : grants.length === 0
           ? <p className="py-2 text-sm text-text-secondary">{t('toolApprovals.saved.empty')}</p>
           : <ul className="m-0 list-none divide-y divide-border-default p-0">
             {grants.map((grant) => (

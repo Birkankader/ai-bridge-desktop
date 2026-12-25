@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type CodeIndexList } from '@/shared';
 import { SettingRow, SettingSaveStatus } from '../common';
 import { ModelIdField } from './ModelIdField';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { Button } from '@/components/Button';
 
@@ -14,9 +14,9 @@ import { Button } from '@/components/Button';
  * which takes the tool away. Under it: what the indexes made so far hold on this computer, and
  * the one button that removes them (a chat's next search makes its project's again).
  */
-export function NativeEmbeddingModelRow() {
+export const NativeEmbeddingModelRow = perProfile(function NativeEmbeddingModelRow() {
   const { t, i18n } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const { send, isConnected } = useBridge();
   const client = useQueryClient();
@@ -58,4 +58,4 @@ export function NativeEmbeddingModelRow() {
       {error && <p role="alert" className="mt-1 text-xs text-state-error-fg">{error}</p>}
     </div>
   </SettingRow>;
-}
+});

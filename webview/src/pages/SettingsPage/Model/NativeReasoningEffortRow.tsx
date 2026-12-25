@@ -2,16 +2,16 @@ import { useTranslation } from '@/i18n';
 import { Select, type SelectOption } from '@/components/Select';
 import type { NativeReasoningEffort } from '@/shared';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
 const DEFAULT = 'default';
 const EFFORTS = [DEFAULT, 'low', 'high', 'max'] as const;
 
-/** `reasoning_effort` of the active profile. A gateway that refuses it is cured here, by Default. */
-export function NativeReasoningEffortRow() {
+/** `reasoning_effort` of the profile. A gateway that refuses it is cured here, by Default. */
+export const NativeReasoningEffortRow = perProfile(function NativeReasoningEffortRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const options: SelectOption[] = EFFORTS.map(effort => ({
     value: effort,
@@ -34,4 +34,4 @@ export function NativeReasoningEffortRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.reasoningEffort')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

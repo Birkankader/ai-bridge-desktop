@@ -151,7 +151,7 @@ describe('the list', () => {
     store = [team({ plan: undefined, maxParallel: undefined, agents: [] })];
     renderPage();
     expect(await screen.findByText('No steps')).toBeInTheDocument();
-    expect(screen.getByText('General agent only')).toBeInTheDocument();
+    expect(screen.getByText('General subagent only')).toBeInTheDocument();
     expect(screen.queryByText(/up to \d+ at once/)).not.toBeInTheDocument();
   });
 
@@ -262,11 +262,11 @@ describe('the editor', () => {
 
   it('lists the agents that are on, keeps one that is off to be taken out, and saves each choice', async () => {
     renderPage('/teams/t1');
-    const group = (await screen.findByText('Agents', { selector: 'legend' })).closest('fieldset') as HTMLElement;
+    const group = (await screen.findByText('Subagents', { selector: 'legend' })).closest('fieldset') as HTMLElement;
     expect(within(group).getByRole('checkbox', { name: /crs-reviewer/ })).not.toBeChecked();
     expect(within(group).queryByRole('checkbox', { name: /^off/ })).not.toBeInTheDocument();
     expect(within(group).getByRole('checkbox', { name: /gone/ })).toBeChecked();
-    expect(within(group).getByText('The general agent is always available.')).toBeInTheDocument();
+    expect(within(group).getByText('The general subagent is always available.')).toBeInTheDocument();
     fireEvent.click(within(group).getByRole('checkbox', { name: /crs-reviewer/ }));
     await waitFor(() => expect(lastUpdate().agents).toEqual(['postgis', 'gone', 'crs-reviewer']));
     fireEvent.click(await within(group).findByRole('checkbox', { name: /gone/ }));
@@ -331,7 +331,7 @@ describe('the steps', () => {
     expect(screen.queryByLabelText('Goal')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Lock step/ })).not.toBeInTheDocument();
     // The first step is the team's first agent's.
-    expect(screen.getByRole('combobox', { name: 'Agent of step 1' })).toHaveValue('postgis');
+    expect(screen.getByRole('combobox', { name: 'Subagent of step 1' })).toHaveValue('postgis');
     fireEvent.change(screen.getByLabelText('Title of step 1'), { target: { value: 'Scan' } });
     expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
@@ -343,7 +343,7 @@ describe('the steps', () => {
   it('puts the team\'s agents in order with one click, with nothing to write', async () => {
     store = [team({ agents: ['postgis', 'crs-reviewer'], plan: undefined })];
     renderPage('/teams/t1');
-    fireEvent.click(await screen.findByRole('button', { name: 'A step for each agent, in order' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'A step for each subagent, in order' }));
     expect(order()).toEqual(['step-1', 'step-2']);
     // The reviewer waits for the writer, by its number and agent.
     expect(within(stepOf('step-2')).getByRole('checkbox', { name: '1. postgis' })).toBeChecked();

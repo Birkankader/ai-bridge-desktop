@@ -115,10 +115,10 @@ describe('MentionDropdown: the linking footer', () => {
     expect(screen.getByText(/On the command line:/)).toHaveTextContent("--add-dir 'D:\\cost$HOME\\app [v2]'");
   });
 
-  it('offers "Save as a workspace" as a checkbox that follows the state, naming the projects it would hold', () => {
+  it('offers "Save as an environment" as a checkbox that follows the state, naming the projects it would hold', () => {
     const setSaveAsWorkspace = vi.fn();
     renderMenu({ link: link({ setSaveAsWorkspace }) });
-    const box = screen.getByRole('checkbox', { name: /Save as a workspace/ });
+    const box = screen.getByRole('checkbox', { name: /Save as an environment/ });
     expect(box).toBeChecked();
     expect(screen.getByText('ai-bridge and personel-website')).toBeInTheDocument();
     fireEvent.click(box);

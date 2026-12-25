@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { AskUserQuestionInputPanel } from '../AskUserQuestionInputPanel';
 import type { PendingAskUserQuestion } from '@/hooks/usePendingAskUserQuestion';
+import { waitingCardFocus } from '@/components/escapeLayer';
 
 const mockDeny = vi.fn();
 const mockRespond = vi.fn();
@@ -49,6 +50,26 @@ beforeEach(() => {
   mockDeny.mockReset().mockResolvedValue({ status: 'resolved' });
   mockRespond.mockReset().mockResolvedValue(undefined);
   mockStop.mockClear();
+});
+
+describe('AskUserQuestionInputPanel — the keyboard when it appears', () => {
+  it('leaves it in a list that is open, and takes it otherwise', () => {
+    const list = document.body.appendChild(document.createElement('div'));
+    list.setAttribute('data-escape-layer', 'modes');
+    const row = list.appendChild(document.createElement('button'));
+    row.focus();
+    renderPanel();
+    expect(row).toHaveFocus();
+    // Where the keyboard goes once the list closes.
+    waitingCardFocus()!.focus();
+    expect(document.activeElement).toContainElement(screen.getByText('PostgreSQL'));
+    row.focus();
+    cleanup();
+
+    list.remove();
+    renderPanel();
+    expect(document.activeElement).toContainElement(screen.getByText('PostgreSQL'));
+  });
 });
 
 describe('AskUserQuestionInputPanel — clickable "Esc to cancel"', () => {

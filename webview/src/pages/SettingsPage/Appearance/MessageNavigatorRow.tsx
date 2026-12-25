@@ -1,6 +1,4 @@
-import { SettingRow } from '../common';
-import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { useSettings } from '@/contexts/SettingsContext';
+import { ScopedSwitch, SettingRow } from '../common';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
@@ -9,7 +7,6 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 export function MessageNavigatorRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings, updateSetting } = useSettings();
 
   return (
     <SettingRow
@@ -17,11 +14,7 @@ export function MessageNavigatorRow() {
       description={t('appearance.messageNavigator.description')}
       isOverridden={isOverridden(SettingKey.MESSAGE_NAVIGATOR)}
     >
-      <ToggleSwitch
-        checked={scopeSettings[SettingKey.MESSAGE_NAVIGATOR] !== false}
-        onChange={(checked) => updateSetting(SettingKey.MESSAGE_NAVIGATOR, checked)}
-        ariaLabel={t('appearance.messageNavigator.label')}
-      />
+      <ScopedSwitch settingKey={SettingKey.MESSAGE_NAVIGATOR} label={t('appearance.messageNavigator.label')} />
     </SettingRow>
   );
 }

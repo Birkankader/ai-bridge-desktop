@@ -53,7 +53,7 @@ A song that is refused costs no coin.
 The office server needs no internet: it only says which song plays and since when. Each person's app plays it
 from YouTube, so YouTube sees that computer's address and the song, as for any video on a web page.
 
-The box is on by default. To turn it off, open the admin pages, go to **Settings**
+The box is on by default. To turn it off, open the admin pages, go to **Kurallar ve şifre**
 (`/admin/settings`), clear **Müzik kutusu** and save. The song stops, the box leaves the room, and whoever had
 a song waiting gets the coin back.
 

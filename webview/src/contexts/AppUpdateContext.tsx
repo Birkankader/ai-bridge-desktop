@@ -10,6 +10,7 @@ import {
 import { useBridgeContext } from './BridgeContext';
 import {
   MessageType,
+  type AppUpdateChecked,
   type AppUpdateInfo,
   type AppUpdateProgress,
   type CheckForUpdateResult,
@@ -49,7 +50,15 @@ export interface InstallState {
   backgroundTasks?: number;
 }
 
-/** What "Check now" found. */
+/** How the last check ended, whoever asked for it: this window, another one, or the core by itself. */
+export interface LastCheck {
+  /** When, in milliseconds since 1970. */
+  at: number;
+  /** Why the feed could not be read; absent when it answered. */
+  error?: string;
+}
+
+/** What {@link AppUpdateValue.checkNow} found. */
 export type CheckOutcome =
   | { kind: 'available'; update: AppUpdateInfo }
   | { kind: 'up-to-date'; currentVersion: string }
@@ -57,8 +66,10 @@ export type CheckOutcome =
   | { kind: 'error'; error: string };
 
 export interface AppUpdateValue {
-  /** The newest update a check found (start-up check or "Check now"), if any. */
+  /** The newest update a check found (the start-up check or the user's own), if any. */
   available: AppUpdateInfo | null;
+  /** How the last check ended; null while none was made since the app started. */
+  lastCheck: LastCheck | null;
   /**
    * The version that is running, once the host has said (it does when the window asks what the
    * last check found). Null before that and in a build without an update feed.
@@ -100,6 +111,7 @@ function writeDismissed(version: string) {
 
 interface State {
   available: AppUpdateInfo | null;
+  lastCheck: LastCheck | null;
   currentVersion: string | null;
   dismissedVersion: string | null;
   install: InstallState;
@@ -108,6 +120,7 @@ interface State {
 type Action =
   | { type: 'announced'; update: AppUpdateInfo }
   | { type: 'version'; version: string }
+  | { type: 'checked'; check: LastCheck }
   | { type: 'cleared' }
   | { type: 'dismissed'; version: string }
   | { type: 'install-started' }
@@ -131,6 +144,8 @@ function reducer(state: State, action: Action): State {
       return { ...state, available: action.update, currentVersion: action.update.currentVersion || state.currentVersion };
     case 'version':
       return state.currentVersion === action.version ? state : { ...state, currentVersion: action.version };
+    case 'checked':
+      return { ...state, lastCheck: action.check };
     case 'cleared':
       return { ...state, available: null };
     case 'dismissed':
@@ -164,10 +179,17 @@ function infoOf(result: AppUpdateInfo): AppUpdateInfo {
   return { version: result.version, currentVersion: result.currentVersion, notes: result.notes, date: result.date };
 }
 
+/** The check a push or a cached answer tells of; null when it tells of none. */
+function checkOf(told: Partial<AppUpdateChecked> | undefined): LastCheck | null {
+  if (typeof told?.checkedAt !== 'number') return null;
+  return told.checkError ? { at: told.checkedAt, error: told.checkError } : { at: told.checkedAt };
+}
+
 export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const { send, sendRaw, subscribe, isConnected } = useBridgeContext();
   const [state, dispatch] = useReducer(reducer, undefined, (): State => ({
     available: null,
+    lastCheck: null,
     currentVersion: null,
     dismissedVersion: readDismissed(),
     install: IDLE,
@@ -180,6 +202,10 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       const update = message.payload as AppUpdateInfo | undefined;
       if (update?.version) dispatch({ type: 'announced', update });
     });
+    const offChecked = subscribe(MessageType.UPDATE_CHECKED, (message) => {
+      const check = checkOf(message.payload as AppUpdateChecked | undefined);
+      if (check) dispatch({ type: 'checked', check });
+    });
     const offProgress = subscribe(MessageType.UPDATE_PROGRESS, (message) => {
       const progress = (message.payload ?? {}) as AppUpdateProgress;
       dispatch({ type: 'progress', progress });
@@ -190,6 +216,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     return () => {
       offWithdrawn();
       offAvailable();
+      offChecked();
       offProgress();
     };
   }, [subscribe]);
@@ -201,8 +228,8 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     if (state.available) rememberUpdateNotes(state.available, state.currentVersion);
   }, [state.available, state.currentVersion]);
 
-  // The push went to the windows that were open when the check found the update. A window that opens
-  // later, or is reloaded, asks what is known (nothing is asked of the feed).
+  // The pushes went to the windows that were open when the check was made. A window that opens later,
+  // or is reloaded, asks what is known (nothing is asked of the feed).
   useEffect(() => {
     if (!isConnected) return;
     let cancelled = false;
@@ -210,6 +237,8 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       try {
         const result = await send<CheckForUpdateResult>(MessageType.CHECK_FOR_UPDATE, { cached: true });
         if (cancelled || result?.status !== 'ok') return;
+        const check = checkOf(result);
+        if (check) dispatch({ type: 'checked', check });
         if (result.currentVersion) dispatch({ type: 'version', version: result.currentVersion });
         if (result.available !== true) return;
         dispatch({ type: 'announced', update: infoOf(result) });
@@ -247,10 +276,15 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   }, [send]);
 
   const checkNow = useCallback(async (): Promise<CheckOutcome> => {
+    const failed = (error: string): CheckOutcome => {
+      dispatch({ type: 'checked', check: { at: Date.now(), error } });
+      return { kind: 'error', error };
+    };
     try {
       const result = await send<CheckForUpdateResult>(MessageType.CHECK_FOR_UPDATE);
       if (result.status === 'disabled') return { kind: 'not-configured' };
-      if (result.status === 'error') return { kind: 'error', error: result.error };
+      if (result.status === 'error') return failed(result.error);
+      dispatch({ type: 'checked', check: { at: Date.now() } });
       if (result.available) {
         const update = infoOf(result);
         dispatch({ type: 'announced', update });
@@ -261,12 +295,13 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       if (result.currentVersion) dispatch({ type: 'version', version: result.currentVersion });
       return { kind: 'up-to-date', currentVersion: result.currentVersion };
     } catch (error) {
-      return { kind: 'error', error: error instanceof Error ? error.message : String(error) };
+      return failed(error instanceof Error ? error.message : String(error));
     }
   }, [send]);
 
   const value = useMemo<AppUpdateValue>(() => ({
     available: state.available,
+    lastCheck: state.lastCheck,
     currentVersion: state.currentVersion,
     bannerVisible: state.available !== null && state.dismissedVersion !== state.available.version,
     install: state.install,

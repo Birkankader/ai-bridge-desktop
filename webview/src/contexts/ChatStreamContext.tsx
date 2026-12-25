@@ -1,5 +1,5 @@
 import { createContext, useContext, ReactNode, useEffect, useCallback, useState, useRef, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, type Location } from 'react-router-dom';
 import { useChatStream } from '../hooks/useChatStream';
 import type { ContextWindowUsage } from '../hooks/chatStream/types';
 import { useBridgeContext } from './BridgeContext';
@@ -432,7 +432,9 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // The fork note a send action left on the navigation to this new session
   // (issue #356). Read through a ref so `sendMessage` does not have to list the
   // location among its dependencies and be rebuilt on every navigation.
-  const location = useLocation();
+  // Settings opens over the chat, so while it is open the place is still the chat's own.
+  const shown = useLocation();
+  const location: Location = shown.state?.backgroundLocation ?? shown;
   const forkHandoff = location.state as SessionHandoff | null;
 
   // Single function that resets all per-session state at once

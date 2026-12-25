@@ -21,7 +21,7 @@ import { TeamsPage } from '../TeamsPage';
 import { resetEditorMemory } from '../agents/editorMemory';
 import { DRAFT_TIMEOUT_MS } from '../DraftBox';
 
-const STALE = "This agent's file changed outside the app since it was opened. Open it again and repeat the change.";
+const STALE = "This subagent's file changed outside the app since it was opened. Open it again and repeat the change.";
 
 const textOf = (agent: Pick<NativeAgentDetail, 'description' | 'instructions'>) => `---\ndescription: ${agent.description}\n---\n${agent.instructions}`;
 
@@ -48,6 +48,8 @@ let importAnswer: 'cancelled' | NativeAgentDetail = 'cancelled';
 let agentDraft: NativeAgentDraft | Error | Promise<NativeAgentDraft> = { name: null, description: null, instructions: '', tools: null, readOnly: false };
 /** What GET_NATIVE_MODELS answers; null is a core that cannot say. */
 let models: NativeModelList | null = null;
+/** The active profile's models beside its main one, as GET_NATIVE_PROVIDER names them; null is a core that cannot say. */
+let helpers: { embeddingModel?: string; transcriptionModel?: string } | null = null;
 
 const catalogue: NativeToolCatalogue = {
   groups: ['read', 'search', 'edit'],
@@ -111,6 +113,7 @@ beforeEach(() => {
   importAnswer = 'cancelled';
   agentDraft = { name: null, description: null, instructions: '', tools: null, readOnly: false };
   models = null;
+  helpers = null;
   bridge.isConnected = true;
   bridge.send.mockReset();
   bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown> = {}) => {
@@ -122,6 +125,9 @@ beforeEach(() => {
       case MessageType.GET_NATIVE_MODELS:
         if (!models) throw new Error('No provider is set up.');
         return models;
+      case MessageType.GET_NATIVE_PROVIDER:
+        if (!helpers) throw new Error('The provider file cannot be read.');
+        return helpers;
       case MessageType.GET_NATIVE_AGENT: return find(name);
       case MessageType.SET_NATIVE_AGENT_ENABLED:
         store = store.map(agent => (agent.name === name ? { ...agent, enabled: payload.enabled as boolean } : agent));
@@ -129,7 +135,7 @@ beforeEach(() => {
       case MessageType.CREATE_NATIVE_AGENT: {
         if (refuse) throw new Error(refuse);
         const existing = store.find(agent => agent.name.toLowerCase() === name.toLowerCase());
-        if (existing?.source === 'user') throw new Error(`[field name] You already have an agent named ${name}.`);
+        if (existing?.source === 'user') throw new Error(`[field name] You already have a subagent named ${name}.`);
         const replaces = existing ? (existing.source === 'app' ? { source: 'app' as const } : { source: 'plugin' as const, plugin: existing.plugin ?? '' }) : null;
         if (existing) hidden[name] = existing;
         const saved = write(name, payload, { replaces });
@@ -213,10 +219,10 @@ const dialog = () => screen.getByRole('dialog');
 describe('the tab row', () => {
   it('names the three tabs of one area and marks the one open', async () => {
     renderPage();
-    const tabs = screen.getByRole('navigation', { name: 'Teams, agents and skills' });
-    expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Teams', 'Agents', 'Skills']);
-    expect(within(tabs).getByRole('link', { name: 'Agents' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Agents');
+    const tabs = screen.getByRole('navigation', { name: 'Subagents, skills and teams' });
+    expect(within(tabs).getAllByRole('link').map(link => link.textContent)).toEqual(['Subagents', 'Skills', 'Teams']);
+    expect(within(tabs).getByRole('link', { name: 'Subagents' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Subagents');
     fireEvent.click(within(tabs).getByRole('link', { name: 'Skills' }));
     await waitFor(() => expect(where()).toBe('/skills'));
   });
@@ -231,10 +237,10 @@ describe('the list', () => {
     expect(within(card('postgis')).getByText('Used by the team Index')).toBeInTheDocument();
     expect(within(card('postgis')).getByRole('button', { name: 'Edit' })).toBeEnabled();
     expect(within(card('gis-crs-reviewer')).getByText('Comes with the app · Read only · All tools')).toBeInTheDocument();
-    expect(within(card('gis-crs-reviewer')).getByRole('button', { name: 'Open' })).toBeEnabled();
+    expect(within(card('gis-crs-reviewer')).getByRole('button', { name: 'View' })).toBeEnabled();
     expect(within(card('mapper')).getByText('From the plugin gis-kit · All tools')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Use postgis' })).toBeChecked();
-    expect(screen.getByText("The enabled agents' descriptions use 3 of 12 KiB, sent with every request.")).toBeInTheDocument();
+    expect(screen.getByText("The enabled subagents' descriptions use 3 of 12 KiB, sent with every request.")).toBeInTheDocument();
   });
 
   it('shows a file that does not load with its reason, its switch off, and Fix', async () => {
@@ -273,8 +279,8 @@ describe('the list', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for postgis' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
-    expect(await screen.findByText('Delete the agent postgis?')).toBeInTheDocument();
-    expect(within(dialog()).getByText(/The team Index names it: it keeps the name and shows the agent as off\./)).toBeInTheDocument();
+    expect(await screen.findByText('Delete the subagent postgis?')).toBeInTheDocument();
+    expect(within(dialog()).getByText(/The team Index names it: it keeps the name and shows the subagent as off\./)).toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(sent(MessageType.DELETE_NATIVE_AGENT)).toEqual([]);
 
@@ -289,12 +295,12 @@ describe('the list', () => {
 
   it('imports a file through the dialog on the computer and opens what it saved; a closed dialog does nothing', async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Import agent file…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Import subagent file…' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.IMPORT_NATIVE_AGENT, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS }));
     expect(where()).toBe('/agents');
 
     importAnswer = detail('imported');
-    fireEvent.click(screen.getByRole('button', { name: 'Import agent file…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Import subagent file…' }));
     await waitFor(() => expect(where()).toBe('/agents/imported'));
     expect(await screen.findByDisplayValue('Does imported work')).toBeInTheDocument();
   });
@@ -310,9 +316,9 @@ describe('the list', () => {
   it('says what an agent is when there are none', async () => {
     store = [];
     renderPage();
-    expect(await screen.findByText('No agents yet')).toBeInTheDocument();
+    expect(await screen.findByText('No subagents yet')).toBeInTheDocument();
     expect(document.querySelector('[data-agents-empty]')).toHaveTextContent(/hand a task to/);
-    expect(screen.getByRole('button', { name: 'New agent' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'New subagent' })).toBeEnabled();
   });
 });
 
@@ -320,9 +326,9 @@ describe('a new agent', () => {
   it('opens from New agent under a free name, counts what is typed, and opens the saved agent', async () => {
     store = [...store, detail('new-agent')];
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'New agent' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'New subagent' }));
     expect(where()).toBe('/agents');
-    expect(await screen.findByRole('heading', { level: 2, name: 'New agent' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'New subagent' })).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveValue('new-agent-2');
     expect(screen.getByText('Not saved yet')).toBeInTheDocument();
     expect(screen.getByText('The file is written when you save.')).toBeInTheDocument();
@@ -332,13 +338,13 @@ describe('a new agent', () => {
     expect(screen.getByText('16 / 1024')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Instructions'), { target: { value: 'Look at every tile.' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Blue' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create subagent' }));
 
     await waitFor(() => expect(sent(MessageType.CREATE_NATIVE_AGENT)).toEqual([{
       name: 'new-agent-2', description: 'Checks the tiles', instructions: 'Look at every tile.', tools: null, readOnly: false, model: null, color: 'blue', icon: null,
     }]));
     await waitFor(() => expect(where()).toBe('/agents/new-agent-2'));
-    expect(await screen.findByText('Agent created.')).toBeInTheDocument();
+    expect(await screen.findByText('Subagent created.')).toBeInTheDocument();
     // The saved agent opens from what the save answered, without asking again.
     expect(sent(MessageType.GET_NATIVE_AGENT)).toEqual([]);
   });
@@ -355,18 +361,18 @@ describe('a new agent', () => {
     expect(screen.getByText('Not allowed in a name: ␣ !')).toBeInTheDocument();
     expect(name).toHaveAttribute('aria-invalid', 'true');
     fireEvent.change(name, { target: { value: 'PostGIS' } });
-    expect(screen.getByText('You already have an agent with this name.')).toBeInTheDocument();
+    expect(screen.getByText('You already have a subagent with this name.')).toBeInTheDocument();
     fireEvent.change(name, { target: { value: 'gis-crs-reviewer' } });
-    expect(screen.getByText('Saved under this name, it replaces the agent that comes with the app.')).toBeInTheDocument();
+    expect(screen.getByText('Saved under this name, it replaces the subagent that comes with the app.')).toBeInTheDocument();
     fireEvent.change(name, { target: { value: 'mapper' } });
-    expect(screen.getByText('Saved under this name, it replaces the agent from the plugin gis-kit.')).toBeInTheDocument();
+    expect(screen.getByText('Saved under this name, it replaces the subagent from the plugin gis-kit.')).toBeInTheDocument();
   });
 
   it('shows a refusal under the field it names, and keeps what was typed', async () => {
     refuse = '[field description] An agent needs a description.';
     renderPage('/agents', { newAgent: true });
     fireEvent.change(await screen.findByLabelText('Instructions'), { target: { value: 'Something' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create subagent' }));
     expect(await screen.findByText('An agent needs a description.')).toHaveAttribute('data-field-error', 'description');
     expect(screen.getByLabelText('Instructions')).toHaveValue('Something');
     expect(where()).toBe('/agents');
@@ -439,6 +445,18 @@ describe('the editor', () => {
     expect(sent(MessageType.UPDATE_NATIVE_AGENT)[1]).toMatchObject({ model: null });
   });
 
+  it('offers only models that can chat, and warns of none the provider does list', async () => {
+    models = { models: ['GLM-5.3-Flash', 'embedder', 'listener'], source: 'gateway' };
+    helpers = { embeddingModel: 'embedder', transcriptionModel: 'listener' };
+    renderPage('/agents/postgis');
+    const model = await screen.findByLabelText('Model');
+    const offered = () => [...document.querySelectorAll('[data-agent-model] datalist option')].map(option => option.getAttribute('value'));
+    await waitFor(() => expect(offered()).toEqual(['GLM-5.3-Flash']));
+    // Not offered is not unknown: the provider does list it.
+    fireEvent.change(model, { target: { value: 'listener' } });
+    expect(document.querySelector('[data-agent-model-unlisted]')).toBeNull();
+  });
+
   it('says nothing about a model when the provider gave no list, and shows a refusal under the field', async () => {
     models = { models: ['GLM-5.3-Flash'], source: 'default', error: 'HTTP 502' };
     refuse = '[field model] A model ID can be at most 256 bytes.';
@@ -481,7 +499,7 @@ describe('the editor', () => {
     // Another editor writes the file meanwhile.
     store = store.map(agent => (agent.name === 'postgis' ? { ...agent, description: 'Theirs', sha256: 'sha-other' } : agent));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText("This agent's file changed outside the app since you opened it. Nothing was saved.")).toBeInTheDocument();
+    expect(await screen.findByText("This subagent's file changed outside the app since you opened it. Nothing was saved.")).toBeInTheDocument();
     expect(screen.getByLabelText('When to use it')).toHaveValue('Mine');
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     await waitFor(() => expect(screen.getByLabelText('When to use it')).toHaveValue('Theirs'));
@@ -493,7 +511,7 @@ describe('the editor', () => {
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'postgis-sql' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Rename postgis to postgis-sql?')).toBeInTheDocument();
-    expect(within(dialog()).getByText('The team Index names this agent and will name postgis-sql instead.')).toBeInTheDocument();
+    expect(within(dialog()).getByText('The team Index names this subagent and will name postgis-sql instead.')).toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
     expect(sent(MessageType.UPDATE_NATIVE_AGENT)).toEqual([]);
 
@@ -514,10 +532,10 @@ describe('the editor', () => {
     await waitFor(() => expect(sent(MessageType.CREATE_NATIVE_AGENT)).toEqual([{
       name: 'gis-crs-reviewer', raw: textOf({ description: 'Does gis-crs-reviewer work', instructions: 'You are gis-crs-reviewer.' }),
     }]));
-    expect(await screen.findByText("Your copy is saved and replaces the app's agent.")).toBeInTheDocument();
+    expect(await screen.findByText("Your copy is saved and replaces the app's subagent.")).toBeInTheDocument();
     expect(where()).toBe('/agents/gis-crs-reviewer');
     expect(screen.getByLabelText('Instructions')).not.toHaveAttribute('readonly');
-    expect(screen.getByText('Your copy replaces the agent that comes with the app.')).toBeInTheDocument();
+    expect(screen.getByText('Your copy replaces the subagent that comes with the app.')).toBeInTheDocument();
     // Your copy of the app's agent is restored, not deleted.
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
 
@@ -525,13 +543,13 @@ describe('the editor', () => {
     expect(await screen.findByText("Restore the app's gis-crs-reviewer?")).toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(sent(MessageType.DELETE_NATIVE_AGENT)).toHaveLength(1));
-    expect(await screen.findByText('The agent that comes with the app is back.')).toBeInTheDocument();
+    expect(await screen.findByText('The subagent that comes with the app is back.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Customize' })).toBeInTheDocument();
   });
 
   it("duplicates a plugin's agent as your own under a free name and opens the copy", async () => {
     renderPage('/agents/mapper');
-    expect(await screen.findByText(/This agent comes from the plugin gis-kit/)).toBeInTheDocument();
+    expect(await screen.findByText(/This subagent comes from the plugin gis-kit/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate as your own' }));
     await waitFor(() => expect(sent(MessageType.CREATE_NATIVE_AGENT)[0]).toMatchObject({ name: 'mapper-copy', description: 'Does mapper work' }));
     await waitFor(() => expect(where()).toBe('/agents/mapper-copy'));
@@ -586,7 +604,7 @@ describe('unsaved changes', () => {
     renderPage('/agents/postgis');
     fireEvent.change(await screen.findByLabelText('When to use it'), { target: { value: 'Mine' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to agents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to subagents' }));
     expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Stay' }));
     expect(where()).toBe('/agents/postgis');
@@ -600,7 +618,7 @@ describe('unsaved changes', () => {
   it('leaves without asking when nothing changed', async () => {
     renderPage('/agents/postgis');
     await screen.findByLabelText('Name');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to agents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to subagents' }));
     await waitFor(() => expect(where()).toBe('/agents'));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

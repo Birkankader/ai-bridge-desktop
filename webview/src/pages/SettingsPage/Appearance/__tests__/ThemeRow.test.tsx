@@ -23,7 +23,7 @@ describe('theme cards', () => {
     expect(panel.updateSetting).toHaveBeenCalledWith('customTheme', { ...palette, accent: '#0088aa' });
     fireEvent.click(screen.getByRole('radio', { name: 'Modern Technical' }));
     expect(panel.updateSetting).toHaveBeenCalledWith('theme', 'modern-technical');
-    fireEvent.click(screen.getByRole('radio', { name: /use global/i }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Same as all projects' }));
     await waitFor(() => expect(panel.resetToGlobal.mock.calls.map(call => call[0])).toEqual(['customTheme', 'theme']));
   });
 });

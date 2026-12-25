@@ -363,9 +363,9 @@ describe('ProjectSelectorPage', () => {
       );
     }
 
-    function clickAddProject() {
+    function clickOpenFolder() {
       return act(async () => {
-        fireEvent.click(screen.getAllByText(/addProject/)[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'shell:rail.openFolder' }));
       });
     }
 
@@ -373,7 +373,7 @@ describe('ProjectSelectorPage', () => {
       answerFolderDialog(() => Promise.resolve({ requestId: 'r', path: String.raw`C:\work\new` }));
       await renderWithProjects();
 
-      await clickAddProject();
+      await clickOpenFolder();
 
       await waitFor(() =>
         expect(setWorkingDirectory).toHaveBeenCalledWith(String.raw`C:\work\new`, { replace: false }),
@@ -385,7 +385,7 @@ describe('ProjectSelectorPage', () => {
       answerFolderDialog(() => Promise.resolve({ path: '/picked' }));
       await renderWithProjects();
 
-      await clickAddProject();
+      await clickOpenFolder();
 
       expect(send).toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, {}, {
         timeout: DIALOG_REQUEST_TIMEOUT_MS,
@@ -396,7 +396,7 @@ describe('ProjectSelectorPage', () => {
       answerFolderDialog(() => Promise.resolve({ requestId: 'r', path: null }));
       await renderWithProjects();
 
-      await clickAddProject();
+      await clickOpenFolder();
 
       await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, {}, expect.anything()));
       expect(setWorkingDirectory).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ describe('ProjectSelectorPage', () => {
       answerFolderDialog(() => Promise.resolve({ path: '' }));
       await renderWithProjects();
 
-      await clickAddProject();
+      await clickOpenFolder();
 
       expect(setWorkingDirectory).not.toHaveBeenCalled();
     });
@@ -419,7 +419,7 @@ describe('ProjectSelectorPage', () => {
       answerFolderDialog(() => Promise.reject(new Error('No RPC client connected')));
       await renderWithProjects();
 
-      await clickAddProject();
+      await clickOpenFolder();
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(setWorkingDirectory).not.toHaveBeenCalled();
@@ -605,6 +605,7 @@ describe('filterProjects', () => {
 
   it('ignores case', () => {
     expect(filterProjects(PROJECTS, 'CCG-DEMO', '/Users/me')).toHaveLength(1);
+    expect(filterProjects(PROJECTS, 'CCG-DEMO'.replace('E', 'É'), '/Users/me')).toHaveLength(1);
   });
 });
 

@@ -79,7 +79,7 @@ const CASES: Case[] = [
     key: SettingKey.TERMINAL_APP,
     render: () => { render(<TerminalAppRow />); },
     // The picker, and the box for a terminal that is not in the list (the saved one is not).
-    controls: async () => [await screen.findByRole('combobox', { name: 'Terminal app' }), await screen.findByLabelText('Custom...')],
+    controls: async () => [await screen.findByRole('combobox', { name: 'Terminal for Claude Code' }), await screen.findByLabelText('Custom...')],
     isReadOnly: (control) => (control.tagName === 'INPUT' ? readOnlyAttr(control) : disabled(control)),
   },
   {
@@ -107,11 +107,11 @@ const CASES: Case[] = [
 ];
 
 /**
- * Global-only settings whose row sits on a page without the scope tabs (About), so there is no
- * project tab to make it read-only on. Their tests are in About/__tests__ (UpdatesRows,
- * UpdateChannelRow, KeepAwakeRow, KeepScreenAwakeRow).
+ * Global-only settings whose row has no read-only state: "This project" draws only what a project
+ * can hold (perProject.ts), so the row is never on it. Their tests are in About/__tests__
+ * (UpdatesRows, UpdateChannelRow, KeepAwakeRow, KeepScreenAwakeRow).
  */
-const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
+const NEVER_ON_THE_PROJECT_TAB: string[] = [
   SettingKey.CHECK_FOR_UPDATES_ON_START,
   SettingKey.AUTO_INSTALL_UPDATES,
   SettingKey.UPDATE_CHANNEL,
@@ -120,9 +120,8 @@ const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
 ];
 
 /**
- * A panel like its neighbours on the page (commands, hooks) that always writes the global value, on
- * either tab: a person's keys are not a program a project could choose, which is what the note says.
- * Its test is in Behaviour/__tests__/ShortcutsPanel.test.tsx.
+ * A panel on a page without the scope tabs that always writes the global value: a person's keys are
+ * not a program a project could choose. Its test is in Behaviour/__tests__/ShortcutsPanel.test.tsx.
  */
 const ALWAYS_WRITES_GLOBAL: string[] = [SettingKey.SHORTCUTS];
 
@@ -137,7 +136,7 @@ const PERSONAL_SWITCH_ON_EITHER_TAB: string[] = [SettingKey.LEDGER_VIEW];
 const NO_ROW: string[] = [SettingKey.NATIVE_SETUP_CLOSED];
 
 it('covers every setting the app treats as global-only', () => {
-  expect([...CASES.map((c) => c.key), ...ON_A_PAGE_WITHOUT_SCOPE_TABS, ...ALWAYS_WRITES_GLOBAL, ...PERSONAL_SWITCH_ON_EITHER_TAB, ...NO_ROW].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
+  expect([...CASES.map((c) => c.key), ...NEVER_ON_THE_PROJECT_TAB, ...ALWAYS_WRITES_GLOBAL, ...PERSONAL_SWITCH_ON_EITHER_TAB, ...NO_ROW].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
 });
 
 describe.each(CASES)('$key', (row) => {

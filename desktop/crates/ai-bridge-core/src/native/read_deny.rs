@@ -168,7 +168,7 @@ impl ReadDeny {
 
     /// The refusal a tool answers with for a denied path.
     pub fn refusal(shown: &str) -> String {
-        format!("{shown} is one of the files the user keeps from the agent (Settings › Permissions › Files the agent never reads): file tools do not read, list, search or change it. Do not try to reach it another way; ask the user if you need what it holds.")
+        format!("{shown} is one of the files the user keeps from the agent (Settings › Permissions › Files closed to the file tools): file tools do not read, list, search or change it. Do not try to reach it another way; ask the user if you need what it holds.")
     }
 }
 

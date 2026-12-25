@@ -1,9 +1,7 @@
 {
   "loading": "Loading projects...",
   "searchPlaceholder": "Search projects",
-  "empty": "No projects available",
   "noMatches": "No matching projects",
-  "addProject": "Add Project",
   "addFavorite": "Pin to top",
   "removeFavorite": "Unpin",
   "descriptionIconLabel": "Show description",
@@ -44,12 +42,11 @@
   "deleteDone": "Project deleted",
   "deleteFailed": "Could not delete the project",
   "retry": "Retry",
-  "sessionCount": "{{count}} sessions",
-  "sessionCount_one": "{{count}} session",
-  "sessionCount_other": "{{count}} sessions",
+  "sessionCount": "{{count}} chats",
+  "sessionCount_one": "{{count}} chat",
+  "sessionCount_other": "{{count}} chats",
   "firstRun": {
     "lead": "A desktop coding agent that reads, edits and runs your project.",
-    "openFolder": "Open a project folder",
     "connect": {
       "title": "Connect the built-in agent",
       "body": "AI Bridge runs its own agent. Enter your key and pick a model; it takes a minute.",

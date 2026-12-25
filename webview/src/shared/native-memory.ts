@@ -113,6 +113,9 @@ export interface NativeMemorySavedEntry {
   updatedAt: string;
 }
 
+/** One note a `memory_saved` record names that is not in memory: it waits for the user in Settings › Memory. */
+export type NativeMemoryWaitingEntry = Omit<NativeMemorySavedEntry, 'updatedAt'>;
+
 /** One entry a `memory_recall` record delivered to the model, and why it matched. */
 export interface NativeMemoryRecalledEntry {
   id: string;

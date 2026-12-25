@@ -30,6 +30,11 @@ fn announcements(rig: &TestRig) -> usize {
         .count()
 }
 
+/// What the windows were pushed, by kind, in order.
+fn pushed(rig: &TestRig) -> Vec<String> {
+    rig.sink.broadcasts().into_iter().map(|e| e.kind).collect()
+}
+
 /// Run the one start-up check now (no 15 s wait) and wait for it.
 async fn startup_check(rig: &TestRig) {
     rig.services
@@ -53,8 +58,9 @@ async fn with_the_setting_on_and_a_feed_the_start_up_check_announces_an_update()
     startup_check(&rig).await;
 
     assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
-    assert_eq!(announcements(&rig), 1);
     assert_eq!(rig.services.app_updates.announced(), Some(newer()));
+    // The offer goes first, so that no window calls the app up to date in between.
+    assert_eq!(pushed(&rig), ["UPDATE_AVAILABLE", "UPDATE_CHECKED"]);
 }
 
 #[tokio::test]
@@ -156,13 +162,18 @@ fn the_beta_channel_offers_the_newer_feed_and_survives_a_broken_one() {
 }
 
 #[tokio::test]
-async fn an_up_to_date_start_up_check_says_nothing() {
+async fn an_up_to_date_start_up_check_offers_nothing_and_says_that_it_was_made() {
     let rig = TestRig::new();
     rig.host.set_updater(feed(Ok(UpdateCheck::UpToDate)));
+    assert_eq!(rig.services.app_updates.last_check(), None);
+    let before = crate::time::now_millis();
     startup_check(&rig).await;
 
     assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
-    assert_eq!(announcements(&rig), 0);
+    assert_eq!(pushed(&rig), ["UPDATE_CHECKED"]);
+    let last = rig.services.app_updates.last_check().expect("a check");
+    assert!((before..=crate::time::now_millis()).contains(&last.at));
+    assert_eq!(last.error, None);
 }
 
 #[tokio::test]
@@ -179,7 +190,8 @@ async fn with_the_setting_off_the_start_up_check_does_not_even_ask_the_feed() {
     startup_check(&rig).await;
 
     assert!(rig.host.calls().is_empty(), "{:?}", rig.host.calls());
-    assert_eq!(announcements(&rig), 0);
+    assert!(pushed(&rig).is_empty());
+    assert_eq!(rig.services.app_updates.last_check(), None);
 }
 
 #[tokio::test]
@@ -203,12 +215,11 @@ async fn without_a_feed_the_start_up_check_does_nothing() {
     startup_check(&rig).await;
 
     assert!(rig.host.calls().is_empty(), "{:?}", rig.host.calls());
-    assert_eq!(announcements(&rig), 0);
-    assert!(rig.sink.broadcasts().is_empty());
+    assert!(pushed(&rig).is_empty());
 }
 
 #[tokio::test]
-async fn a_failing_start_up_check_is_silent() {
+async fn a_failing_start_up_check_interrupts_nobody_and_keeps_why_for_settings() {
     let rig = TestRig::new();
     rig.host.set_updater(feed(Err(HostError::Failed(
         "the update server did not answer".into(),
@@ -216,8 +227,12 @@ async fn a_failing_start_up_check_is_silent() {
     startup_check(&rig).await;
 
     assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
-    // Nothing for the windows: not an announcement, not an error push.
-    assert!(rig.sink.broadcasts().is_empty());
+    // Not an announcement and not an error message: only the line Settings shows.
+    let sent = rig.sink.broadcasts();
+    assert_eq!(pushed(&rig), ["UPDATE_CHECKED"]);
+    let payload = sent[0].payload.as_ref().expect("a payload");
+    assert_eq!(payload["checkError"], "the update server did not answer");
+    assert!(payload["checkedAt"].is_i64());
     assert_eq!(rig.services.app_updates.announced(), None);
 }
 

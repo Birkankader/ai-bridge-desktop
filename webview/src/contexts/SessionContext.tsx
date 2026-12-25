@@ -28,8 +28,12 @@ interface SessionContextValue {
   /** Runtime established by history loading or listing, including sessions outside the rail's current page. */
   currentSessionHarness: HarnessId | null;
   sessions: SessionMetaDto[];
+  /** The window has moved to another folder or workspace, and `sessions` still holds the chats of the last one. */
+  sessionsOfLastPlace: boolean;
   /** Non-fatal reason the backend couldn't list sessions (e.g. WSL host mismatch on win32). */
   sessionsServiceError: SessionServiceError | null;
+  /** The last listing failed: an empty list says nothing about whether there are chats. */
+  sessionsFailed: boolean;
   sessionState: SessionState;
   isLoading: boolean;
   workingDirectory: string | null;
@@ -220,7 +224,11 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // The number of the newest listing of the first page, and the folder it was for.
   const listRequestRef = useRef(0);
   const listedRootRef = useRef<string | null>(null);
+  // The folder and workspace the rows held here were listed for.
+  const place = JSON.stringify([rootDir, workspaceId]);
+  const [listedPlace, setListedPlace] = useState<string | null>(null);
   const [sessionsServiceError, setSessionsServiceError] = useState<SessionServiceError | null>(null);
+  const [sessionsFailed, setSessionsFailed] = useState(false);
   const [sessionState, setSessionState] = useState<SessionState>(SessionState.Idle);
   const [isLoading, setIsLoading] = useState(false);
   const newlyCreatedSessionIds = useRef(new Set<string>());
@@ -402,6 +410,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
     // the answer arrives, so a listing that fails leaves an empty list and not another place's.
     if (listedRootRef.current !== null && listedRootRef.current !== rootDir) {
       setSessions([]);
+      // Nor is a chat started here while the listing fails one of that folder.
+      setListedPlace(null);
       setNextSessionOffset(null);
     }
     listedRootRef.current = rootDir;
@@ -415,20 +425,25 @@ export function SessionProvider({ children }: SessionProviderProps) {
       }, ...workspaceArg);
       if (!isNewest()) return;
       setSessions(sortSessions(result.sessions));
+      setListedPlace(place);
       setNextSessionOffset(result.hasMore ? result.nextOffset : null);
       setSessionsServiceError(result.serviceError ?? null);
+      setSessionsFailed(false);
       console.log('[SessionContext] Loaded CLI sessions:', result.sessions.length, 'hasMore:', result.hasMore);
     } catch (error) {
       console.error('[SessionContext] Failed to load sessions:', error);
       // A transient failure must not keep showing a serviceError from a
       // previous, unrelated successful load (e.g. stale WSL host-mismatch
       // guidance after switching to a normal project).
-      if (isNewest()) setSessionsServiceError(null);
+      if (isNewest()) {
+        setSessionsServiceError(null);
+        setSessionsFailed(true);
+      }
     } finally {
       // An older listing ending says nothing about the one still on its way.
       if (isNewest()) setIsLoading(false);
     }
-  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData, workspaceId, workspaceArg]);
+  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData, workspaceId, workspaceArg, place]);
 
   /**
    * Fetch a further range and append it.
@@ -629,6 +644,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       updatedAt: now,
       messageCount: 0,
       isSidechain: false,
+      sessionDir: workingDirectory ?? undefined,
       ...(isHarnessId(harness) && harness !== 'claude' ? { harness } : {}),
     });
     newlyCreatedSessionIds.current.add(sessionId);
@@ -645,7 +661,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     skipNextModeReset.current = true;
     // URL change is the SSOT — navigating IS the session creation
     navigateToSession(sessionId, undefined, handoff);
-  }, [navigateToSession, settingsContext]);
+  }, [navigateToSession, settingsContext, workingDirectory]);
 
   const isNewlyCreatedSession = useCallback((sessionId: string) => {
     return newlyCreatedSessionIds.current.has(sessionId);
@@ -665,7 +681,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
     currentSession,
     currentSessionHarness,
     sessions,
+    sessionsOfLastPlace: sessions.length > 0 && listedPlace !== null && listedPlace !== place,
     sessionsServiceError,
+    sessionsFailed,
     sessionState,
     isLoading,
     workingDirectory,

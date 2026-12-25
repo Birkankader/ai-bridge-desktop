@@ -1,9 +1,9 @@
 # Fix a pull request's comments in a chat
 
-A pull request's page on the Board can now hand the comments you choose to a new AI Bridge chat that
-fixes them: the comments people wrote on Bitbucket, their replies, and the drafts of the app's own
-review. The chat opens in a clone of the repository, on the pull request's own branch, and starts
-at once with those comments as its first message.
+A pull request's page on the Board (**Jira & PRs** in the session rail) can now hand the comments you
+choose to a new AI Bridge chat that fixes them: the comments people wrote on Bitbucket, their replies,
+and the drafts of the app's own review. The chat opens in a clone of the repository, on the pull
+request's own branch, and starts at once with those comments as its first message.
 
 This builds on [Pull request review](../157-pull_request_review/en.md) and
 [Export a pull request's comments as a PDF](../171-export_pull_request_comments_as_pdf/en.md),
@@ -11,21 +11,23 @@ whose list of comments it shares.
 
 ## How to fix comments
 
-1. Open **Board › Pull requests** and click a pull request (one you opened, or any open one).
+1. Open **Jira & PRs › Pull requests** and click a pull request (one you opened, or any open one).
 2. Click **Fix in a chat**. It is where the feedback is, while the pull request is open:
-   - beside the page's tabs (Changes, Activity, Review drafts), with how many comments, drafts and
-     failed builds it ticks at first, as **Fix in a chat (4)**. This one is always in view, and is off
-     when there are no comments, no review drafts and no failed builds;
+   - beside the page's tabs while **Changes** or **Activity** is open, with how many comments, drafts
+     and failed builds it ticks at first, as **Fix in a chat (4)**. It stays in view as you scroll, and
+     is off when there are no comments, no review drafts and no failed builds;
    - in the **Agent review** detail of the readiness panel, while the app's review of the latest
      commit asks for changes (that detail opens by itself then);
-   - on the **Review drafts** tab, beside **Post chosen**: the other way out for a draft, a chat
-     that changes the code instead of a comment on Bitbucket.
+   - on the **Review drafts** tab, in the bar at the foot, beside **Post to Bitbucket**: the other way
+     out for a draft, a chat that changes the code instead of a comment on Bitbucket. It takes the
+     drafts you ticked, or all of them when none is ticked.
 
-   All three open the same dialog. Up to 0.50.0 the button sat at the top of the page, among the
-   window's own controls, where it was easy to miss.
+   All of them open the same dialog, and so does the one in the **Builds** detail when a build failed
+   ([182](../182-build_status_in_pull_request_readiness/en.md)). Up to 0.50.0 the button sat at the top
+   of the page, among the window's own controls, where it was easy to miss.
 3. **Clone of the repository**: the project folders whose git remote is this repository are offered
-   first, then folders you chose for this pull request before; **Choose folder…** opens the system's
-   folder dialog and takes a folder only when it is a clone of this repository.
+   first, then folders you chose for this pull request before; **Choose a folder...** opens the
+   system's folder dialog and takes a folder only when it is a clone of this repository.
 4. **Put the folder on the pull request's branch** is ticked at first (see below).
 5. Tick the comments to fix. At first every comment and reply of a thread that is still open is
    ticked, and every draft not yet posted; a thread Bitbucket says is resolved shows **Resolved**
@@ -77,9 +79,9 @@ folder, and you can follow, steer or stop the chat like any other.
 - Webview: `FixCommentsDialog.tsx`, `commentFix.ts` (what is ticked first, the message),
   `cloneOptions.ts` (the clones among the project folders, shared with the review's folder picker),
   `commentExport.ts` (the entries, now with `resolved` and `thread`), the **Fix in a chat** buttons in
-  `PullRequestView.tsx` (beside the tabs, `data-fix-open`; beside Post chosen, `data-fix-drafts`) and
-  `MergeReadiness.tsx` (the Agent review detail, `data-fix-review`; the Builds detail,
-  `data-fix-builds`); words in `board.json` under `fix` and `gateDetail`.
+  `PullRequestView.tsx` (beside the tabs, `data-fix-open`), `ReviewDraftsTab.tsx` (the bar at the
+  foot, `data-fix-drafts`) and `MergeReadiness.tsx` (the Agent review detail, `data-fix-review`; the
+  Builds detail, `data-fix-builds`); words in `board.json` under `fix` and `gateDetail`.
 - Core: `SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH` → `atlassian_work::switch_to_pull_request_branch`
   (the folder must be a clone of the pull request's repository; the branch is read from Bitbucket)
   and `switch_to_branch` (the git above). Nothing is written under `~/.ai-bridge`.

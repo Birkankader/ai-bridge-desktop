@@ -137,11 +137,12 @@ export function McpModal(props: Props) {
 
   const content = (
         <div aria-busy={formBusy}
-             className={`workbench-mcp w-full bg-surface-raised border border-border-default rounded-xl overflow-hidden flex flex-col focus:outline-none ${embedded ? 'workbench-mcp-embedded mb-5' : 'max-w-lg shadow-2xl max-h-[calc(100dvh-2rem)] min-h-[min(32rem,calc(100dvh-2rem))]'} ${formBusy ? 'pointer-events-none' : ''}`}>
+             className={`flex flex-col focus:outline-none ${embedded ? '-mx-4' : 'workbench-mcp w-full bg-surface-raised border border-border-default rounded-xl overflow-hidden max-w-lg shadow-2xl max-h-[calc(100dvh-2rem)] min-h-[min(32rem,calc(100dvh-2rem))]'} ${formBusy ? 'pointer-events-none' : ''}`}>
           {/* Header */}
           {!ownHeaderView && (
-            <div className="flex items-center justify-between px-4 pt-4 pb-2 flex-shrink-0">
-              <h2 className="text-lg font-semibold text-text-primary">{t('mcpModal.title')}</h2>
+            <div className={`flex items-center px-4 flex-shrink-0 ${embedded ? 'justify-end' : 'justify-between pt-4 pb-2'}`}>
+              {/* In Settings the box around this has the title. */}
+              {!embedded && <h2 className="text-lg font-semibold text-text-primary">{t('mcpModal.title')}</h2>}
 
               <div className="flex items-center gap-1">
                 {view.kind === 'list' && (
@@ -190,12 +191,12 @@ export function McpModal(props: Props) {
             {/* loading/error reflect the configured-servers list — not the
                 marketplace or add form, which manage their own state. */}
             {!ownHeaderView && loading && (
-              <div className="flex-1 flex items-center justify-center text-md text-text-tertiary">
+              <div className="flex-1 flex items-center justify-center py-6 text-md text-text-tertiary">
                 {t('mcpModal.checkingHealth')}
               </div>
             )}
             {!ownHeaderView && !loading && error && (
-              <div className="flex-1 flex items-center justify-center px-4">
+              <div className="flex-1 flex items-center justify-center px-4 py-6">
                 <p className="text-sm text-state-error-fg text-center">{error}</p>
               </div>
             )}
@@ -251,7 +252,7 @@ export function McpModal(props: Props) {
           </div>
 
           {/* Footer */}
-          <div className="px-4 py-5 border-t border-border-default">
+          <div className={`border-t border-border-default ${embedded ? 'mx-4 py-4' : 'px-4 py-5'}`}>
             <a
               href="https://docs.anthropic.com/en/docs/claude-code/mcp"
               target="_blank"

@@ -4,6 +4,7 @@ import { createRef, type RefObject } from 'react';
 import { ChatFindBar } from '../ChatFindBar';
 import { isChatFindOpen } from '../chatFindState';
 import { isTerminalTarget } from '@/utils/browserGuard';
+import { isEscapeLayerOpen, keyboardIsBusyElsewhere } from '@/components/escapeLayer';
 
 const QUERY_DELAY = 150;
 
@@ -47,6 +48,16 @@ describe('ChatFindBar', () => {
     pressFind();
     expect(screen.getByRole('textbox')).toHaveFocus();
     expect(isChatFindOpen()).toBe(true);
+  });
+
+  it('keeps the keyboard from a card that comes up only while the focus is in it', () => {
+    setup();
+    pressFind();
+    expect(keyboardIsBusyElsewhere(null)).toBe(true);
+    // The user goes on in the chat and leaves the bar open; Escape is still the bar's.
+    act(() => screen.getByRole('textbox').blur());
+    expect(keyboardIsBusyElsewhere(null)).toBe(false);
+    expect(isEscapeLayerOpen()).toBe(true);
   });
 
   it('takes the key away from the browser', () => {

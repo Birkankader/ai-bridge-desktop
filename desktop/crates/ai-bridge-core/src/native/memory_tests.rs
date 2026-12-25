@@ -1106,6 +1106,7 @@ async fn a_correction_is_curated_into_a_note_after_the_turn() {
     let saved = &of_kind(&rig, "memory_saved")[0]["event"];
     assert_eq!(saved["source"], "curate");
     assert_eq!(saved["entries"][0]["summary"], note);
+    assert!(saved.get("waiting").is_none());
     assert_eq!(saved["entries"][0]["type"], "lesson");
     let entry = memory.view()["projects"][0]["entries"][0].clone();
     assert_eq!(entry["source"], "harness");
@@ -1130,8 +1131,8 @@ async fn a_correction_is_curated_into_a_note_after_the_turn() {
     );
 }
 
-/// A turn that read something from outside: what curation answers waits in Settings and nothing is
-/// saved until the user approves it.
+/// A turn that read something from outside: what curation answers waits in Settings, the chat names it
+/// as waiting, and nothing is saved until the user approves it.
 #[tokio::test]
 async fn a_curated_note_after_outside_content_waits_for_the_user() {
     let rig = TestRig::new();
@@ -1159,16 +1160,22 @@ async fn a_curated_note_after_outside_content_waits_for_the_user() {
         )
         .await
         .unwrap();
-    eventually("a waiting curated note", || {
-        !memory.view()["pending"].as_array().unwrap().is_empty()
+    eventually("the line of a waiting curated note", || {
+        !of_kind(&rig, "memory_saved").is_empty()
     })
     .await;
+    let shown = &of_kind(&rig, "memory_saved")[0]["event"];
+    assert_eq!(shown["source"], "curate");
+    assert_eq!(shown["entries"], json!([]));
+    assert_eq!(shown["waiting"][0]["summary"], note);
+    assert_eq!(shown["waiting"][0]["type"], "lesson");
     let waiting = memory.view()["pending"][0].clone();
+    assert_eq!(shown["waiting"][0]["key"], waiting["key"]);
+    assert_eq!(shown["waiting"][0]["folder"], waiting["folders"][0]["id"]);
     assert_eq!(waiting["source"], "harness");
     assert_eq!(waiting["type"], "lesson");
     assert_eq!(waiting["text"], note);
     assert!(memory.view()["projects"].as_array().unwrap().is_empty());
-    assert!(of_kind(&rig, "memory_saved").is_empty());
     let view = memory
         .resolve_pending(waiting["id"].as_str().unwrap(), true)
         .unwrap();

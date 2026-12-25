@@ -1,5 +1,5 @@
 {
-  "title": "Board",
+  "title": "$t(shell:rail.board)",
   "refresh": "Refresh",
   "loading": "Loading issues...",
   "count": "{{shown}} of {{total}} issues",
@@ -15,7 +15,7 @@
     "title": "Connect Jira to see your issues",
     "noAddress": "Add your Jira Data Center address and a personal access token in Settings.",
     "noToken": "Add a personal access token for {{url}} in Settings.",
-    "open": "Open Integrations settings"
+    "open": "Open $t(settings:nav.integrations) settings"
   },
   "query": {
     "label": "JQL",
@@ -25,11 +25,11 @@
     "clearFilter": "Clear the filter"
   },
   "filter": {
-    "label": "Filter the cards on the board",
+    "label": "Filter the cards",
     "placeholder": "Filter cards",
     "hint": "Narrows the cards on screen by key, summary, assignee, type, priority or status. Jira is not asked. Press / to come here, Escape to empty it.",
     "count": "{{matched}} of {{shown}}",
-    "none": "No card on the board matches “{{text}}”.",
+    "none": "No card matches “{{text}}”.",
     "clear": "Clear the filter"
   },
   "boardPicker": {
@@ -66,10 +66,10 @@
   },
   "saved": {
     "button": "Saved queries",
-    "buttonCurrent": "Saved queries. The board's query: {{name}}",
+    "buttonCurrent": "Saved queries. The query in use: {{name}}",
     "title": "Saved queries",
     "empty": "Save a JQL under a name and come back to it in two clicks.",
-    "current": "the board's query now",
+    "current": "the query in use now",
     "save": "Save this query",
     "name": "Name",
     "namePlaceholder": "For example: My open bugs",
@@ -109,7 +109,6 @@
     "label": "Issue {{key}}",
     "close": "Close",
     "openInJira": "Open in Jira",
-    "status": "Status",
     "type": "Type",
     "priority": "Priority",
     "assignee": "Assignee",
@@ -137,7 +136,7 @@
     "searchFolders": "Search projects and environments",
     "folderCount_one": "{{count}} folder",
     "folderCount_other": "{{count}} folders",
-    "newEnvironment": "New environment with several folders",
+    "newEnvironment": "$t(shell:rail.newMultiFolder)",
     "environmentHint": "An environment you made in the sidebar works in all of its folders at once.",
     "useBranch": "Put the folder on this branch",
     "useBranchMain": "Put {{folder}} on this branch",
@@ -162,7 +161,7 @@
     "startAgain": "Start another chat",
     "openPullRequest": "Open a pull request",
     "forget": "Forget",
-    "forgetHint": "Take this folder and branch off the board. The folder and the branch stay."
+    "forgetHint": "The app forgets this issue's folder and branch. The folder and the branch stay."
   },
   "pr": {
     "label": "Open a pull request",
@@ -267,7 +266,8 @@
       "buildPage": "Build page: {{url}}"
     },
     "titleBuilds": "Fix the failed builds in a chat",
-    "buildsGroup": "Failed builds"
+    "buildsGroup": "Failed builds",
+    "switchedAnyway": "No chat was started, but {{folder}} is on the branch {{branch}} now."
   },
   "merge": {
     "merge": "Merge",
@@ -341,13 +341,13 @@
       "fallback": "Reviewed from the diff alone, because the agent could not review in a checkout: {{reason}}",
       "team": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. An auditor checked their findings against the code and merged them into this review.",
       "teamUnaudited": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked.",
-      "teamOf_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. An auditor checked the findings against the code and merged them into this review.",
-      "teamOf_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. An auditor checked their findings against the code and merged them into this review.",
-      "teamOfUnaudited_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. The auditor could not finish, so the findings are merged here unchecked.",
-      "teamOfUnaudited_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. The auditor could not finish, so their findings are merged here unchecked.",
+      "teamOf_one": "Reviewed by the team {{team}}: its subagent {{agents}} read the branch in a read-only checkout, as its own instructions say. An auditor checked the findings against the code and merged them into this review.",
+      "teamOf_other": "Reviewed by the team {{team}}: its subagents {{agents}} read the branch in a read-only checkout, each as its own instructions say. An auditor checked their findings against the code and merged them into this review.",
+      "teamOfUnaudited_one": "Reviewed by the team {{team}}: its subagent {{agents}} read the branch in a read-only checkout, as its own instructions say. The auditor could not finish, so the findings are merged here unchecked.",
+      "teamOfUnaudited_other": "Reviewed by the team {{team}}: its subagents {{agents}} read the branch in a read-only checkout, each as its own instructions say. The auditor could not finish, so their findings are merged here unchecked.",
       "teamClean": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
-      "teamOfClean_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. It found nothing an auditor checks against the code (no bug, risk or unused code), so its report is the review.",
-      "teamOfClean_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
+      "teamOfClean_one": "Reviewed by the team {{team}}: its subagent {{agents}} read the branch in a read-only checkout, as its own instructions say. It found nothing an auditor checks against the code (no bug, risk or unused code), so its report is the review.",
+      "teamOfClean_other": "Reviewed by the team {{team}}: its subagents {{agents}} read the branch in a read-only checkout, each as its own instructions say. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
       "teamFallback": "Reviewed from the diff alone, because the team {{team}} could not review in a checkout: {{reason}}",
       "teamLeftOut": "Left out because they are off or missing: {{agents}}."
     },
@@ -407,10 +407,10 @@
       "diff": "Diff only",
       "team": "{{reviewers}} reviewers",
       "teamUnaudited": "{{reviewers}} reviewers, unchecked",
-      "teamOf_one": "Team, {{count}} agent",
-      "teamOf_other": "Team, {{count}} agents",
-      "teamOfUnaudited_one": "Team, {{count}} agent, unchecked",
-      "teamOfUnaudited_other": "Team, {{count}} agents, unchecked"
+      "teamOf_one": "Team, {{count}} subagent",
+      "teamOf_other": "Team, {{count}} subagents",
+      "teamOfUnaudited_one": "Team, {{count}} subagent, unchecked",
+      "teamOfUnaudited_other": "Team, {{count}} subagents, unchecked"
     },
     "place": {
       "app": "recommended",
@@ -473,10 +473,10 @@
     "verdictTakeBack": "Your verdict. Press it again to take it back.",
     "team": {
       "default": "2 to 4 reviewers, by the size of the change",
-      "agents_one": "{{count}} agent",
-      "agents_other": "{{count}} agents",
-      "noAgents": "no agent is on",
-      "noAgentsHint": "None of this team's agents is on. Turn them on, or add one, on the Teams page.",
+      "agents_one": "{{count}} subagent",
+      "agents_other": "{{count}} subagents",
+      "noAgents": "no subagent is on",
+      "noAgentsHint": "None of this team's subagents is on. Turn one on, or add another to the team, in $t(shell:rail.teams).",
       "none": "No team yet",
       "chosen": "Reviewed by the team {{team}}"
     }
@@ -510,7 +510,7 @@
   "lane": {
     "label": "Automatic review",
     "title": "Automatic review",
-    "idle": "Each open pull request is reviewed once per commit, one at a time, also while the Board is closed, and a notification says when it is done. Nothing is posted to Bitbucket.",
+    "idle": "Each open pull request is reviewed once per commit, one at a time, also while this page is closed, and a notification says when it is done. Nothing is posted to Bitbucket.",
     "resting": "The model's gateway asked for a long wait, so it is left to the chats: the next review starts after {{time}}.",
     "off": "Off. A pull request is reviewed only when you ask.",
     "auto": "Review by itself",

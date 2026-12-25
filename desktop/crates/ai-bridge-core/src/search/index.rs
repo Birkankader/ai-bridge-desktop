@@ -23,6 +23,7 @@
 use super::entry::{
     entry_bytes, index_entry, is_safe_id, result_for, IndexError, IndexedEntry, SearchResult,
 };
+use super::fold::fold;
 use super::fs::{inside, real_path, stamp};
 use super::lines::{read_lines, Flow, Line, LineBuffer, LinesOutcome};
 use super::{CancelToken, SearchError};
@@ -459,7 +460,7 @@ impl ConversationSearchIndex {
     /// [`ConversationSearchIndex::search`] on the calling thread.
     pub fn search_blocking(&self, request: &SearchRequest) -> Result<SearchPage, SearchError> {
         let deadline = Instant::now() + self.page_budget;
-        let query = js_trim(&request.query).to_lowercase();
+        let query = fold(js_trim(&request.query));
         if !(2..=300).contains(&js_len(&query)) {
             return Err(SearchError::new("Search needs 2–300 characters"));
         }

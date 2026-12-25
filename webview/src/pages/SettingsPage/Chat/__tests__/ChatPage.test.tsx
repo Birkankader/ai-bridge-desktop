@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 import { SettingKey } from '@/types/settings';
 
 // ---------------------------------------------------------------------------
@@ -51,6 +52,7 @@ vi.mock('@/contexts/ClaudeSettingsContext', () => ({
 // Rows that pull in unrelated contexts (bridge, IDE detection, …) are stubbed:
 // this suite is about which store each setting is written to.
 vi.mock('../ChatPaginationRow', () => ({ ChatPaginationRow: () => null }));
+vi.mock('../ConcurrentChatsRow', () => ({ ConcurrentChatsRow: () => null }));
 // The behaviour page also holds the permission rows and the notification sound;
 // this suite is about which store each chat setting is written to.
 vi.mock('../../Permissions/DefaultModeRow', () => ({ DefaultModeRow: () => null }));
@@ -62,6 +64,7 @@ vi.mock('../FileSuggestionRow', () => ({ FileSuggestionRow: () => null }));
 vi.mock('../../SettingsSearch', () => ({ useSettingsSearch: () => ({ target: null }) }));
 
 import { UiLanguageRow } from '../../Appearance/UiLanguageRow';
+import { RespectGitignoreRow } from '../RespectGitignoreRow';
 import { CategoryPage } from '../../CategoryPage';
 import { categoryById } from '../../catalog';
 
@@ -116,13 +119,13 @@ describe('UiLanguageRow — interface language', () => {
     expect(updateSettingWithScopeMock).not.toHaveBeenCalled();
   });
 
-  it('choosing "Not set" resets to global', () => {
+  it('gives a project the language of all projects back', () => {
     mockScope = 'project';
     mockScopeSettings = { uiLanguage: 'turkish' };
     render(<UiLanguageRow />);
 
     fireEvent.click(getTrigger());
-    fireEvent.click(screen.getByRole('option', { name: /Not set/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'Same as all projects' }));
 
     expect(resetToGlobalMock).toHaveBeenCalledWith('uiLanguage');
     expect(updateSettingMock).not.toHaveBeenCalled();
@@ -147,9 +150,10 @@ describe('Chat page — settings are written to the correct store', () => {
     mockScope = 'project';
     updateSettingWithScopeMock.mockRejectedValueOnce(new Error('Disk full')).mockResolvedValue(undefined);
     render(<ChatPage />);
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /Enter To Send/i })));
+    chooseValue(screen.getByRole('combobox', { name: /Enter To Send/i }), 'on');
+    await act(async () => {});
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
-    expect(screen.getByRole('switch', { name: /Enter To Send/i })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: /Enter To Send/i })).toHaveValue('on');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /Retry saving Use.*Enter To Send/i })));
     expect(updateSettingWithScopeMock).toHaveBeenNthCalledWith(2, SettingKey.USE_CTRL_ENTER_TO_SEND, true, 'project', { throwOnError: true });
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
@@ -198,7 +202,8 @@ describe('Chat page — settings are written to the correct store', () => {
 
   it('writes the .gitignore toggle to the NATIVE store under the official `respectGitignore` name', async () => {
     mockClaudeScopeSettings = { respectGitignore: false };
-    render(<ChatPage />);
+    // Only Claude Code reads it, so it is on Claude Code's own tab.
+    render(<RespectGitignoreRow />);
 
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: /gitignore/i })));
 

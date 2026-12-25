@@ -1,5 +1,7 @@
 # Bringing the backend back without a reboot
 
+> This was a fault of the JetBrains plugin. The desktop app has no separate Node.js backend that could fail to start.
+
 Sometimes the plugin came up showing `Node.js backend failed to start`, and pressing `Retry` just brought the same screen back.
 
 Closing and reopening the IDE did not help either. In the end only **rebooting Windows** cleared it.

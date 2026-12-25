@@ -60,6 +60,8 @@ export type FixedShortcutId = 'cycle-mode' | 'interrupt-send' | 'find-next' | 'z
 /**
  * Keys with a fixed meaning. Settings lists them so the list is the whole truth, and they cannot be
  * taken: each belongs to a place of its own (the composer, the review sheet) and is checked there.
+ * The send key and voice control's key are not among them: they are settings of other pages, which
+ * the shortcuts page shows with a way there.
  */
 export const FIXED_SHORTCUTS: ReadonlyArray<{ id: FixedShortcutId; combos: readonly string[] }> = [
   { id: 'cycle-mode', combos: ['Shift+Tab'] },
@@ -247,16 +249,18 @@ export function shortcutMatches(id: ShortcutId, e: KeyboardEvent): boolean {
     && eventKeys(e).includes(combo.key);
 }
 
-const MAC_ARROWS: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backspace: '⌫', Enter: '↩', Tab: '⇥' };
+/** An arrow key is drawn as the arrow on it on every system: `ArrowDown` is the browser's name for it. */
+const ARROWS: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+const MAC_KEYS: Readonly<Record<string, string>> = { ...ARROWS, Backspace: '⌫', Enter: '↩', Tab: '⇥' };
 
 /** [combo] as written on screen: `Ctrl+Shift+N`, or `⌘⇧N` on a Mac. */
 export function comboLabel(combo: string): string {
   const parsed = parseCombo(combo);
   if (!parsed) return combo;
   if (isMac()) {
-    return `${parsed.mod ? '⌘' : ''}${parsed.alt ? '⌥' : ''}${parsed.shift ? '⇧' : ''}${MAC_ARROWS[parsed.key] ?? parsed.key}`;
+    return `${parsed.mod ? '⌘' : ''}${parsed.alt ? '⌥' : ''}${parsed.shift ? '⇧' : ''}${MAC_KEYS[parsed.key] ?? parsed.key}`;
   }
-  return [parsed.mod && 'Ctrl', parsed.alt && 'Alt', parsed.shift && 'Shift', parsed.key].filter(Boolean).join('+');
+  return [parsed.mod && 'Ctrl', parsed.alt && 'Alt', parsed.shift && 'Shift', ARROWS[parsed.key] ?? parsed.key].filter(Boolean).join('+');
 }
 
 export function shortcutLabel(id: ShortcutId): string {

@@ -2,22 +2,34 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { i18n } from '@/i18n';
 import { Route } from '@/router/routes';
 import { RailUserMenu, nextScheduledLabel, userDisplayName } from '../RailUserMenu';
+
+const chat = i18n.getFixedT('en', 'chat');
 
 const openSettingsAt = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => openSettingsAt(route) }));
 
-const openTeams = vi.fn();
-vi.mock('@/utils/openTeams', () => ({ openTeams: (options?: unknown) => openTeams(options) }));
+const openGuide = vi.fn();
+vi.mock('@/utils/openGuide', () => ({ openGuide: () => openGuide() }));
+
+const openWhatsNew = vi.fn();
+let notes: unknown = null;
+vi.mock('../../WhatsNew/whatsNewStore', () => ({ openWhatsNew: () => openWhatsNew(), useWhatsNew: () => notes }));
 
 const openSchedulePanel = vi.fn();
 const openTasksPanel = vi.fn();
 let hasScheduled = true;
 let hasWorkflow = true;
-let reservations: Array<{ sendAt: string }> = [];
+let reservations: Array<{ sendAt: string; paused?: boolean }> = [];
 let running = 0;
 let finished = 0;
+let nativeTasks: unknown = null;
+const setBoardOpen = vi.fn();
+vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => nativeTasks }));
+vi.mock('@/contexts/SessionContext', () => ({ useSessionContextOrNull: () => ({ currentSessionId: 'chat-1' }) }));
+vi.mock('@/pages/ChatPage/taskBoard/boardState', () => ({ setBoardOpen: (...args: unknown[]) => setBoardOpen(...args) }));
 vi.mock('@/contexts/ScheduledMessagesContext', () => ({
   useScheduledMessagesOrNull: () => (hasScheduled ? { reservations, openPanel: openSchedulePanel } : null),
 }));
@@ -58,8 +70,10 @@ beforeEach(() => {
   hasScheduled = true;
   hasWorkflow = true;
   reservations = [];
+  notes = null;
   running = 0;
   finished = 0;
+  nativeTasks = null;
 });
 
 describe('nextScheduledLabel', () => {
@@ -106,7 +120,7 @@ describe('RailUserMenu - the button', () => {
     expect(button).toHaveTextContent('BKBirkan Kader');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('title', 'Settings (Ctrl+,)');
-    expect(screen.queryByRole('button', { name: /MCP servers|Scheduled messages|Background tasks/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Guide|scheduled messages|Background tasks/ })).not.toBeInTheDocument();
   });
 
   it('shows the home folder\'s name when the system gave no login name, and "Menu" when it gave nothing', () => {
@@ -133,49 +147,59 @@ describe('RailUserMenu - the button', () => {
 });
 
 describe('RailUserMenu - the menu', () => {
-  it('lists settings, the MCP servers, a line, then the two panels of the conversation', () => {
+  const rows = (menu: HTMLElement) => Array.from(menu.children)
+    .map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent);
+
+  it('lists settings, the guide, a line, then the tasks of the chat on screen', () => {
     renderMenu();
     const menu = openMenu();
     expect(userButton()).toHaveAttribute('aria-expanded', 'true');
     expect(menu).toHaveAccessibleName('Menu');
-    expect(Array.from(menu.children).map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Agents & skills', 'Guide', '---', 'Scheduled messages', 'Background tasks',
+    expect(rows(menu)).toEqual(['Settings', 'Guide', '---', 'Background tasks']);
+  });
+
+  it('has the notes of this version under the guide, only while there are any', () => {
+    notes = { version: '1.2.0', notes: 'New', date: null, seen: true };
+    const { onNavigate } = renderMenu();
+    expect(rows(openMenu())).toEqual(['Settings', 'Guide', 'What\'s new in this version', '---', 'Background tasks']);
+    fireEvent.click(item('What\'s new in this version'));
+    expect(openWhatsNew).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('has the chat\'s scheduled messages only while one waits, with the next time beside it', () => {
+    const at = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString();
+    reservations = [{ sendAt: at(3) }, { sendAt: at(1), paused: true }];
+    renderMenu();
+    expect(rows(openMenu())).toEqual([
+      'Settings', 'Guide', '---', `This chat's scheduled messages${nextScheduledLabel([at(3)], 'en')}`, 'Background tasks',
     ]);
   });
 
-  it('keeps both conversation panels visible but disabled where their contexts are not provided', () => {
+  it('draws nothing of a chat, and no line, where there is no chat to show it in', () => {
+    reservations = [{ sendAt: new Date(Date.now() + 3600_000).toISOString() }];
+    for (const path of ['/', '/settings/general', '/board']) {
+      const { unmount } = renderMenu(path);
+      expect(rows(openMenu())).toEqual(['Settings', 'Guide']);
+      unmount();
+    }
+    // A window whose contexts are not there yet.
     hasScheduled = false;
     hasWorkflow = false;
-    // No project, so there is no conversation to open them in either.
-    renderMenu('/');
-    const menu = openMenu();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Agents & skills', 'Guide', 'Scheduled messages', 'Background tasks',
-    ]);
-    // A disabled row still says why it cannot be used.
-    expect(item(/Scheduled messages/)).toBeDisabled();
-    expect(item(/Scheduled messages/).getAttribute('title')).toBeTruthy();
-  });
-
-  it('keeps the line for a lone panel, and the other panel stays there disabled', () => {
-    hasScheduled = false;
     renderMenu();
-    const menu = openMenu();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Agents & skills', 'Guide', 'Scheduled messages', 'Background tasks',
-    ]);
-    expect(within(menu).getByRole('separator')).toBeInTheDocument();
-    expect(item(/Scheduled messages/)).toBeDisabled();
-    expect(item(/Background tasks/)).toBeEnabled();
+    expect(rows(openMenu())).toEqual(['Settings', 'Guide']);
   });
 
-  it('says what each has to tell from data the window holds', () => {
-    reservations = [{ sendAt: new Date(Date.now() + 2 * 3600_000).toISOString() }];
+  it('never has a row that cannot be used', () => {
+    renderMenu('/');
+    for (const row of within(openMenu()).getAllByRole('menuitem')) expect(row).toBeEnabled();
+  });
+
+  it('says how many tasks run', () => {
     running = 2;
     finished = 1;
     renderMenu();
     openMenu('ada 2 running');
-    expect(item(/Scheduled messages/)).toHaveTextContent(/\d/);
     expect(item(/Background tasks/)).toHaveTextContent('2 running');
   });
 
@@ -189,43 +213,32 @@ describe('RailUserMenu - the menu', () => {
     renderMenu();
     openMenu();
     expect(item(/Background tasks/).textContent).toBe('Background tasks');
-    expect(item(/Scheduled messages/).textContent).toBe('Scheduled messages');
   });
 
-  it('leaves Teams and the Board to the rows of the rail', () => {
-    renderMenu('/');
-    openMenu();
-    expect(screen.queryByRole('menuitem', { name: 'Teams' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Board' })).not.toBeInTheDocument();
-  });
-
-  it('has an Agents & skills row that opens the Agents tab of the Teams area, with no project', () => {
-    const { onNavigate } = renderMenu('/');
-    openMenu();
-    expect(item('Agents & skills')).toBeEnabled();
-    fireEvent.click(item('Agents & skills'));
-    expect(openTeams).toHaveBeenCalledWith({ tab: 'agents' });
-    expect(onNavigate).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-  });
-
-  it('opens settings and the MCP page, closes, and lets the drawer close', () => {
+  it('opens settings and leaves the drawer open, which is then the list of the settings pages', () => {
     const { onNavigate } = renderMenu();
     openMenu();
     fireEvent.click(item('Settings'));
     expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_MODEL);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(openSettingsAt).toHaveBeenCalledTimes(2);
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
 
+  it('opens the guide and lets the drawer close', () => {
+    const { onNavigate } = renderMenu();
     openMenu();
-    fireEvent.click(item('MCP servers'));
-    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_MCP);
-    expect(onNavigate).toHaveBeenCalledTimes(2);
+    fireEvent.click(item('Guide'));
+    expect(openGuide).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
   it('opens the panels in the conversation', () => {
+    reservations = [{ sendAt: new Date(Date.now() + 3600_000).toISOString() }];
     const { onNavigate } = renderMenu();
     openMenu();
-    fireEvent.click(item(/Scheduled messages/));
+    fireEvent.click(item(/scheduled messages/));
     expect(openSchedulePanel).toHaveBeenCalledTimes(1);
     openMenu();
     fireEvent.click(item(/Background tasks/));
@@ -234,23 +247,20 @@ describe('RailUserMenu - the menu', () => {
     expect(openSettingsAt).not.toHaveBeenCalled();
   });
 
-  it('leaves the two panels off where there is no conversation to show them in, but not settings', () => {
-    const { onNavigate } = renderMenu('/settings/general');
-    openMenu();
-    expect(item(/Scheduled messages/)).toBeDisabled();
-    expect(item(/Background tasks/)).toBeDisabled();
-    expect(item('Settings')).toBeEnabled();
-    expect(item('MCP servers')).toBeEnabled();
-
-    fireEvent.click(item(/Background tasks/));
+  it('opens the task board of a chat on the built-in agent, under the board\'s own name', () => {
+    nativeTasks = { isNative: true, runningCount: 2, group: { tasks: [1, 2, 3] } };
+    const { onNavigate } = renderMenu();
+    openMenu('ada 2 running');
+    expect(screen.queryByRole('menuitem', { name: /Background tasks/ })).not.toBeInTheDocument();
+    fireEvent.click(item(new RegExp(chat('taskBoard.title'))));
+    expect(setBoardOpen).toHaveBeenCalledWith(true, 'chat-1');
     expect(openTasksPanel).not.toHaveBeenCalled();
-    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves the panels off on the project selector too, and settings open there', () => {
+  it('opens settings from the project selector too', () => {
     renderMenu('/');
     openMenu();
-    expect(item(/Scheduled messages/)).toBeDisabled();
     fireEvent.click(item('Settings'));
     expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
@@ -270,7 +280,7 @@ describe('RailUserMenu - the menu', () => {
       expect(menu.style.left).toBe('10px');
       expect(menu.style.top).toBe('480px');
       expect(menu.style.minWidth).toBe('228px');
-      expect(menu.style.visibility).toBe('visible');
+      expect(menu).toBeVisible();
     } finally {
       if (offsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offsetHeight);
     }
@@ -302,36 +312,23 @@ describe('RailUserMenu - keyboard and focus', () => {
     expect(screen.getAllByRole('menu')).toHaveLength(1);
   });
 
-  it('walks the items with the arrows, and Home and End jump, skipping what is disabled', () => {
-    renderMenu('/settings/general');
-    fireEvent.keyDown(userButton(), { key: 'ArrowUp' });
-    const menu = screen.getByRole('menu');
-    expect(item('Settings')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(item('MCP servers')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(item('Agents & skills')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(item('Guide')).toHaveFocus();
-    // The two panels are disabled here: the walk wraps round to the first item.
-    fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(item('Settings')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(item('Guide')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'Home' });
-    expect(item('Settings')).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'End' });
-    expect(item('Guide')).toHaveFocus();
-  });
-
-  it('reaches the panels with the arrows when there is a conversation', () => {
+  it('walks the items with the arrows, over the line and round, and Home and End jump', () => {
     renderMenu();
     fireEvent.keyDown(userButton(), { key: 'ArrowUp' });
     const menu = screen.getByRole('menu');
+    expect(item('Settings')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item('Guide')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item(/Background tasks/)).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item('Settings')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(item(/Background tasks/)).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'Home' });
+    expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'End' });
     expect(item(/Background tasks/)).toHaveFocus();
-    fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(item(/Scheduled messages/)).toHaveFocus();
   });
 
   it('closes on Escape and gives the focus back to the button', () => {

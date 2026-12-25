@@ -24,7 +24,7 @@ Clicking through a form does not need the same thinking as changing code. After 
 - On an Anthropic Messages profile it asks for low effort, whether you set one or not, because those models have a level of their own.
 - A model that does not know the setting is asked again without it, and the app remembers that for an hour.
 
-Low effort can miss things on a crowded or unusual screen. If that happens, turn off **Settings › Permissions › Quicker screen steps**. It is a global setting and on by default (`computerUseLowEffort` in `~/.ai-bridge/settings.js`).
+Low effort can miss things on a crowded or unusual screen. If that happens, turn off **Settings › Computer & remote access › Quicker screen steps**. It is a global setting and on by default (`computerUseLowEffort` in `~/.ai-bridge/settings.js`).
 
 ## What stays the same
 

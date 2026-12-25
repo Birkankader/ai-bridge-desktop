@@ -65,7 +65,7 @@
 [data-rail-mode] [role='tab'][aria-selected='true'] { box-shadow: var(--shadow-sm), var(--edge-light); }
 
 /* The open chat: a short bar of the gradient at the row's start, and its light fading along the row. */
-[data-rail-session], [data-rail-pinned-chat] { transition: background-color 0.12s var(--ease-out); }
+[data-rail-session] { transition: background-color 0.12s var(--ease-out); }
 [data-rail-session][aria-current='page'] {
   position: relative;
   background-image: linear-gradient(to right, rgb(var(--accent-primary-rgb) / 0.16), transparent 78%);
@@ -456,11 +456,13 @@
 .app-tab svg { flex-shrink: 0; transition: color 0.15s var(--ease-out); }
 .app-tabs[data-size='sm'] .app-tab { gap: 4px; font-size: var(--font-label); }
 
-/* A switch: a sunken track, the chosen one raised on it. */
-.app-tabs--segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background-color: rgb(var(--text-primary-rgb) / 0.05); }
+/* A switch: a sunken track, the chosen one raised on it. In the dark the raised surface has the
+   track's own colour, so there the chosen one takes the surface of a pressed row, as the rail's does. */
+.app-tabs--segmented { --tab-key: rgb(var(--surface-raised-rgb)); display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background-color: rgb(var(--text-primary-rgb) / 0.05); }
+.dark .app-tabs--segmented { --tab-key: rgb(var(--surface-pressed-rgb)); }
 .app-tabs--segmented .app-tab { height: 28px; padding: 0 12px; border-radius: 7px; }
 .app-tabs--segmented[data-size='sm'] .app-tab { height: 24px; padding: 0 9px; border-radius: 6px; }
-.app-tabs--segmented .app-tab[aria-selected='true'] { background-color: rgb(var(--surface-raised-rgb)); box-shadow: var(--shadow-sm), var(--edge-light); }
+.app-tabs--segmented .app-tab[aria-selected='true'] { background-color: var(--tab-key); box-shadow: var(--shadow-sm), var(--edge-light); }
 .app-tabs--segmented .app-tab[aria-selected='true'] svg { color: rgb(var(--accent-primary-rgb)); }
 /* Sharing the row: one width each, and the key is one thing that slides between them instead of
    one that goes out here and comes on there. */
@@ -474,7 +476,7 @@
   z-index: -1;
   width: calc((100% - 6px) / var(--tab-count, 1));
   border-radius: 7px;
-  background-color: rgb(var(--surface-raised-rgb));
+  background-color: var(--tab-key);
   box-shadow: var(--shadow-sm), var(--edge-light);
   translate: calc(var(--tab-index, 0) * 100%) 0;
   transition: translate 0.18s var(--ease-out);

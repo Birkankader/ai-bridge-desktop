@@ -216,7 +216,7 @@ impl Work {
         let mut read = self.read();
         if read.worklogs.len() >= MAX_WORKLOG_DRAFTS {
             return Err(
-                "Too many proposed worklogs are waiting. The user confirms or discards them on the Board page first."
+                "Too many proposed worklogs are waiting. The user confirms or discards them on the Jira & PRs page first."
                     .into(),
             );
         }

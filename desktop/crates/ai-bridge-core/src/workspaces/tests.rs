@@ -302,7 +302,7 @@ async fn create_checks_the_name_and_every_path() {
 
     for blank in ["", "   ", "\t\n"] {
         let refused = message_of(f.service.create(new(blank, &main, &[&lib])).await);
-        assert_eq!(refused, "The workspace needs a name.");
+        assert_eq!(refused, "The environment needs a name.");
     }
     let missing = f.root.path().join("missing").to_string_lossy().into_owned();
     let refused = message_of(f.service.create(new("n", &missing, &[&lib])).await);
@@ -434,7 +434,7 @@ async fn update_refuses_what_create_refuses_and_a_different_main_project() {
             }))
             .await,
     );
-    assert_eq!(refused, "The workspace needs a name.");
+    assert_eq!(refused, "The environment needs a name.");
     let missing = f.root.path().join("gone").to_string_lossy().into_owned();
     let refused = message_of(
         f.service
@@ -463,7 +463,7 @@ async fn update_refuses_what_create_refuses_and_a_different_main_project() {
             }))
             .await,
     );
-    assert!(refused.starts_with("The main project of a workspace cannot change"));
+    assert!(refused.starts_with("The main project of an environment cannot change"));
     let refused = message_of(
         f.service
             .update(WorkspaceChanges {
@@ -473,7 +473,7 @@ async fn update_refuses_what_create_refuses_and_a_different_main_project() {
             })
             .await,
     );
-    assert_eq!(refused, "This workspace no longer exists.");
+    assert_eq!(refused, "This environment no longer exists.");
     let refused = message_of(f.service.update(WorkspaceChanges::default()).await);
     assert_eq!(refused, "id is required.");
 
@@ -719,7 +719,7 @@ async fn linking_checks_the_folders_and_does_not_link_a_project_to_itself() {
     let refused = message_of(f.service.link_project(link("s2", &main, &main)).await);
     assert_eq!(
         refused,
-        "This is already the main project of the workspace."
+        "This is already the main project of the environment."
     );
     // And a chat whose directory is not the workspace's main project.
     let refused = message_of(f.service.link_project(link("s2", &a, &main)).await);

@@ -1,4 +1,6 @@
-import { useId, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { ChevronRightIcon } from '@heroicons/react/24/outline';
+import { letGoOfField } from './letGoOfField';
 
 /**
  * The pieces a panel's list is built from, so every list in Settings reads the same way: a group
@@ -7,10 +9,12 @@ import { useId, type HTMLAttributes, type ReactNode } from 'react';
  */
 
 /** A titled part of a panel's list (the app's own, the user's), with what it says about all of them. */
-export function SettingListGroup({ title, badge, description, children }: {
+export function SettingListGroup({ title, badge, action, description, children }: {
   title: ReactNode;
   /** Beside the title: a state that belongs to the whole group. */
   badge?: ReactNode;
+  /** At the end of the title's row: what can be done to the whole group. */
+  action?: ReactNode;
   description?: ReactNode;
   children: ReactNode;
 }) {
@@ -20,6 +24,7 @@ export function SettingListGroup({ title, badge, description, children }: {
       <div className="flex flex-wrap items-center gap-2">
         <h3 id={id} className="m-0 text-label font-semibold text-text-secondary">{title}</h3>
         {badge}
+        {action && <div className="ms-auto">{action}</div>}
       </div>
       {description && <p className="m-0 mt-1 text-label leading-relaxed text-text-tertiary">{description}</p>}
       {children}
@@ -46,6 +51,23 @@ export function Detail({ label, hint, children }: {
       <dd className="m-0 min-w-0 text-label leading-relaxed text-text-primary">{children}</dd>
     </div>
   );
+}
+
+/**
+ * What an item keeps behind one line: a disclosure button whose `summary` says what is inside,
+ * opened in place. It starts closed and remembers nothing.
+ */
+export function ItemFold({ summary, children }: { summary: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
+  return <>
+    <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => { letGoOfField(); setOpen(value => !value); }}
+      className="-mx-2 mt-1 flex w-[calc(100%+1rem)] items-center gap-2 rounded-lg px-2 py-1 text-start transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus">
+      <ChevronRightIcon aria-hidden className={`h-4 w-4 shrink-0 text-text-tertiary transition-transform ${open ? 'rotate-90' : 'rtl:rotate-180'}`} />
+      {summary}
+    </button>
+    {open && <div id={bodyId} className="pb-3 ps-6">{children}</div>}
+  </>;
 }
 
 /** Names (skills, commands, agents) as code chips that wrap. */

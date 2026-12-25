@@ -2,6 +2,8 @@
 
 > Related: [Issue #122](https://github.com/Swttch/swttch/issues/122) · [PR #133](https://github.com/Swttch/swttch/pull/133)
 
+> This is how it worked inside a JetBrains IDE, while AI Bridge was a plugin. The desktop app has no editor of its own, so it has neither the tag nor its setting: name a file with `@` in your message instead.
+
 ## What's new
 
 Claude Code with GUI now **automatically shows the file you're looking at — or the lines you've selected — as a context tag right above the chat input.** When you send a message, that file or selection is handed to Claude along with your prompt, so you no longer have to describe "the file I'm in" or paste code by hand.

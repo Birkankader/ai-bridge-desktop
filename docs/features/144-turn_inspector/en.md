@@ -1,21 +1,21 @@
-# Turn inspector
+# Look at a turn step by step
 
 A turn on the built-in agent is not one request: it is a series of model requests and tool calls, some of
 which are retried, wait for your approval or fail. When a turn feels slow, costs more than it should or
-ends in an odd way, the turn inspector shows it step by step, with the time and the tokens of each.
+ends in an odd way, you can look at it step by step, with the time and the tokens of each.
 
 ## Where to open it
 
-On a chat of the built-in agent, open the **⋮** menu in the top bar and choose **Turn inspector**, next to
-**AI Bridge event records**. A child chat (one a delegated task started) has it too. Chats on Claude Code
-or another external agent do not: their transcripts are not this journal.
+On a chat of the built-in agent, open the **⋮** menu in the top bar and choose **Look at a turn step by
+step** under **Diagnostics**, next to **Raw records (JSON)**. A child chat (one a subagent works in) has
+it too. Chats on Claude Code or another external agent do not: their transcripts are not this journal.
 
 ## What it shows
 
 - **The turn picker** at the top lists every turn of the chat, newest first, as "Turn 12 · 14:03 · the
   first words of your message". The newest is selected when the dialog opens. Only the newest 500 turns
   are listed, and the dialog says so when there are more. Every turn is listed, also one you took back
-  with Regenerate or Edit and send again, so "Turn 12" can differ from the number of messages you see.
+  with **Regenerate** or **Edit and resend…**, so "Turn 12" can differ from the number of messages you see.
 - **The summary** of the selected turn: how it ended (completed, failed, stopped, out of turns, running, interrupted or
   unknown), how long it took, how many model requests it made and how many of them were retries, the
   tokens in, of which cached, and out, the tool calls, how many failed, how many the app refused to run,
@@ -33,7 +33,7 @@ or another external agent do not: their transcripts are not this journal.
     the model sent arguments that were not valid JSON; the reason is the first line of what the model was
     told.
   - **Other steps** are one line each: a summary made, long tool results cut to fit, the model changed,
-    a continue the app asked for, a task handed to a helper or its results delivered, a hook's context,
+    a continue the app asked for, a task handed to a subagent or its results delivered, a hook's context,
     the wait before a retry, an error.
 - A turn too large to list whole shows the first 2,000 steps and says how many more are not listed.
 
@@ -42,19 +42,19 @@ not the same as zero cached tokens.
 
 ## Checking a number against the source
 
-The list is a summary the app works out from the chat's journal. Under every row, **Original records**
+The list is a summary the app works out from the chat's journal. Under every row, **Raw records**
 opens the journal records that row was computed from, whole and unedited, including the provider's own
 frames where a record carries them. The summary has the same button for the records of the turn's own
 start and end, where its status, its end and its length come from. The streamed frames of a request are not repeated there (there can be
-thousands); **AI Bridge event records** holds them.
+thousands); **Raw records (JSON)** in the ⋮ menu holds them.
 
 ## What it does not do
 
 - It does not update while a turn runs. A running turn says so; press **Refresh** to read what is on disk.
 - It shows no cost: the app does not price tokens.
-- It does not compare turns or draw charts over time. Settings › Usage and the monitor cover chats and
-  days.
-- A task handed to a helper is one line in its parent's turn. Its own requests are inspected in the child
+- It does not compare turns or draw charts over time. Settings › Usage, with its **Monitor**, covers
+  chats and days.
+- A task handed to a subagent is one line in its parent's turn. Its own requests are inspected in the child
   chat.
 - It reads only. Nothing is sent anywhere and nothing in the chat or in your files is written (at most the chat's
   page index, a cache the app rebuilds, is brought up to date); an older turn is read straight from the

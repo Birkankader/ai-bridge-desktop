@@ -30,6 +30,6 @@ If you edited **Settings › Agents & models › System prompt**, your own text 
 
 ## Where it applies
 
-The steps, the command output, the thoughts and the bottom line are the same for the built-in agent and for the other agents, as far as an agent shares them. The sentences between steps are asked only of the built-in agent. The Ledger view already draws each step as its own line; there you get the thoughts and the bottom line, and a command's output still opens on a click.
+The steps, the command output, the thoughts and the bottom line are the same for the built-in agent and for the other agents, as far as an agent shares them. The sentences between steps are asked only of the built-in agent. The **Ledger** chat layout already draws each step as its own line; there you get the thoughts and the bottom line, and a command's output still opens on a click.
 
 See also [A quieter, more readable chat screen](../063-chat_readability/en.md).

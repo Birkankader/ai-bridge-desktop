@@ -25,7 +25,6 @@ const mockSections: PanelSection[] = [
   {
     id: PanelSectionId.Model,
     title: 'Model',
-    showDividerAbove: false,
     items: [
       {
         id: 'model-action',
@@ -233,7 +232,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.Model,
           title: 'Model',
-          showDividerAbove: false,
           items: [
             {
               id: 'model-action',
@@ -284,7 +282,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.Model,
           title: 'Model',
-          showDividerAbove: false,
           items: [
             { id: 'model-action', label: 'Select Model', type: PanelItemType.Action, action: actionFn } as ActionItem,
           ],
@@ -322,7 +319,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.Model,
           title: 'Model',
-          showDividerAbove: false,
           items: [
             {
               id: 'effort',
@@ -374,7 +370,6 @@ describe('useCommandPalette', () => {
       {
         id: PanelSectionId.Context,
         title: 'Context',
-        showDividerAbove: false,
         items: [
           {
             id: 'normal',
@@ -443,7 +438,6 @@ describe('useCommandPalette', () => {
       {
         id: PanelSectionId.Settings,
         title: 'Settings',
-        showDividerAbove: false,
         items: [
           {
             id: 'switch-account',
@@ -496,7 +490,6 @@ describe('useCommandPalette', () => {
       {
         id: PanelSectionId.SlashCommands,
         title: 'Slash Commands',
-        showDividerAbove: false,
         items: [
           {
             id: 'cli-review',
@@ -532,6 +525,16 @@ describe('useCommandPalette', () => {
       expect(items.find(i => i.id === 'cli-review')).toBeDefined();
       // The other command's name and description both lack "github".
       expect(items.find(i => i.id === 'cli-roadmap')).toBeUndefined();
+    });
+
+    it('matches a description in whichever letters it was typed', () => {
+      const [section] = sectionsWithCommand;
+      setupMockRegistry([{ ...section, items: [{ ...section.items[0], description: 'İzinleri gözden geçir' } as CommandItem, section.items[1]] }]);
+      const { result } = renderHook(() => useCommandPalette({ onChange, textareaRef }));
+      act(() => {
+        result.current.setFilterQuery('izinleri gozden');
+      });
+      expect(result.current.filteredSections.flatMap(s => s.items).map(i => i.id)).toEqual(['cli-review']);
     });
 
     it('still matches on the command name', () => {
@@ -571,7 +574,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.SlashCommands,
           title: 'Slash Commands',
-          showDividerAbove: false,
           items: [
             {
               id: 'cli-claude-api',
@@ -610,7 +612,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.SlashCommands,
           title: 'Slash Commands',
-          showDividerAbove: false,
           items: [
             {
               id: 'cli-remodel',
@@ -778,7 +779,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.SlashCommands,
           title: 'Slash Commands',
-          showDividerAbove: false,
           items: [
             {
               id: 'cli-model',
@@ -1011,7 +1011,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.SlashCommands,
           title: 'Slash Commands',
-          showDividerAbove: false,
           items: [
             {
               id: 'cli-model',
@@ -1093,7 +1092,6 @@ describe('useCommandPalette', () => {
       {
         id: PanelSectionId.SlashCommands,
         title: 'Slash Commands',
-        showDividerAbove: false,
         items: [
           {
             id: 'cli-review',
@@ -1319,7 +1317,6 @@ describe('useCommandPalette', () => {
         {
           id: PanelSectionId.Model,
           title: 'Model',
-          showDividerAbove: false,
           items: [
             {
               id: 'model-action',

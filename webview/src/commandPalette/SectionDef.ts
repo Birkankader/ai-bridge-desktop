@@ -7,7 +7,4 @@ export abstract class SectionDef {
   abstract readonly id: PanelSectionId;
   abstract readonly title: string;
   abstract readonly order: number;
-  readonly showDividerAbove: boolean = true;
-  readonly scrollable: boolean = false;
-  readonly maxHeight?: number;
 }

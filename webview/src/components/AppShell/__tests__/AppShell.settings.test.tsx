@@ -3,7 +3,7 @@
  * fill the main area. In a browser they remain an overlay over the chat.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { _resetRuntimeCache } from '@/config/environment';
 import { persistRailCollapsed } from '../railState';
@@ -59,9 +59,12 @@ describe('AppShell and settings in the desktop app', () => {
     expect(screen.getByRole('navigation', { name: 'rail' })).toBeVisible();
   });
 
-  it('carries the sidebar toggle in the settings header while the rail is away, as any non-chat screen does', () => {
+  it('leads to the list of settings from the header while the rail is away', () => {
     persistRailCollapsed(true);
     renderAt('/settings/model');
-    expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
+    // The rail is the list of settings pages here, so its toggle says that in words.
+    fireEvent.click(screen.getByRole('button', { name: 'All settings' }));
+    expect(screen.getByRole('navigation', { name: 'rail' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'All settings' })).toBeNull();
   });
 });

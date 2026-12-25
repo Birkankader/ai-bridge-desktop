@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from 'react';
+import { useMemo, useRef, useState, type DragEvent } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowPathIcon } from '@heroicons/react/16/solid';
 import { ViewColumnsIcon } from '@heroicons/react/24/outline';
@@ -67,6 +67,8 @@ export function IssuesBoard() {
   const actions = useBoardActions();
   const [busy, setBusy] = useState<Set<string>>(() => new Set());
   const [menu, setMenu] = useState<MoveMenu | null>(null);
+  /** The Move button the menu was opened with; none for a menu that a dropped card opened. */
+  const menuButton = useRef<HTMLElement | null>(null);
   const [detail, setDetail] = useState<JiraIssue | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   // The key of the card in the hand, from the moment it is picked up until it is let go of.
@@ -113,7 +115,12 @@ export function IssuesBoard() {
     }
   };
 
-  const openMenu = (issue: JiraIssue, anchor: HTMLElement) => {
+  const toggleMenu = (issue: JiraIssue, anchor: HTMLElement) => {
+    if (menu && menuButton.current === anchor) {
+      setMenu(null);
+      return;
+    }
+    menuButton.current = anchor;
     const box = anchor.getBoundingClientRect();
     setMenu({ issue, x: box.right, y: box.bottom, transitions: null });
     actions.transitions(issue.key).then(
@@ -143,6 +150,7 @@ export function IssuesBoard() {
       await run(issue, matches[0]);
     } else {
       // Several workflows lead into one column: the user picks which.
+      menuButton.current = null;
       setMenu({ issue, ...point, transitions: matches });
     }
   };
@@ -307,7 +315,7 @@ export function IssuesBoard() {
                     dragging={dragging === issue.key}
                     onDragging={held => setDragging(held ? issue.key : null)}
                     onOpen={() => setDetail(issue)}
-                    onMove={anchor => openMenu(issue, anchor)}
+                    onMove={anchor => toggleMenu(issue, anchor)}
                   />
                 ))}
               </div>
@@ -329,6 +337,7 @@ export function IssuesBoard() {
           y={menu.y}
           align="end"
           label={t('move.menu', { key: menu.issue.key })}
+          trigger={menuButton}
           items={menuItems}
           onClose={() => setMenu(null)}
         />

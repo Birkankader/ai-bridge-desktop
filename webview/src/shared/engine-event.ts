@@ -1,5 +1,5 @@
 import type { NativeTeamRecord } from './native-teams';
-import type { NativeMemoryOutcomeEntry, NativeMemoryRecalledEntry, NativeMemorySavedEntry } from './native-memory';
+import type { NativeMemoryOutcomeEntry, NativeMemoryRecalledEntry, NativeMemorySavedEntry, NativeMemoryWaitingEntry } from './native-memory';
 import { isAcpHarness } from './harness';
 import type { CanvasKind } from './canvas-notes';
 
@@ -113,9 +113,10 @@ export type EngineEvent =
   /**
    * Entries were saved to a project's memory without an approval card: by the agent's `set_memory`
    * (`chat`), or by the app from a command that failed and was then fixed (`harness`). Each can be
-   * taken back with UNDO_NATIVE_MEMORY_ENTRY.
+   * taken back with UNDO_NATIVE_MEMORY_ENTRY. `waiting`: what the app made of a turn that read
+   * something from outside the project (`curate`), left for the user to approve and not saved.
    */
-  | { type: 'memory_saved'; source: 'chat' | 'harness' | 'curate'; entries: NativeMemorySavedEntry[] }
+  | { type: 'memory_saved'; source: 'chat' | 'harness' | 'curate'; entries: NativeMemorySavedEntry[]; waiting?: NativeMemoryWaitingEntry[] }
   /** Entries of memory the app delivered to the model because they match what is happening. */
   | { type: 'memory_recall'; reasons: string[]; entries: NativeMemoryRecalledEntry[] }
   /** How the command recalled notes were given for went when it ran again; counted in `uses.json`, never shown in the chat. */

@@ -31,4 +31,4 @@ Write only what the diff supports. Do not claim tests passed unless they ran.
 
 ## 3. Hand it over
 
-Show the title and the description to the user first. Push the branch or open the pull request only when the user asked for that in so many words: with the host's own tool (`gh pr create`, `glab mr create`) or, in AI Bridge, the Git panel's pull request button or the Board. Never force-push, and never push to the base branch.
+Show the title and the description to the user first. Push the branch or open the pull request only when the user asked for that in so many words: with the host's own tool (`gh pr create`, `glab mr create`) or, in AI Bridge, the Git panel's pull request button or the Jira & PRs page. Never force-push, and never push to the base branch.

@@ -2,11 +2,16 @@ import { useNavigate, useLocation, useParams, Location } from 'react-router-dom'
 import type { HarnessId } from '@/shared';
 import { Route, pathToRoute, routeToPath, isSettingsRoute, withWorkingDir } from './routes';
 
+/** The page Settings was opened over, with its place in the history (`historyIndex`) when it is known. */
+export type BackgroundLocation = Location & { historyIndex?: number | null };
+
 export interface NavigateOptions {
-  backgroundLocation?: Location;
+  backgroundLocation?: BackgroundLocation;
   /** The agent whose settings to show, on the page that has an agent switch. */
   agent?: HarnessId;
   settingId?: string;
+  /** Takes the place of the current page in the history, so Back does not stop on it. */
+  replace?: boolean;
 }
 
 export interface UseRouterReturn {
@@ -32,7 +37,8 @@ export function useRouter(): UseRouterReturn {
     const carried = options?.backgroundLocation
       ?? (isSettingsRoute(resolved) ? location.state?.backgroundLocation : undefined);
     const state = { ...(options?.settingId ? { settingId: options.settingId } : {}), ...(carried ? { backgroundLocation: carried } : {}), ...(options?.agent ? { agent: options.agent } : {}) };
-    nav(path, Object.keys(state).length > 0 ? { state } : undefined);
+    const how = { ...(Object.keys(state).length > 0 ? { state } : {}), ...(options?.replace ? { replace: true } : {}) };
+    nav(path, Object.keys(how).length > 0 ? how : undefined);
   };
 
   const goBack = () => {

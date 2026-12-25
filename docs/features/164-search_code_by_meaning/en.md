@@ -15,7 +15,7 @@ profile starts with `EmbeddingGemma-2`, the company gateway's model; a profile y
 
 ## Turning it on
 
-Settings › Agents & models › AI Bridge › Helper models › **Embedding model**. Type the model's exact ID or pick it from the provider's
+Settings › Agents & models › AI Bridge › Advanced › **Embedding model**. Type the model's exact ID or pick it from the provider's
 list with Refresh, for example `Qwen3-Embedding-8B` or `EmbeddingGemma-2`. The field belongs to the provider profile,
 like the model and the side model: the embedding requests go to the same server as the chat's own requests
 (`…/v1/embeddings` beside `…/v1/chat/completions`), with the same key and the same custom headers.

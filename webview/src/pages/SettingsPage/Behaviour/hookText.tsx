@@ -29,21 +29,12 @@ export function HookEvent({ event }: { event: string }) {
   return <span title={event}>{eventName(event)}</span>;
 }
 
-/** The tools a hook looks at: a list when the matcher is one, else the matcher as written; nothing for every tool. */
-export function HookTools({ matcher, tools, inline = false }: {
-  /** As the file spells it. */
-  matcher?: string | null;
-  /** Already a list (the app's own hooks). */
-  tools?: string[];
-  /** After the event on its line rather than under it. */
-  inline?: boolean;
-}) {
-  const listed = tools ?? matcherTools(matcher);
+/** The tools a hook looks at: a list when the matcher is one, else the matcher as the file spells it; nothing for every tool. */
+export function HookTools({ matcher }: { matcher?: string | null }) {
+  const listed = matcherTools(matcher);
   const which = listed === null ? matcher : listed.join(', ');
   if (!which) return null;
-  return inline
-    ? <> · <span dir="ltr" className="break-words font-mono">{which}</span></>
-    : <span dir="ltr" className="block break-words font-mono text-caption text-text-tertiary">{which}</span>;
+  return <span dir="ltr" className="block break-words font-mono text-caption text-text-tertiary">{which}</span>;
 }
 
 /** A command a hook runs, as a code chip. */

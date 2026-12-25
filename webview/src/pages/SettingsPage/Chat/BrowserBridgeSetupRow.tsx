@@ -58,7 +58,7 @@ export function BrowserBridgeSetupRow() {
       {t(copied ? 'browserBridge.copied' : 'browserBridge.usePath')}
       <code className="mt-1 block select-all break-all">{setup?.folder}</code>
     </span>}
-    {error && <span role="alert" className="mt-1 block text-status-error">{error}</span>}
+    {error && <span role="alert" className="mt-1 block text-state-error-fg">{error}</span>}
   </>}>
     <div className="flex gap-2">
       {setup?.browsers.map(browser => <Button variant="line" size="lg" key={browser} disabled={busy}

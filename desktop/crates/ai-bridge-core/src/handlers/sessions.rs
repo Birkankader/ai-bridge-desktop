@@ -120,7 +120,10 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     let scope = match request.payload_non_empty_str("workspaceId") {
         Some(workspace_id) => {
             let Some(workspace) = snapshot.workspace(workspace_id) else {
-                ctx.error(&request, format!("Workspace {workspace_id} was not found"));
+                ctx.error(
+                    &request,
+                    format!("Environment {workspace_id} was not found"),
+                );
                 return Ok(());
             };
             if !is_same_working_dir(&workspace.main_project, working_dir) {
@@ -666,19 +669,22 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         return Ok(());
     };
     if ctx.services.native.store.exists(working_dir, session_id) {
-        if let Err(error) = ctx
+        let roots = super::native::workspace_roots(&ctx, working_dir, session_id)
+            .await
+            .map_err(HandlerError)?;
+        let begun = match ctx
             .services
             .native
             .begin_native_delete(working_dir, session_id)
         {
-            error_ack(&ctx, &request, error);
-            return Ok(());
-        }
+            Ok(begun) => begun,
+            Err(error) => {
+                error_ack(&ctx, &request, error);
+                return Ok(());
+            }
+        };
         ctx.services.tasks.limiter().cancel_session(session_id);
         ctx.services.engine.shutdown_session(session_id).await;
-        let roots = super::native::workspace_roots(&ctx, working_dir, session_id)
-            .await
-            .map_err(HandlerError)?;
         let _operation = match ctx
             .services
             .native
@@ -687,6 +693,15 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         {
             Ok(guard) => guard,
             Err(error) => {
+                if begun {
+                    if let Err(error) = ctx
+                        .services
+                        .native
+                        .withdraw_native_delete(working_dir, session_id)
+                    {
+                        tracing::warn!(session_id, %error, "a refused delete keeps the chat closed");
+                    }
+                }
                 error_ack(&ctx, &request, error);
                 return Ok(());
             }
@@ -816,9 +831,9 @@ async fn answer_mark_change(ctx: &Ctx, request: &Envelope, ok: bool) {
     ctx.ack(request, payload);
 }
 
-/// `SET_SESSION_PINNED { sessionId, pinned, place? }`: a pinned chat is listed above the
+/// `SET_SESSION_PINNED { sessionId, pinned, place?, before? }`: a pinned chat is listed above the
 /// environments. `place` (`{ workingDir, title?, workspace? }`) says where the chat is, so the rail
-/// can list it without loading its environment.
+/// can list it without loading its environment; `before` the pinned chat it goes before.
 pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(session_id) = request.payload_non_empty_str("sessionId") else {
         error_ack(&ctx, &request, "Missing sessionId");
@@ -827,7 +842,12 @@ pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerRe
     let pinned = request.payload_bool("pinned") == Some(true);
     let file = ctx.services.paths.projects_file();
     let ok = ProjectsStore::new(&file)
-        .set_session_pinned_at(session_id, pinned, request.payload_value("place"))
+        .set_session_pinned_at(
+            session_id,
+            pinned,
+            request.payload_value("place"),
+            request.payload_non_empty_str("before"),
+        )
         .await;
     answer_mark_change(&ctx, &request, ok).await;
     Ok(())
@@ -2033,6 +2053,30 @@ mod tests {
             .unwrap()
     }
 
+    /// Others of the project may be at work for hours: only a restore keeps a delete waiting, and a
+    /// chat whose delete was refused still takes messages.
+    #[tokio::test]
+    async fn a_chat_is_deleted_beside_a_working_one_and_a_refusal_leaves_it_as_it_was() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-delete-beside");
+        let native = &rig.services.native;
+        drop(native.store.open(&cwd, "idle").unwrap());
+        let roots = rig.services.roots_of(&cwd, "idle").await.unwrap();
+        let idle = json!({"workingDir":cwd,"sessionId":"idle"});
+
+        let restore = native.checkpoints.reserve_apply("other", &roots).unwrap();
+        request(&rig, "DELETE_SESSION", "refused", idle.clone()).await;
+        assert_eq!(answer(&rig, "refused")["status"], "error");
+        assert!(native.store.exists(&cwd, "idle"));
+        native.store.ensure_root(&cwd, "idle").unwrap();
+        drop(restore);
+
+        let _turn = native.checkpoints.reserve_run("other", &roots).unwrap();
+        request(&rig, "DELETE_SESSION", "beside", idle).await;
+        assert_eq!(answer(&rig, "beside")["status"], "ok");
+        assert!(!native.store.exists(&cwd, "idle"));
+    }
+
     #[tokio::test]
     async fn marks_are_kept_every_window_hears_them_and_they_leave_with_the_chat() {
         let rig = TestRig::new();
@@ -2084,6 +2128,41 @@ mod tests {
         let marks = answer(&rig, "after");
         assert_eq!(marks["pinnedSessions"], json!([]));
         assert!(marks["seenSessions"]["abc123"].is_null());
+    }
+
+    #[tokio::test]
+    async fn an_archive_taken_back_puts_the_pin_where_it_stood() {
+        let rig = TestRig::new();
+        for id in ["s1", "s2", "s3"] {
+            request(
+                &rig,
+                "SET_SESSION_PINNED",
+                id,
+                json!({"sessionId":id,"pinned":true}),
+            )
+            .await;
+        }
+        for (id, archived) in [("away", true), ("back", false)] {
+            request(
+                &rig,
+                "SET_SESSION_ARCHIVED",
+                id,
+                json!({"sessionId":"s2","archived":archived}),
+            )
+            .await;
+        }
+        assert_eq!(answer(&rig, "back")["pinnedSessions"], json!(["s1", "s3"]));
+        request(
+            &rig,
+            "SET_SESSION_PINNED",
+            "again",
+            json!({"sessionId":"s2","pinned":true,"before":"s3"}),
+        )
+        .await;
+        assert_eq!(
+            answer(&rig, "again")["pinnedSessions"],
+            json!(["s1", "s2", "s3"])
+        );
     }
 
     #[tokio::test]

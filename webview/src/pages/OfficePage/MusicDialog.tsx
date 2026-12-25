@@ -103,7 +103,7 @@ export function MusicDialog({ box, offset, balance, me, nameOf, locale, blocked,
           {waiting.map(play => row(play, false))}
         </ul>
       )}
-      {(error ?? blocked) && <p role="alert" className="m-0 mx-5 mb-3 text-xs text-status-error">{error ?? blocked}</p>}
+      {(error ?? blocked) && <p role="alert" className="m-0 mx-5 mb-3 text-xs text-state-error-fg">{error ?? blocked}</p>}
 
       {box.songs.length === 0 && (
         <p className="m-0 border-t border-border-subtle px-5 py-4 text-xs text-text-secondary">{t('music.empty')}</p>

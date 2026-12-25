@@ -201,7 +201,7 @@ describe('minimal composer', () => {
     mount();
     const input = screen.getByRole('textbox');
     fireEvent.input(input, { target: { textContent: 'Preserve my draft' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse the message area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the message box' }));
     expect(input).not.toBeVisible();
     expect(input).toBeInTheDocument();
     expect(screen.getByText('Draft saved')).toBeVisible();
@@ -209,7 +209,7 @@ describe('minimal composer', () => {
     fireEvent.click(screen.getByRole('button', { name: /Write a message/ }));
     await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveTextContent('Preserve my draft');
-    expect(screen.getByRole('button', { name: 'Collapse the message area' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Collapse the message box' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -226,7 +226,7 @@ describe('active composer controls', () => {
 
   it('names the children on Stop while a built-in turn has them running', () => {
     mocks.active = true; mocks.native = { group: { status: 'running' } }; mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop response and all children' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop response and all subtasks' }));
     expect(mocks.stop).toHaveBeenCalledOnce();
   });
 
@@ -234,6 +234,9 @@ describe('active composer controls', () => {
     mocks.active = true; mount();
     fireEvent.click(screen.getByRole('button', { name: /Ask before edits/ }));
     fireEvent.keyDown(document, { key: 'Escape' });
+    expect(mocks.stop).not.toHaveBeenCalled();
+    // The same press, still held.
+    fireEvent.keyDown(window, { key: 'Escape', repeat: true });
     expect(mocks.stop).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(mocks.stop).toHaveBeenCalledOnce();

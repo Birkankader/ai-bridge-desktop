@@ -451,7 +451,7 @@ pub fn mode_message(mode: &str, network: bool) -> Value {
         let network = if network {
             "with network access"
         } else {
-            "without network access: a command that needs the network fails, and only the user can allow it, in Settings › Permissions › Network in full access"
+            "without network access: a command that needs the network fails, and only the user can allow it, in Settings › Permissions › Network in Bypass permissions"
         };
         json!({"role":"system","content":format!("Current mode: bypass. The user turned approvals off for this chat: edits, commands and MCP calls run at once, except changes under .git and to hard-linked files. Commands still run in the sandbox where the system has one, {network}. Do only what the user asked, and call the tool directly. Looking things up on the web and delegating parts of the work are part of doing it and need no permission.")})
     } else {

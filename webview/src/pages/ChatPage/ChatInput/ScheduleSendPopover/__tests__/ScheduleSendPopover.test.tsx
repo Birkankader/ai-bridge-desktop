@@ -29,6 +29,8 @@ vi.mock('@/contexts/SessionContext', () => ({
 vi.mock('@/contexts/ChatInputStateContext', () => ({
   useChatInputState: () => ({ input: ctx.draft, setInput: vi.fn() }),
 }));
+const scheduled = vi.hoisted(() => ({ reservations: [] as unknown[], openPanel: vi.fn() }));
+vi.mock('@/contexts/ScheduledMessagesContext', () => ({ useScheduledMessagesOrNull: () => scheduled }));
 vi.mock('@/api/bridge/Bridge', () => ({
   getBridge: () => ({ request: sponsorRequestMock }),
 }));
@@ -60,6 +62,8 @@ beforeEach(() => {
   toastErrorMock.mockClear();
   ctx.sessionId = 'sess-a';
   ctx.draft = '';
+  scheduled.reservations = [];
+  scheduled.openPanel.mockClear();
   sponsorRequestMock.mockRejectedValue(new Error('sponsorship service offline'));
 });
 
@@ -221,6 +225,22 @@ describe('ScheduleSendPopover', () => {
     renderPopover();
     expect(screen.getByLabelText('scheduleSend.close')).toHaveAttribute('tabindex', '-1');
   });
+
+  it("leads to this chat's scheduled messages while it has some", async () => {
+    scheduled.reservations = [{ id: 'r1' }, { id: 'r2' }];
+    renderPopover();
+    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.openList' }));
+    expect(onCloseMock).toHaveBeenCalled();
+    // The panel opens once the composer has taken its focus back, or the focus would leave the panel.
+    expect(scheduled.openPanel).not.toHaveBeenCalled();
+    await waitFor(() => expect(scheduled.openPanel).toHaveBeenCalledTimes(1));
+    expect(sendMock).not.toHaveBeenCalled();
+  });
+
+  it('offers no list while the chat has nothing scheduled', () => {
+    renderPopover();
+    expect(screen.queryByRole('button', { name: 'scheduleSend.openList' })).toBeNull();
+  });
 });
 
 describe('ScheduleSendPopover (edit mode)', () => {
@@ -240,7 +260,10 @@ describe('ScheduleSendPopover (edit mode)', () => {
   });
 
   it('shows the edit title and the custom datetime field pre-filled', () => {
+    scheduled.reservations = [reservation];
     renderPopover({ editReservation: reservation });
+    // An edit was opened from that list, so it offers no way to it.
+    expect(screen.queryByRole('button', { name: 'scheduleSend.openList' })).toBeNull();
     expect(screen.getByText('scheduleSend.editTitle')).toBeInTheDocument();
     // Edit opens on the custom datetime (an absolute sendAt), so the input is present.
     expect(screen.getByLabelText('scheduleSend.customLabel')).toBeInTheDocument();

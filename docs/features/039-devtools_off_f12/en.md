@@ -5,7 +5,7 @@ DevTools window instead of the IDE terminal. In WebStorm `Alt+F12` is the
 built-in shortcut for the Terminal tool window, and it had stopped working.
 
 DevTools are now bound to **no key at all**. You open them from
-Settings → Advanced → **Developer tools** → **Open**.
+Settings → Updates & about → Advanced → **Developer tools** → **Open**.
 
 ## What changed
 
@@ -13,13 +13,13 @@ Settings → Advanced → **Developer tools** → **Open**.
 | --- | --- | --- |
 | `F12` | Opened DevTools | Does whatever your IDE does |
 | `Alt+F12` | Opened DevTools | Opens the Terminal tool window |
-| To open DevTools | `F12` | Settings → Advanced → Developer tools → **Open** |
+| To open DevTools | `F12` | Settings → Updates & about → Advanced → Developer tools → **Open** |
 
 The button opens the same DevTools window as before, in its own window. Only the
 way in changed; the tools themselves are unchanged.
 
-If you are using the app in a browser, this button appears disabled. Use your
-browser's own developer tools there.
+If you are using the app in a browser on a paired phone or computer, this button
+opens nothing. Use that browser's own developer tools there.
 
 ## Why we changed it
 

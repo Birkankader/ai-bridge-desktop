@@ -1638,8 +1638,9 @@ impl super::NativeRuntime {
     /// request says what the turn taught, beside the chat and never part of the turn. What it
     /// answers is saved as notes like a note learned from commands (no card, a `memory_saved` record
     /// with Undo), unless the turn read something from outside the project: then every action waits
-    /// in Settings for the user. A note that says nearly what another says (by vector) only marks
-    /// that one as seen again. Never fails a turn; a failure is one log line.
+    /// in Settings for the user, and the record names them under `waiting`. A note that says nearly
+    /// what another says (by vector) only marks that one as seen again. Never fails a turn; a failure
+    /// is one log line.
     pub(super) fn curate_turn(
         self: &std::sync::Arc<Self>,
         journal: &std::sync::Arc<Mutex<super::store::Journal>>,
@@ -1751,7 +1752,7 @@ impl super::NativeRuntime {
             if actions.is_empty() {
                 return;
             }
-            let saved = runtime
+            let (saved, waiting) = runtime
                 .apply_curation(
                     actions,
                     &found,
@@ -1764,22 +1765,22 @@ impl super::NativeRuntime {
                     &run_id,
                 )
                 .await;
-            if saved.is_empty() {
+            if saved.is_empty() && waiting.is_empty() {
                 return;
             }
-            if let Err(error) = runtime.emit(
-                &journal,
-                &run_id,
-                json!({"type":"memory_saved","source":"curate","entries":saved}),
-                None,
-            ) {
-                tracing::info!(%error, "a curated note was saved but not shown in its chat");
+            let mut event = json!({"type":"memory_saved","source":"curate","entries":saved});
+            if !waiting.is_empty() {
+                event["waiting"] = json!(waiting);
+            }
+            if let Err(error) = runtime.emit(&journal, &run_id, event, None) {
+                tracing::info!(%error, "a curated note was kept but not shown in its chat");
             }
         });
     }
 
     /// Carry out what curation answered: save each note (or mark the one it repeats as seen again),
-    /// or, after outside content, let each wait for the user. The rows of what was saved.
+    /// or, after outside content, let each wait for the user. The rows of what was saved, and of what
+    /// waits.
     #[allow(clippy::too_many_arguments)]
     async fn apply_curation(
         &self,
@@ -1792,8 +1793,9 @@ impl super::NativeRuntime {
         topics: Option<&Curating>,
         session_id: &str,
         run_id: &str,
-    ) -> Vec<Value> {
+    ) -> (Vec<Value>, Vec<Value>) {
         let mut saved = vec![];
+        let mut waiting = vec![];
         let relative = |list: &[String]| -> Vec<String> {
             list.iter()
                 .filter_map(|file| recall::relative_file(&folder.path, file))
@@ -1845,7 +1847,14 @@ impl super::NativeRuntime {
             };
             if outside {
                 let (id, _) = self.harness_write_id(folder);
-                let waiting = json!({
+                let row = json!({
+                    "folder": id,
+                    "folderName": folder.name,
+                    "key": draft.key,
+                    "type": "lesson",
+                    "summary": draft.summary,
+                });
+                let pending = json!({
                     "tool": "set_memory",
                     "scope": "project",
                     "folders": [{"id": id, "name": folder.name, "path": folder.path}],
@@ -1858,8 +1867,11 @@ impl super::NativeRuntime {
                     "files": draft.files,
                     "body": draft.body,
                 });
-                if let Err(error) = self.memory.store.add_pending(waiting) {
-                    tracing::info!(%error, "a curated note could not wait for the user");
+                match self.memory.store.add_pending(pending) {
+                    Ok(_) => waiting.push(row),
+                    Err(error) => {
+                        tracing::info!(%error, "a curated note could not wait for the user");
+                    }
                 }
                 continue;
             }
@@ -1868,7 +1880,7 @@ impl super::NativeRuntime {
                 Err(error) => tracing::info!(%error, "a curated note was not saved"),
             }
         }
-        saved
+        (saved, waiting)
     }
 
     /// The note of the folder that says nearly what `summary` says: the same line, or (with vectors)

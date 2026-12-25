@@ -1,6 +1,6 @@
 # The Office: send someone a tea
 
-You can now send a colleague a treat in the office. Click their figure and pick **Send tea**, or ayran,
+You can now send a colleague a treat in the office. Click their figure and pick **Tea**, or ayran,
 Turkish coffee, lemonade, a latte, salep, a simit, a slice of cake or baklava. A small robot carries it
 to their desk and sets it down beside the keyboard. Your colleague drinks or eats it a sip at a time:
 they lift it, take a sip, put it down and get on with their work, then take another a little later. When
@@ -73,9 +73,9 @@ chat cannot send gifts either.
 
 ## For whoever runs the office
 
-Gifts are on by default. To turn them off, open the admin pages and go to **Settings › Ofis teması,
-ziyaretçi ve hediyeler** (`/admin/settings`). Clear **Hediyeler** and save. With gifts off nobody can send
-one, and the robots and their pad leave the room.
+Gifts are on by default. To turn them off, open the server's admin pages and go to **Kurallar ve şifre ›
+Ofis teması, ziyaretçi ve hediyeler** (`/admin/settings`). Clear **Hediyeler** and save. With gifts off
+nobody can send one, and the robots and their pad leave the room.
 
 Gift items are not in the list of things the admin can give someone, and nobody can buy one for
 themselves: a gift is only ever sent.

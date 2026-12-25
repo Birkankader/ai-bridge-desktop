@@ -200,7 +200,7 @@ impl Gate {
         if operations.values().any(|op| {
             op.session == session || ((op.exclusive || exclusive) && overlaps(roots, &op.roots))
         }) {
-            return Err("A native turn or file restore is running in this conversation or overlapping workspace.".into());
+            return Err("A turn or a file restore is running in this chat or in another chat on the same folder.".into());
         }
         let id = uuid::Uuid::new_v4().to_string();
         operations.insert(
@@ -365,14 +365,14 @@ impl Checkpoints {
         self.check_recovery(roots, None)?;
         Ok(guard)
     }
+    /// A delete takes away nothing but the chat's own folder, so the turns of other chats on the
+    /// project go on beside it. A restore, which acts on what the chats there recorded, does not.
     pub fn reserve_delete(
         &self,
         session: &str,
         roots: &[PathBuf],
     ) -> Result<OperationGuard, String> {
-        let guard = self.gate.reserve(session, roots, true, false)?;
-        self.check_recovery(roots, None)?;
-        Ok(guard)
+        self.reserve_run(session, roots)
     }
     /// Admission and synchronous limiter enqueue share the gate mutex. Ordinary turns may
     /// queue behind ordinary turns, but cannot queue behind a same-session compaction.
@@ -421,7 +421,7 @@ impl Checkpoints {
             .values()
             .any(|op| op.exclusive && overlaps(roots, &op.roots))
         {
-            return Err("A native file restore is running in this workspace.".into());
+            return Err("A file restore is running in this folder.".into());
         }
         self.check_recovery(roots, None)
     }
@@ -809,7 +809,7 @@ impl Checkpoints {
             conflicts.push(json!({"path":"","reason":"This checkpoint is older than the file changes this chat keeps: the oldest were pruned to bound its size, so restoring it would be incomplete."}));
         }
         if self.gate.conflict(session, roots) {
-            conflicts.push(json!({"path":"","reason":"A native turn or restore is running in an overlapping workspace."}));
+            conflicts.push(json!({"path":"","reason":"A turn or a restore is running in another chat on the same folder."}));
         }
         if let Err(error) = self.check_recovery(roots, None) {
             conflicts.push(json!({"path":"","reason":error}));

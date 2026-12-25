@@ -1,5 +1,7 @@
 # Tools, Memory and Devices & system pages in Settings
 
+> Some of these pages have other names and rows since [Find things in Settings and the menus](../231-find_things_in_settings/en.md), which has today's pages.
+
 ## What's new
 
 **Three pages that were boxes on other pages.** Web search and the formatter sat at the foot of Agents & models,
@@ -24,9 +26,9 @@ speech-to-text model are in a box of their own under it, **Helper models**.
 
 - Nothing about saving changed: every setting keeps its key, its file and its scope, and search finds each one on
   the page that now holds it.
-- Tools has no agent switch: web search and the formatter belong to the built-in agent and are shown whichever agent
-  new chats use.
+- Tools (today **Tools & MCP servers**) has no agent switch: web search and the formatter belong to the built-in agent
+  and are shown whichever agent new chats use.
 - The Guide's topics, the command palette (Ctrl+K) and the messages that name a page (web search is off, Serper
   needs a key, the pairing page on another device) name the new pages.
-- About & diagnostics keeps the version and updates, developer tools, kept task results, the environment, About
-  and Privacy.
+- About & diagnostics (today **Updates & about**) keeps the version and updates, developer tools, the environment, the
+  license and Privacy. What subtasks kept is on **Computer & remote access** now, as **Retained task files**.

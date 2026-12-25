@@ -9,7 +9,7 @@ git diff | aib -p "review this change" --output-format json
 
 ## Installing the `aib` command
 
-Open Settings › Devices & system › **aib command** and choose **Install in PATH**. Terminals you open afterwards find `aib`; the ones already open, and the app's own terminal panel, find it after they restart. **Remove from PATH** undoes it.
+Open Settings › Computer & remote access › **aib command** and choose **Install in PATH**. Terminals you open afterwards find `aib`; the ones already open, and the app's own terminal panel, find it after they restart. **Remove from PATH** undoes it.
 
 - On Windows the installer puts `aib.exe` alone in the `bin` folder of the install folder, and Install puts that folder on your own PATH (`HKCU\Environment`). No other program comes with it, and no other PATH entry changes. Remove it here before you uninstall the app; an entry left behind names a folder that is gone and does nothing.
 - On Linux and macOS, Install makes the link `~/.local/bin/aib` to the helper next to the app. A file of that name that is not AI Bridge's is never replaced or removed. If `~/.local/bin` is not on your PATH, the row says so; add it in your shell profile.

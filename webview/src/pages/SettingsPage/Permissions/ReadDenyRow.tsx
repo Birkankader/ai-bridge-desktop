@@ -12,7 +12,8 @@ export function parsePatternList(text: string): string[] {
 /**
  * The files the built-in agent's file tools never read, list, search, index or edit, as patterns
  * in the shape of `.gitignore` lines, typed as one comma-separated line and saved on blur. Only
- * the global file counts, so a repository cannot narrow or widen it.
+ * the global file counts, so a repository cannot narrow or widen it. A command is not covered: what
+ * it reads is the command's.
  */
 export function ReadDenyRow() {
   const { scope, scopeSettings, settings, updateSetting } = useSettings();
@@ -22,13 +23,8 @@ export function ReadDenyRow() {
   const storedText = stored.join(', ');
   const [draft, setDraft] = useState(storedText);
   useEffect(() => { setDraft(storedText); }, [storedText]);
-  const harness = scope === 'project'
-    ? settings[SettingKey.HARNESS]
-    : scopeSettings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
-  const disabled = harness !== 'native' || scope === 'project';
-  const description = harness !== 'native'
-    ? t('general.commandSandbox.builtInOnly')
-    : scope === 'project' ? t('native.computerUseGlobalOnly') : t('permissions.readDeny.description');
+  const disabled = scope === 'project';
+  const description = disabled ? t('native.computerUseGlobalOnly') : t('permissions.readDeny.description');
 
   const commit = () => {
     const next = parsePatternList(draft);

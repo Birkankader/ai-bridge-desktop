@@ -1,5 +1,7 @@
 # Settings by subject, and less to read on each page
 
+> The page list below was replaced by [Find things in Settings and the menus](../231-find_things_in_settings/en.md), which has today's pages.
+
 ## What's new
 
 **Settings has a page per subject.** Behaviour & permissions had grown into ten screens of boxes: permissions,
@@ -9,7 +11,7 @@ monitor have a page of their own, so Agents & models is about the agent and its 
 
 | Page | What's on it |
 |------|--------------|
-| **Agents & models** | Default agent for new chats, then one agent at a time: profiles, connection, model capabilities, execution, advanced request options (formatter and web search are on **Tools** since [189](../189-tools_memory_and_devices_pages/en.md)) |
+| **Agents & models** | Default agent for new chats, then one agent at a time: profiles, connection, model capabilities, execution, advanced request options (formatter and web search left for **Tools** in [189](../189-tools_memory_and_devices_pages/en.md), today **Tools & MCP servers**) |
 | **Chat** | Response language, send key, file checkpointing, `.gitignore` in the @ list, `fileSuggestion`, history pages, generated chat titles, and the notification sound |
 | **Permissions** | Default mode, command sandbox (Windows), computer use and full control, web page tools, and command rules with denied commands |
 | **Commands & skills** | Your commands, skills and agents, and an **Open Teams** link to the [Teams page](../133-team_templates/en.md), where team templates are made and edited |
@@ -45,9 +47,9 @@ inside it.
 ## Good to know
 
 - A restored window or an old link still lands somewhere sensible: `/settings/behaviour` opens **Permissions** (its
-  first box), `/settings/notifications` opens **Chat**, and `/settings/chat` and `/settings/permissions` are pages
-  again.
-- The command palette (Ctrl+K) lists every page.
+  first box), `/settings/notifications` opens **Chat & notifications**, and `/settings/chat` and
+  `/settings/permissions` are pages again.
+- The command palette (Ctrl+K) lists every page, and today every single setting too.
 - Messages in a chat that send you to a page now name the new one: a hooks file or a plugin that needs enabling
   points to **Plugins & hooks**, and the command sandbox note points to **Permissions**.
 - This replaces the page list of [Every setting has a page you can name](../061-findable_settings/en.md); its

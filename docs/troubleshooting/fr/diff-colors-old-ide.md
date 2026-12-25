@@ -52,7 +52,7 @@ Votre version se trouve dans **Help → About**.
 
 Vous pouvez aussi examiner le changement dans l'**outil de diff de l'IDE**. Celui-ci est dessiné par l'IDE, il n'est donc pas concerné.
 
-Allez dans **Paramètres → Affichage des diffs → Examiner les modifications dans** et choisissez **Outil de diff de l'IDE**.
+Allez dans **Paramètres → Éditeur → Affichage des diffs → Examiner les modifications dans** et choisissez **Outil de diff de l'IDE**.
 
 À noter : les décisions bloc par bloc et la modification directe de la proposition n'y sont pas disponibles — nous ne les proposons que dans notre propre écran.
 

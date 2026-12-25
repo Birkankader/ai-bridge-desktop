@@ -11,7 +11,7 @@ interface Props {
   onCancel: () => void;
 }
 
-const inputClass = 'w-full rounded border border-border-default bg-surface-base p-2 text-sm';
+const inputClass = 'mt-1 w-full rounded-md border border-border-control bg-transparent px-2.5 py-1.5 text-body text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 const samples: Record<NativeMcpServerConfig['type'], NativeMcpServerConfig> = {
   http: { type: 'http', url: '', headers: {} },
   sse: { type: 'sse', url: '', headers: {} },
@@ -47,8 +47,8 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
       if (await onSave(name.trim(), config, server)) onCancel();
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
-  return <form onSubmit={event => void submit(event)} className="space-y-3 rounded border border-border-default p-3">
-    <label className="block text-sm">{t('nativeMcp.name')}<input className={inputClass} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
+  return <form onSubmit={event => void submit(event)} className="space-y-3 rounded-lg border border-border-default p-4">
+    <label className="block text-sm">{t('nativeMcp.name')}<input autoFocus className={inputClass} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
     <label className="block text-sm">{t('nativeMcp.transport')}<Select className="mt-1 w-full" ariaLabel={t('nativeMcp.transport')} value={kind} disabled={busy} onChange={value => {
       const type = value as NativeMcpServerConfig['type']; setKind(type); setJson(JSON.stringify(samples[type], null, 2));
     }} options={[{ value: 'http', label: 'Streamable HTTP' }, { value: 'sse', label: 'SSE' }, { value: 'stdio', label: 'stdio' }]} /></label>
@@ -70,6 +70,6 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
     <p className="text-xs text-text-secondary">{t('nativeMcp.saveInert')}</p>
     {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
     <div className="flex gap-2"><Button variant="line" size="lg" type="submit" disabled={busy}>{t('nativeMcp.save')}</Button>
-      <button type="button" disabled={busy} className="px-3 py-2 text-sm" onClick={onCancel}>{t('nativeMcp.cancel')}</button></div>
+      <Button variant="quiet" size="lg" disabled={busy} onClick={onCancel}>{t('nativeMcp.cancel')}</Button></div>
   </form>;
 }

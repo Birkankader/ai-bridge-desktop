@@ -1,4 +1,5 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useChatDir } from '@/components/AppShell/RailModeSwitch';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, isSameWorkingDir } from '@/shared';
 
@@ -43,10 +44,15 @@ export interface ProjectsList {
  * session rail — so the request and its payload are described once. [enabled]
  * lets a reader that is not on screen (a collapsed rail) hold off the request
  * until it is.
+ *
+ * The folder of the chats without a project is no project of the user's, so it is
+ * left out: nobody starts work on an issue or schedules a task there by choice.
+ * The rail, which lists that folder's chats too, asks for it with [withChatFolder].
  */
-export function useProjectsList(enabled = true): ProjectsList {
+export function useProjectsList(enabled = true, { withChatFolder = false } = {}): ProjectsList {
   const { send, isConnected, subscribe } = useBridgeContext();
-  const [projects, setProjects] = useState<Project[]>([]);
+  const chatDir = useChatDir();
+  const [listed, setProjects] = useState<Project[]>([]);
   const [homeDir, setHomeDir] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [favoritePaths, setFavoritePaths] = useState<string[]>([]);
@@ -87,6 +93,12 @@ export function useProjectsList(enabled = true): ProjectsList {
       unsubscribe();
     };
   }, [enabled, isConnected, send, subscribe]);
+
+  const leftOut = withChatFolder ? null : chatDir;
+  const projects = useMemo(
+    () => (leftOut ? listed.filter((project) => !isSameWorkingDir(project.path, leftOut)) : listed),
+    [listed, leftOut],
+  );
 
   return {
     projects, setProjects, homeDir, userName, favoritePaths, setFavoritePaths,

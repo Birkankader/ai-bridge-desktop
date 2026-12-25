@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import {
@@ -11,6 +12,7 @@ import {
 const state = {
   reservations: [] as ScheduledMessage[],
   panelOpen: true,
+  editing: null as ScheduledMessage | null,
 };
 const openPanel = vi.fn();
 const closePanel = vi.fn();
@@ -29,23 +31,29 @@ vi.mock('@/contexts/ScheduledMessagesContext', () => ({
     cancel,
     runNow,
     setPaused,
-    editing: null,
+    editing: state.editing,
     startEdit,
     stopEdit,
   }),
 }));
+const messageBox = { current: null as HTMLElement | null };
+const takeKeyboard = () => messageBox.current?.focus();
+vi.mock('@/contexts/ChatInputFocusContext', () => ({ useChatInputFocus: () => ({ takeKeyboard }) }));
 vi.mock('@/i18n', () => ({
   useTranslation: () => ({
     t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),
   }),
 }));
 // The edit overlay pulls in the popover (many contexts); stub it out — this
-// suite covers the panel, not the popover internals.
+// suite covers the panel, not the popover internals. The stub takes the focus, as the popover does.
 vi.mock('../../ChatInput/ScheduleSendPopover', () => ({
-  ScheduleSendPopover: () => <div data-testid="edit-popover" />,
+  ScheduleSendPopover: function Stub() {
+    useEffect(() => screen.getByTestId('edit-popover').focus(), []);
+    return <input data-testid="edit-popover" />;
+  },
 }));
 
-import { ScheduledMessagesPanel } from '../index';
+import { ScheduledMessageEditOverlay, ScheduledMessagesPanel } from '../index';
 
 function res(id: string, kind = ScheduledMessageKind.USER_SCHEDULED): ScheduledMessage {
   return {
@@ -61,6 +69,7 @@ function res(id: string, kind = ScheduledMessageKind.USER_SCHEDULED): ScheduledM
 beforeEach(() => {
   state.reservations = [];
   state.panelOpen = true;
+  state.editing = null;
   openPanel.mockClear();
   closePanel.mockClear();
   cancel.mockClear();
@@ -202,6 +211,46 @@ describe('ScheduledMessagesPanel (repeating messages)', () => {
     expect(screen.queryByText(/^\d{4}-\d{2}-\d{2} /)).not.toBeInTheDocument();
   });
 
+  it('gives the focus back to what had it, or to the message box when it opened with the chat', () => {
+    const [opener, box] = ['button', 'div'].map((tag) => document.body.appendChild(document.createElement(tag)));
+    box.tabIndex = 0;
+    messageBox.current = box;
+    try {
+      opener.focus();
+      const first = render(<ScheduledMessagesPanel />);
+      expect(opener).not.toHaveFocus();
+      state.panelOpen = false;
+      first.rerender(<ScheduledMessagesPanel />);
+      expect(opener).toHaveFocus();
+      // On arrival nothing has the focus: the page the user came from is gone.
+      opener.blur();
+      state.panelOpen = true;
+      first.rerender(<ScheduledMessagesPanel />);
+      expect(box).not.toHaveFocus();
+      state.panelOpen = false;
+      first.rerender(<ScheduledMessagesPanel />);
+      expect(box).toHaveFocus();
+    } finally {
+      messageBox.current = null;
+      opener.remove();
+      box.remove();
+    }
+  });
+
+  it('gives the focus back to the row when its editor closes', () => {
+    state.reservations = [res('r1')];
+    const both = () => <><ScheduledMessagesPanel /><ScheduledMessageEditOverlay /></>;
+    const { rerender } = render(both());
+    const edit = screen.getByTitle('scheduledMessages.edit');
+    edit.focus();
+    state.editing = state.reservations[0];
+    rerender(both());
+    expect(screen.getByTestId('edit-popover')).toHaveFocus();
+    state.editing = null;
+    rerender(both());
+    expect(edit).toHaveFocus();
+  });
+
   it('a row that goes away hands focus back to the panel', () => {
     state.reservations = [res('r1')];
     const { rerender } = render(<ScheduledMessagesPanel />);
@@ -209,7 +258,7 @@ describe('ScheduledMessagesPanel (repeating messages)', () => {
     button.focus();
     state.reservations = [];
     rerender(<ScheduledMessagesPanel />);
-    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('region', { name: 'scheduledMessages.title' })).toHaveFocus();
   });
 
   it('paused messages are listed after the ones that will run', () => {

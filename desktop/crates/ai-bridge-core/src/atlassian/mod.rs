@@ -151,7 +151,7 @@ pub struct BoardView {
 pub const MAX_QUERIES: usize = 50;
 /// The longest name of a saved query, in characters.
 pub const MAX_QUERY_NAME: usize = 80;
-const NO_JIRA: &str = "Add the Jira address in Settings › Integrations first.";
+const NO_JIRA: &str = "Add the Jira address in Settings › Jira, Bitbucket & Office first.";
 const NO_BOARD: &str = "Choose a board first.";
 
 pub struct Atlassian {
@@ -542,7 +542,8 @@ impl Atlassian {
     /// Turn the automatic review of pull requests on or off. Only "off" is written.
     pub fn set_auto_review(&self, enabled: bool) -> Result<Value, String> {
         let _guard = lock(&self.gate);
-        const NO_BITBUCKET: &str = "Add the Bitbucket address in Settings › Integrations first.";
+        const NO_BITBUCKET: &str =
+            "Add the Bitbucket address in Settings › Jira, Bitbucket & Office first.";
         let mut body = self.connected_file(NO_BITBUCKET)?;
         let bitbucket = Self::connected_entry(&mut body, Product::Bitbucket, NO_BITBUCKET)?;
         if enabled {
@@ -559,7 +560,7 @@ impl Atlassian {
         let file = self.read()?;
         let base = Self::url_in(&file, product).ok_or_else(|| {
             format!(
-                "{} is not connected: add its address in Settings › Integrations.",
+                "{} is not connected: add its address in Settings › Jira, Bitbucket & Office.",
                 product.name()
             )
         })?;

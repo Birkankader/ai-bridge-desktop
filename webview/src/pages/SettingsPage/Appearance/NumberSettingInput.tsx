@@ -1,5 +1,6 @@
 import { useSettings } from '@/contexts/SettingsContext';
 import type { SettingKey } from '@/types/settings';
+import { useTranslation } from '@/i18n';
 
 type NumberKey = SettingKey.LINE_HEIGHT | SettingKey.AUTO_SCROLL_THRESHOLD;
 
@@ -9,8 +10,6 @@ interface NumberSettingInputProps {
   min: number;
   max: number;
   step: number;
-  /** Shown while the project scope leaves the value to the global one. */
-  notSetPlaceholder: string;
   ariaLabel: string;
   /** Turns the typed text into the value to store; null skips the keystroke. */
   parse: (text: string) => number | null;
@@ -19,11 +18,13 @@ interface NumberSettingInputProps {
 
 /**
  * A number input that saves as it is typed. Emptying it at project scope
- * removes the project's value, so the global one applies again.
+ * removes the project's value, so the global one applies again: the field then
+ * shows that one in grey.
  */
 export function NumberSettingInput(props: NumberSettingInputProps) {
-  const { settingKey, fallback, min, max, step, notSetPlaceholder, ariaLabel, parse, className } = props;
-  const { scopeSettings, updateSetting, scope, resetToGlobal } = useSettings();
+  const { settingKey, fallback, min, max, step, ariaLabel, parse, className } = props;
+  const { t } = useTranslation('settings');
+  const { settings, scopeSettings, updateSetting, scope, resetToGlobal } = useSettings();
   const raw = scopeSettings[settingKey] as number | undefined;
   const isNotSet = raw === undefined && scope === 'project';
 
@@ -34,7 +35,8 @@ export function NumberSettingInput(props: NumberSettingInputProps) {
       max={max}
       step={step}
       value={isNotSet ? '' : (raw ?? fallback)}
-      placeholder={isNotSet ? notSetPlaceholder : undefined}
+      placeholder={isNotSet ? String(settings[settingKey] ?? fallback) : undefined}
+      title={isNotSet ? t('scope.inherit') : undefined}
       aria-label={ariaLabel}
       onChange={(e) => {
         if (e.target.value === '') {

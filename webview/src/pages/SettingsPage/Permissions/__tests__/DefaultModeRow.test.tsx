@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { i18n } from '@/i18n';
 import type { ModelInfo } from '@/types/slashCommand';
 
 const updateSettingMock = vi.fn();
@@ -44,11 +45,11 @@ const NO_AUTO_MODEL: ModelInfo = {
 };
 
 /**
- * Open the "Default Input Mode" dropdown and read the labels it offers. The
- * selected option renders a trailing check marker, so compare on the label only.
+ * Open the row's dropdown and read the labels it offers. The selected option
+ * renders a trailing check marker, so compare on the label only.
  */
-function openDefaultModeOptions(): string[] {
-  fireEvent.click(screen.getByRole('combobox', { name: /Default Input Mode/i }));
+function openDefaultModeOptions(name = 'Starting mode of external agents'): string[] {
+  fireEvent.click(screen.getByRole('combobox', { name }));
   return screen.getAllByRole('option').map((o) => (o.textContent ?? '').replace(/✓/g, '').trim());
 }
 
@@ -97,5 +98,23 @@ describe('DefaultModeRow — offers auto (#272)', () => {
       'permissions',
       expect.objectContaining({ defaultMode: 'auto' }),
     );
+  });
+});
+
+describe('DefaultModeRow: says whom it is for, in the words of the message box', () => {
+  afterEach(() => i18n.changeLanguage('en'));
+
+  it('names the agents that follow it and where a chat on AI Bridge picks its mode', () => {
+    render(<DefaultModeRow />);
+    expect(screen.getByText('Starting mode of external agents')).toBeInTheDocument();
+    expect(screen.getByText(/Claude Code and the other external agents.*message box/)).toBeInTheDocument();
+  });
+
+  it('names its choices as the composer does, in the language on screen', async () => {
+    await i18n.changeLanguage('tr');
+    render(<DefaultModeRow />);
+    const labels = openDefaultModeOptions('Harici ajanların başlangıç modu');
+    expect(labels).toEqual(expect.arrayContaining(['Plan modu', 'Düzenlemeden önce sor', 'İzinleri atla']));
+    expect(labels).not.toContain('Bypass permissions');
   });
 });

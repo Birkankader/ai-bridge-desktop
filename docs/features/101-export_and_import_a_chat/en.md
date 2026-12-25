@@ -1,10 +1,10 @@
 # Export and import a built-in chat
 
-You can save a chat of the built-in agent as one file, and make a new chat out of such a file, on this computer or another. Both are in the top bar's ⋮ menu.
+You can save a chat of the built-in agent as one file, and make a new chat out of such a file, on this computer or another. Both are in the top bar's ⋮ menu, under **Export and import**.
 
 ## Export
 
-**Export built-in chat** asks where to save and writes one `.aibridge-chat.json` file with the conversation, its title and the images and text files you attached.
+**Export as an AI Bridge file** asks where to save and writes one `.aibridge-chat.json` file with the conversation, its title and the images and text files you attached.
 
 These stay behind: your provider keys, saved tool output, checkpoints, retained worktrees and child chats.
 
@@ -12,7 +12,7 @@ A chat is not exported while it is running. It is also not exported if it contai
 
 ## Import
 
-**Import built-in chat** asks for the file, then for the project folder it belongs to. The chat opens as a new chat there.
+**Import a chat from a file** asks for the file, then for the project folder it belongs to. The chat opens as a new chat there.
 
 - An import never overwrites a chat. Importing a file twice makes two chats.
 - A file that fails any check changes nothing.

@@ -1,6 +1,6 @@
 # A review after a fix checks the last one, and a risk costs less
 
-Four things were said about the reviews of pull requests on the Board: they are slow, the score changes when the same pull request is reviewed again, a review after a fix raises problems the review before did not mention, and risks take too much off the score. This release changes each of the four, and fixes the faults a reading of the whole review code turned up.
+Four things were said about the reviews of pull requests on the Board (**Jira & PRs** in the session rail): they are slow, the score changes when the same pull request is reviewed again, a review after a fix raises problems the review before did not mention, and risks take too much off the score. This release changes each of the four, and fixes the faults a reading of the whole review code turned up.
 
 ## A review after a fix checks the review before it
 

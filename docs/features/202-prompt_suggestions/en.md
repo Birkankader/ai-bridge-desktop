@@ -45,7 +45,7 @@ that fails or takes longer than 30 seconds simply shows nothing.
 
 ## Turning it off
 
-Settings › Chat › **Prompt suggestions**. The switch is saved for all projects, as
+Settings › Chat & notifications › **Prompt suggestions**. The switch is saved for all projects, as
 `promptSuggestionEnabled` in `~/.ai-bridge/settings.js`, the same key Claude Code uses in its own
 settings. A project's settings never turn it on or off.
 

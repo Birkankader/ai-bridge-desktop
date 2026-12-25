@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   ReactNode,
 } from 'react';
@@ -25,6 +26,8 @@ interface ScheduledMessagesValue {
   // Panel UI state (mirrors WorkflowStateContext's Background tasks panel).
   panelOpen: boolean;
   openPanel: () => void;
+  /** Open the panel of the chat the window is about to go to: it is on screen on arrival there. */
+  openPanelIn: (sessionId: string) => void;
   closePanel: () => void;
   /** The reservation currently being edited (drives the edit popover), or null. */
   editing: ScheduledMessage | null;
@@ -51,11 +54,16 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
   const [panelOpen, setPanelOpen] = useState(false);
   const [editing, setEditing] = useState<ScheduledMessage | null>(null);
 
+  // The chat that is to open with its panel. It holds for one arrival and is not carried as router
+  // state, which would bring the panel back on every reload and every step back to that chat.
+  const panelOnArrivalRef = useRef<string | null>(null);
+
   // Reset when the session changes (SSOT is the URL). The list is re-requested
   // by the effect below for the new session.
   useEffect(() => {
     setReservations([]);
-    setPanelOpen(false);
+    setPanelOpen(currentSessionId !== null && panelOnArrivalRef.current === currentSessionId);
+    panelOnArrivalRef.current = null;
     setEditing(null);
   }, [currentSessionId]);
 
@@ -90,6 +98,7 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
   }, [isConnected, currentSessionId, send, subscribe]);
 
   const openPanel = useCallback(() => setPanelOpen(true), []);
+  const openPanelIn = useCallback((sessionId: string) => { panelOnArrivalRef.current = sessionId; }, []);
   const closePanel = useCallback(() => setPanelOpen(false), []);
   const startEdit = useCallback((reservation: ScheduledMessage) => setEditing(reservation), []);
   const stopEdit = useCallback(() => setEditing(null), []);
@@ -144,12 +153,13 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
       setPaused,
       panelOpen,
       openPanel,
+      openPanelIn,
       closePanel,
       editing,
       startEdit,
       stopEdit,
     }),
-    [reservations, cancel, runNow, setPaused, panelOpen, openPanel, closePanel, editing, startEdit, stopEdit],
+    [reservations, cancel, runNow, setPaused, panelOpen, openPanel, openPanelIn, closePanel, editing, startEdit, stopEdit],
   );
 
   return (

@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
 const NAME = /^[A-Za-z0-9_]+$/;
 
 /** Names only; values stay in the app's environment and are never stored or shown here. */
-export function NativeCommandEnvRow() {
+export const NativeCommandEnvRow = perProfile(function NativeCommandEnvRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState(false);
@@ -37,4 +37,4 @@ export function NativeCommandEnvRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.commandEnv')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

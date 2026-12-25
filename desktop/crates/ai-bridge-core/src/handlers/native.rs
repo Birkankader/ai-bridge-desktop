@@ -1119,7 +1119,7 @@ pub(super) async fn test_web_search(ctx: Ctx, request: Envelope) -> HandlerResul
             .native
             .web_search
             .search()
-            .ok_or("Web search is off in Settings › Tools › Web search")?;
+            .ok_or("Web search is off in Settings › Tools & MCP servers › Web search")?;
         let mut outcome = crate::native::tools::web_search::test(&config).await?;
         outcome["status"] = json!("ok");
         Ok(outcome)
@@ -2843,7 +2843,7 @@ mod tests {
         assert!(ack.payload.as_ref().unwrap()["error"]
             .as_str()
             .unwrap()
-            .contains("native turn or file restore"));
+            .contains("A turn or a file restore"));
         drop(held);
         assert_eq!(rig.services.native.store.list(&cwd).unwrap().len(), 1);
 

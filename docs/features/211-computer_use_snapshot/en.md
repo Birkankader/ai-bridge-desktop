@@ -99,7 +99,7 @@ The agent can go on working in your windows while the screen is locked (Win+L, o
 
 The mouse, the keyboard and pictures of the screen itself reach nothing while the screen is locked. So `screenshot`, `cursor_position`, the mouse and keyboard tools, `open_app` and `switch_window` now refuse at once and do nothing. They tell the agent that the screen is locked and which tools still work. Before, they failed after a few seconds with the system's words for some other error, such as "The operation completed successfully." A snapshot says that the screen is locked too, and gives no picture of the screen, only of a window it names.
 
-When those tools cannot do the job, the agent asks you to unlock the screen. **Keep the screen on and unlocked**, in Settings › Devices & system, keeps the screen from locking on its own while an agent works ([103](../103-working_without_interruption/en.md)).
+When those tools cannot do the job, the agent asks you to unlock the screen. **Keep the screen on and unlocked**, in Settings › Computer & remote access, keeps the screen from locking on its own while an agent works ([103](../103-working_without_interruption/en.md)).
 
 This was measured on Windows 11 with a WinForms window, 15 and 90 seconds after the lock: a press, a text, a scroll and a menu command all landed, and the window's picture showed what had changed while the screen was locked. A browser window (Edge) stops drawing behind the lock: its picture is the last one it drew before the lock, and the snapshot says so. Its controls were not tried.
 

@@ -52,7 +52,7 @@ Deine Version findest du unter **Help → About**.
 
 Du kannst die Änderung auch im **Diff-Viewer der IDE** prüfen. Den zeichnet die IDE selbst, also tritt das Problem dort nicht auf.
 
-Gehe zu **Einstellungen → Diff-Ansicht → Änderungen prüfen in** und wähle **Diff-Viewer der IDE**.
+Gehe zu **Einstellungen → Editor → Diff-Ansicht → Änderungen prüfen in** und wähle **Diff-Viewer der IDE**.
 
 Beachte: Entscheidungen pro Block und das direkte Bearbeiten des Vorschlags gibt es dort nicht — die bieten wir nur in unserer eigenen Ansicht.
 

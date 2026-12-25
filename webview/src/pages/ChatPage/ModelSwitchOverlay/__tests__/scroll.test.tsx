@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ModelInfo } from '@/types/slashCommand';
 
 /**
@@ -14,6 +14,7 @@ import type { ModelInfo } from '@/types/slashCommand';
  */
 
 const scrollIntoViewMock = vi.fn();
+const mockSwitch = vi.hoisted(() => vi.fn(async (_model: string) => {}));
 let mockModels: ModelInfo[] = [];
 let mockSessionModel: string | null = null;
 
@@ -42,6 +43,7 @@ vi.mock('@/contexts/FableProbeContext', () => ({
   useFableProbe: () => ({ probedAvailable: null, probeFableAvailability: vi.fn() }),
   shouldProbeFable: () => false,
 }));
+vi.mock('@/hooks/useModelSwitch', () => ({ useModelSwitch: () => mockSwitch }));
 vi.mock('@/hooks/useVersionInfo', () => ({ useVersionInfo: () => ({ cliVersion: '2.1.170' }) }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: vi.fn() }) }));
 vi.mock('@/hooks/useBridge', () => ({
@@ -183,5 +185,33 @@ describe('ModelSwitchOverlay with a catalog that fits (no regression)', () => {
     // short list looks exactly as it did before.
     expect(parseFloat(panel().style.maxHeight)).toBeLessThanOrEqual(320);
     expect(rowScroller().className).toContain('overflow-y-auto');
+  });
+});
+
+describe('ModelSwitchOverlay with the keyboard', () => {
+  const row = (at: number) => screen.getByRole('button', { name: new RegExp(`^Proxy Model ${at} ?Custom`) });
+
+  it('starts on the model in use and goes along the models with the arrows', () => {
+    mockSessionModel = 'proxy-model-4';
+    render(<ModelSwitchOverlay onClose={vi.fn()} />);
+    expect(row(4)).toHaveFocus();
+    fireEvent.keyDown(row(4), { key: 'ArrowDown' });
+    expect(row(5)).toHaveFocus();
+    fireEvent.keyDown(row(5), { key: 'Home' });
+    fireEvent.keyDown(row(0), { key: 'ArrowUp' });
+    expect(row(19)).toHaveFocus();
+  });
+
+  it('chooses once for a key that is held down on a row, and closes when the agent has switched', async () => {
+    let switched = () => {};
+    mockSwitch.mockImplementation(() => new Promise<void>((resolve) => { switched = resolve; }));
+    const onClose = vi.fn();
+    render(<ModelSwitchOverlay onClose={onClose} />);
+    fireEvent.click(row(3));
+    fireEvent.click(row(3));
+    expect(mockSwitch).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { switched(); });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

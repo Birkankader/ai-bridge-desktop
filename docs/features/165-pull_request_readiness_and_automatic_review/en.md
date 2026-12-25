@@ -1,9 +1,10 @@
 # Pull request readiness, automatic review and the Board's new look
 
-The Board now tells you, before you read a line of a pull request, whether it looks ready to merge.
-The app reviews your open pull requests by itself, with the Board open or not, gives each a score from 0 to 100,
-and opens a pull request with a panel that puts Bitbucket's own answer and the agent's opinion side
-by side. The issues board, the pull request lists and their dialogs were redrawn with it.
+The Board (**Jira & PRs** in the session rail) now tells you, before you read a line of a pull
+request, whether it looks ready to merge. The app reviews your open pull requests by itself, with the
+Board open or not, gives each a score from 0 to 100, and opens a pull request with a panel that puts
+Bitbucket's own answer and the agent's opinion side by side. The issues board, the pull request lists
+and their dialogs were redrawn with it.
 
 This builds on [Pull request review](../157-pull_request_review/en.md) and on
 [Span](../161-span_a_new_look/en.md), whose rules for light and motion it keeps.
@@ -11,16 +12,16 @@ This builds on [Pull request review](../157-pull_request_review/en.md) and on
 ## The review that starts by itself
 
 You do not need to open anything. A little after the app starts, and then every 5 minutes, it
-looks at your open pull requests on Bitbucket itself, the same two lists **Board › Pull requests**
-shows (waiting for your review, opened by you; the first 50 of each). Turning **Review by itself**
+looks at your open pull requests on Bitbucket itself, the two lists of **Jira & PRs › Pull requests**
+(waiting for your review, opened by you; the first 50 of each). Turning **Review by itself**
 on, or saving the Bitbucket address or token, makes it look at once. Opening the Board also hands
 its lists over, as before. Every open pull request in the two lists that has no review at its
 current commit is put in a line, and the app reviews
 them one at a time, in the order they were queued: the next waits its turn and starts by itself
-when the one before it finishes. Up to 0.63 it reviewed as many at once as **Child agents at once**
-in Settings (3 unless you changed it); a review is a team of the agent on the gateway your chats
-use, and several at once used up its quota for the chats too. A review you ask for by hand starts
-at once, whatever the line.
+when the one before it finishes. Up to 0.63 it reviewed as many at once as **Subagents at once** in
+Settings (then called Child agents at once; 3 unless you changed it); a review is a team of the agent
+on the gateway your chats use, and several at once used up its quota for the chats too. A review you
+ask for by hand starts at once, whatever the line.
 
 - **What is read.** The branch, by the built-in agent, in a copy of the repository the app keeps
   for itself, with the pull request's description, commits, comments and Jira issue. No folder of
@@ -39,11 +40,12 @@ at once, whatever the line.
   failing the same way again stays quiet until a review of it saves. The texts follow the app's
   language (Turkish unless you chose English).
 - **Where it goes.** The diff, the files the agent opens and what the pull request says are sent
-  to the provider your chats use, like the files a chat reads.
-  The Privacy text in Settings says so.
-- **The switch.** **Review by itself**, in the lane above the lists. Off means a pull request is
-  reviewed only when you ask, and the app asks nothing of Bitbucket by itself. It is on until you turn it off, and the choice is kept
-  (`autoReview` in `~/.ai-bridge/atlassian.json`).
+  to the provider your chats use, like the files a chat reads. **Privacy** in Settings › Updates &
+  about says so.
+- **The switch.** **Review by itself**, in the lane above the lists. It is also in the Bitbucket box
+  of **Settings › Jira, Bitbucket & Office**, as **Review pull requests by itself**. Off means a pull
+  request is reviewed only when you ask, and the app asks nothing of Bitbucket by itself. It is on
+  until you turn it off, and the choice is kept (`autoReview` in `~/.ai-bridge/atlassian.json`).
 
 ### What a review is doing
 
@@ -98,14 +100,13 @@ The merge check is asked while the model works, not after it, and the pull reque
 asked together. A merge check that fails never stops a review: the agent reads a pull request that
 cannot be merged yet just the same, which is the point when it waits for approvals.
 
-### Who reviews: your `code-reviewer` agent
+### Who reviews: your `code-reviewer` subagent
 
-A review follows the instructions of the agent named `code-reviewer` (the one the app ships, or
-your own file of that name in `~/.ai-bridge/agents/`). Edit that agent on **Agents & skills ›
-Agents** to change what a review looks for; give it a `model:` line to have reviews run on another
-model of your provider. Its mark and name are what the Board shows as the reviewer. With that agent
-turned off, the review still runs, with the app's plain review instructions, and the Board names
-"the model".
+A review follows the instructions of the subagent named `code-reviewer` (the one the app ships, or
+your own file of that name in `~/.ai-bridge/agents/`). Edit it on **Subagents & skills › Subagents**
+to change what a review looks for; give it a `model:` line to have reviews run on another model of
+your provider. Its mark and name are what the Board shows as the reviewer. With it turned off, the
+review still runs, with the app's plain review instructions, and the Board names "the model".
 
 While the agent reads a pull request its mark is circled by a travelling arc of light, the same
 "working" signal as the composer's edge, and its row says so. A pull request that waits for its
@@ -124,6 +125,9 @@ the number out from that, so the same findings always give the same number
 - A review with neither a bug nor a risk is never below 80.
 - A review with a risk is at most 79, so it is never "ready".
 - A review with a bug is at most 60.
+
+These amounts were changed later. Today's are in
+[A review after a fix](../221-review_after_a_fix/en.md#a-risk-costs-less).
 
 The verdict follows from the score: **ready** from 80 up with no bug, **blocked** below 50,
 **changes suggested** in between. When you discard drafts, the number, the verdict and the counts
@@ -184,7 +188,8 @@ Bitbucket's part comes from its documented merge check, `GET .../pull-requests/{
 when the pull request is opened. A row in the list has no fresh one: it shows the answer Bitbucket
 gave when the review ended.
 
-The app does not merge. Merge in Bitbucket (**Open in Bitbucket**).
+The app never merges by itself. You merge with the **Merge** button ([below](#merge-from-the-page))
+or in Bitbucket.
 
 ## Reviews are kept
 
@@ -195,14 +200,14 @@ requests are reviewed again when they are next listed.
 
 ## The lane above the lists
 
-It shows the reviewer, what it is doing now ("code-reviewer is reading. In progress: 1, in line:
-3"), how many of the listed pull requests look **ready to merge**, are **to look at** or are **not
-ready**, the **Review by itself** switch and a refresh button.
+It is headed **Automatic review** and shows the reviewer's mark, what happens now ("Agents at work: 1.
+In line: 3."), how many of the listed pull requests look **ready to merge**, are **to look at** or are
+**not ready**, the **Review by itself** switch and a refresh button.
 
 ## Merge from the page
 
-An open pull request has a **Merge** button at the top of its page, beside **Open in Bitbucket**.
-It asks once (which branch goes into which, and that the app cannot undo it), then merges on
+An open pull request has a **Merge** button at the top of its page, after **Approve** and **Needs
+work**. It asks once (which branch goes into which, and that the app cannot undo it), then merges on
 Bitbucket with the repository's default merge strategy, as the version the page shows
 (`MERGE_BITBUCKET_PULL_REQUEST`). Bitbucket's own merge checks decide: the button is off while
 Bitbucket says the branch conflicts or a check vetoes the merge (its words are the button's
@@ -244,9 +249,10 @@ the name. Motion is off under "reduce motion" and the travelling arc stops in lo
 
 ## Not done, and not checked
 
-- **Merging from the app.** The panel says whether a pull request can be merged; the merge itself
-  stays in Bitbucket.
-- **Build status.** Bitbucket's build results are shown only as far as a merge check reports them.
+- **Merging by itself.** The panel says whether a pull request can be merged; pressing **Merge** stays
+  with you.
+- **Build status** was not shown at first. The **Builds** gate came later
+  ([182](../182-build_status_in_pull_request_readiness/en.md)).
 - **Not measured**: how long a review takes on a real gateway, and how long such a gateway asks
   the line to rest when its quota runs out.
 - **Checked** in a browser against made-up Jira and Bitbucket data (dark, light, a narrow window),

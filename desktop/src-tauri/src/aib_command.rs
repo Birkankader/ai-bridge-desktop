@@ -1,5 +1,5 @@
 //! The `aib` command where a terminal finds it (`Host::aib_command`, `install_aib_command`,
-//! `uninstall_aib_command`), from Settings › About & diagnostics, like an editor's "Install the
+//! `uninstall_aib_command`), from Settings › Computer & remote access, like an editor's "Install the
 //! command in PATH".
 //!
 //! * Windows: the installer puts the launcher in the install folder's `bin`, which holds nothing else,

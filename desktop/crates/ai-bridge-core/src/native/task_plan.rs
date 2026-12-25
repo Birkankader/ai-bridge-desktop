@@ -10,7 +10,7 @@
 //! the user approved is checked the same way and journaled apart from the proposal.
 //!
 //! The app then runs it: a step starts as a delegated task once every step it waits for completed,
-//! at most `max_parallel` at a time and never more than Child agents at once, and a step whose
+//! at most `max_parallel` at a time and never more than Subagents at once, and a step whose
 //! dependency did not complete is not started. The lead spends no request meanwhile. When every step
 //! has ended, the reports come back as this tool's result and the lead goes on to merge them.
 //!
@@ -74,13 +74,13 @@ pub struct Step {
 pub struct Plan {
     pub goal: String,
     pub steps: Vec<Step>,
-    /// How many of its steps work at once; at most Child agents at once, which is the default.
+    /// How many of its steps work at once; at most Subagents at once, which is the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_parallel: Option<u32>,
 }
 
 /// What a plan is checked against: the agents a task can run as (name, read-only), the steps the
-/// user locked in this chat's last approved plan, Child agents at once, and whether the chat is in
+/// user locked in this chat's last approved plan, Subagents at once, and whether the chat is in
 /// plan mode, where every task only reads.
 #[derive(Clone, Debug, Default)]
 pub struct Rules {
@@ -195,7 +195,7 @@ fn check_shape(
     let limit = rules.parallel.max(1);
     if plan.max_parallel.is_some_and(|n| n == 0 || n > limit) {
         return Err(format!(
-            "max_parallel must be 1 to {limit}, the Child agents at once setting"
+            "max_parallel must be 1 to {limit}, the Subagents at once setting"
         ));
     }
     let mut ids = HashSet::new();

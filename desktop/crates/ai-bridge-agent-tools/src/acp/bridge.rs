@@ -1244,7 +1244,7 @@ impl Inner {
     fn not_found_message(&self, detail: &str) -> String {
         let command = self.agent_command.join(" ");
         format!(
-            "{} could not be started (`{command}`): {detail}. Install it from Settings \u{2192} Model (or run `{}`), enter where it lives there, or switch the harness back to Claude Code.",
+            "{} could not be started (`{command}`): {detail}. Install it from Settings \u{203a} Agents & models (or run `{}`), enter where it lives there, or start a new chat on another agent.",
             self.label,
             install_hint(&self.harness)
         )

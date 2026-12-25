@@ -20,8 +20,8 @@ import { useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore
  * The top of the conversation column inside the app shell (board 2A's title
  * row, minus the window buttons the operating system draws), in the page's own
  * colour with no rule under it (Claude Desktop-like layout, 5 Nov 2026): the
- * session's title at the start, a quiet chip naming the project, and at the end only two controls: the
- * task board of a built-in chat and the ⋮ menu, which holds the panels and the
+ * session's title at the start, a quiet chip naming the project, and at the end the button of the
+ * panels, the subtasks of a built-in chat once it has any, and the ⋮ menu with the
  * chat's tools. The model is a chip in the composer's bottom row now, where
  * board 2A puts it.
  *

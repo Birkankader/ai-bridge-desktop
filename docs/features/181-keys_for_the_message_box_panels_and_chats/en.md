@@ -9,8 +9,8 @@ Five more actions have a key of their own. Like the other keys of the app, each 
 | Go to the message box | `Ctrl+L` | Puts the cursor in the chat's message box, from anywhere in the chat |
 | Changes tab | `Ctrl+Shift+D` | Opens the side dock on what the conversation changed, or closes it again |
 | Show or hide the panels | `Ctrl+J` | Closes the open panel, or opens the one that was open last |
-| Previous chat in the rail | `Ctrl+PageUp` | Opens the chat above the open one in the session rail |
-| Next chat in the rail | `Ctrl+PageDown` | Opens the chat below it |
+| Previous chat in the sidebar | `Ctrl+PageUp` | Opens the chat above the open one in the session rail |
+| Next chat in the sidebar | `Ctrl+PageDown` | Opens the chat below it |
 
 On a Mac, `Ctrl` is `Cmd`.
 

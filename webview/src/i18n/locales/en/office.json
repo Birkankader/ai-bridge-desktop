@@ -209,7 +209,7 @@
     "movingLowResource": "Low-resource mode is on; the room moves anyway.",
     "whereWindows": "Windows Settings › Accessibility › Visual effects › Animation effects",
     "whereSystem": "Reduced motion is set in the system's accessibility settings.",
-    "whereLowResource": "Settings › Appearance › Low resource mode",
+    "whereLowResource": "Settings › $t(settings:nav.appearance) › $t(aibridge:performance.title)",
     "play": "Play anyway",
     "playTitle": "Moves the office on this computer only.",
     "stop": "Keep still"
@@ -436,18 +436,19 @@
   },
   "notice": {
     "title": "You have a desk in the office",
-    "body": "AI Bridge now shows your colleagues on the same office server in a shared room: who is working, who is around and who is asleep. Your login name, whether you are working, whether you are using your computer, whether your classic Outlook calendar shows a meeting (only when it ends), and how many tokens you used each day are sent to the office server. The daily token leaderboard shows only your own name to you. You can turn this off at any time in Settings › Devices & system.",
+    "body": "AI Bridge now shows your colleagues on the same office server in a shared room: who is working, who is around and who is asleep. Your login name, whether you are working, whether you are using your computer, whether your classic Outlook calendar shows a meeting (only when it ends), and how many tokens you used each day are sent to the office server. The daily token leaderboard shows only your own name to you. You can turn this off at any time in Settings › $t(settings:nav.integrations).",
     "open": "Open the office",
     "settings": "Settings",
     "ok": "Got it"
   },
   "settings": {
     "server": {
-      "builtIn": "Built in: {{url}}",
-      "noBuiltIn": "This version has no built-in address.",
+      "builtIn": "Left empty, this version's own address is used: {{url}}",
+      "noBuiltIn": "This version has no address of its own; enter one to join the office.",
       "placeholder": "http://office-pc:7420",
       "saved": "Saved."
-    }
+    },
+    "open": "Office settings"
   },
   "arrange": {
     "title": "Arranging your desk",

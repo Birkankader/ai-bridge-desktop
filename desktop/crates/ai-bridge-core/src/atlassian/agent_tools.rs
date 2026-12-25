@@ -238,7 +238,7 @@ fn check_arguments(name: &str, allowed: &[&str], args: &Value) -> Result<(), Str
 fn connected_or_error(atlassian: &Atlassian, product: Product) -> Result<Server, String> {
     connected(atlassian, product).ok_or_else(|| {
         format!(
-            "{} is not connected: the user adds its address and a token in Settings › Integrations.",
+            "{} is not connected: the user adds its address and a token in Settings › Jira, Bitbucket & Office.",
             product.name()
         )
     })
@@ -296,7 +296,7 @@ fn definitions_of(jira: bool, bitbucket: bool) -> Vec<Value> {
         ));
         out.push(tool(
             "jira_propose_worklog",
-            "Propose one worklog for the user to confirm. Nothing is written to Jira by this call: the proposal waits on the app's Board page, where the user adds or discards it. Ask the user what they worked on before proposing; never invent hours. timeSpent is Jira's format (`2h`, `1h 30m`, `45m`); date is the day worked (YYYY-MM-DD).",
+            "Propose one worklog for the user to confirm. Nothing is written to Jira by this call: the proposal waits on the app's Jira & PRs page, where the user adds or discards it. Ask the user what they worked on before proposing; never invent hours. timeSpent is Jira's format (`2h`, `1h 30m`, `45m`); date is the day worked (YYYY-MM-DD).",
             json!({"key":{"type":"string","minLength":3,"maxLength":80},"timeSpent":{"type":"string","minLength":2,"maxLength":32},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"comment":{"type":"string","maxLength":2000}}),
             &["key", "timeSpent", "date"],
         ));
@@ -628,7 +628,7 @@ pub async fn run(
             Ok(json!({
                 "status": "proposed",
                 "draft": draft,
-                "note": "Nothing was written to Jira. The user adds or discards this on the Board page of the app.",
+                "note": "Nothing was written to Jira. The user adds or discards this on the Jira & PRs page of the app.",
             }))
         }
         "bitbucket_pull_requests" => Ok(bounded(

@@ -51,8 +51,8 @@ export enum SettingKey {
   // Windows: false runs the built-in agent's commands outside the AppContainer, with the user's
   // own access. Global only.
   COMMAND_SANDBOX = 'commandSandbox',
-  // Windows: whether full access gives the network to the sandboxed commands it runs without a
-  // card. Global only.
+  // Windows: whether Bypass permissions gives the network to the sandboxed commands it runs without
+  // a card. Global only.
   FULL_ACCESS_NETWORK = 'fullAccessNetwork',
   // Patterns of files the built-in agent's file tools never read, list, search, index or edit.
   // Global only.

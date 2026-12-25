@@ -4,7 +4,7 @@ import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { Select } from '@/components/Select';
 import { SettingRow } from '../../common';
-import type { RunMemory } from './shared';
+import { heading, type RunMemory } from './shared';
 
 /** What the core uses when the file names no ceiling. */
 export const DEFAULT_PROMPT_BYTES = 8192;
@@ -36,7 +36,8 @@ export function MemoryOptions({ view, run }: Props) {
   const sizes = CHOICES.includes(promptBytes) ? CHOICES : [...CHOICES, promptBytes].sort((a, b) => a - b);
   const kib = (bytes: number) => t('memory.kib', { size: Math.round((bytes / 1024) * 10) / 10 });
   return (
-    <div data-memory-options>
+    <section data-memory-options aria-label={t('memory.optionsTitle')}>
+      <h3 className={heading}>{t('memory.optionsTitle')}</h3>
       <SettingRow label={t('memory.capture')} description={t('memory.captureDescription')}>
         <ToggleSwitch
           checked={capture}
@@ -70,6 +71,6 @@ export function MemoryOptions({ view, run }: Props) {
           onChange={(value) => { if (Number(value) !== promptBytes) save('promptBytes', { promptBytes: Number(value) }); }}
         />
       </SettingRow>
-    </div>
+    </section>
   );
 }

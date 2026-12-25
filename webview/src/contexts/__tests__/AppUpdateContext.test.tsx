@@ -49,6 +49,44 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe('how the last check ended', () => {
+  it('is unknown until one was made since the app started', async () => {
+    send.mockResolvedValue({ status: 'ok', available: false, currentVersion: '0.13.0' });
+    mount();
+    await waitFor(() => expect(sent(MessageType.CHECK_FOR_UPDATE)).toHaveLength(1));
+    expect(current.lastCheck).toBeNull();
+  });
+
+  it('follows a check this window did not ask for: the start-up one, or another window\'s', () => {
+    mount();
+    push(MessageType.UPDATE_CHECKED, { checkedAt: 1000 });
+    expect(current.lastCheck).toEqual({ at: 1000 });
+    push(MessageType.UPDATE_CHECKED, { checkedAt: 2000, checkError: 'the feed answered 404' });
+    expect(current.lastCheck).toEqual({ at: 2000, error: 'the feed answered 404' });
+    push(MessageType.UPDATE_CHECKED, {});
+    expect(current.lastCheck).toEqual({ at: 2000, error: 'the feed answered 404' });
+  });
+
+  it('is told to a window that opens after the check', async () => {
+    send.mockResolvedValue({ status: 'ok', available: false, currentVersion: '0.13.0', checkedAt: 1000, checkError: 'no network' });
+    mount();
+    await waitFor(() => expect(current.lastCheck).toEqual({ at: 1000, error: 'no network' }));
+    expect(current.available).toBeNull();
+  });
+
+  it('is known at once after this window\'s own check, a failed one too', async () => {
+    mount();
+    send.mockResolvedValueOnce({ status: 'ok', available: false, currentVersion: '0.13.0' });
+    await act(async () => { await current.checkNow(); });
+    expect(current.lastCheck?.at).toBeGreaterThan(0);
+    expect(current.lastCheck?.error).toBeUndefined();
+
+    send.mockResolvedValueOnce({ status: 'error', error: 'no network' });
+    await act(async () => { await current.checkNow(); });
+    expect(current.lastCheck?.error).toBe('no network');
+  });
+});
+
 describe('the update a check found', () => {
   it('goes away when the channel that offered it is left', () => {
     mount();

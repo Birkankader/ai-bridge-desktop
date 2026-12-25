@@ -10,11 +10,13 @@ From this release you can **choose whether it opens by itself.**
 
 ## Where to turn it off
 
-**Settings → Editor → Diff View → Open the diff automatically.**
+**Settings → Permissions → Open the diff automatically.**
 
-It sits at the top of the Diff View section. The two rows below it say where the diff opens, so this one — whether it opens at all — comes first.
+It stands among the settings that decide what asks you. The two rows below it in the picture said where the diff opens. They are gone: the desktop app has one review, and it opens over the chat.
 
 ![The Diff View settings section. Open the diff automatically is at the top, with Review edits in and Open the built-in viewer as below it](./assets/diff-view-settings.png)
+
+*The setting in the release that brought it, when it had a section of its own.*
 
 ## What happens when it is off
 
@@ -36,7 +38,7 @@ The behaviour you have been using is the default. Updating will not suddenly sto
 
 When Claude **asks permission to edit a file.**
 
-If you work in `Auto edit` or `Bypass permissions` rather than `Ask before edits`, Claude never asks, so no diff was opening in the first place and this setting has nothing to do with it.
+If you work in `Edit automatically` or `Bypass permissions` rather than `Ask before edits`, Claude never asks, so no diff was opening in the first place and this setting has nothing to do with it. A chat on the built-in agent does not need it either: its approval card shows the change itself.
 
 The same goes for work that does not edit files — running a command, reading a file. There is no change to show, so then as now you only get the prompt.
 

@@ -12,7 +12,6 @@ import { getAdapter } from '@/adapters';
 import { Route, isSettingsRoute, pathToRoute } from '@/router';
 import { CLOSE_SETTINGS_EVENT, openSettingsAt } from '@/utils/openSettingsAt';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
-import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 import { shortcutMatches } from '@/shortcuts/registry';
 import {
@@ -43,9 +42,11 @@ import { MessageType } from '@/shared';
 import { CommandPaletteServices, type RunningWork } from './types';
 import { runningWorkOf } from './clearConversation';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
+import { useOpenChatTasks } from '@/pages/ChatPage/taskBoard/useOpenChatTasks';
 import { CommandPaletteRegistry } from './CommandPaletteRegistry';
 import { KeyboardRegistry } from './KeyboardRegistry';
 import { applyModelCapabilityFlags } from './applyModelCapabilityFlags';
+import { enKeyword } from './enKeyword';
 import { useTranslation } from '@/i18n';
 import { useSettings } from '@/contexts/SettingsContext';
 import { resolveChatHarness } from '@/hooks/useChatHarness';
@@ -136,7 +137,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   const compactionAdvertised = controlResponse?.response.response.capabilities?.compaction === true;
   const [compactionOpen, setCompactionOpen] = useState(false);
   const { confirmDialog, confirm } = useConfirmDialog();
-  const workflowState = useWorkflowState();
+  const openChatTasks = useOpenChatTasks();
   const currentModel = useCurrentModel();
 
   // The Effort and fast-mode rows only make sense on models that support
@@ -150,7 +151,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   const supportsFastMode = resolveModelInfo(models, currentModel)?.supportsFastMode ?? false;
 
   // What the chat is doing and which chat it is, as of the latest render. `runningWork` and
-  // `pauseGoal` read it when they run, so a command that waited on a question (Clear conversation)
+  // `pauseGoal` read it when they run, so a command that waited on a question (/clear)
   // sees the chat as it is then, not as it was when the command started.
   const nativeTasks = useNativeTasks();
   const live = useRef({ chatStream, nativeTasks, session });
@@ -203,7 +204,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       confirm,
     },
     workflowState: {
-      openPanel: workflowState.openPanel,
+      openPanel: (toolUseId) => openChatTasks?.(toolUseId),
     },
   });
 
@@ -244,7 +245,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       confirm,
     },
     workflowState: {
-      openPanel: workflowState.openPanel,
+      openPanel: (toolUseId) => openChatTasks?.(toolUseId),
     },
   };
 
@@ -435,7 +436,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       sortedCommands.forEach((cmd, i) => { (cmd as { order: number }).order = i; });
       registry.registerSection(new SlashCommandsSection(), sortedCommands);
     }
-    // "Your commands": registered on every change and empty when there are none, so switching the
+    // Commands and skills: registered on every change and empty when there are none, so switching the
     // runtime never leaves the previous chat's commands behind. The user's own run on the built-in
     // agent; skills can be started on every harness, and a command of the same name wins.
     const ownCommands = native ? commandList.data?.commands ?? [] : [];
@@ -445,9 +446,15 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       [...(native ? [new GoalCommand()] : []), ...getCustomCommandItems([...ownCommands, ...skillCommands])],
     );
     const built = registry.buildSections().map(section => native ? { ...section,
-      items: [...section.items.filter(item => !['attach-file', 'manage-mcp', 'effort', 'thinking', 'toggle-fast-mode', 'toggle-auto-resume', ...(!capabilities.modelSwitch ? ['switch-model'] : [])].includes(item.id)
-        && section.id !== 'slashCommands'), ...(section.id === 'context' ? [{ id: 'compact-native-context', type: PanelItemType.Action as const,
-        label: t('chat:compaction.title'), disabled: !capabilities.compaction || !compactionAdvertised || !session.currentSessionId,
+      items: [...section.items.filter(item => !['attach-file', 'manage-mcp', 'open-terminal', 'effort', 'thinking', 'toggle-fast-mode', 'toggle-auto-resume', ...(!capabilities.modelSwitch ? ['switch-model'] : [])].includes(item.id)
+        && section.id !== 'slashCommands')
+        // Skills do these jobs in a built-in chat, so the quick requests wait to be typed.
+        .map(item => section.id === 'quickRequests' ? { ...item, searchOnly: true }
+          : item.id === 'open-workflows' ? { ...item, label: t('chat:taskBoard.title'), keywords: [...(item.keywords ?? []), enKeyword('chat:taskBoard.title')] }
+          : item),
+      ...(section.id === 'context' ? [{ id: 'compact-native-context', type: PanelItemType.Action as const,
+        label: t('chat:compaction.title'), keywords: [enKeyword('chat:compaction.title'), 'compact'],
+        disabled: !capabilities.compaction || !compactionAdvertised || !session.currentSessionId,
         action: () => setCompactionOpen(true) }] : [])],
     } : section);
     return built.map((s) => applyModelCapabilityFlags(s, { supportsEffort, supportsFastMode }));

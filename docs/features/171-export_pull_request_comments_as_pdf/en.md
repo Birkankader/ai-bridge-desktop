@@ -1,16 +1,17 @@
 # Export a pull request's comments as a PDF
 
-A pull request's page on the Board can now save the comments you choose as one PDF: the comments
-people wrote on Bitbucket, their replies, and the drafts of the app's own review. Use it to hand a
-review to someone who does not open Bitbucket, to attach it to a ticket, or to keep it.
+A pull request's page on the Board (**Jira & PRs** in the session rail) can now save the comments you
+choose as one PDF: the comments people wrote on Bitbucket, their replies, and the drafts of the app's
+own review. Use it to hand a review to someone who does not open Bitbucket, to attach it to a ticket,
+or to keep it.
 
 This builds on [Pull request review](../157-pull_request_review/en.md) and
 [Pull request readiness and automatic review](../165-pull_request_readiness_and_automatic_review/en.md).
 
 ## How to export
 
-1. Open **Board › Pull requests** and click a pull request.
-2. Click **Export comments** at the top of its page, beside **Open in Bitbucket**. It is off when
+1. Open **Jira & PRs › Pull requests** and click a pull request.
+2. Click **⋯** (**More actions**) at the top of its page, then **Export comments**. It is off when
    the pull request has no comments and no review drafts.
 3. Every comment is ticked at first. Untick the ones you do not want, or use **Select none** and
    tick only a few; **Select all** ticks them all again. The line beside the buttons says how many
@@ -47,8 +48,8 @@ exported. For every comment:
 - who wrote it (a draft says **AI Bridge review**, with the agent's name when one wrote it),
 - when (a draft carries the time of the review),
 - the file and line, when it was written on one (a draft on the whole pull request says so),
-- for a draft, its severity (**bug**, **risk**, **small thing**, or the reviewer's own word), and
-  whether it was posted or already said by someone on the pull request,
+- for a draft, its severity (**bug**, **risk**, **small thing**, **unused code**, or the reviewer's own
+  word), and whether it was posted or already said by someone on the pull request,
 - the text, as written: Markdown stays Markdown, line breaks stay.
 
 Pages are A4 with a page number at the foot ("Page 2 of 3"). The PDF's own words follow the app's
@@ -73,8 +74,8 @@ A character the embedded font has no glyph for (an emoji, usually) is drawn as t
 
 - Nothing is sent anywhere. The PDF is made on this computer from what the page shows; Bitbucket is
   not asked again and no comment is posted.
-- From a phone or another paired device the button is not shown, and the request is refused: the
-  save dialog would open on the computer running AI Bridge, where nobody sees it.
+- From a phone or another paired device **Export comments** is not shown, and the request is refused:
+  the save dialog would open on the computer running AI Bridge, where nobody sees it.
 - Pictures and attachments in comments are not exported; their Markdown text is.
 
 ## For developers

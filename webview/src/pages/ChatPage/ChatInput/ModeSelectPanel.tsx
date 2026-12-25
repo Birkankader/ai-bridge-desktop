@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { InputMode, INPUT_MODES } from '../../../types/chatInput';
 import { ModeIcon } from './ModeIcon';
 import { CheckIcon } from '@heroicons/react/16/solid';
@@ -6,6 +7,7 @@ import { useEffort } from '@/hooks/useEffort';
 import { useTranslation } from '@/i18n';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { ChatGrantsRow } from './ChatGrantsRow';
+import { useChoiceKeys } from './hooks/useChoiceKeys';
 
 interface Props {
   modes: InputMode[];
@@ -17,7 +19,7 @@ interface Props {
  * Mode select panel. Pops up when the input's mode tag is clicked and shows the available permission modes
  * with icon + label + description (based on the Cursor extension layout). Below the divider sits the
  * same Effort slider as the slash command panel (only when the model supports effort).
- * The current mode is shown with a highlight + check mark.
+ * The current mode is shown with a highlight + check mark, and has the keyboard as the panel opens.
  */
 export function ModeSelectPanel(props: Props) {
   const { modes, currentMode, onSelect } = props;
@@ -27,9 +29,18 @@ export function ModeSelectPanel(props: Props) {
   // descriptions name it instead of assuming "Claude" (readability brief).
   const harness = useChatHarness();
   const agent = agentName(harness);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const moveFocus = useChoiceKeys(panelRef);
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg">
+    <div
+      ref={panelRef}
+      data-escape-layer="modes"
+      role="group"
+      aria-label={t('chatInput.modeSelectPanel.modes')}
+      onKeyDown={moveFocus}
+      className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg"
+    >
       <div className="flex items-center justify-between px-3 py-1.5 text-caption text-text-tertiary">
         <span>{t('chatInput.modeSelectPanel.modes')}</span>
         <span className="flex items-center gap-1">
@@ -47,8 +58,10 @@ export function ModeSelectPanel(props: Props) {
           <button
             key={m}
             type="button"
+            aria-pressed={selected}
+            data-chosen={selected || undefined}
             onClick={() => onSelect(m)}
-            className={`mx-1 flex items-start gap-2.5 rounded-md px-2.5 py-2 text-start transition-colors ${
+            className={`mx-1 flex items-start gap-2.5 rounded-md px-2.5 py-2 text-start transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${
               selected ? 'bg-surface-hover' : 'hover:bg-surface-hover'
             }`}
           >

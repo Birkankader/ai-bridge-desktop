@@ -1,7 +1,7 @@
 import { useCallback, useRef, type ReactNode } from 'react';
 import { ArrowRightOnRectangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { clampPanelHeight, PANEL_DEFAULT_PX, persistPanelHeight, setPanelDock, sideDockPanelId, usePanelDock, type BottomPanelId } from './panelState';
+import { clampPanelHeight, focusPanelsButton, PANEL_DEFAULT_PX, PANEL_MAX_PX, PANEL_MIN_PX, persistPanelHeight, setPanelDock, sideDockPanelId, usePanelDock, type BottomPanelId } from './panelState';
 import './panels.css';
 
 /**
@@ -61,7 +61,7 @@ export function PanelChrome({
     return (
       <section id={sideDockPanelId(id)} role="tabpanel" data-bottom-panel={id} data-panel-dock="right" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
         {footer && <header className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1"><div className="min-w-0 flex-1">{footer}</div></header>}
-        <div className="flex min-h-0 flex-1">{children}</div>
+        <div className="workbench-panel-body flex min-h-0 flex-1">{children}</div>
       </section>
     );
   }
@@ -77,6 +77,9 @@ export function PanelChrome({
         role="separator"
         aria-orientation="horizontal"
         aria-label={t('panels.resize')}
+        aria-valuenow={height}
+        aria-valuemin={PANEL_MIN_PX}
+        aria-valuemax={PANEL_MAX_PX}
         tabIndex={0}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -100,7 +103,7 @@ export function PanelChrome({
         <div className="min-w-0 flex-1">{footer}</div>
         <button
           type="button"
-          onClick={() => setPanelDock('right')}
+          onClick={() => { setPanelDock('right'); focusPanelsButton(); }}
           title={t('panels.dockRight')}
           aria-label={t('panels.dockRight')}
           className="rounded p-1 text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
@@ -109,7 +112,7 @@ export function PanelChrome({
         </button>
         <button
           type="button"
-          onClick={onClose}
+          onClick={() => { onClose(); focusPanelsButton(); }}
           title={t('panels.close')}
           aria-label={t('panels.close')}
           className="rounded p-1 text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"

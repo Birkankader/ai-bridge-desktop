@@ -131,7 +131,7 @@ export const EmptyState = () => {
           <p className={danger ? 'workbench-start-context workbench-start-danger' : 'workbench-start-context'}
             role={danger ? 'note' : undefined} title={workingDirectory ?? ''}>
             {danger && <ExclamationTriangleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />}
-            <span>{workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}</span>
+            <span className="max-w-[45%] shrink-0 truncate">{workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}</span>
             <span aria-hidden="true"> · </span>
             <span>{t(`aibridge:modes.${inputMode}.description`, { defaultValue: mode.description, agent })}</span>
           </p>

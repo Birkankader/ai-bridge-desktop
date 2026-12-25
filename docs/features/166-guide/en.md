@@ -29,11 +29,13 @@ Three sections:
 - **Everyday work**: asking for a plan first, looking at and undoing what the agent changed,
   writing while it works, the terminal, files, Git and preview panels, the command palette,
   skills and `/` commands, memory, and what to do when a chat gets long.
-- **When you want more**: agents, teams, goals, scheduled tasks, the Jira and Bitbucket board, MCP
-  servers, hooks and plugins, another device, and updates.
+- **When you want more**: subagents, teams, goals, scheduled tasks, Jira issues and pull requests,
+  the web, MCP servers, hooks and plugins, another device, voice control, dictation, and updates.
 
-A search box above the sections narrows the topics as you type; it looks in the titles and the
-texts, and every word you type must be somewhere in a topic.
+A search box is above the sections. While you type, all the topics that match stand in one list,
+the best first. It searches the way Settings does: type it in your own words, in English or Turkish
+whichever the app is in, with any endings, and leave out accents if you like. When no topic has all
+your words, the nearest ones are listed, and a line says so.
 
 ## The buttons
 
@@ -42,7 +44,7 @@ A topic's button does one of these, and nothing else:
 - opens the settings page the topic is about;
 - opens the setup of the built-in agent in a dialog (**Connect a model**; while new chats start on another agent, it
   opens Settings › Agents & models instead, see [First-run setup](../111-first_run_setup/en.md));
-- opens the Teams, Agents or Skills tab, the Board or the Scheduled tasks page;
+- opens the Subagents, Skills or Teams tab, the **Jira & PRs** page or the **Scheduled tasks** page;
 - opens the command palette;
 - puts an example message into the message box of a new chat. **It is never sent**: you read it,
   change it and send it yourself. It works with any agent. With no folder open, the new chat is a
@@ -60,8 +62,7 @@ shortcuts, the guide says the new one.
 ## It comes with the app
 
 The texts are part of the app, not a web page: the guide works offline, and an update brings the
-guide for that version. It is written in English and Turkish; the other seven languages show the
-English texts for now.
+guide for that version. It is written in the app's two languages, English and Turkish.
 
 The guide stores nothing. It does not record which topics you opened, and it sends nothing
 anywhere.

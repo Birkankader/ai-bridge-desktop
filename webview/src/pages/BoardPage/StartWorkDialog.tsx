@@ -6,6 +6,7 @@ import { Dialog } from '@/components/Dialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
+import { useGone } from '@/hooks/useGone';
 import { useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { setPendingFirstMessage, type PendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvents';
@@ -84,6 +85,7 @@ export function StartWorkDialog({ issueKey, onClose }: { issueKey: string; onClo
   // The issue's own text, kept when the model did not write the task, for the user to choose.
   const [unwritten, setUnwritten] = useState<JiraIssuePromptAnswer | null>(null);
   const busy = stage !== 'idle';
+  const closed = useGone();
 
   // The rail's environments in the rail's order: pinned first, then the most recently used.
   const environments = useMemo(() => buildEnvironments({
@@ -128,6 +130,7 @@ export function StartWorkDialog({ issueKey, onClose }: { issueKey: string; onClo
   const writeAndOpen = async (place: Environment) => {
     setStage('prompt');
     const answer = await actions.writePrompt(issueKey, languageOf(i18n.language));
+    if (closed.current) return;
     if (answer.written) {
       open(place, answer);
       return;
@@ -149,6 +152,7 @@ export function StartWorkDialog({ issueKey, onClose }: { issueKey: string; onClo
     try {
       setStage('branch');
       await actions.startWork(issueKey, folder, onBranch, place);
+      if (closed.current) return;
       await writeAndOpen(environment);
     } catch (caught) {
       setError(messageOf(caught));

@@ -2181,7 +2181,7 @@ mod tests {
             json!({"id":"t-1","name":"Acme reviewers","agents":["code-reviewer","debugger"],"unavailable":["gone-agent"],"color":"cyan"})
         );
         let error = rig.services.native.review_team("t-2").err().unwrap();
-        assert!(error.contains("has no agent that is on"), "{error}");
+        assert!(error.contains("has no subagent that is on"), "{error}");
         let error = rig.services.native.review_team("t-9").err().unwrap();
         assert!(error.contains("no longer exists"), "{error}");
     }
@@ -2198,7 +2198,7 @@ mod tests {
             ),
             (
                 json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":"t-2"}),
-                "has no agent that is on",
+                "has no subagent that is on",
             ),
             (
                 json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":"t-9"}),

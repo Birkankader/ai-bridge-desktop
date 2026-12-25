@@ -786,7 +786,7 @@ export interface BitbucketReviewsAnswer {
   autoReview: boolean;
   /**
    * How many of the reviews the app starts by itself run at the same time: one. Up to 0.63 the
-   * core answered its "Child agents at once", and an older one does not say.
+   * core answered its "Subagents at once", and an older one does not say.
    */
   atOnce?: number;
 }

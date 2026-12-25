@@ -1,15 +1,16 @@
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
 /** Whether summaries go to the side model too. Off by default: the chat's model reads most of a summary from its cache. */
-export function NativeSummaryModelRow() {
+export const NativeSummaryModelRow = perProfile(function NativeSummaryModelRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
-  return <SettingRow label={t('native.summariesUseSideModel')} description={t('native.summariesUseSideModelDescription')}>
+  return <SettingRow label={t('native.summariesUseSideModel')}
+    description={data && !data.sideModel ? t('native.summariesNeedSideModel') : t('native.summariesUseSideModelDescription')}>
     <div>
       <ToggleSwitch
         checked={data?.summariesUseSideModel === true}
@@ -20,4 +21,4 @@ export function NativeSummaryModelRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.summariesUseSideModel')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

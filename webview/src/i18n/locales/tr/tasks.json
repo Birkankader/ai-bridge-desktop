@@ -1,7 +1,7 @@
 {
   "chooseProject": "Commitlerini özetlemek istediğiniz projeyi seçin.",
   "title": "Zamanlanmış görevler",
-  "intro": "Bir görev, uygulama çalışırken seçtiğiniz zamanlarda istemini kendine ait bir sohbete gönderir. O sohbet sizden bir şey beklediğinde (bir onay, bir soru), siz açana kadar orada bekler.",
+  "intro": "Bir görev, uygulama çalışırken seçtiğiniz zamanlarda mesajını kendi sohbetine gönderir. O sohbet sizden bir onay ya da yanıt beklerse, siz açana kadar orada bekler.",
   "new": "Yeni görev",
   "none": "Henüz zamanlanmış görev yok.",
   "emptyExample": "Örneğin bir görev, her iş günü 09:00'da bir projede dünden beri neyin değiştiğini özetleyebilir.",
@@ -19,6 +19,11 @@
     "worklogs": {
       "name": "Eksik worklog'lar",
       "prompt": "Bugün ayın son üç iş gününden biriyse bu ayki Jira worklog'larımı oku ve 8 saatten az kayıt olan iş günlerini listele. O günlerde ne üzerinde çalıştığımı bana sor, sonra onaylamam için worklog'ları öner. Başka bir gündeysek tek satırla yapılacak bir şey olmadığını söyle."
+    },
+    "replace": {
+      "title": "Yazdıklarınız örnekle değiştirilsin mi?",
+      "message": "Görevin adı ve yapılacak iş, örnektekiyle değişir.",
+      "confirm": "Değiştir"
     }
   },
   "form": {
@@ -35,7 +40,7 @@
     "modes": {
       "plan": "Salt okunur",
       "ask_before_edit": "Değişiklikten önce sor",
-      "bypass": "Tam erişim"
+      "bypass": "İzinleri atla"
     },
     "create": "Görevi oluştur",
     "cancel": "Vazgeç",

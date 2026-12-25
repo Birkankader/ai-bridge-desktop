@@ -106,7 +106,7 @@ describe('the turn inspector', () => {
     const user = userEvent.setup();
     render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
     const rows = await screen.findAllByRole('listitem');
-    const button = within(rows[0]).getByRole('button', { name: 'Original records' });
+    const button = within(rows[0]).getByRole('button', { name: 'Raw records' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     await user.click(button);
     expect(await within(rows[0]).findByText(/"type": "original"/)).toBeVisible();
@@ -121,7 +121,7 @@ describe('the turn inspector', () => {
     const user = userEvent.setup();
     render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
     await screen.findByRole('list', { name: 'Steps of the turn' });
-    const [summaryButton] = screen.getAllByRole('button', { name: 'Original records' });
+    const [summaryButton] = screen.getAllByRole('button', { name: 'Raw records' });
     await user.click(summaryButton);
     await waitFor(() => expect(state.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TURN_RECORDS, { sessionId: 's1', workingDir: '/workspace', turnSeq: 12, seqs: [12, 25] }));
   });
@@ -130,7 +130,7 @@ describe('the turn inspector', () => {
     const user = userEvent.setup();
     render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
     const before = (await screen.findAllByRole('listitem'))[0];
-    await user.click(within(before).getByRole('button', { name: 'Original records' }));
+    await user.click(within(before).getByRole('button', { name: 'Raw records' }));
     expect(await within(before).findByText(/"type": "original"/)).toBeVisible();
     // The turn is still running: the same request now has one more record.
     const [request, ...rest] = trace.steps;
@@ -138,7 +138,7 @@ describe('the turn inspector', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(state.send.mock.calls.filter(([type]) => type === MessageType.GET_NATIVE_TURN_TRACE)).toHaveLength(2));
     const after = (await screen.findAllByRole('listitem'))[0];
-    const button = within(after).getByRole('button', { name: 'Original records' });
+    const button = within(after).getByRole('button', { name: 'Raw records' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(within(after).queryByText(/"type": "original"/)).toBeNull();
     await user.click(button);

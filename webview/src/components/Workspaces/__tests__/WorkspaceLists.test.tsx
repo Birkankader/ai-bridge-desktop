@@ -59,7 +59,7 @@ describe('WorkspacesSection (the Projects page)', () => {
   it('lists the visible workspaces with their projects and hides the hidden ones', () => {
     provide(all);
     render(withRouter(<WorkspacesSection query="" />));
-    expect(screen.getByRole('heading', { name: 'Workspaces' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Environments' })).toBeInTheDocument();
     expect(screen.getByText('AI Bridge and site')).toBeInTheDocument();
     expect(screen.getByText('Site and postkit')).toBeInTheDocument();
     expect(screen.queryByText('Hidden link')).not.toBeInTheDocument();
@@ -74,11 +74,11 @@ describe('WorkspacesSection (the Projects page)', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('says so when there are none yet, and offers the new-workspace action', () => {
+  it('says so when there are none yet, and offers to make one', () => {
     provide([]);
     render(withRouter(<WorkspacesSection query="" />));
-    expect(screen.getByText(/No workspaces yet/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    expect(screen.getByText(/Create an environment with several folders/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New environment with several folders…' }));
     // No project is open on the Projects page: the dialog starts with none, and the user chooses it.
     expect(openCreateDialog).toHaveBeenCalledWith();
   });
@@ -86,14 +86,14 @@ describe('WorkspacesSection (the Projects page)', () => {
   it('edits a workspace from its row', () => {
     provide(all);
     render(withRouter(<WorkspacesSection query="" />));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit workspace AI Bridge and site' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit environment AI Bridge and site' }));
     expect(openEditDialog).toHaveBeenCalledWith('w1');
   });
 
   it('asks in the page before deleting, and deletes only when confirmed', async () => {
     provide(all);
     render(withRouter(<WorkspacesSection query="" />));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace AI Bridge and site' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment AI Bridge and site' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Delete “AI Bridge and site”?')).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('WorkspacesSection (the Projects page)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(deleteWorkspace).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace AI Bridge and site' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment AI Bridge and site' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteWorkspace).toHaveBeenCalledWith('w1'));
   });

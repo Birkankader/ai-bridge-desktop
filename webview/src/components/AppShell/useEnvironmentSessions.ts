@@ -26,6 +26,7 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
 
   const [sessions, setSessions] = useState<SessionMetaDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   // A later request wins: an answer for a list that has since been asked for again is dropped.
   const request = useRef(0);
@@ -39,10 +40,12 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
     try {
       const result = await api.sessions.index(mainProject, nested, { limit: shown.current }, workspaceId);
       if (ticket !== request.current) return;
+      setLoadFailed(false);
       setSessions(result.sessions);
       setNextOffset(result.hasMore ? result.nextOffset : null);
     } catch (error) {
       console.error('[useEnvironmentSessions] Failed to load chats of', mainProject, error);
+      if (ticket === request.current) setLoadFailed(true);
     } finally {
       if (ticket === request.current) setIsLoading(false);
     }
@@ -119,5 +122,5 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
     setSessions((previous) => previous.filter((row) => row.id !== session.id));
   }, [api, dirOf]);
 
-  return { sessions, isLoading, hasMore: nextOffset !== null, loadMore, loadAll, rename, remove };
+  return { sessions, isLoading, loadFailed, hasMore: nextOffset !== null, loadMore, loadAll, rename, remove };
 }

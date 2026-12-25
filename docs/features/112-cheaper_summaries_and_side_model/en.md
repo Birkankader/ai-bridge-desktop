@@ -22,7 +22,7 @@ The default system prompt is about half its old size, because what each tool doe
 
 Each request of a chat carries one stable key, as `prompt_cache_key` in the body and as the `x-session-affinity` and `x-session-id` headers, so a gateway that keeps caches by key or routes by session keeps the chat where its cache is. The key is a hash: the chat's own ID does not leave the app.
 
-A gateway that answers such a request with HTTP 400 or 422 gets the same request once without the key, and if that works it gets no key until the app restarts. **Per-chat cache key** in Settings › Agents & models › Advanced request options turns it off. A value you set yourself in **Extra request body** or **Request headers** stays. The Messages API has no such field, so it is not sent there.
+A gateway that answers such a request with HTTP 400 or 422 gets the same request once without the key, and if that works it gets no key until the app restarts. **Per-chat cache key** in Settings › Agents & models › Advanced turns it off. A value you set yourself in **Extra request body** or **Request headers** stays. The Messages API has no such field, so it is not sent there.
 
 ## Cache markers on the OpenAI protocol
 
@@ -30,7 +30,7 @@ Requests carry `cache_control` markers on the last tool, the first and last mess
 
 ## Side model
 
-**Side model** in the connection box is an optional cheaper model on the same gateway, typed or picked from the gateway's list. When set it writes chat titles and commit messages. Empty means the profile's own model does, as before. A new profile starts with `GLM-5.3-Flash-Low`, the cheaper model of the gateway this app is set up for.
+**Side model** in the **Helper models** box (Settings › Agents & models) is an optional cheaper model on the same gateway, typed or picked from the gateway's list. When set it writes chat titles and commit messages. Empty means the profile's own model does, as before. A new profile starts with `GLM-5.3-Flash-Low`, the cheaper model of the gateway this app is set up for.
 
 If a commit message fails on the side model, the profile's own model is asked once. A title that fails stays the title made from the first message.
 

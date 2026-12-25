@@ -77,7 +77,7 @@ describe('TaskPlanCard', () => {
     const onApprove = vi.fn();
     render(<TaskPlanCard permission={permission()} onApprove={onApprove} onReject={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: 'Rename the layer' } });
-    chooseValue(within(stepOf('b')).getByRole('combobox', { name: 'Agent' }), 'reviewer');
+    chooseValue(within(stepOf('b')).getByRole('combobox', { name: 'Subagent' }), 'reviewer');
     // A read-only agent's task only reads: the box is ticked and cannot be cleared.
     expect(within(stepOf('b')).getByRole('checkbox', { name: 'Only reads' })).toBeChecked();
     expect(within(stepOf('b')).getByRole('checkbox', { name: 'Only reads' })).toBeDisabled();

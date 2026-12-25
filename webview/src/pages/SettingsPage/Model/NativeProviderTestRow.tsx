@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingRow, TestConnectionButton } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 
-export function NativeProviderTestRow() {
+export const NativeProviderTestRow = perProfile(function NativeProviderTestRow() {
   const { t } = useTranslation('settings');
-  const { data, dataUpdatedAt, test } = useNativeProvider();
+  const { data, dataUpdatedAt, test } = useShownProfile();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [answer, setAnswer] = useState<{ text: string; failed: boolean } | null>(null);
   // A result belongs to the profile it was tested against. `dataUpdatedAt` is
   // the non-secret revision: any save (including rotating a stored key that
   // leaves every visible field unchanged) advances it, so the old result is
   // dropped. A response that arrives after its revision is gone is discarded.
   const revision = useRef(dataUpdatedAt);
   revision.current = dataUpdatedAt;
-  useEffect(() => { setMessage(''); }, [dataUpdatedAt]);
+  useEffect(() => { setAnswer(null); }, [dataUpdatedAt]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -23,12 +23,17 @@ export function NativeProviderTestRow() {
 
   const run = async () => {
     const requestedAt = dataUpdatedAt;
-    setBusy(true); setMessage('');
+    const show = (text: string, failed: boolean) => {
+      if (mounted.current && revision.current === requestedAt) setAnswer({ text, failed });
+    };
+    setBusy(true); setAnswer(null);
     try {
       const result = await test();
-      if (mounted.current && revision.current === requestedAt) setMessage(result.message);
+      // The core answers a test that failed too, with the provider's own reason.
+      if (result.status === 'ok') show(t('native.testPassed'), false);
+      else show(result.message, true);
     } catch {
-      if (mounted.current && revision.current === requestedAt) setMessage(t('native.testError'));
+      show(t('native.testError'), true);
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -40,6 +45,7 @@ export function NativeProviderTestRow() {
       label={t('native.test')} busyLabel={t('native.testing')} busy={busy}
       disabled={missing !== null} onClick={() => void run()} />
       {missing && <p className="mt-1 text-xs text-text-tertiary">{missing}</p>}
-      {message && <p role="status" className="mt-1 text-xs text-text-secondary">{message}</p>}</div>
+      {answer && <p role={answer.failed ? 'alert' : 'status'}
+        className={`mt-1 text-xs ${answer.failed ? 'text-state-error-fg' : 'text-text-secondary'}`}>{answer.text}</p>}</div>
   </SettingRow>;
-}
+});

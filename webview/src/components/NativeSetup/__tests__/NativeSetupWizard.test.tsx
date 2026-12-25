@@ -163,6 +163,22 @@ describe('the steps', () => {
     expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('beta');
   });
 
+  it('offers and proposes only models that can chat, and still takes any ID that is typed', async () => {
+    provider.data = { ...empty, embeddingModel: 'embedder', transcriptionModel: 'listener' };
+    provider.models.mockResolvedValue({ models: ['embedder', 'listener', 'alpha'], source: 'gateway' });
+    mount();
+    throughEndpointAndKey();
+    await waitFor(() => expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('alpha'));
+    expect(screen.getByRole('button', { name: 'alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'embedder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'listener' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'listener' } });
+    // What is chosen is on the list, whatever it is for.
+    expect(screen.getByRole('button', { name: 'listener' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(provider.update).toHaveBeenLastCalledWith({ profileId: 'default', model: 'listener' }));
+  });
+
   it('keeps GLM-5.3-Flash editable with the gateway\'s words when the list fails', async () => {
     provider.models.mockResolvedValue({ models: ['GLM-5.3-Flash'], source: 'default', error: 'HTTP 404: no such route' });
     mount();
@@ -194,6 +210,14 @@ describe('the steps', () => {
     expect(await screen.findByText('HTTP 401: invalid api key')).toHaveAttribute('role', 'alert');
     expect(provider.update).toHaveBeenLastCalledWith({ profileId: 'default', model: 'typed' });
     expect(provider.test).toHaveBeenCalledWith('default');
+  });
+
+  it('says in the app\'s own words that the test passed', async () => {
+    mount();
+    throughEndpointAndKey();
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test request' }));
+    expect(await screen.findByText('The connection works: the model answered.')).toHaveAttribute('role', 'status');
   });
 
   it('never makes the test a condition of finishing: a test that hangs holds nothing', async () => {

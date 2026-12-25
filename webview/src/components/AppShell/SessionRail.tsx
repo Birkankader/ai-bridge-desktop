@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, MagnifyingGlassIcon, MicrophoneIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
@@ -9,14 +9,15 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
-import { Route, isSettingsRoute, isTeamsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
+import { Route, isSettingsRoute, isTeamsRoute, pathToRoute, routeToPath, sessionToPath, withWorkingDir } from '@/router/routes';
 import { WORKSPACE_PARAM_KEY } from '@/contexts/workspaceParam';
 import { getAdapter } from '@/adapters';
 import { APP_NAME } from '@/config/app';
 import { SettingKey } from '@/types/settings';
-import { isInsideWorkingDir, isSameWorkingDir } from '@/shared';
+import { isSameWorkingDir, workingDirName, type ConversationSearchResult } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { otherAgentLabel } from '@/hooks/useChatHarness';
+import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
 import { chatMentionsOf, chatUnreadOf, mentionLabel, unreadLabel } from '@/pages/OfficePage/officeTypes';
 import { useOffice } from '@/pages/OfficePage/useOffice';
 import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
@@ -28,10 +29,12 @@ import { ArchivedChatsDialog } from './ArchivedChatsDialog';
 import { ChildChatDialog } from './ChildChatDialog';
 import { useSessionParent } from '@/hooks/useSessionParent';
 import type { ChildSessionRow } from '@/shared';
-import { RailEnvironment } from './RailEnvironment';
+import { RailEnvironment, RailEnvironmentMatches } from './RailEnvironment';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
 import type { RailSessionStatus } from './RailSessionRow';
 import { RailMusic } from './RailMusic';
+import { RailSearchAll, type SearchedList } from './RailSearchAll';
+import { RailTextMatches } from './RailTextMatches';
 import { RailToggleButton } from './RailToggleButton';
 import { RailUserMenu } from './RailUserMenu';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
@@ -46,17 +49,21 @@ import {
 } from './railView';
 import { useRailContentSearch } from './useRailContentSearch';
 import { shortcutMatches } from '@/shortcuts/registry';
+import { letGoOfField } from '@/pages/SettingsPage/common/letGoOfField';
 import { isTerminalTarget } from '@/utils/browserGuard';
 import { useRunningSessions } from './useRunningSessions';
 import { pinPlace, useSessionMarks, type PinPlace } from './useSessionMarks';
-import { RailPinnedChats } from './RailPinnedChats';
+import { RailPinnedChats, pinnedRows } from './RailPinnedChats';
 import { RailModeSwitch, knownChatDir, lastCodePlace, rememberChatDir, rememberCodePlace } from './RailModeSwitch';
 import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 import {
   buildEnvironments,
+  environmentChatHref,
   environmentHref,
+  environmentIsNamed,
   environmentMatches,
   environmentNameHints,
+  environmentOfChat,
   findCurrentEnvironment,
   persistExpandedEnvironments,
   readExpandedEnvironments,
@@ -80,6 +87,8 @@ import { shortcutAria, useShortcutLabel } from '@/shortcuts/registry';
 
 /** How many environments are listed before "Show all": the ones used last, and the one this window is in. */
 const ENVIRONMENTS_SHOWN = 12;
+/** What the arrow keys walk: the chats, the chats found by their text, the environments' headings and the row that widens a search. */
+const LIST_ROWS = '[data-rail-session],[data-rail-match],[data-rail-environment],[data-rail-search-all]';
 
 /**
  * The left rail of the app shell: "New chat", the search, and every environment one
@@ -104,12 +113,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const { railVisible, narrow, hideRail, showRail, railId, projects: projectsList } = shell;
   const { projects, homeDir, userName, projectMeta, favoritePaths, isLoading: projectsLoading, loadFailed } = projectsList;
   const {
-    switchSession, resetToNewSession, isLoading, currentSessionId, sessionsServiceError, navigateToSession,
+    switchSession, resetToNewSession, isLoading, currentSessionId, sessionsServiceError, sessionsFailed, sessionsOfLastPlace, navigateToSession,
     hasMoreSessions: moreSessionsExist, loadAllSessions,
   } = useSessionContext();
   const [childDialog, setChildDialog] = useState<ChildSessionRow | null>(null);
   const {
-    groupedSessions, filteredSessions, handleDeleteSession, renameSession, confirmDialog, loadMoreSessions, hasMoreSessions,
+    sessions: loadedSessions, groupedSessions, filteredSessions, handleDeleteSession, renameSession, confirmDialog, loadMoreSessions, hasMoreSessions,
     searchQuery, setSearchQuery,
   } = useSessionList();
   const { isStreaming } = useChatStreamContext();
@@ -148,6 +157,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const [rovingId, setRovingId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(readExpandedEnvironments);
   const [showAllEnvironments, setShowAllEnvironments] = useState(false);
+  // "Search all projects" holds until the search field is empty again.
+  const [searchAll, setSearchAll] = useState(false);
   const [currentLimit, setCurrentLimit] = useState<number | undefined>(undefined);
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   // The rail's order and agent filter: a per-viewer convenience, like the width.
@@ -160,11 +171,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     setView(next);
     writeRailView(next);
   };
-  // An order other than the last activity needs the whole list of this window's environment, as the
-  // search does; the other environments ask for theirs themselves.
+  // An order other than the last activity, or the chats of some agents alone, needs the whole list of
+  // this window's environment, as the search does; the other environments ask for theirs themselves.
+  const custom = isCustomRailView(view);
   useEffect(() => {
-    if (view.sort !== 'activity' && moreSessionsExist) void loadAllSessions();
-  }, [view.sort, moreSessionsExist, loadAllSessions]);
+    if (custom && moreSessionsExist) void loadAllSessions();
+  }, [custom, moreSessionsExist, loadAllSessions]);
 
   const currentDir = rootDir ?? workingDirectory;
   const environments = useMemo(() => buildEnvironments({
@@ -359,6 +371,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     const onNewChat = (event: Event) => {
       const detail = (event as CustomEvent<NewChatEventDetail>).detail;
       if (detail) detail.handled = true;
+      // From a settings page: a field there saves when it is left, and the keys do not leave it.
+      letGoOfField();
       newChatRef.current();
     };
     window.addEventListener(NEW_CHAT_EVENT, onNewChat);
@@ -386,7 +400,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   // the keyboard rather than one per conversation.
   const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
-    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-rail-session],[data-rail-environment]') ?? []);
+    const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>(LIST_ROWS) ?? []);
     const at = rows.indexOf(document.activeElement as HTMLElement);
     if (!rows.length || at === -1) return;
     e.preventDefault();
@@ -420,6 +434,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
 
   const currentRows = GROUP_ORDER.flatMap((key) => groupedSessions[key]);
   const searching = searchQuery.trim() !== '';
+  const searchesAll = searching && searchAll;
+  useEffect(() => {
+    if (!searching) setSearchAll(false);
+  }, [searching]);
   const openChat = currentRows.find((session) => session.id === currentSessionId) ?? null;
 
   // The chat on screen has its row wherever it sits in the history: when it lies past
@@ -450,20 +468,26 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   // same test the session dropdown uses to decide a row needs its origin line.
   const isMerged = currentRows.some((s) => s.sessionDir && s.sessionDir !== rootDir);
 
+  // Chat mode lists the chats without a project and nothing else; Code mode leaves that place out.
+  const ofMode = environments.filter((environment) => (chatMode ? isCurrent(environment) : !isChatPlace(environment)));
   // While searching, an environment stays when it answers by name or is open (its
-  // loaded chats are filtered); this window's environment always stays, with its
-  // own list and the search inside its conversations.
-  const matching = searching
-    ? environments.filter((environment) => (
+  // chats are filtered); this window's environment always stays, with its own list
+  // and the search inside its conversations.
+  const listed = searching
+    ? ofMode.filter((environment) => (
         isCurrent(environment) || expanded.has(environment.key) || environmentMatches(environment, searchQuery)
       ))
-    : environments;
-  // Chat mode lists the chats without a project and nothing else; Code mode leaves that place out.
-  const ofMode = matching.filter((environment) => (chatMode ? isCurrent(environment) : !isChatPlace(environment)));
-  const listed = searching || showAllEnvironments || ofMode.length <= ENVIRONMENTS_SHOWN
-    ? ofMode
-    : ofMode.filter((environment, index) => index < ENVIRONMENTS_SHOWN || isCurrent(environment));
-  const nameHints = environmentNameHints(listed);
+    : showAllEnvironments || ofMode.length <= ENVIRONMENTS_SHOWN
+      ? ofMode
+      : ofMode.filter((environment, index) => index < ENVIRONMENTS_SHOWN || isCurrent(environment));
+  const nameHints = environmentNameHints(searchesAll ? environments : listed);
+  // The rail searches this window's environment and the open ones; the rest are one press away.
+  const offersAll = searching && !searchesAll && environments.some((environment) => !isCurrent(environment));
+  const focusSearch = () => searchRef.current?.focus();
+  const searchAllProjects = () => {
+    setSearchAll(true);
+    focusSearch();
+  };
   const isOpen = (environment: Environment) => expanded.has(environment.key) || (searching && isCurrent(environment));
 
   const toggle = (key: string) => setExpanded((previous) => {
@@ -483,6 +507,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     }
   }, [rovingId, expanded, currentRows, listed]);
 
+  const firstChat = () => listRef.current?.querySelector<HTMLElement>('[data-rail-session]')
+    ?? listRef.current?.querySelector<HTMLElement>('[data-rail-match]');
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       // The first Escape empties the field, the next leaves it.
@@ -493,17 +519,18 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         e.currentTarget.blur();
       }
     } else if (e.key === 'ArrowDown') {
-      const first = listRef.current?.querySelector<HTMLElement>('[data-rail-session]')
-        ?? listRef.current?.querySelector<HTMLElement>('[data-rail-environment]');
+      const first = firstChat() ?? listRef.current?.querySelector<HTMLElement>('[data-rail-environment]');
       if (first) {
         e.preventDefault();
         first.focus();
       }
     } else if (e.key === 'Enter' && searching) {
-      const first = listRef.current?.querySelector<HTMLElement>('[data-rail-session]');
+      const first = firstChat();
       if (first) {
         e.preventDefault();
         first.click();
+      } else if (offersAll) {
+        searchAllProjects();
       }
     }
   };
@@ -515,8 +542,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     return running.get(sessionId)?.status ?? null;
   };
 
-  // What the chats of each environment are doing, so a closed one still tells. A chat
-  // belongs where the map puts it, and otherwise to the environment holding its folder.
+  // What the chats of each environment are doing, so a closed one still tells.
   const mapping = workspaces?.sessions;
   const activityByKey = useMemo(() => {
     const activity = new Map<string, Exclude<RailSessionStatus, null>>();
@@ -524,13 +550,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       if (status === 'waiting' || !activity.has(key)) activity.set(key, status);
     };
     for (const [sessionId, session] of running) {
-      const workspaceId = mapping?.[sessionId];
-      const home = (workspaceId ? environments.find((environment) => environment.workspace?.id === workspaceId) : undefined)
-        ?? environments.find((environment) => isSameWorkingDir(environment.mainProject, session.workingDir)
-          && (environment.workspace === null || environment.workspace.includesProjectChats === true))
-        ?? (includeNested
-          ? environments.find((environment) => environment.workspace === null && isInsideWorkingDir(session.workingDir, environment.mainProject))
-          : undefined);
+      const home = environmentOfChat(environments, { workingDir: session.workingDir, workspaceId: mapping?.[sessionId] }, includeNested);
       if (home) note(home.key, session.status);
     }
     if (currentKey && openChatStatus) note(currentKey, openChatStatus);
@@ -570,11 +590,20 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     ];
   };
 
+  // The same button closes the menu it opened.
   const openAddMenu = () => {
+    if (addMenu) {
+      setAddMenu(null);
+      return;
+    }
     const box = addRef.current?.getBoundingClientRect();
     setAddMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   };
   const openViewMenu = () => {
+    if (viewMenu) {
+      setViewMenu(null);
+      return;
+    }
     const box = viewRef.current?.getBoundingClientRect();
     // The button is at the inline end of its row: the menu hangs back over the row, whichever way
     // the page reads.
@@ -597,6 +626,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     agentItem('all', t('rail.viewAllAgents')),
     agentItem('native', t('rail.viewNative')),
     agentItem('other', t('rail.viewOther')),
+    ...(currentEnvironment
+      ? [
+          { id: 'archived-separator', separator: true as const },
+          { id: 'archived', label: t('rail.archivedChats'), onSelect: () => setArchiveFor(currentEnvironment) },
+        ]
+      : []),
   ];
   const addMenuItems: RailMenuEntry[] = [
     { id: 'folderless-chat', label: tc('chatWithoutFolder'), onSelect: () => { void actions.openChat(); } },
@@ -613,20 +648,61 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     && here === Route.NEW_SESSION
     && workingDirectory !== null
     && currentSessionId === null;
-  // The title filter stays instant. Inside the current environment, the same query also finds
-  // text in conversations, shown separately and never duplicating a chat the title already matched.
+  // The title filter stays instant. Inside the current environment, or in every one, the same query
+  // also finds text in conversations, shown separately and never duplicating a chat the title already matched.
   const titleSessionIds = useMemo(
     () => new Set(filteredSessions.map((session) => session.id)),
     [filteredSessions],
   );
   const content = useRailContentSearch({
     query: searchQuery,
-    workingDir: workingDirectory,
+    // A search of every project needs no project of its own, but the request names one.
+    workingDir: workingDirectory ?? (searchesAll ? environments[0]?.mainProject ?? null : null),
+    allProjects: searchesAll,
     enabled: !settingsMode,
   });
-  const contentMatches = content.results.filter((result) => !titleSessionIds.has(result.sessionId));
+  const homeOfMatch = (match: ConversationSearchResult) => (
+    environmentOfChat(environments, { workingDir: match.workingDir, workspaceId: mapping?.[match.sessionId] }, includeNested)
+  );
+  // The search reads a folder, and several environments can have the same main folder: a chat of
+  // another one is not said to be in this one.
+  const isOfAnotherEnvironment = (match: ConversationSearchResult) => {
+    const home = homeOfMatch(match);
+    return !!home && !!currentEnvironment && home.key !== currentEnvironment.key
+      && isSameWorkingDir(home.mainProject, currentEnvironment.mainProject);
+  };
+  const contentMatches = content.results.filter((result) => (
+    !titleSessionIds.has(result.sessionId) && (searchesAll || !isOfAnotherEnvironment(result))
+  ));
   const contentSearching = content.status === 'searching';
   const hasCurrentRows = currentRows.length > 0;
+  const homeOfPin = (place: PinPlace) => (
+    environmentOfChat(environments, { workingDir: place.workingDir, workspaceId: place.workspace }, includeNested)
+  );
+  /** A pinned chat's place as the rail names it; a chat without a project has none to name. */
+  const nameOfPlace = (place: PinPlace) => (isChatFolder(place.workingDir, place.workspace)
+    ? undefined
+    : homeOfPin(place)?.name ?? workingDirName(place.workingDir));
+  /** Whether the list of a pinned chat's place shows every chat, as `searchedChats` and `otherChatList` have it. */
+  const foundPlace = (place: PinPlace) => {
+    const home = homeOfPin(place);
+    return home !== undefined && (searchesAll || !isCurrent(home)) && environmentIsNamed(home, searchQuery);
+  };
+  const pinnedIds = new Set(searching ? pinnedRows(marks, searchQuery, searchesAll ? undefined : pinShows, foundPlace).map(({ id }) => id) : []);
+  /** Opens the chat at the message that says the words. */
+  const openMatch = (match: ConversationSearchResult) => {
+    const { sessionId, messageUuid, workingDir } = match;
+    const home = homeOfMatch(match);
+    if (home && isCurrent(home)) {
+      // Not by its row: a delegated task's chat has none.
+      navigateToSession(sessionId, loadedSessions.find(({ id }) => id === sessionId)?.sessionDir ?? workingDir, { messageUuid });
+    } else {
+      requestMessageNavigation({ sessionId, messageUuid });
+      // A folder the user took off the list still has its chats.
+      navigate(home ? environmentChatHref(home, sessionId, workingDir) : withWorkingDir(sessionToPath(sessionId), workingDir));
+    }
+    closeIfDrawer();
+  };
 
   const currentEmptyText = isLoading
     ? tc('sessionList.loadingSessions')
@@ -634,19 +710,26 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       ? null
       : searching
         ? contentSearching
-          ? t('rail.searching')
-          : contentMatches.length > 0
+          // With a chat listed, the section under it says that the search still reads.
+          ? hasCurrentRows ? null : t('rail.searching')
+          : contentMatches.length > 0 || content.more !== 'none' || currentRows.some(({ id }) => pinnedIds.has(id))
             ? null
-            : t('rail.noMatches')
-        : t('rail.noChats');
+            : t('rail.noMatches', { name: currentEnvironment?.name })
+        : t(sessionsFailed ? 'rail.chatsFailed' : 'rail.noChats');
 
   // The chats of this window's environment: the whole list while it is open, the open
   // chat alone while it is closed.
   const currentWorkspaceId = workingDir?.workspaceId ?? null;
   const currentPlaceOf = useCallback((session: SessionMetaDto): PinPlace | null => {
-    return pinPlace(session.sessionDir ?? workingDirectory, session.title, currentWorkspaceId);
-  }, [workingDirectory, currentWorkspaceId]);
-  const currentChatList = (sessions: readonly SessionMetaDto[], limit: number | undefined, hasMore: boolean) => (
+    // Of a chat of the place this window has just left, its new place says nothing.
+    return sessionsOfLastPlace ? null : pinPlace(session.sessionDir ?? workingDirectory, session.title, currentWorkspaceId);
+  }, [workingDirectory, currentWorkspaceId, sessionsOfLastPlace]);
+  const currentChatList = (
+    sessions: readonly SessionMetaDto[],
+    limit: number | undefined,
+    hasMore: boolean,
+    over?: Partial<ComponentProps<typeof RailChatList>>,
+  ) => (
     <RailChatList
       sessions={sessions}
       limit={limit}
@@ -673,8 +756,36 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         parentOfOpenChat,
         onOpen: openChild,
       }}
+      {...over}
     />
   );
+  const otherChatList = (environment: Environment, over?: Partial<ComponentProps<typeof OtherEnvironmentChats>>) => (
+    <OtherEnvironmentChats
+      environment={environment}
+      query={searchQuery}
+      found={environmentIsNamed(environment, searchQuery)}
+      includeNested={includeNested}
+      statusOf={statusOf}
+      agentLabelOf={agentLabelOf}
+      rovingId={tabStopId}
+      onFocusRow={setRovingId}
+      onNavigate={closeIfDrawer}
+      marks={marks}
+      view={view}
+      {...over}
+    />
+  );
+  /** One project's chats in a search of every project, under its name. */
+  const searchedChats = (environment: Environment, { onListed, firstId }: SearchedList) => {
+    const frame = (chats: ReactNode) => (
+      <RailEnvironmentMatches environment={environment} current={isCurrent(environment)} nameHint={nameHints.get(environment.key)}>
+        {chats}
+      </RailEnvironmentMatches>
+    );
+    if (!isCurrent(environment)) return otherChatList(environment, { frame, rovingId: rovingId ?? firstId, onListed });
+    const own = environmentIsNamed(environment, searchQuery) ? loadedSessions : currentRows;
+    return currentChatList(own, own.length, false, { frame, empty: null, tabStopId: rovingId ?? firstId, onListed: isLoading ? undefined : onListed });
+  };
 
   // The primary action's row: 36px, written out whole so two heights never share one element.
   const newChatClass = 'flex h-[36px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title font-medium text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
@@ -733,13 +844,13 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         </button>
 
         {/* The pages that belong to no chat, a row each under New chat: the tasks
-            that run on a timer, the Jira board and the Teams area. The Teams row
-            stays current on the area's Agents and Skills tabs and in its editors.
+            that run on a timer, the Jira board and the Teams area, which opens on its
+            Agents tab and whose row stays current on every tab and in its editors.
             Each opens in this window and keeps its project in the query. */}
         {[
           { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS, unread: 0 },
           { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD, unread: 0 },
-          { id: 'teams', route: Route.TEAMS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here), unread: 0 },
+          { id: 'teams', route: Route.AGENTS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here), unread: 0 },
           { id: 'office', route: Route.OFFICE, label: t('office:rail'), Icon: BuildingOffice2Icon, current: here === Route.OFFICE, unread: officeUnread },
         ].map(({ id, route, label, Icon, current, unread }) => (
           <button
@@ -768,11 +879,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           </button>
         ))}
 
-        {/* Not a page: a small window over every program, where the user talks and the app works. */}
+        {/* Not a page but a small window over every program, where the user talks and the app works.
+            It is a row like theirs, so it has their mark: the Ledger look styles the rows by it. */}
         {hasVoiceControl() && (
           <button
             type="button"
-            data-rail-voice-control
+            data-rail-page="voice-control"
             onClick={() => { openVoiceControl(); closeIfDrawer(); }}
             title={t('voice:settings.about')}
             className="flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-body text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
@@ -830,11 +942,27 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         onKeyDown={handleListKeyDown}
         className="shell-rail-list -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
       >
-        <RailPinnedChats marks={marks} query={searchQuery} shows={pinShows} currentSessionId={currentSessionId} statusOf={statusOf} onNavigate={closeIfDrawer} />
+        <RailPinnedChats
+          marks={marks}
+          query={searchQuery}
+          shows={searchesAll ? undefined : pinShows}
+          found={foundPlace}
+          known={loadedSessions}
+          currentSessionId={currentSessionId}
+          tabStopId={tabStopId}
+          statusOf={statusOf}
+          agentLabelOf={agentLabelOf}
+          nameOf={nameOfPlace}
+          onFocusRow={setRovingId}
+          childChats={{ parentOfOpenChat, onOpen: openChild }}
+          onOpenChatDeleted={resetToNewSession}
+          onNavigate={closeIfDrawer}
+        />
         <div className="mt-2 flex h-[32px] shrink-0 items-center justify-between ps-2.5 pe-1">
           <h2 className="text-label font-medium text-text-tertiary">{chatMode ? t('rail.chats') : t('rail.environments')}</h2>
-          {!chatMode && environments.length > 0 && (
-            <button type="button" className="ms-auto truncate rounded px-1.5 py-1 text-xs text-text-link hover:bg-surface-hover" onClick={() => { void actions.openFolder(); }}>
+          {!chatMode && ofMode.length > 0 && (
+            // The Ledger view draws this row's buttons as small squares; this one is words.
+            <button type="button" className="ms-auto !w-auto truncate rounded px-1.5 py-1 text-xs text-text-link hover:bg-surface-hover" onClick={() => { void actions.openFolder(); }}>
               {t('rail.openFolder')}
             </button>
           )}
@@ -843,6 +971,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             type="button"
             onClick={openAddMenu}
             aria-haspopup="menu"
+            aria-expanded={addMenu !== null}
             aria-label={t('rail.addEnvironment')}
             title={t('rail.addEnvironment')}
             className="grid h-[26px] w-[26px] place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
@@ -850,8 +979,22 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             <PlusIcon width={16} height={16} aria-hidden="true" />
           </button>
         </div>
+        {/* A filter that hides chats says so where they are missing. Its button leaves with it, so the
+            keyboard goes to the button the filter is set with. */}
+        {view.agent !== 'all' && (
+          <p data-rail-filter className="flex shrink-0 items-baseline justify-between gap-2 ps-2.5 pe-1 pb-1 text-label text-text-secondary">
+            <span className="min-w-0">{t(view.agent === 'native' ? 'rail.onlyNative' : 'rail.onlyOther')}</span>
+            <button
+              type="button"
+              onClick={() => { changeView({ agent: 'all' }); viewRef.current?.focus(); }}
+              className="shrink-0 rounded px-1.5 py-0.5 text-text-link hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            >
+              {t('rail.showAllAgents')}
+            </button>
+          </p>
+        )}
 
-        {environments.length === 0 && !projectsLoading && (
+        {ofMode.length === 0 && !projectsLoading && (
           <div className="flex flex-col items-start gap-1 px-2.5 py-1.5 text-body text-text-tertiary">
             <p>{t('rail.noEnvironments')}</p>
             <button
@@ -864,7 +1007,20 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           </div>
         )}
 
-        {listed.map((environment) => (
+        {searchesAll ? (
+          <RailSearchAll
+            environments={environments}
+            renderChats={searchedChats}
+            pinnedIds={pinnedIds}
+            matches={contentMatches}
+            reading={contentSearching}
+            more={content.more}
+            onMore={content.showMore}
+            projectOf={(match) => homeOfMatch(match)?.name ?? workingDirName(match.workingDir)}
+            onOpenMatch={openMatch}
+            onLost={focusSearch}
+          />
+        ) : listed.map((environment) => (
           <RailEnvironment
             key={environment.key}
             environment={environment}
@@ -877,60 +1033,39 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             onNewChat={() => newChatIn(environment)}
             onRename={(name) => { void actions.rename(environment, name); }}
             menuItems={menuItemsOf(environment)}
-            pinned={isCurrent(environment) && openChat ? currentChatList([openChat], 1, false) : undefined}
+            pinned={isCurrent(environment) && openChat ? currentChatList([openChat], 1, false, { empty: null }) : undefined}
             nameHint={nameHints.get(environment.key)}
           >
             {isCurrent(environment) ? (
               <>
                 {currentChatList(currentRows, searching ? currentRows.length : currentLimit, hasMoreSessions)}
-                {searching && !settingsMode && (contentMatches.length > 0 || (contentSearching && hasCurrentRows)) && (
-                  <section aria-label={t('rail.inChats')} data-rail-content-search className="pt-2">
-                    <h3 className="px-2.5 pb-1 text-label font-medium text-text-tertiary">{t('rail.inChats')}</h3>
-                    {contentSearching && hasCurrentRows && (
-                      <p role="status" className="px-2.5 pb-1 text-body text-text-tertiary">{t('rail.searching')}</p>
-                    )}
-                    <ul className="flex flex-col gap-0.5">
-                      {contentMatches.map((result) => (
-                        <li key={`${result.sessionId}:${result.sourceMessageUuid}`}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelect(result.sessionId)}
-                            title={`${result.title} — ${result.snippet}`}
-                            className="flex w-full flex-col gap-0.5 rounded-[8px] px-2.5 py-1.5 text-start text-title text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
-                          >
-                            <span className="w-full truncate">{result.title}</span>
-                            <span className="w-full truncate text-label text-text-secondary">{result.snippet}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                {searching && !settingsMode && (contentMatches.length > 0 || content.more !== 'none' || (contentSearching && hasCurrentRows)) && (
+                  <RailTextMatches matches={contentMatches} reading={contentSearching && hasCurrentRows} more={content.more} onMore={content.showMore} onOpen={openMatch} onLost={focusSearch} />
                 )}
               </>
-            ) : (
-              <OtherEnvironmentChats
-                environment={environment}
-                query={searchQuery}
-                includeNested={includeNested}
-                statusOf={statusOf}
-                agentLabelOf={agentLabelOf}
-                rovingId={tabStopId}
-                onFocusRow={setRovingId}
-                onNavigate={closeIfDrawer}
-                marks={marks}
-                view={view}
-              />
-            )}
+            ) : otherChatList(environment)}
           </RailEnvironment>
         ))}
 
-        {!searching && !showAllEnvironments && matching.length > listed.length && (
+        {offersAll && (
+          <button
+            type="button"
+            data-rail-search-all
+            onClick={searchAllProjects}
+            className="mt-1 flex h-[32px] shrink-0 items-center gap-2 rounded-[8px] px-2.5 text-start text-body text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+          >
+            <MagnifyingGlassIcon width={14} height={14} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">{t('rail.searchAllProjects')}</span>
+          </button>
+        )}
+
+        {!searching && !showAllEnvironments && ofMode.length > listed.length && (
           <button
             type="button"
             onClick={() => setShowAllEnvironments(true)}
             className="mt-0.5 flex h-[30px] shrink-0 items-center rounded-[8px] px-2.5 text-start text-body text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
           >
-            {t('rail.showAll', { count: matching.length })}
+            {t('rail.showAll', { count: ofMode.length })}
           </button>
         )}
       </div>

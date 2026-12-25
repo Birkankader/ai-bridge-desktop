@@ -43,7 +43,7 @@ describe('useSessionList — delete confirmation text', () => {
 
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledWith({
-      title: 'Delete session',
+      title: 'Delete chat',
       message: 'Are you sure you want to delete "Fix CI"?',
       confirmLabel: 'Delete',
       cancelLabel: 'Cancel',
@@ -78,7 +78,7 @@ describe('useSessionList — delete confirmation text', () => {
     await act(() => result.current.handleDeleteSession('s1'));
 
     const options = confirm.mock.calls[0][0];
-    expect(options.title).not.toBe('Delete session');
+    expect(options.title).not.toBe('Delete chat');
     expect(options.message).not.toBe('Are you sure you want to delete "Fix CI"?');
     expect(options.message).toContain('Fix CI');
     expect(options.confirmLabel).not.toBe('Delete');

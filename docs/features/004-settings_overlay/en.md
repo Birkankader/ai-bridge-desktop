@@ -26,6 +26,7 @@ All of that was retired in favour of the page described above:
 ## Good to know
 
 - `Ctrl+,` opens Settings and, when Settings is already open, takes you back to the chat.
-- The user menu at the foot of the rail, the command palette and every "configure this" link open the page they
-  name, in this window.
-- See [Every setting has a page you can name](../061-findable_settings/en.md) for the current pages and search.
+- The user menu at the foot of the rail and the gear button beside it open Settings. The command palette and every
+  "configure this" link open the page or the setting they name, in this window.
+- See [Every setting has a page you can name](../061-findable_settings/en.md) for the rail and the search, and
+  [Find things in Settings and the menus](../231-find_things_in_settings/en.md) for today's pages.

@@ -1,7 +1,7 @@
 {
   "chooseProject": "Choose the project whose commits you want to summarize.",
   "title": "Scheduled tasks",
-  "intro": "A task sends its prompt to a chat of its own at the times you choose, while the app is running. When that chat needs you (an approval, a question), it waits there until you open it.",
+  "intro": "A task sends its message to a chat of its own at the times you choose, while the app is running. When that chat needs you (an approval, a question), it waits there until you open it.",
   "new": "New task",
   "none": "No scheduled tasks yet.",
   "emptyExample": "For example, a task can summarize every weekday at 9:00 what changed in a project since yesterday.",
@@ -19,6 +19,11 @@
     "worklogs": {
       "name": "Missing worklogs",
       "prompt": "If today is one of the last three working days of the month, read my Jira worklogs for this month and list the working days with less than 8 hours. Ask me what I worked on those days, then propose the worklogs for me to confirm. On any other day, answer in one line that nothing is due."
+    },
+    "replace": {
+      "title": "Replace what you wrote with the example?",
+      "message": "The task's name and what it does become the example's.",
+      "confirm": "Replace"
     }
   },
   "form": {
@@ -35,7 +40,7 @@
     "modes": {
       "plan": "Read only",
       "ask_before_edit": "Ask before changes",
-      "bypass": "Full access"
+      "bypass": "Bypass permissions"
     },
     "create": "Create task",
     "cancel": "Cancel",

@@ -20,7 +20,6 @@ export function LineSpacingRow() {
         min={LINE_HEIGHT_MIN}
         max={LINE_HEIGHT_MAX}
         step={LINE_HEIGHT_STEP}
-        notSetPlaceholder={t('appearance.theme.lineSpacing.notSetPlaceholder')}
         ariaLabel={t('appearance.theme.lineSpacing.label')}
         parse={(text) => {
           const parsed = parseFloat(text);

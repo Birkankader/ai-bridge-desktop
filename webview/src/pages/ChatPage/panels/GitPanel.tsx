@@ -206,7 +206,7 @@ export function GitPanel() {
         onClose={() => setPanelOpen('git', false)}
         footer={summary || null}
       >
-        <div className="flex w-[340px] shrink-0 flex-col gap-2 overflow-auto border-e border-border-subtle p-2" aria-busy={loading || busy !== null}>
+        <div className="git-panel-files flex shrink-0 flex-col gap-2 overflow-auto border-border-subtle p-2" aria-busy={loading || busy !== null}>
           {projects.length > 1 && (
             <label className="flex items-center gap-2 text-caption text-text-secondary">
               {t('git.repository')}

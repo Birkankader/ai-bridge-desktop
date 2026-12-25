@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowPathIcon,
   PauseIcon,
@@ -9,6 +9,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { Portal } from '@/components/Portal';
+import { useChatInputFocus } from '@/contexts/ChatInputFocusContext';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
 import {
   SCHEDULED_PAUSED_AFTER_FAILURES,
@@ -152,18 +153,24 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
 export function ScheduledMessagesPanel() {
   const { t } = useTranslation('chat');
   const { reservations, panelOpen, closePanel } = useScheduledMessages();
+  const { takeKeyboard } = useChatInputFocus();
   const panelRef = useRef<HTMLDivElement>(null);
   // Tick once a second while the panel is open so the relative labels stay live.
   const now = useNow(panelOpen);
-  useEscapeLayer(panelOpen);
+  useEscapeLayer(panelOpen, true);
 
-  // Move focus into the panel on open so Escape acts on it; restore on close.
+  // Move focus into the panel on open so Escape acts on it; restore on close. A panel that opened
+  // together with its chat found the focus nowhere, so it goes where it does on arrival at any chat:
+  // to a card that waits, else to the message box.
   useEffect(() => {
     if (!panelOpen) return;
     const prevFocus = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
-    return () => prevFocus?.focus?.();
-  }, [panelOpen]);
+    return () => {
+      if (prevFocus && prevFocus !== document.body && prevFocus.isConnected) prevFocus.focus();
+      else takeKeyboard();
+    };
+  }, [panelOpen, takeKeyboard]);
 
   // A row that goes away (Run now of a one-off message, Cancel) takes the focused button with it: focus
   // goes back to the panel instead of the page, so the keyboard user does not start from the top.
@@ -190,14 +197,19 @@ export function ScheduledMessagesPanel() {
     <Portal>
       <div
         ref={panelRef}
+        role="region"
+        aria-label={t('scheduledMessages.title')}
         tabIndex={-1}
+        data-escape-layer="scheduled-messages"
+        data-escape-beside
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
             closePanel();
           }
         }}
-        className="fixed end-0 top-0 bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-border-default shadow-2xl outline-none"
+        // Under the title bar: over it, the close button here would lie on the window's own.
+        className="fixed end-0 top-[44px] bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-t border-border-default shadow-2xl outline-none"
       >
         <div className="flex items-center justify-between px-4 h-[44px] border-b border-border-subtle shrink-0">
           <div className="text-text-primary text-body font-semibold">
@@ -233,6 +245,18 @@ export function ScheduledMessagesPanel() {
  */
 export function ScheduledMessageEditOverlay() {
   const { editing, stopEdit } = useScheduledMessages();
+  const open = editing !== null;
+
+  // The popover leaves giving the focus back to its caller: here to the row's Edit button. It is read
+  // before the popover, which takes the focus in an effect of its own, is painted.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [open]);
+
   if (!editing) return null;
 
   return (

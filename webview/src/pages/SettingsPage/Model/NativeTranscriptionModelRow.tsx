@@ -1,7 +1,7 @@
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
 import { ModelIdField } from './ModelIdField';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { Select } from '@/components/Select';
 
@@ -22,9 +22,9 @@ const LANGUAGES: readonly (readonly [string, string])[] = [
  * model box clears it, which takes the microphone away; the language left on "detect" lets the
  * model hear it.
  */
-export function NativeTranscriptionModelRow() {
+export const NativeTranscriptionModelRow = perProfile(function NativeTranscriptionModelRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const language = data?.transcriptionLanguage ?? '';
   const known = LANGUAGES.some(([code]) => code === language);
@@ -48,4 +48,4 @@ export function NativeTranscriptionModelRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.transcriptionModel')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

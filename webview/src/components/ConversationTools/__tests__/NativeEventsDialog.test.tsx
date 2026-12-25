@@ -22,7 +22,7 @@ describe('the raw events dialog', () => {
     const events = [frame(1, { type: 'text_delta', messageId: 'm1', text: 'hi' }), frame(2, { type: 'turn_ended', status: 'completed' })];
     state.messages = [{ type: 'system', uuid: 'native-journal:s', runtimeId: 'native', nativeEvents: events } as LoadedMessageDto];
     render(<NativeEventsDialog onClose={vi.fn()} />);
-    expect(screen.getByRole('dialog', { name: 'AI Bridge event records' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Raw records (JSON)' })).toBeInTheDocument();
     expect(screen.getByText(/"status": "completed"/)).toBeInTheDocument();
     expect(screen.getByText(/"text": "hi"/)).toBeInTheDocument();
     expect(screen.queryByText(/not loaded/)).toBeNull();
@@ -59,7 +59,7 @@ describe('the raw events dialog', () => {
 
   it('says so when the conversation has recorded nothing yet', () => {
     render(<NativeEventsDialog onClose={vi.fn()} />);
-    expect(screen.getByText('This conversation has no recorded native events yet.')).toBeVisible();
+    expect(screen.getByText('This chat has no records yet.')).toBeVisible();
     expect(screen.queryByText(/"schemaVersion"/)).toBeNull();
   });
 });

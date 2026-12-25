@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { SettingRow } from '../common';
+import { useInheritLabel } from '../common/useInheritLabel';
 import { Select, type SelectOption } from '@/components/Select';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
@@ -21,6 +22,7 @@ const NO_MODELS: ModelInfo[] = [];
  * Claude Code's own `model` default. With another harness running new chats it
  * stays visible but disabled: that harness serves its own catalog, and one of
  * its model ids in Claude's native `model` would break the next Claude chat.
+ * For one project the empty choice is the model of all projects, not Claude Code's default.
  */
 export function DefaultModelRow() {
   const isOverridden = useIsOverriddenByProject();
@@ -28,7 +30,8 @@ export function DefaultModelRow() {
   const { settings } = useSettings();
   const harness = settings[SettingKey.HARNESS] ?? 'claude';
   const externalHarness = harness !== 'claude';
-  const { settings: claudeSettings, updateSetting: updateClaudeSetting } = useClaudeSettings();
+  const { scope, settings: inEffect, scopeSettings: claudeSettings, updateSetting: updateClaudeSetting } = useClaudeSettings();
+  const inheritLabel = useInheritLabel();
   const { controlResponse } = useCliConfig();
   const { cliVersion } = useVersionInfo({ enabled: !externalHarness });
   const { probedAvailable, probeFableAvailability } = useFableProbe();
@@ -47,23 +50,29 @@ export function DefaultModelRow() {
     void probeFableAvailability(workingDirectory ?? undefined);
   }, [externalHarness, rawModels, cliVersion, workingDirectory, probeFableAvailability]);
 
-  const savedModel = (claudeSettings.model as string | undefined) || '';
+  const savedModel = claudeSettings.model || '';
+  const recommended = t('cli.model.defaultRecommended');
+  // Another agent's catalog cannot name a model of Claude Code: its own ID is shown then.
+  const nameInEffect = inEffect.model
+    ? (externalHarness ? undefined : availableModels.find(({ value }) => value === inEffect.model)?.displayName) ?? inEffect.model
+    : recommended;
+  const unset = scope === 'project' ? inheritLabel(savedModel === '', nameInEffect) : recommended;
   const modelOptions: SelectOption[] =
     externalHarness
       // The catalog loaded now is the harness's own, so it cannot name Claude's
       // saved model: show what is stored, as the only entry.
-      ? [{ value: savedModel, label: savedModel || t('cli.model.defaultRecommended') }]
+      ? [{ value: savedModel, label: savedModel || unset }]
       : availableModels.length === 0
-      ? [{ value: '', label: t('cli.model.defaultRecommended') }]
+      ? [{ value: '', label: unset }]
       : availableModels.map((m) => ({
           value: m.value === DEFAULT_MODEL_ALIAS ? '' : m.value,
-          label: m.displayName,
+          label: m.value === DEFAULT_MODEL_ALIAS && scope === 'project' ? unset : m.displayName,
         }));
 
   return (
     <SettingRow
       label={t('cli.model.label')}
-      description={t('cli.model.description')}
+      description={externalHarness ? t('cli.model.otherDefaultAgent') : t('cli.model.description')}
       isOverridden={isOverridden('model')}
       badge={
         <SettingBadge

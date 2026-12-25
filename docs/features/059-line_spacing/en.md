@@ -8,18 +8,18 @@ Chat messages now have an **adjustable line spacing** setting. If the default
 spacing felt too tight to read comfortably, you can now loosen it (or tighten it)
 to taste.
 
-You'll find the control in **Settings → Appearance**, right below
-**Font Size**.
+You'll find the control in **Settings → Appearance**, in the closed box
+**Advanced** at the foot of the page.
 
 ## What you see
 
-- A **Line Spacing** number field. Enter a value between **0.5** and **10**
+- A **Line spacing** number field. Enter a value between **0.5** and **10**
   (in 0.1 steps). The default is **1.6** — the same spacing the chat used
   before — so nothing changes until you decide to adjust it.
 - The change applies **live** to the message text as you type it, so you can
   find the value that reads best for you without reloading.
 - Like the other appearance settings, line spacing can be set **globally**
-  (User settings) or **per project** (Project settings). Leaving the project
+  (All projects) or **per project** (This project). Leaving the project
   field empty falls back to your global value.
 
 The setting affects the **body text of chat messages** — paragraphs, lists,

@@ -100,7 +100,7 @@
       "disable": "Devre dışı bırak",
       "loadingTools": "Araçlar yükleniyor…",
       "loadToolsError": "Araçlar yüklenemedi",
-      "loadToolsNeedsChat": "Bu sunucuda oturum Claude CLI üzerinden açılır. Araç listesi, bu çalışma alanındaki bir sohbet sunucuya bağlandığında görünür.",
+      "loadToolsNeedsChat": "Bu sunucuda oturum Claude CLI üzerinden açılır. Araç listesi, bu projedeki bir sohbet sunucuya bağlandığında görünür.",
       "missingVars": "Eksik ortam değişkenleri: {{vars}}",
       "viewTools": "Araçları görüntüle ({{count}})",
       "readOnly": "salt okunur",

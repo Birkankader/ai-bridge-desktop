@@ -916,7 +916,7 @@ summary() {
     if [ -n "$ip" ] && [ "$address" = "http://$name:$port" ]; then
       say "                        (or http://$ip:$port)"
     fi
-    say "                        Settings > Devices & system > Office server, on every computer"
+    say "                        Settings > Jira, Bitbucket & Office > Office server, on every computer"
     say "  Admin page:           $address/  (log in with the admin password)"
   else
     say "  It listens on $host:$port only, for a reverse proxy on this machine."

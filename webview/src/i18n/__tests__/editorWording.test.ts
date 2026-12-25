@@ -41,12 +41,14 @@ describe('wording that used to name the editor', () => {
     }
   });
 
-  it('names the @ file list in the .gitignore setting, in every locale', () => {
+  // The app reads this key of Claude Code's nowhere: its own list is Git's (files/index.rs). A label
+  // that said "the @ file list" sent people here to change a list the switch does not touch.
+  it('says whose @ list the .gitignore setting changes, in every locale', () => {
     expect(read('en', 'settings', ['general', 'respectGitignore', 'label'])).toBe(
-      'Respect .gitignore in the @ file list',
+      "Respect .gitignore in Claude Code's @ list",
     );
     expect(read('en', 'settings', ['general', 'respectGitignore', 'description'])).toBe(
-      'When on, files matching .gitignore patterns are left out of the @ file suggestions.',
+      "For the @ list of Claude Code in the terminal. AI Bridge's own @ list always follows .gitignore in a Git project.",
     );
     for (const locale of LOCALES) {
       for (const field of ['label', 'description']) {
@@ -54,6 +56,7 @@ describe('wording that used to name the editor', () => {
         expect(typeof text, `${locale} ${field}`).toBe('string');
         expect(text, `${locale} ${field} names the .gitignore file`).toContain('.gitignore');
         expect(text, `${locale} ${field} names the @ list`).toContain('@');
+        expect(text, `${locale} ${field} says whose list`).toContain('Claude Code');
       }
       // The old label of each locale, which named an editor context, is gone.
       expect(read(locale, 'settings', ['general', 'respectGitignore', 'label']), locale).not.toMatch(

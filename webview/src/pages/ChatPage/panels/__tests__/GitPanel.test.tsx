@@ -15,7 +15,8 @@ vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => 'window' }
 
 import { useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 import { GitPanel, splitGitFiles } from '../GitPanel';
-import { setPanelOpen } from '../panelState';
+import { resetPanelLayout, setPanelDock, setPanelOpen } from '../panelState';
+import panelsCss from '../panels.css?raw';
 
 const file = (path: string, index: string, worktree: string, kind: 'changed' | 'untracked' | 'unmerged' = 'changed') =>
   ({ path, origPath: null, index, worktree, kind });
@@ -73,6 +74,18 @@ describe('splitGitFiles', () => {
 });
 
 describe('the Git panel', () => {
+  it('has its files above the diff in a side dock too narrow for both, whatever the window', async () => {
+    act(() => setPanelDock('right'));
+    await openPanel();
+    const files = document.querySelector('[data-bottom-panel="git"][data-panel-dock="right"] > .workbench-panel-body > .git-panel-files');
+    expect(files).toContainElement(screen.getByRole('textbox', { name: 'Commit message' }));
+    // jsdom lays nothing out, so the rule those names belong to is read.
+    const narrow = /@container list-dock \(max-width: 700px\) \{([\s\S]*?)\r?\n\}/.exec(panelsCss)?.[1];
+    expect(narrow).toMatch(/\.workbench-panel-body \{\s*flex-direction: column;/);
+    expect(narrow).toMatch(/\.git-panel-files,\s*\.files-panel-tree \{\s*width: auto;/);
+    act(() => resetPanelLayout());
+  });
+
   it('runs nothing until it is opened', () => {
     render(<GitPanel />);
 

@@ -11,9 +11,9 @@ describe('parseFieldError', () => {
     expect(parseFieldError('[field argumentHint] x').field).toBe('argumentHint');
   });
   it('names no field for other errors', () => {
-    expect(parseFieldError('This agent comes with the app and cannot be changed here.')).toEqual({
+    expect(parseFieldError('This subagent comes with the app and cannot be changed here.')).toEqual({
       field: null,
-      message: 'This agent comes with the app and cannot be changed here.',
+      message: 'This subagent comes with the app and cannot be changed here.',
     });
     expect(parseFieldError('[step a] x').field).toBeNull();
   });

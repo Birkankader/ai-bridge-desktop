@@ -63,7 +63,7 @@ core also refuses, with a message in a toast, when:
 - the message carried a team template;
 - the chat is a child chat.
 
-In those cases **Fork conversation** and **Undo this turn** are still there.
+In those cases **Fork conversation from here** and **Undo this turn** are still there.
 
 ## What is left out
 

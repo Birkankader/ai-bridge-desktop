@@ -10,6 +10,7 @@ vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
 vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
 vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="changes" /> }));
 
+import { PanelsButton } from '../../SessionHeader/PanelsButton';
 import { BottomPanelHost } from '../BottomPanelHost';
 import { PanelChrome } from '../PanelChrome';
 import {
@@ -126,6 +127,7 @@ describe('the side dock of the panels', () => {
     const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
     fireEvent.keyDown(grip, { key: 'ArrowLeft' });
     expect(sidePanelWidth()).toBe(SIDE_DEFAULT_PX + 16);
+    expect(grip).toHaveAttribute('aria-valuenow', String(SIDE_DEFAULT_PX + 16));
     expect(host()!.style.width).toContain(`${SIDE_DEFAULT_PX + 16}px`);
     expect(window.localStorage.getItem('aibridge:panel:sideWidth:window-a')).toBe(String(SIDE_DEFAULT_PX + 16));
     fireEvent.doubleClick(grip);
@@ -149,6 +151,25 @@ describe('the side dock of the panels', () => {
     expect(screen.getByRole('button', { name: 'Close panel' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dock the panels on the side' }));
     expect(panelDock()).toBe('right');
+  });
+
+  it("gives the focus to the header's button when its own goes: closed, or moved to the other place", () => {
+    render(<><PanelsButton /><BottomPanelHost /></>);
+    const press = (name: string) => {
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      fireEvent.click(button);
+      expect(screen.getByRole('button', { name: 'Show or hide the panels' })).toHaveFocus();
+    };
+    act(() => setPanelOpen('files', true));
+    press('Close panel');
+    act(() => setPanelOpen('files', true));
+    press('Dock the panels at the bottom');
+    cleanup();
+
+    render(<><PanelsButton /><PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}}>content</PanelChrome></>);
+    press('Close panel');
+    press('Dock the panels on the side');
   });
 
   it('counts the changed files on the Changes tab, and what waits for an answer instead', () => {

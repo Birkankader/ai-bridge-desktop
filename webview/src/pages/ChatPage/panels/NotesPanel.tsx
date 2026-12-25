@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n';
 import { Button } from '@/components/Button';
 import { MessageType, type Note } from '@/shared';
 import { insertIntoComposer } from '../ChatInput/composerEvents';
+import { foldText } from '@/utils/textSearch';
 import { MessageMarkdown } from '../performance/MessageMarkdown';
 import { PanelChrome } from './PanelChrome';
 import { noteForComposer, useNotes } from './notesStore';
@@ -141,8 +142,8 @@ function NotesPanelBody({ open }: { open: boolean }) {
   const [adding, setAdding] = useState(false);
 
   const shown = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    return words ? notes.filter((note) => note.text.toLowerCase().includes(words)) : notes;
+    const words = foldText(query.trim());
+    return words ? notes.filter((note) => foldText(note.text).includes(words)) : notes;
   }, [notes, query]);
 
   const add = async () => {

@@ -2,13 +2,13 @@
 
 ## What's new
 
-**The app's rows of tabs now look and work the same everywhere.** The rail's Chat and Code switch, the Board's
-Issues and Pull requests, a pull request's sections, the side dock's panels, the scope and agent switches in
-Settings, the agent choice on the MCP servers page, the questions of a question card and the Teams area's
-Teams, Agents and Skills each drew their tabs their own way. They now share three looks:
+**The app's rows of tabs now look and work the same everywhere.** The rail's Chat and Code switch, the Issues
+and Pull requests of **Jira & PRs**, a pull request's sections, the side dock's panels, the scope and agent
+switches in Settings, the agent choice of the MCP servers in Settings, the questions of a question card and
+the tabs of **Subagents & skills** each drew their tabs their own way. They now share three looks:
 
 - **A switch**: a sunken track with the chosen view raised on it, for two to four views of one place. Where the
-  tabs share the row (the rail and the Board), the raised key slides from one to the other.
+  tabs share the row (the rail and **Jira & PRs**), the raised key slides from one to the other.
 - **A row of panels or pages**: words on the surface, the chosen one on a darker one.
 - **Steps of one form**: a line under the chosen question.
 
@@ -27,5 +27,5 @@ Every row of tabs now works the same way from the keyboard, where most of them d
 ## Good to know
 
 - No tab was added, removed or renamed, and what each one shows is unchanged.
-- The Teams area's Teams, Agents and Skills stay links, because each is a page of its own; they only take the look.
+- **Subagents**, **Skills** and **Teams** stay links, because each is a page of its own; they only take the look.
 - The terminal panel's shell tabs, each with its own close button, keep their own row.

@@ -5,8 +5,7 @@ import { PendingAskUserQuestion } from '@/hooks/usePendingAskUserQuestion';
 import { useApi } from '@/contexts/ApiContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { isMobile } from '@/config/environment';
-import { useCardEscape } from '@/components/escapeLayer';
-import { draftInProgressElsewhere } from '@/utils/typingTarget';
+import { keyboardIsBusyElsewhere, useCardEscape } from '@/components/escapeLayer';
 import { useFormState } from './useFormState';
 import { TabBar } from './TabBar';
 import { OptionList } from './OptionList';
@@ -84,11 +83,11 @@ export const AskUserQuestionInputPanel = (props: Props) => {
   // to cancel the question.
   useCardEscape(rootRef, handleCancel);
 
-  // Auto-focus panel on mount, unless a draft is being written somewhere else:
-  // the card appears while the composer is in use, and taking focus then would
-  // send the next keystrokes to the card.
+  // Auto-focus panel on mount, unless a draft is being written somewhere else or
+  // a list is open: the card appears while the composer is in use, and taking
+  // focus then would send the next keystrokes to the card.
   useEffect(() => {
-    if (draftInProgressElsewhere(panelRef.current)) return;
+    if (keyboardIsBusyElsewhere(panelRef.current)) return;
     panelRef.current?.focus();
   }, []);
 
@@ -138,6 +137,7 @@ export const AskUserQuestionInputPanel = (props: Props) => {
       {/* The card of board 2A (see ApprovalPanel): amber edge, it is waiting on you. */}
       <div
         ref={panelRef}
+        data-card-focus
         tabIndex={-1}
         className="relative rounded-[14px] border border-state-pending-border bg-surface-raised shadow-token-md outline-none"
       >

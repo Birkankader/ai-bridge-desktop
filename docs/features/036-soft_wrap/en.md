@@ -21,7 +21,7 @@ is reachable only by scrolling sideways.*
 
 ## Turning soft wrap on
 
-`Settings > Appearance` now has a **Soft Wrap** switch.
+`Settings > Appearance` has the switch **Wrap long lines** (it was called Soft Wrap at first, as in the picture below).
 
 Turn it on and long lines fold to the width of the block. The whole line fits on
 screen with no sideways scrolling. It applies the same way to diffs, tool output,

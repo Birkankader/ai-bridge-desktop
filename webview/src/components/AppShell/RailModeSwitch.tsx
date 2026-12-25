@@ -1,4 +1,5 @@
 import { ChatBubbleLeftRightIcon, CodeBracketIcon } from '@heroicons/react/24/outline';
+import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useTranslation } from '@/i18n';
 import { Tabs } from '@/components/Tabs';
 
@@ -20,6 +21,10 @@ function write(key: string, value: string): void {
 /** The folder of the chats without a project, once this profile has opened one. */
 export function knownChatDir(): string | null {
   return read(CHAT_DIR_KEY);
+}
+/** The folder of the chats without a project, which a list of the user's projects leaves out. */
+export function useChatDir(): string | null {
+  return useSettingsOrNull()?.chatDir ?? knownChatDir();
 }
 export function rememberChatDir(path: string): void {
   if (read(CHAT_DIR_KEY) !== path) write(CHAT_DIR_KEY, path);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
+import { keyboardIsBusyElsewhere } from '@/components/escapeLayer';
 import { ApprovalPanel } from '../ApprovalPanel';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
 import { Button } from '@/components/Button';
@@ -27,8 +28,10 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
   const name = String(preview.name ?? permission.input.name ?? '');
   const reason = String(preview.reason ?? permission.input.reason ?? '');
 
+  // Not out of a message being written or an open list: what is typed there would go on in here,
+  // unseen, and its Enter would send it as the secret.
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!keyboardIsBusyElsewhere(inputRef.current)) inputRef.current?.focus();
   }, []);
 
   const submit = () => {
@@ -54,6 +57,7 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
             {t('native.secret.label')}
             <input
               ref={inputRef}
+              data-card-focus
               type="password"
               dir="ltr"
               autoComplete="off"

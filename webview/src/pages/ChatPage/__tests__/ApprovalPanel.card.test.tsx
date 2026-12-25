@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalPanel } from '../ApprovalPanel';
 
@@ -105,6 +106,42 @@ describe('the ask card', () => {
       composerWith('');
       renderCard();
       expect(screen.getByRole('button', { name: '1 Yes' })).toHaveFocus();
+    });
+
+    // The mode list, the model picker, any menu or dialog: the Enter meant for a row there would allow the request.
+    it('waits while a list over the box is open, and leaves the keyboard in it', () => {
+      document.body.insertAdjacentHTML('beforeend', '<div data-escape-layer="modes"><button>Plan mode</button></div>');
+      const plan = screen.getByRole('button', { name: 'Plan mode' });
+      plan.focus();
+      renderCard();
+      expect(plan).toHaveFocus();
+      cleanup();
+
+      // The development server draws in strict mode, which runs every first effect twice.
+      render(<StrictMode><ApprovalPanel title="Run this command?" options={options} onOptionSelect={vi.fn()} onCancel={vi.fn()} /></StrictMode>);
+      expect(plan).toHaveFocus();
+    });
+
+    it('marks the answer in force, where a list that closes puts the keyboard', () => {
+      renderCard();
+      const marked = () => Array.from(document.querySelectorAll('[data-card-focus]'), element => element.textContent);
+      expect(marked()).toEqual([screen.getByRole('button', { name: '1 Yes' }).textContent]);
+      fireEvent.keyDown(window, { key: 'ArrowDown' });
+      expect(marked()).toEqual([document.activeElement!.textContent]);
+      expect(screen.getByRole('button', { name: '1 Yes' })).not.toHaveFocus();
+    });
+
+    it('takes the keyboard in the dialog it is drawn in, but not from a list open over that', () => {
+      const card = { title: 'Run this command?', options, onOptionSelect: vi.fn(), onCancel: vi.fn() };
+      const { rerender } = render(<div role="dialog"><button autoFocus>Close</button></div>);
+      rerender(<div role="dialog"><button autoFocus>Close</button><ApprovalPanel {...card} /></div>);
+      expect(screen.getByRole('button', { name: '1 Yes' })).toHaveFocus();
+      cleanup();
+
+      const menu = <div data-escape-layer><button autoFocus>Copy</button></div>;
+      const second = render(<div role="dialog">{menu}</div>);
+      second.rerender(<div role="dialog">{menu}<ApprovalPanel {...card} /></div>);
+      expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus();
     });
 
     it('leaves a number typed into the draft in the draft', () => {

@@ -10,6 +10,7 @@ import {
   type ScheduledRepeatWeekday,
 } from '@/shared';
 import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { Select, type SelectOption } from '@/components/Select';
@@ -73,6 +74,8 @@ export function ScheduleSendPopover(props: Props) {
   const { send } = useBridgeContext();
   const { currentSessionId, workingDirectory, requestedInputMode } = useSessionContext();
   const { input: composerDraft } = useChatInputState();
+  const scheduled = useScheduledMessagesOrNull();
+  const waiting = isEdit ? 0 : scheduled?.reservations.length ?? 0;
 
   const panelRef = useRef<HTMLDivElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
@@ -273,6 +276,13 @@ export function ScheduleSendPopover(props: Props) {
   // handleSubmit (which closes over current state) without re-subscribing.
   submitRef.current = () => void handleSubmit();
 
+  // The composer takes the focus back a tick after the popover closes. The panel opens after that,
+  // so the focus ends in it and Escape closes it.
+  const openList = () => {
+    onClose();
+    setTimeout(() => scheduled?.openPanel(), 0);
+  };
+
   return (
     <div
       ref={panelRef}
@@ -284,17 +294,24 @@ export function ScheduleSendPopover(props: Props) {
         <span className="text-label font-medium text-text-primary">
           {t(isEdit ? 'scheduleSend.editTitle' : 'scheduleSend.title')}
         </span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('scheduleSend.close')}
-          // Out of the Tab order so keyboard focus flows message → when → submit;
-          // Escape already closes the popover, so the X stays mouse-only.
-          tabIndex={-1}
-          className="ms-auto flex-shrink-0 rounded p-0.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary"
-        >
-          <XMarkIcon className="h-4 w-4" />
-        </button>
+        <div className="ms-auto flex flex-shrink-0 items-center gap-1">
+          {waiting > 0 && (
+            <Button variant="quiet" size="sm" onClick={openList}>
+              {t('scheduleSend.openList', { waiting })}
+            </Button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('scheduleSend.close')}
+            // Out of the Tab order so keyboard focus flows message → when → submit;
+            // Escape already closes the popover, so the X stays mouse-only.
+            tabIndex={-1}
+            className="rounded p-0.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary"
+          >
+            <XMarkIcon className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Message box — pre-filled from the composer draft. Uses RichInput (the

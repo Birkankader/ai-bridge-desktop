@@ -142,7 +142,7 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
         {t('arrange.reset')}
       </Button>
 
-      {error && <p role="alert" className="m-0 text-xs text-status-error">{error}</p>}
+      {error && <p role="alert" className="m-0 text-xs text-state-error-fg">{error}</p>}
 
       <div className="sticky -bottom-4 -mx-4 -mb-4 flex gap-2 border-t border-border-default bg-surface-sunken/95 px-4 py-3 backdrop-blur-sm">
         <Button variant="quiet" size="md" className="flex-1" disabled={busy} onClick={onCancel}>

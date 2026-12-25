@@ -14,7 +14,7 @@
 //!   UI reads it.
 //! * `osInfo` comes from the injectable [`crate::sysinfo::OsProbes`] of the services.
 //! * `updatesConfigured` is whether this build has an update feed (offline: nothing is asked), so
-//!   the Updates section of About can say so before anyone presses "Check now".
+//!   About can say so before anyone presses "Check for updates".
 //!
 //! The Node handler answers `ACK { status: 'error', error }` (not `ERROR`) when it fails; nothing
 //! here can fail, since every probe degrades to a null or a plain OS name.

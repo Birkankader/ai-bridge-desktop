@@ -6,6 +6,7 @@ import { HARNESS_LABELS } from '@/shared';
 import { McpModal } from '@/components/McpModal';
 import { NativeMcpPanel } from '@/components/NativeMcp';
 import { Tabs } from '@/components/Tabs';
+import { SettingSection } from './common';
 
 /** The agents that have MCP servers of their own. */
 const MCP_RUNTIMES = ['native', 'claude'] as const;
@@ -18,17 +19,21 @@ export function McpServersPanel() {
   const { settings } = useSettings();
   const { t } = useTranslation('settings');
   const [runtime, setRuntime] = useState<typeof MCP_RUNTIMES[number]>(settings[SettingKey.HARNESS] === 'native' ? 'native' : 'claude');
-  return <div>
-    <div className="px-4 pt-4">
-      <Tabs
-        look="segmented"
-        label={t('nativeMcp.runtime')}
-        className="flex-wrap"
-        value={runtime}
-        onSelect={setRuntime}
-        items={MCP_RUNTIMES.map((id) => ({ id, label: HARNESS_LABELS[id] }))}
-      />
-    </div>
-    {runtime === 'native' ? <NativeMcpPanel embedded onClose={() => {}} /> : <McpModal embedded onClose={() => {}} />}
-  </div>;
+  return (
+    <SettingSection
+      title={t('common:mcpModal.title')}
+      titleAction={
+        <Tabs
+          look="segmented"
+          label={t('nativeMcp.runtime')}
+          className="flex-wrap"
+          value={runtime}
+          onSelect={setRuntime}
+          items={MCP_RUNTIMES.map((id) => ({ id, label: HARNESS_LABELS[id] }))}
+        />
+      }
+    >
+      {runtime === 'native' ? <NativeMcpPanel embedded onClose={() => {}} /> : <McpModal embedded onClose={() => {}} />}
+    </SettingSection>
+  );
 }

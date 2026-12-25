@@ -581,7 +581,7 @@ async fn a_free_service_picked_alone_is_the_only_one_asked_and_the_error_names_a
         .unwrap();
     assert_eq!(
         error,
-        "Exa has reached its free limit. Automatic in Settings › Tools › Web search asks other free services when one fails."
+        "Exa has reached its free limit. Automatic in Settings › Tools & MCP servers › Web search asks other free services when one fails."
     );
     assert!(mock.to("/parallel_mcp").is_empty());
 }

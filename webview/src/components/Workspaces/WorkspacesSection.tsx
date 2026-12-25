@@ -16,7 +16,7 @@ interface Props {
 }
 
 /**
- * The workspaces on the Projects page (board 2C's "Çalışma alanları"): a row for
+ * The environments of several folders on the Projects page (board 2C): a row for
  * each listed workspace, above the projects. Hidden workspaces are not listed.
  * Each row opens the workspace and carries the edit and delete actions; delete
  * asks first, in the page (the host's `confirm()` is not available).
@@ -56,7 +56,7 @@ export function WorkspacesSection({ query }: Props) {
           className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           <PlusIcon width={14} height={14} aria-hidden="true" />
-          {t('newWorkspace')}
+          {t('shell:rail.newMultiFolder')}
         </button>
       </div>
       {listed.length === 0 ? (

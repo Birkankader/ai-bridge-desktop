@@ -21,7 +21,7 @@ What the banner shows depends on **when your quota resets**:
 | Situation | What you see | What it does |
 |-----------|--------------|--------------|
 | Reset time is in the **future** | A **Schedule resume** action | Reserves a "continue" for the reset moment. |
-| Reset is scheduled (auto-resume on) | An **Auto-resume scheduled** state (clock, orange) | Confirms it's queued; hover it to reveal **Cancel reservation**. |
+| Reset is scheduled (auto-resume on) | An **Auto-resume scheduled** state (clock, orange) | Confirms it's queued; hover it to reveal **Cancel the schedule**. |
 | Reset time has **already passed** | A **Resume now** action | Sends a normal "continue" retry immediately; Claude decides whether quota is available. |
 
 - The banner is derived from the conversation's own messages, so it **survives leaving and re-entering the session** — it's not a fleeting event that vanishes on reload.
@@ -33,7 +33,7 @@ Auto-resume is **on** for every session. There is no setting for it any more: **
 
 Each session can still turn it off on its own:
 
-- Open the **slash-command panel** (type `/` in the composer) → **Model** section → **Toggle auto-resume**, sitting right **below "Toggle fast mode"**.
+- Open the **slash-command panel** (type `/` in the composer) → **Model** section → **Toggle auto-resume on limit**, sitting right **below "Toggle fast mode"**.
 - Flipping it changes **only the current session**. This mirrors how per-model controls like fast mode work: any session can flip it on the fly.
 
 ## How resume works

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { Dialog } from '@/components/Dialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { isRemotePage } from '@/config/environment';
 import { useBridge } from '@/hooks/useBridge';
+import { useGone } from '@/hooks/useGone';
 import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { setPendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvents';
@@ -67,6 +69,7 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
   ));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const closed = useGone();
   /** Why the folder chosen in the dialog was not taken, said under the picker. */
   const [folderError, setFolderError] = useState('');
   const builds = useMemo(() => entries.filter(entry => entry.kind === 'build'), [entries]);
@@ -129,6 +132,11 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
           { ...pullRequestRef, workingDir: folder },
           { timeout: 10 * 60_000 },
         );
+        if (closed.current) {
+          // Git could not be called back: whoever works on in that folder has to know the branch it is on.
+          if (answer.switched !== 'current') toast(t('fix.switchedAnyway', { folder, branch: answer.branch }));
+          return;
+        }
         on = { name: answer.branch, ahead: answer.ahead, behind: answer.behind };
       }
       const text = fixMessage({ t, ref: pullRequestRef, pullRequest, url, entries, chosen, note, branch: on });

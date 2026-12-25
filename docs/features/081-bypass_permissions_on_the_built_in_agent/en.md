@@ -5,12 +5,13 @@ The built-in agent now has the third mode in the composer's mode menu: **Bypass 
 ## What it does
 
 - **No approval cards.** Edits, commands, background processes, git actions, web requests and MCP calls run at once. Each one is still written in the chat's record with the reason it ran without a card, and still shows in the transcript.
-- **Network for commands.** On Windows, a command normally has no network unless you tick the box on its card. With no card there is no box, so in this mode commands get network. Everything else about the sandbox stays: a command can still only write to the folders the sandbox allows.
-- **Delegated tasks follow.** A subagent started from a chat in this mode runs without cards as well.
+- **Network for commands.** On Windows, while the [command sandbox](../124-commands_without_sandbox/en.md) is on, a command normally has no network unless you tick the box on its card. With no card there is no box, so in this mode commands get network, unless you turn off **Network in Bypass permissions (Windows)** in Settings › Permissions. Everything else about the sandbox stays: a command can still only write to the folders the sandbox allows.
+- **Subagents follow.** A subagent started from a chat in this mode runs without cards as well.
 
 ## What still asks
 
 - A change under a `.git` folder, or to a file with more than one hard link. A slip there reaches beyond the file you can see. This holds for a change over several files (`apply_patch`) too, and for a path that names the folder by its Windows short name, such as `GIT~1`.
+- What one of the app's own [checks that run in every mode](../162-skills_agents_hooks_and_a_plugin_come_with_the_app/en.md) catches, such as a command that cannot be undone.
 - Anything one of your own [command hooks](../072-hooks/en.md) answers with `ask`. Hooks can only tighten, in this mode too.
 - A request from an MCP server to use your model (sampling).
 

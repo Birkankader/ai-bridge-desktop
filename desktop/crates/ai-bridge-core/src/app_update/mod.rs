@@ -61,6 +61,7 @@
 //! Pushes (payload fields are the webview's contract, `webview/src/shared/app-update.ts`):
 //!
 //! * `UPDATE_AVAILABLE` `{ version, currentVersion, notes?, date? }`;
+//! * `UPDATE_CHECKED` `{ checkedAt, checkError? }`: a check ended, whoever asked for it;
 //! * `UPDATE_WITHDRAWN` `{}`: the channel changed, so what was on offer no longer is;
 //! * `UPDATE_PROGRESS` `{ downloaded, total? }` while downloading, then `{ phase: 'installing' }`;
 //!   a stop on the way is `{ phase: 'busy', reason, count? }` (work started meanwhile: the reason is
@@ -188,10 +189,22 @@ impl Mode {
     }
 }
 
+/// How the last check of this run ended, whoever asked for it: a window, the start or the automatic
+/// install.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastCheck {
+    /// When, in milliseconds since 1970.
+    pub at: i64,
+    /// Why the feed could not be read; `None` when it answered.
+    pub error: Option<String>,
+}
+
 #[derive(Default)]
 struct State {
     /// What the last check found, until a later check finds nothing newer.
     announced: Option<UpdateInfo>,
+    /// `None` until the feed was asked in this run.
+    last_check: Option<LastCheck>,
     /// An install has begun and has not failed.
     installing: bool,
 }
@@ -272,8 +285,15 @@ impl AppUpdates {
         }
     }
 
+    /// How the last check ended. [`remembered`](Self::remembered) alone cannot say: it is "nothing
+    /// to offer" after a check that found nothing, after one that failed and before the first one.
+    pub fn last_check(&self) -> Option<LastCheck> {
+        self.state().last_check.clone()
+    }
+
     /// Ask the feed. An update that exists is remembered and announced to every window, whoever
-    /// asked, so a manual check from Settings also raises the banner in the other windows.
+    /// asked, so a manual check from Settings also raises the banner in the other windows. Every
+    /// window is also told that a check ended (`UPDATE_CHECKED`), because most are made by none.
     /// `Err` carries the text for the window; it is also the failure of a check that cannot be made.
     pub async fn check(&self) -> Result<UpdateCheck, String> {
         if self.state().installing {
@@ -290,17 +310,34 @@ impl AppUpdates {
             .host
             .check_update(channel)
             .await
-            .map_err(|error| error.to_string())?;
-        match &found {
-            UpdateCheck::Available(info) => {
+            .map_err(|error| error.to_string());
+        let error = match &found {
+            Ok(UpdateCheck::Available(info)) => {
                 self.state().announced = Some(info.clone());
                 self.broadcast(MessageType::UPDATE_AVAILABLE, info_fields(info));
+                None
             }
-            UpdateCheck::UpToDate | UpdateCheck::NotConfigured => {
+            Ok(UpdateCheck::UpToDate) => {
                 self.state().announced = None;
+                None
             }
-        }
-        Ok(found)
+            // Nobody was asked, so no check ended.
+            Ok(UpdateCheck::NotConfigured) => {
+                self.state().announced = None;
+                return found;
+            }
+            // What an earlier check found stays on offer.
+            Err(error) => Some(error.clone()),
+        };
+        // After the offer, so that no window calls the app up to date in between.
+        let last = LastCheck {
+            at: crate::time::now_millis(),
+            error,
+        };
+        let fields = last_check_fields(&last);
+        self.state().last_check = Some(last);
+        self.broadcast(MessageType::UPDATE_CHECKED, fields);
+        found
     }
 
     /// `updateChannel` from the global settings.
@@ -310,7 +347,7 @@ impl AppUpdates {
     }
 
     /// The user saved another channel: what the old one had on offer is no longer on offer, in any
-    /// window, and the new one is asked now. A check that fails costs nothing: "Check now" shows the
+    /// window, and the new one is asked now. A check that fails costs nothing: Settings shows the
     /// reason. An install that has begun goes on with what it has.
     pub fn channel_changed(self: &Arc<Self>) -> JoinHandle<()> {
         let updates = Arc::clone(self);
@@ -358,7 +395,7 @@ impl AppUpdates {
                 tracing::info!(version = %info.version, "an update is available");
             }
             Ok(_) => tracing::debug!("AI Bridge is up to date"),
-            // Silent for the user: the next start tries again, and "Check now" shows the reason.
+            // Interrupts nobody: the next start tries again, and Settings shows the reason.
             Err(error) => tracing::warn!(%error, "the start-up update check failed"),
         }
     }
@@ -708,6 +745,16 @@ pub fn info_fields(info: &UpdateInfo) -> Map<String, Value> {
     }
     if let Some(date) = &info.date {
         fields.insert("date".into(), date.clone().into());
+    }
+    fields
+}
+
+/// The fields of `UPDATE_CHECKED`, which the answer of `CHECK_FOR_UPDATE { cached }` carries too.
+pub fn last_check_fields(last: &LastCheck) -> Map<String, Value> {
+    let mut fields = Map::new();
+    fields.insert("checkedAt".into(), last.at.into());
+    if let Some(error) = &last.error {
+        fields.insert("checkError".into(), error.clone().into());
     }
     fields
 }

@@ -1,14 +1,14 @@
 # What fills the context, and how many turns are left
 
 A chat on the built-in agent can run for days, and the question that matters on day three is not
-only "how full is it?" but "full of what, and for how long?". The context label above the composer
+only "how full is it?" but "full of what, and for how long?". The context label in the composer
 already showed how much of the window is used and how much of the last prompt came from the
 provider's cache. Hovering it now also shows what the last prompt was made of and roughly how many
 more turns fit before the chat is summarized.
 
 ## What the card shows
 
-Hover the ring and percentage beside the composer:
+Hover the ring and percentage beside the send button:
 
 - **How much is left** before automatic summarizing, as before.
 - **About N more turns like the recent ones, then it is summarized.** The app looks at how much the
@@ -32,8 +32,8 @@ Hover the ring and percentage beside the composer:
     largest part of a long coding chat.
 - **It also holds N images**, when the prompt carries any.
 
-Only parts that are in the prompt are listed. The hint to type `/compact` stays at the end of the
-card.
+Only parts that are in the prompt are listed. The card ends with **Summarize now…**, which opens the
+same step as typing `/compact`.
 
 ## How the numbers are made
 

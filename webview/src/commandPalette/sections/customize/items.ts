@@ -13,7 +13,7 @@ export const OPEN_MCP_MODAL_EVENT = 'open-mcp-modal';
 export const getCustomizeItems = (): StaticItem[] => [
   new StaticItem('manage-mcp', i18n.t('commandPalette:customize.mcpServers'), {
     disabled: false,
-    // Label is "MCP Servers" (matches "/mcp"); these keywords also surface it
+    // Label is "MCP servers" (matches "/mcp"); these keywords also surface it
     // for "/manage-mcp" and the bare "/manage" query.
     keywords: ['manage-mcp', 'mcp', enKeyword('commandPalette:customize.mcpServers')],
     action: async () => {

@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
 import type { Workspace } from '@/workspaces/types';
@@ -37,12 +37,13 @@ function ws(over: Partial<Workspace> = {}): Workspace {
 }
 const hiddenWs = () => ws({ id: 'w2', name: 'ai-bridge + postkit', linkedProjects: ['/work/postkit'], hidden: true });
 
-let navigateTo: (to: string) => void;
+let navigateTo: NavigateFunction;
+let here: Location;
 function Probe() {
   const value = useWorkspaces();
   const location = useLocation();
-  const navigate = useNavigate();
-  navigateTo = (to) => navigate(to);
+  navigateTo = useNavigate();
+  here = location;
   return (
     <div>
       <span data-testid="status">{value.status}</span>
@@ -261,6 +262,18 @@ describe('WorkspacesProvider: which workspace a chat is in', () => {
     // Another new chat starts fresh.
     act(() => navigateTo('/sessions/new?workingDir=%2Fwork%2Fai-bridge'));
     expect(text('chat')).toBe('');
+  });
+
+  it('a new chat keeps the workspace its link made while Settings covers it, and after', async () => {
+    workspacesApi.linkProject.mockResolvedValue({ ok: true, workspace: hiddenWs() });
+    renderStore();
+    await waitFor(() => expect(text('status')).toBe('ready'));
+    await act(async () => { screen.getByText('link-new-chat').click(); });
+    act(() => { void navigateTo('/settings/model?workingDir=%2Fwork%2Fai-bridge', { state: { backgroundLocation: here } }); });
+    expect(text('chat')).toBe('w2');
+    act(() => { void navigateTo(-1); });
+    expect(text('search')).toBe('?workingDir=%2Fwork%2Fai-bridge');
+    expect(text('chat')).toBe('w2');
   });
 
   it('a window whose workspace is gone goes on as its project', async () => {

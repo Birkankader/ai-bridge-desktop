@@ -1,6 +1,6 @@
 import {useEffect, useRef} from "react";
 import {cn} from "@/utils/cn";
-import {draftInProgressElsewhere} from "@/utils/typingTarget";
+import {keyboardIsBusyElsewhere} from "@/components/escapeLayer";
 
 export interface OptionItem {
     key: string;
@@ -23,22 +23,29 @@ export function OptionButton(props: Props) {
     const mounted = useRef(false);
 
     useEffect(() => {
-        const first = !mounted.current;
-        mounted.current = true;
         if (!isFocused) return;
-        // The initial focus is a courtesy (Enter answers right away); it yields to a draft in progress.
-        if (first && draftInProgressElsewhere(ref.current)) return;
+        // The initial focus is a courtesy (Enter answers right away); it yields to a draft in progress
+        // and to an open list.
+        if (!mounted.current && keyboardIsBusyElsewhere(ref.current)) return;
         ref.current?.focus();
     }, [isFocused]);
+    // Below the effect that asks, and taken back: in strict mode React runs both a second time.
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; };
+    }, []);
 
     return (
         <button
             type="button"
             data-approval-option
+            data-card-focus={isFocused || undefined}
             aria-keyshortcuts={option.key}
             disabled={disabled}
             ref={ref}
             onClick={onClick}
+            // An Enter still held from before the card came is no answer to it.
+            onKeyDown={event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}
             tabIndex={0}
             onFocus={onFocus}
             className={cn(

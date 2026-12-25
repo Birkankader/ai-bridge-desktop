@@ -650,6 +650,12 @@ describe('SessionContext', () => {
     await waitFor(() => {
       expect(capturedCtx?.sessionsServiceError).toBeNull();
     });
+    // The rail says that the chats could not be loaded, until a listing succeeds.
+    await waitFor(() => expect(capturedCtx?.sessionsFailed).toBe(true));
+    await act(async () => {
+      await capturedCtx?.loadSessions();
+    });
+    await waitFor(() => expect(capturedCtx?.sessionsFailed).toBe(false));
   });
 
   it('loadSessions - makes no API call when disconnected', async () => {

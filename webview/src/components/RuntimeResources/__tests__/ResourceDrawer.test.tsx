@@ -9,9 +9,9 @@ const mocks = vi.hoisted(() => ({ send: vi.fn(), navigateToSession: vi.fn(), sub
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ ...mocks, isConnected: true }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ navigateToSession: mocks.navigateToSession }) }));
 vi.mock('../labels', () => ({ useRuntimeLabels: () => ({
-  title: 'Resources & tasks', close: 'Close', backend: 'Backend', cli: 'Claude processes', cpu: 'CPU', memory: 'Memory',
-  limit: 'Concurrent tasks', limitHint: 'Limit hint', active: 'Active', queued: 'Queued', running: 'Running', starting: 'Starting', stopping: 'Stopping',
-  waiting: 'Waiting for children; no execution slot held', resuming: 'Waiting for capacity to resume',
+  title: 'Running chats & resources', close: 'Close', backend: 'Backend', cli: 'Claude processes', cpu: 'CPU', memory: 'Memory',
+  limit: 'Chats working at once', limitHint: 'Limit hint', active: 'Active', queued: 'Queued', running: 'Running', starting: 'Starting', stopping: 'Stopping',
+  waiting: 'Waiting for subtasks; not counted in the limit', resuming: 'Waiting for capacity to resume',
   cancel: 'Cancel', stop: 'Stop', empty: 'No tasks', noCli: 'No processes', sampling: 'Sampling help', local: 'Local measurement', updated: 'Updated', loading: 'Loading',
   process: 'Process', disconnected: 'Connection unavailable', connectedViews: 'Connected chat views',
 }) }));
@@ -70,7 +70,7 @@ describe('ResourceDrawer', () => {
   it('saves the concurrency setting and cancels an actual queued task id', async () => {
     mocks.send.mockResolvedValue({ ...snapshot, tasks: [{ id: 'q1', sessionId: 'session', workingDir: '/project', state: 'queued', createdAt: 0 }] });
     render(<ResourceDrawer onClose={vi.fn()} />); await flush();
-    chooseValue(screen.getByLabelText('Concurrent tasks'), '1'); await flush();
+    chooseValue(screen.getByLabelText('Chats working at once'), '1'); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.SET_TASK_CONCURRENCY, { limit: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_QUEUED_TASK, { taskId: 'q1' });
@@ -83,6 +83,39 @@ describe('ResourceDrawer', () => {
     fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
   });
 
+  it('closes the open list of the select with Escape, and the drawer only with the next one', async () => {
+    const close = vi.fn();
+    render(<ResourceDrawer onClose={close} />); await flush();
+    const limit = screen.getByLabelText('Chats working at once');
+    fireEvent.click(limit);
+    expect(limit).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(limit, { key: 'Escape' });
+    expect(limit).toHaveAttribute('aria-expanded', 'false');
+    expect(limit).toHaveFocus();
+    expect(close).not.toHaveBeenCalled();
+    fireEvent.keyDown(limit, { key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('says which chat a stop button belongs to', async () => {
+    mocks.send.mockResolvedValue({ ...snapshot, tasks: [
+      { id: 'r1', sessionId: 'one', workingDir: '/acme-web', state: 'running', createdAt: 0 },
+      { id: 'r2', sessionId: 'two', workingDir: '/acme-api', state: 'running', createdAt: 1 },
+    ] });
+    render(<ResourceDrawer onClose={vi.fn()} />); await flush();
+    expect(screen.getAllByRole('button', { name: 'Stop' }).map(button => document.getElementById(button.getAttribute('aria-describedby')!)?.textContent)).toEqual(['acme-web', 'acme-api']);
+  });
+
+  it('says what runs and what waits before the figures of the processes', async () => {
+    mocks.send.mockResolvedValue({ ...snapshot, tasks: [{ id: 'q1', sessionId: 'session', workingDir: '/project', state: 'queued', createdAt: 0 }] });
+    render(<ResourceDrawer onClose={vi.fn()} />); await flush();
+    const list = screen.getByRole('heading', { level: 3, name: /Active 0.*Queued 1/ });
+    const waiting = screen.getByText('project');
+    const figures = screen.getByText('Local measurement');
+    expect(list.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(waiting.compareDocumentPosition(figures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('counts occupied slots, groups native children under their waiting root and opens that parent', async () => {
     const native = { runtimeId: 'native' as const, rootSessionId: 'root', rootRunId: 'run' };
     mocks.send.mockResolvedValue({ ...snapshot, tasks: [
@@ -91,11 +124,12 @@ describe('ResourceDrawer', () => {
     ] });
     const close = vi.fn(); render(<ResourceDrawer onClose={close} />); await flush();
     expect(screen.getByRole('heading', { level: 3, name: /Active 1.*Queued 0/ })).toBeVisible();
-    const parent = screen.getByText('Native parent root'); const child = screen.getByText('Child of native parent root');
-    expect(screen.getByText(/Waiting for children; no execution slot held/)).toBeVisible();
+    const parent = screen.getByText('Built-in agent'); const child = screen.getByText('Subtask of chat root');
+    expect(screen.getByText(/Waiting for subtasks; not counted in the limit/)).toBeVisible();
     expect(parent.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('Review child requests (1)')).toBeVisible();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Open parent' })[1]);
+    expect(screen.getByText('Review subtask requests (1)')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open the chat' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: "Open the lead agent's chat" }));
     expect(mocks.navigateToSession).toHaveBeenCalledWith('root', '/workspace'); expect(close).toHaveBeenCalledOnce();
   });
 

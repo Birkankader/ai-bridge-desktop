@@ -44,7 +44,7 @@ export const getContextItems = (): StaticItem[] => [
     },
   }),
   new StaticItem('clear-conversation', i18n.t('commandPalette:context.clearConversation'), {
-    keywords: [enKeyword('commandPalette:context.clearConversation')],
+    keywords: [enKeyword('commandPalette:context.clearConversation'), 'clear'],
     disabled: false,
     // The same as /clear and its shortcut: a chat that is still working asks first.
     serviceAction: clearConversation,
@@ -62,11 +62,11 @@ export const getContextItems = (): StaticItem[] => [
   createToggleSidebarItem(),
   // Search-only: surfaces when the user types `/workflows` (mirrors the CLI's
   // /workflows). Opens the Background tasks panel — a local action, no message
-  // is sent to Claude.
-  new StaticItem('open-workflows', i18n.t('commandPalette:context.showBackgroundTasks'), {
+  // is sent to Claude. A built-in chat has subtasks in its place, and the provider names the row so.
+  new StaticItem('open-workflows', i18n.t('shell:rail.backgroundTasks'), {
     disabled: false,
     searchOnly: true,
-    keywords: ['workflows', 'workflow'],
+    keywords: [enKeyword('shell:rail.backgroundTasks'), 'workflows'],
     serviceAction: async (services) => {
       services.workflowState.openPanel();
     },
@@ -74,7 +74,7 @@ export const getContextItems = (): StaticItem[] => [
   // Bottom of the Context section: opens the "schedule send" popover, pre-filled
   // from the composer draft.
   new StaticItem('schedule-send', i18n.t('commandPalette:context.scheduleSend'), {
-    keywords: [enKeyword('commandPalette:context.scheduleSend'), 'schedule', 'send later', 'remind'],
+    keywords: [enKeyword('commandPalette:context.scheduleSend'), 'schedule', 'send later', 'remind', 'planla', 'hatırlat'],
     icon: IconType.Clock,
     disabled: false,
     action: async () => {

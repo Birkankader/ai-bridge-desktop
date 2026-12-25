@@ -2,7 +2,7 @@
 
 The built-in agent shows an approval card before a tool changes something or reaches out. Until now every card offered the same answers: allow once, allow for this chat, deny. **Settings › Permissions › Tool approvals** lets you choose, for each kind of tool, how often the card asks. A card can also keep one exact MCP tool, site or search setup for every chat.
 
-Nothing changes until you choose something: a kind of tool left at **Ask, and offer "for this chat"** behaves exactly as before.
+Nothing changes until you choose something: a kind of tool left at **Ask, I choose on the card (default)** behaves exactly as before.
 
 ## The six kinds of tool
 
@@ -20,7 +20,7 @@ Nothing changes until you choose something: a kind of tool left at **Ask, and of
 ## What each mode does
 
 - **Ask every time.** The card never offers "for this chat", and an approval you gave earlier for that kind of tool in this chat is ignored while the mode is set (it is not deleted: switch back and it applies again). A hint under the card's title says why.
-- **Ask, and offer "for this chat"** (the default). The card has Allow once, Allow for this chat and Deny, as before.
+- **Ask, I choose on the card (default).** The card has Allow once, Allow for this chat and Deny, as before.
 - **Ask once per chat.** The card has one allow button, **Allow for this chat**, which remembers the exact approval for the rest of the chat. A command is still the exact command: every different command asks once per chat. The command card's "always allow starting with" option stays.
 - **Ask once, then always** (web pages, web search and MCP only). The allow button is **Allow from now on**. It saves the exact approval for every chat, and the same tool, site or setup goes without a card from then on.
 
@@ -39,7 +39,7 @@ Saving never starts a server: an MCP server still needs its own enabled launch g
 
 ## What always wins
 
-- A command rule, a console run's `--allowed-tools` and the computer-use hand-over still work in every mode, and full-access mode still skips cards. Tool approvals are separate choices; Settings says so under the title.
+- A command rule, a console run's `--allowed-tools` and the computer-use hand-over still work in every mode, and Bypass permissions still skips cards. Tool approvals are separate choices; Settings says so under the title.
 - **The app's own computer-use server is never saved for every chat, in any mode.** Screenshots, clicks and typing are the highest-impact tools the app has, so its card offers no "in every chat" answer, the once-then-always mode saves nothing for it, and a saved entry for it would not be used. It keeps the per-call card, "for this chat" and the hand-over setting.
 - A hook that answers "ask", a change under `.git` and a hard-linked file always show the card, in every mode.
 - **A delegated child never uses a saved approval and its card never offers to save one.** Its own card stays the guarantee. In once-then-always mode a child remembers an approval for that task only, like "Allow for this task".

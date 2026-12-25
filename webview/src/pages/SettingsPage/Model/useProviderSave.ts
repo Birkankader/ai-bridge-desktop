@@ -1,9 +1,10 @@
 import { useCallback, useRef, useState } from 'react';
 import type { SettingSaveState } from '../common/useSavedSetting';
-import { useNativeProvider, type NativeProviderPatch } from './useNativeProvider';
+import type { NativeProviderPatch } from './useNativeProvider';
+import { useShownProfile } from './useShownProfile';
 
 /**
- * The real promise state of one native-provider field: Saving while the IPC call
+ * The real promise state of one field of the shown profile: Saving while the IPC call
  * is out, Saved once the latest call resolves, Failed with the latest patch kept
  * for Retry and the core's own reason as `detail`. Only the newest request may
  * change the state, so an older response cannot report Saved over a newer pending
@@ -11,7 +12,7 @@ import { useNativeProvider, type NativeProviderPatch } from './useNativeProvider
  * is never rendered or persisted, and it is dropped once the latest save succeeds.
  */
 export function useProviderSave() {
-  const { update } = useNativeProvider();
+  const { update } = useShownProfile();
   const [state, setState] = useState<SettingSaveState>('idle');
   const [detail, setDetail] = useState<string | undefined>(undefined);
   const last = useRef<NativeProviderPatch | null>(null);

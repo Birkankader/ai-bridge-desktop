@@ -7,7 +7,7 @@
 //! anything. They are a net under the model's mistakes, not a boundary: a command written to get
 //! past them gets past them, and the sandbox and the approval modes stay what decides.
 //!
-//! Each one is on until the user turns it off in Settings › Plugins & hooks. The choice is global
+//! Each one is on until the user turns it off in Settings › Permissions. The choice is global
 //! (`~/.ai-bridge/native-app-hooks.json`, the ids turned off) and never read from a project. A file
 //! that cannot be read turns nothing off, because these hooks protect: the user is told, and the
 //! file is not rewritten until they flip a switch, which first keeps the old bytes as `.bad`.
@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 const FILE: &str = "native-app-hooks.json";
 const MAX_FILE: usize = 64 * 1024;
 const UNREADABLE: &str =
-    "native-app-hooks.json cannot be read, so every hook of AI Bridge is on. Your choices are kept until you change one here.";
+    "native-app-hooks.json cannot be read, so every check of AI Bridge is on. Your choices are kept until you change one here.";
 
 /// One hook the app ships.
 pub(crate) struct AppHook {
@@ -72,7 +72,7 @@ pub(crate) static HOOKS: &[AppHook] = &[
 ];
 
 fn settings_note(id: &str) -> String {
-    format!("This is AI Bridge's own hook `{id}`; the user can turn it off in Settings › Plugins & hooks.")
+    format!("This is AI Bridge's own check `{id}`; the user can turn it off in Settings › Permissions › Checks that run in every mode.")
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -662,6 +662,25 @@ mod tests {
         }
     }
 
+    /// The agent repeats these names to the user, who then looks for them on the settings page.
+    #[test]
+    fn a_setting_the_agent_is_sent_to_has_the_name_the_page_shows() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let texts = std::fs::read_to_string(root.join("webview/src/i18n/locales/en/settings.json"))
+            .expect("the English texts of the settings pages");
+        let texts: Value = serde_json::from_str(&texts).unwrap();
+        let place = |label: &Value| {
+            let page = texts["nav"]["permissions"].as_str().unwrap();
+            format!("Settings › {page} › {}", label.as_str().unwrap())
+        };
+        assert!(settings_note("lock-files").contains(&place(&texts["appChecks"]["title"])));
+        let refusal = crate::native::read_deny::ReadDeny::refusal(".env");
+        assert!(refusal.contains(&place(&texts["permissions"]["readDeny"]["label"])));
+        let offline = crate::native::prompt::mode_message("bypass", false).to_string();
+        let network = place(&texts["permissions"]["fullAccessNetwork"]["label"]);
+        assert!(offline.contains(network.trim_end_matches(" (Windows)")));
+    }
+
     #[test]
     fn a_lock_file_is_refused_whichever_tool_writes_it_and_its_neighbours_are_not() {
         for arguments in [
@@ -673,6 +692,7 @@ mod tests {
             let finding = lock_file_edit(&arguments).unwrap();
             assert_eq!(finding.decision, Decision::Deny, "{arguments}");
             assert!(finding.reason.contains("package manager"));
+            assert!(finding.reason.contains(&settings_note("lock-files")));
         }
         for arguments in [
             json!({"path": "package.json", "content": "{}"}),

@@ -1,6 +1,6 @@
 # Builds in a pull request's readiness, and fixing a failed one in a chat
 
-A pull request's page on the Board says whether it can be merged with a row of gates from the branch to its target ([165](../165-pull_request_readiness_and_automatic_review/en.md)). That row now has a fifth gate, **Builds**: what your build servers (Jenkins, Bamboo, TeamCity, GitHub Actions runners and the like) reported to Bitbucket for the branch's latest commit. A failed build can be handed to a new chat that finds out why and makes it pass.
+A pull request's page on the Board (**Jira & PRs** in the session rail) says whether it can be merged with a row of gates from the branch to its target ([165](../165-pull_request_readiness_and_automatic_review/en.md)). That row now has a fifth gate, **Builds**: what your build servers (Jenkins, Bamboo, TeamCity, GitHub Actions runners and the like) reported to Bitbucket for the branch's latest commit. A failed build can be handed to a new chat that finds out why and makes it pass.
 
 ## The Builds gate
 
@@ -26,7 +26,7 @@ When your repository has a merge check for successful builds, Bitbucket also nam
 
 A failed build's detail has **Fix in a chat**. It opens the same dialog as fixing comments ([172](../172-fix_pull_request_comments_in_a_chat/en.md)), titled **Fix the failed builds in a chat**: pick a clone of the repository, let the app put it on the pull request's branch, and a new chat starts at once with the failed builds as its first message. Each build is written with its name, its page and Bitbucket's words for it, and the chat is asked to find out why it failed (from its page when it can reach it, or by running the same build or tests in the folder), fix the cause and run them again to show they pass.
 
-Opened from the gate, only the failed builds are ticked; the pull request's comments are listed under them and can be ticked too. The **Fix in a chat** button at the top of the page lists the failed builds as well, ticked with the open comments. The chat commits, pushes and writes on Bitbucket nothing unless you ask.
+Opened from the gate, only the failed builds are ticked; the pull request's comments are listed under them and can be ticked too. The **Fix in a chat** button beside the page's tabs lists the failed builds as well, ticked with the open comments. The chat commits, pushes and writes on Bitbucket nothing unless you ask.
 
 ## For the agent
 

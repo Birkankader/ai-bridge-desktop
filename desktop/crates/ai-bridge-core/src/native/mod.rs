@@ -5142,7 +5142,7 @@ impl NativeRuntime {
                                 .is_some_and(|goal| goal.working())
                         {
                             let content = match self.memory.wait_for_user(&preview, &turn.session_id) {
-                                Ok(_) => json!({"status":"waiting_for_user","key":preview["key"],"message":"Nothing was saved yet. This change of memory needs the user's answer, and it now waits for them in Settings (Commands & skills, Memory). Go on with the work; do not call the tool again for it."}),
+                                Ok(_) => json!({"status":"waiting_for_user","key":preview["key"],"message":"Nothing was saved yet. This change of memory needs the user's answer, and it now waits for them in Settings › Memory. Go on with the work; do not call the tool again for it."}),
                                 Err(error) => json!({"error":error}),
                             };
                             let is_error = content.get("error").is_some();

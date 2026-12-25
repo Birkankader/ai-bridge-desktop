@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { topLayerDepth } from './Dialog';
-import { typedTextOf, typingTargetOf } from '@/utils/typingTarget';
+import { draftInProgressElsewhere, typedTextOf, typingTargetOf } from '@/utils/typingTarget';
 
 /**
  * Who owns Escape.
@@ -21,30 +21,69 @@ import { typedTextOf, typingTargetOf } from '@/utils/typingTarget';
  */
 const LAYER_MARKUP = '[data-escape-layer], [role="dialog"], [aria-modal="true"]';
 
+/** Marks the root of a surface that stays open while the user works beside it (see {@link useEscapeLayer}). */
+const BESIDE = '[data-escape-beside]';
+const LAYER_OVER = LAYER_MARKUP.split(', ').map((mark) => `${mark}:not(${BESIDE})`).join(', ');
+
 /** The attribute that marks the chat composer, so a key pressed in it can be told from one in any other field. */
 export const COMPOSER_ATTRIBUTE = 'data-composer';
 const COMPOSER = `[${COMPOSER_ATTRIBUTE}]`;
 
 let passiveLayers = 0;
+/** Those of them that stay open while the user works beside them. */
+let besideLayers = 0;
 
 /**
  * Announce that a surface which handles Escape itself is open while [open] is
  * true, so the waiting card leaves the key to it. The surface still closes
  * itself; this only tells everyone else not to.
+ *
+ * [beside] is for one that stays open while the user goes on in the chat, such as the find bar: Escape is
+ * its own all that time, but the keyboard only while the focus is in it (`data-escape-beside` marks its root).
  */
-export function useEscapeLayer(open: boolean): void {
+export function useEscapeLayer(open: boolean, beside = false): void {
   useLayoutEffect(() => {
     if (!open) return;
     passiveLayers += 1;
+    if (beside) besideLayers += 1;
     return () => {
       passiveLayers -= 1;
+      if (beside) besideLayers -= 1;
     };
-  }, [open]);
+  }, [open, beside]);
 }
 
 /** Whether something other than a waiting card currently takes Escape. */
 export function isEscapeLayerOpen(root: ParentNode = document): boolean {
   return passiveLayers > 0 || topLayerDepth() > 0 || root.querySelector(LAYER_MARKUP) !== null;
+}
+
+/** Whether [element] is in something open above the page, so taking the focus from it would take it out of a dialog. */
+export function isInOpenLayer(element: Element | null): boolean {
+  return element?.closest(LAYER_MARKUP) != null;
+}
+
+/**
+ * Whether a card that appears now leaves the keyboard where it is: in a draft being written, or in
+ * what is open above the page (a list, a menu, a dialog), unless the card is drawn in that. The Enter
+ * meant for a row of an open list would answer the card instead.
+ */
+export function keyboardIsBusyElsewhere(card: HTMLElement | null): boolean {
+  if (draftInProgressElsewhere(card)) return true;
+  if (!isInOpenLayer(card)) {
+    return document.activeElement?.closest(BESIDE) != null
+      || passiveLayers > besideLayers || topLayerDepth() > 0 || document.querySelector(LAYER_OVER) !== null;
+  }
+  const at = document.activeElement?.closest(LAYER_MARKUP);
+  return at != null && !at.contains(card);
+}
+
+/**
+ * What takes the keyboard in a card that waits on the user, the chat's own card before a subtask's; null while
+ * none waits. `data-card-focus` marks it: the answer Enter gives, a field, or the card itself.
+ */
+export function waitingCardFocus(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-card-focus]:not(:disabled)');
 }
 
 /** Whether [target] is the chat composer's editor with nothing written in it. */
@@ -96,7 +135,8 @@ export function useCardEscape(panelRef: RefObject<HTMLElement>, onEscape: () => 
       if (event.key === 'Escape') layerWasOpen = isEscapeLayerOpen();
     };
     const onBubble = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // An Escape still held from the list it closed is not meant for the card.
+      if (event.key !== 'Escape' || event.repeat) return;
       const blocked = layerWasOpen;
       layerWasOpen = false;
       if (blocked || event.defaultPrevented) return;

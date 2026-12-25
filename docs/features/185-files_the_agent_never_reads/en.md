@@ -1,10 +1,10 @@
-# Files the agent never reads, and the network in full access
+# Files closed to the file tools, and the network in Bypass permissions
 
 Two settings in **Settings › Permissions** narrow what the built-in agent can reach.
 
-## Files the agent never reads
+## Files closed to the file tools
 
-Some files should never reach a model, whatever the chat asks: a `.env` with real keys, a folder of certificates, the notes of a customer. **Files the agent never reads** takes a list of patterns, separated by commas, in the shape of `.gitignore` lines:
+Some files should never reach a model, whatever the chat asks: a `.env` with real keys, a folder of certificates, the notes of a customer. **Files closed to the file tools** takes a list of patterns, separated by commas, in the shape of `.gitignore` lines:
 
 | Pattern | What it keeps from the agent |
 |------|------|
@@ -22,13 +22,13 @@ What the agent's file tools do with a file on the list:
 - **Changing it is refused** too: `edit_file`, `write_file` and an edit of `apply_patch`.
 - **`git_diff` shows it by name only**, without its changes, as it already did for a secret file.
 
-A command is not covered. What `cat .env` reads is the command's, and its approval card shows the command before it runs. The list is meant to keep the agent's own tools away from files, not to sandbox the shell.
+A command is not covered, and the row says so. What `cat .env` reads is the command's: its approval card shows the command before it runs, and in Bypass permissions there is no card. The list is meant to keep the agent's own tools away from files, not to sandbox the shell.
 
-## Network in full access (Windows)
+## Network in Bypass permissions (Windows)
 
-With the command sandbox on, a command runs in a Windows AppContainer with no network, and its approval card has a box to allow the network for that one run. In full access there is no card, so the app gives every command the network rather than let a build that needs it fail.
+With the command sandbox on, a command runs in a Windows AppContainer with no network, and its approval card has a box to allow the network for that one run. In Bypass permissions there is no card, so the app gives every command the network rather than let a build that needs it fail.
 
-**Network in full access** lets you turn that off. Off, the commands full access runs without asking stay in the sandbox without the network, and the agent is told so: a command that needs the network fails, and the agent says why. It matters only while the command sandbox is on, and only on Windows, where the sandbox exists. It is on by default, as before.
+**Network in Bypass permissions (Windows)** lets you turn that off. Off, the commands that mode runs without asking stay in the sandbox without the network, and the agent is told so: a command that needs the network fails, and the agent says why. It matters only while the command sandbox is on, and only on Windows, where the sandbox exists. It is on by default, as before.
 
 ## Saving both rows works (fixed on 2026-11-25)
 

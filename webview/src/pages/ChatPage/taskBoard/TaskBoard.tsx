@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useChatInputFocus } from '@/contexts/ChatInputFocusContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { i18n, useTranslation } from '@/i18n';
 import { isNativeTaskTerminal, MessageType, type NativeTask, type NativeTaskChangedFile, type NativeTaskChangesPage, type NativeTaskGroup, type NativeTaskMerge, type NativeTaskStatus } from '@/shared';
@@ -12,7 +13,7 @@ import { AgentMark } from '@/components/Identity';
 import { readableSize } from '@/utils/displayPath';
 import { limitText, NativeTaskDetailDialog, NativeUsage, TaskPermission, TaskSummary } from '../BackgroundTasksPanel/NativeTasks';
 import { useHistoricalNativeTaskGroup, useNativeTaskRuns } from '../BackgroundTasksPanel/useNativeTaskRuns';
-import { BOARD_MAX_PX, BOARD_MIN_PX, clampBoardWidth, persistBoardWidth, takeBoardFocusRequest } from './boardState';
+import { BOARD_MAX_PX, BOARD_MIN_PX, clampBoardWidth, persistBoardWidth, subscribeBoard, takeBoardFocusRequest } from './boardState';
 import { Select } from '@/components/Select';
 
 const button = 'rounded border border-border-default px-2 py-1 text-xs hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
@@ -224,7 +225,7 @@ function GroupSummary({ group, goal, live }: { group: NativeTaskGroup; goal?: Na
         <p>{t('delegation.groupBudget', { requests: group.consumed.childRequests, tools: group.consumed.childToolCalls })}</p>
         <p>{t('delegation.parentBudget', { requests: group.parentUsage.requests })}</p>
         <p>{t('delegation.groupContextBytes', { used: group.consumed.childContextJsonBytes, limit: limitText(group.limits.maxChildContextJsonBytes) })}</p>
-        {group.deadlineAt && <p>{t('delegation.groupDeadline')}: <time dateTime={group.deadlineAt}>{new Date(group.deadlineAt).toLocaleString()}</time>{['running', 'waiting', 'stopping'].includes(group.status) ? ` · ${t('delegation.remaining', { seconds: Math.max(0, Math.ceil((Date.parse(group.deadlineAt) - now) / 1000)) })}` : ''}</p>}
+        {group.deadlineAt && <p>{t('delegation.groupDeadline')}: <time dateTime={group.deadlineAt}>{new Date(group.deadlineAt).toLocaleString(i18n.language)}</time>{['running', 'waiting', 'stopping'].includes(group.status) ? ` · ${t('delegation.remaining', { seconds: Math.max(0, Math.ceil((Date.parse(group.deadlineAt) - now) / 1000)) })}` : ''}</p>}
         <NativeUsage usage={group.parentUsage} label={t('delegation.parentUsage')} />
         <NativeUsage usage={group.childUsage} label={t('delegation.childrenUsage')} />
         {group.totalUsage ? <NativeUsage usage={group.totalUsage} label={t('delegation.totalUsage')} />
@@ -272,8 +273,12 @@ export function TaskBoard({ onClose, goal, width = 360, onWidth, docked = true, 
   const heading = useRef<HTMLHeadingElement>(null);
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number; rtl: boolean } | null>(null);
   useEffect(() => { setSelected(null); }, [inspectionRunId]);
+  useFocusAfterClosing(root);
   useEffect(() => {
-    if (takeBoardFocusRequest()) heading.current?.focus();
+    // Asked for by hand, now or while it is already open (a link to the subtasks).
+    const takeFocus = () => { if (takeBoardFocusRequest()) heading.current?.focus(); };
+    takeFocus();
+    return subscribeBoard(takeFocus);
   }, []);
   useCloseOnEscape(root, onClose);
   const resize = (next: number, persist: boolean) => {
@@ -331,7 +336,7 @@ export function TaskBoard({ onClose, goal, width = 360, onWidth, docked = true, 
           <Select className="w-full" ariaLabel={t('delegation.taskRuns')} value={inspectionRunId ?? ''} onChange={value => native?.inspectRun(value || null)}
             options={[
               { value: '', label: t('delegation.currentRun') },
-              ...runs.filter(run => run.runId !== native?.group?.rootRunId).map(run => ({ value: run.runId, label: t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString() : '' }) })),
+              ...runs.filter(run => run.runId !== native?.group?.rootRunId).map(run => ({ value: run.runId, label: t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString(i18n.language) : '' }) })),
             ]} />
         </label>}
         {inspectionRunId && <>
@@ -356,6 +361,30 @@ export function TaskBoard({ onClose, goal, width = 360, onWidth, docked = true, 
     </div>
     {task && <NativeTaskDetailDialog key={`${task.rootRunId}:${task.taskId}`} task={task} onClose={() => setSelected(null)} />}
   </aside>;
+}
+
+/**
+ * A board closed with the focus in it (its X, Escape) gives it back to what had it before, or to a
+ * card that waits or the message box: the button that opened it goes away with the board of a chat
+ * without subtasks.
+ */
+function useFocusAfterClosing(root: RefObject<HTMLElement | null>) {
+  const { takeKeyboard } = useChatInputFocus();
+  const [before] = useState(() => document.activeElement);
+  const held = useRef(false);
+  useLayoutEffect(() => {
+    const board = root.current;
+    return () => { held.current = !!board?.contains(document.activeElement); };
+  }, [root]);
+  useEffect(() => {
+    const board = root.current;
+    // Once the board and what goes with it are gone from the page.
+    return () => {
+      if (!held.current || board?.isConnected) return;
+      if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus();
+      else takeKeyboard();
+    };
+  }, [root, before, takeKeyboard]);
 }
 
 /**

@@ -79,7 +79,6 @@ export function HarnessStatusSection({ harness: id }: { harness: HarnessId }) {
   );
 }
 
-export const ClaudeStatusPanel = () => <HarnessStatusSection harness="claude" />;
 export const OpenCodeStatusPanel = () => <HarnessStatusSection harness="opencode" />;
 export const DeepSeekStatusPanel = () => <HarnessStatusSection harness="deepseek" />;
 export const CodexStatusPanel = () => <HarnessStatusSection harness="codex" />;

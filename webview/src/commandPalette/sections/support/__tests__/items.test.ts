@@ -4,6 +4,7 @@ import { StaticItem } from '../../../types';
 import type { CommandPaletteServices } from '../../../types';
 import * as Adapters from '@/adapters';
 import * as CopyLogs from '@/utils/copyFrontendLogs';
+import { OPEN_GUIDE_EVENT } from '@/utils/openGuide';
 import toast from 'react-hot-toast';
 
 const supportItems = getSupportItems();
@@ -53,6 +54,17 @@ describe('supportItems', () => {
 
     const ids = supportItems.map(item => item.id);
     expect(ids.indexOf('copy-front-log')).toBeLessThan(ids.indexOf('help-docs'));
+  });
+
+  it('opens the Guide where help is looked for', async () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_GUIDE_EVENT, opened);
+    const help = byId('help-docs');
+    expect(help.label).toBe('Guide');
+    expect(help.keywords).toContain('help');
+    await help.execute();
+    window.removeEventListener(OPEN_GUIDE_EVENT, opened);
+    expect(opened).toHaveBeenCalledOnce();
   });
 
   it('does not restart the backend when the user cancels', async () => {

@@ -2,6 +2,8 @@
 
 > Related: [#180](https://github.com/Swttch/swttch/issues/180), [#199](https://github.com/Swttch/swttch/issues/199), [#205](https://github.com/Swttch/swttch/issues/205), [#204](https://github.com/Swttch/swttch/pull/204), [#207](https://github.com/Swttch/swttch/pull/207)
 
+> This is how it worked inside a JetBrains IDE, while AI Bridge was a plugin. The desktop app has no editor whose focus could change what goes with a message: name a file with `@` instead.
+
 ## What's new
 
 When you had **more than one Claude Code panel open** (several editor tabs, a

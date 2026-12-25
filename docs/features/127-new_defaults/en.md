@@ -9,15 +9,15 @@ always on, and the switch that hid the bypass mode is gone too.
 | Setting | Default now | Before |
 |---|---|---|
 | Default agent for new chats | AI Bridge, also under a settings file that names no agent | Claude Code under such a file |
-| Default input mode | Bypass permissions | Ask before edits |
+| Default input mode (today **Starting mode of external agents**) | Bypass permissions | Ask before edits |
 | Command sandbox (Windows) | Off | On |
 | Side model | The cheaper model the build names (`AI_BRIDGE_ORG_SIDE_MODEL`), else empty | Empty |
 | Computer use | On | Off |
 | Full control of the computer | On | Off |
-| Respect .gitignore in the @ file list | Shown on when unset, which is Claude Code's own default | Shown off when unset |
+| Respect .gitignore in Claude Code's @ list | Shown on when unset, which is Claude Code's own default | Shown off when unset |
 
 Already on by default, and unchanged: the build's model (`AI_BRIDGE_ORG_MODEL`), **The model accepts images**,
-**File checkpoints**, **Paginate chat history** and **Generate chat titles**.
+**File checkpointing**, **Paginate chat history** and **Generate chat titles**.
 
 A default applies where nothing was chosen yet. The app writes its whole settings file at every
 save, so an install that has been used keeps the values it saved, and an existing provider profile
@@ -41,8 +41,8 @@ The mode menu under the composer still offers Ask before edits and Plan for the 
 
 On Windows the command sandbox is off by default, so the built-in agent's commands run as they
 always have on Linux and macOS: with your own file and network access. Git, builds and package
-managers work on managed office PCs where the AppContainer blocked them. Settings › Behaviour &
-permissions › **Command sandbox (Windows)** puts commands back in the AppContainer. A settings file
+managers work on managed office PCs where the AppContainer blocked them. Settings › Permissions ›
+**Command sandbox (Windows)** puts commands back in the AppContainer. A settings file
 the app cannot read keeps the sandbox on. See
 [Commands without the Windows sandbox](../124-commands_without_sandbox/en.md).
 
@@ -50,7 +50,7 @@ the app cannot read keeps the sandbox on. See
 
 **Computer use** and **Full control of the computer** are on, on the All projects tab: a built-in
 chat can take screenshots and use the mouse and keyboard without a card for each action, and the
-blinking frame shows when it does. Turn either off in Settings › Permissions. See
+blinking frame shows when it does. Turn either off in Settings › Computer & remote access. See
 [The built-in agent can use your computer](../078-built_in_agent_computer_use_and_recovery/en.md).
 
 Claude Code, OpenCode and DeepSeek read the same **Computer use** switch, so their chats now get
@@ -71,7 +71,7 @@ again.
   the markers gets the same request without them, and that endpoint gets none until the app
   restarts. That first refusal costs one extra request.
 - **Auto-resume after a usage limit.** A chat resumes by itself when its limit resets. **Toggle
-  auto-resume** in the `/` panel still turns it off for the chat you are in. See
+  auto-resume on limit** in the `/` panel still turns it off for the chat you are in. See
   [Auto-resume on usage-limit reset](../019-auto_resume_on_limit/en.md).
 - **Offer a new chat for an unrelated message.** The built-in agent may always ask **Start this in
   a new chat?**, and **Continue here** keeps the message where it is. See
@@ -84,7 +84,7 @@ its file and ignored.
 ## Removed: Disable bypass mode
 
 Settings › Permissions no longer has **Disable bypass mode**, and searching for
-"bypass" finds **Default mode** instead. AI Bridge never writes Claude's
+"bypass" finds **Starting mode of external agents** instead. AI Bridge never writes Claude's
 `disableBypassPermissionsMode`. If you set it yourself in `~/.claude/settings.json`, Claude Code
 still honours it; the built-in agent does not read it.
 

@@ -49,7 +49,7 @@ describe('PermissionRulesPanel', () => {
     expect(screen.getByText('Inactive')).toBeInTheDocument();
     expect(screen.getByText(/shell, interpreter or launcher/)).toBeInTheDocument();
     expect(screen.getAllByText(/Project: project/)).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete: cargo test' }));
     await waitFor(() => expect(screen.queryByText('cargo test')).toBeNull());
     expect(screen.getByText('python')).toBeInTheDocument();
     expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_PERMISSION_RULE, { id: 'rule-1' });
@@ -62,7 +62,24 @@ describe('PermissionRulesPanel', () => {
     }));
     render(<PermissionRulesPanel />);
     expect(await screen.findByRole('status')).toHaveTextContent('unusable');
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Delete/ })).toBeNull();
+    // What is in the file is not known, so it is not said to hold none.
+    expect(screen.queryByText(/No command rules yet|No denied commands yet/)).toBeNull();
+  });
+
+  it('says there are none only once it knows', async () => {
+    stored = [];
+    render(<PermissionRulesPanel />);
+    expect(screen.queryByText(/No command rules yet|No denied commands yet/)).toBeNull();
+    expect(await screen.findByText(/No command rules yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No denied commands yet/)).toBeInTheDocument();
+  });
+
+  it('says why the rules could not be read, not that there are none', async () => {
+    bridge.send.mockImplementation(async () => { throw new Error('The rules could not be read.'); });
+    render(<PermissionRulesPanel />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('The rules could not be read.');
+    expect(screen.queryByText(/No command rules yet|No denied commands yet/)).toBeNull();
   });
 
   describe('deny rules', () => {
@@ -94,7 +111,7 @@ describe('PermissionRulesPanel', () => {
       expect(await screen.findByText('git push')).toBeInTheDocument();
       expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_PERMISSION_DENY_RULE, { prefix: 'git push' });
       expect(input).toHaveValue('');
-      fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete: rm -rf' }));
       await waitFor(() => expect(screen.queryByText('rm -rf')).toBeNull());
       expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_PERMISSION_RULE, { id: 'deny-1' });
     });

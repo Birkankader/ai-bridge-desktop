@@ -91,19 +91,19 @@ own menus and command palette).
 Right-click now offers what each place can actually do. In the transcript it is
 Copy, Quote in reply, Copy code block, Copy message, Select all and Select
 message; on a file path or a tool row with a file it is Open file, Reveal in
-Explorer and Copy path. A session in the rail has Open in new window, Copy
-title, Rename and Delete. The composer has Cut, Copy, Paste and Select all,
-which work in the WebView. An action that cannot apply is not shown.
+Explorer and Copy path. A chat in the rail has Open in new window, Pin chat,
+Archive, Copy title, Rename chat and Delete chat. The composer has Cut, Copy,
+Paste and Select all, which work in the WebView. An action that cannot apply is
+not shown.
 
 ## First run
 
 With no projects, the app no longer shows "No projects available". It shows the
 product's mark and name, one sentence about what it does, and a primary **Open a
-project folder** action. When the built-in agent has no connection yet, a second
-step explains it and opens **Settings › Agents & models**. It is one screen:
-no tutorial and no carousel. Settings and the user menu still work from here,
-and the menu items that need a conversation stay visible but disabled with a
-tooltip that says why.
+folder…** action. When the built-in agent has no connection yet, a second step
+explains it, and **Set up the agent** asks for the key and the model right there.
+It is one screen: no tutorial and no carousel. Settings and the user menu still
+work from here; what needs a conversation is not in the menu until one is open.
 
 ## Defaults for a clean install
 
@@ -113,10 +113,10 @@ Until [New defaults](../127-new_defaults/en.md) an existing `settings.js` writte
 behaved as Claude Code; it now means the built-in agent too. A settings file
 that names a harness keeps it. A chat that already recorded its runtime keeps it, and a
 transcript with no harness stays Claude Code. When the built-in agent has no
-connection, the welcome and first-run screens offer **Set up the built-in
-agent**. Low resource mode is off by default, and the root font size is 14
-pixels rather than 13. A saved setting is never rewritten: only a missing key
-takes the new default.
+connection, the welcome and first-run screens offer to set it up. Low resource
+mode is off by default, and the root font size was 14 pixels rather than 13 (a
+new install starts at **Small**, 12 pixels, today). A saved setting is never
+rewritten: only a missing key takes the new default.
 
 ## Smaller fixes
 

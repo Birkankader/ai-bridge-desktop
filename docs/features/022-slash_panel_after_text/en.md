@@ -55,6 +55,10 @@ On top of that, what happens when you pick an item now depends on where you are.
 - **Typing `/` mid-sentence brings up the list.** Type `explain this /rev` and
   `/review` and friends are filtered in. Skills, CLI commands, and your own
   commands all qualify.
+- **The commands stand at the top of the list.** **Commands & skills** comes
+  before the menus, and in a chat on another agent, such as Claude Code, **The
+  agent's commands** come before both. Cursor puts its menus on top; here the
+  commands are, because a `/` is typed to look for a command.
 - **Your sentence survives.** Picking an item turns `explain this /rev` into
   `explain this /review `, with the caret parked just past the space so you can
   type arguments straight away.

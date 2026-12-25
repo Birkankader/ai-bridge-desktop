@@ -1,12 +1,12 @@
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 
-export function NativeImageInputRow() {
+export const NativeImageInputRow = perProfile(function NativeImageInputRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   return <SettingRow label={t('native.imageInput')} description={t('native.imageInputDescription')}>
     <div>
@@ -19,4 +19,4 @@ export function NativeImageInputRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.imageInput')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

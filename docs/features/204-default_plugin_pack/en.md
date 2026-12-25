@@ -35,8 +35,12 @@ A plugin is never shown as ready when it cannot work. Its row says one of:
 - **Not on this system**: it cannot run on this operating system.
 - **Failed to start**: it was started and failed, with the reason. It clears the next time it starts.
 
+Under that a closed line says what else the plugin holds, such as **2 skills · 6 hooks · 1 MCP
+server**. Open it for their names, the source and licence, a key the plugin can do without, and
+Ponytail's level. What needs you stays in sight: the state, a key it cannot work without, an error.
+
 **Check again** looks for Node.js and the browser again after you install them. **Install again**
-reinstalls Serena. A key you type is saved when you leave the field, in Windows Credential Manager
+reinstalls Serena; it is offered while an install is missing or went wrong. A key you type is saved when you leave the field, in Windows Credential Manager
 on Windows. The row only says that a key is saved and never shows it.
 
 ## Good to know

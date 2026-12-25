@@ -32,10 +32,10 @@ No terminal or DevTools needed.
 
 | Log | How to open it | Best for |
 |-----|----------------|----------|
-| UI (front-end) log | In the chat input type `/` (or press **Commands**), search **Copy UI log** and press Enter. The window's console log since start-up is copied to the clipboard. | UI problems in one window |
+| UI (front-end) log | In the chat input type `/copy` and choose **Copy UI log**. The window's console log since start-up is copied to the clipboard. | UI problems in one window |
 | App log | Open `~/.ai-bridge/logs/desktop.log` (Windows `%USERPROFILE%\.ai-bridge\logs\desktop.log`) from your file manager or an editor. | The CLI, sessions, updates, an unresponsive window |
 | WebView log | `~/.ai-bridge/logs/webview.log` holds the same console output as **Copy UI log**, from every window, with the session id of each line. | Problems that need the console history of a window that is already closed |
-| Live console | **Settings → Advanced → Developer tools** opens the DevTools of the web view. A debug build, and `bash ./scripts/build.sh desktop-dev`, also print the Rust lines to the terminal that started them. | Watching while reproducing |
+| Live console | **Settings → Updates & about → Advanced → Developer tools** opens the DevTools of the web view. A debug build, and `bash ./scripts/build.sh desktop-dev`, also print the Rust lines to the terminal that started them. | Watching while reproducing |
 
 The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the app version, your OS, `claude --version` and an excerpt of `desktop.log`.
 

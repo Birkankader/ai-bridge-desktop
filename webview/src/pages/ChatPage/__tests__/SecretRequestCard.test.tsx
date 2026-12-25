@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { SecretRequestCard } from '../PermissionBanner/SecretRequestCard';
 import { CommandApprovalExtras } from '../PermissionBanner/CommandApprovalExtras';
+import { waitingCardFocus } from '@/components/escapeLayer';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
 
 const permission = (patch: Partial<PendingPermission> = {}): PendingPermission => ({
@@ -39,6 +40,28 @@ describe('SecretRequestCard', () => {
     expect(input).toHaveValue('');
   });
 
+  it('leaves the keyboard in a message being written, so none of it is sent as the secret', () => {
+    const { container } = render(
+      <>
+        <textarea autoFocus defaultValue="a message begun" />
+        <SecretRequestCard permission={permission()} onSubmit={vi.fn()} onDeny={vi.fn()} />
+      </>,
+    );
+    expect(screen.getByDisplayValue('a message begun')).toHaveFocus();
+    expect(passwordInput(container)).not.toHaveFocus();
+  });
+
+  it('waits while a list is open, and its box is where the keyboard goes once that closes', () => {
+    const list = document.body.appendChild(document.createElement('div'));
+    list.setAttribute('data-escape-layer', 'modes');
+    const row = list.appendChild(document.createElement('button'));
+    row.focus();
+    const { container } = render(<SecretRequestCard permission={permission()} onSubmit={vi.fn()} onDeny={vi.fn()} />);
+    expect(row).toHaveFocus();
+    expect(waitingCardFocus()).toBe(passwordInput(container));
+    list.remove();
+  });
+
   it('declines with Cancel and with Escape, and a digit typed into the box answers nothing', () => {
     const onDeny = vi.fn();
     const onSubmit = vi.fn();
@@ -60,9 +83,10 @@ describe('SecretRequestCard', () => {
 });
 
 describe('CommandApprovalExtras', () => {
-  it('says why a full-access card asks, on a command and on any other card', () => {
+  it('says why a card asks in Bypass permissions, on a command and on any other card', () => {
     const { rerender, container } = render(<CommandApprovalExtras preview={{ command: 'cargo test', askReason: 'hook' }} networkAllowed={false} />);
-    expect(container.querySelector('[data-ask-reason]')).toHaveTextContent(/hook/i);
+    // One of the app's checks asks through the same word as a hook of the user's, so it names both.
+    expect(container.querySelector('[data-ask-reason]')).toHaveTextContent('A check or a hook asked for this, so it is asked in Bypass permissions too.');
     rerender(<CommandApprovalExtras preview={{ tool: 'edit_file', askReason: 'gitMetadata' }} networkAllowed={false} />);
     expect(container.querySelector('[data-ask-reason]')).toHaveTextContent(/\.git/);
     rerender(<CommandApprovalExtras preview={{ tool: 'edit_file', askReason: 'hardlinked' }} networkAllowed={false} />);

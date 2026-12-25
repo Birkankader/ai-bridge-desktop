@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { Select, type SelectOption } from '@/components/Select';
 import { SettingRow, SettingSaveStatus } from '../common';
-import { useNativeProvider } from './useNativeProvider';
+import { perProfile, useShownProfile } from './useShownProfile';
 import { useProviderSave } from './useProviderSave';
 import { CUSTOM_PROVIDER, PROVIDER_PRESETS, providerOf } from './providerPresets';
 
@@ -11,9 +11,9 @@ import { CUSTOM_PROVIDER, PROVIDER_PRESETS, providerOf } from './providerPresets
  * protocol below fill in. The value is read back from that pair, so typing another URL
  * turns this to Custom. Custom itself changes nothing: it only means "I will type them".
  */
-export function NativeProviderPresetRow() {
+export const NativeProviderPresetRow = perProfile(function NativeProviderPresetRow() {
   const { t } = useTranslation('settings');
-  const { data } = useNativeProvider();
+  const { data } = useShownProfile();
   const save = useProviderSave();
   const known = providerOf(data?.protocol, data?.endpoint);
   // Custom is a choice of its own, shown until the pair says otherwise, even for a
@@ -46,4 +46,4 @@ export function NativeProviderPresetRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.preset')} onRetry={save.retry} />
     </div>
   </SettingRow>;
-}
+});

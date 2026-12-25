@@ -1,23 +1,24 @@
-# Child agents in parallel
+# Subagents in parallel
 
-When the built-in agent hands work to child agents (`delegate_task`), several of them now work at
-the same time, each in its own copy of the project. While they work they leave short notes on the
-[task board](../130-task_board/en.md), and each one ends with a report in four parts. When they
-are done, the lead agent can bring their results together in one more copy of the project and bring
-that into the project on one approval card.
+When the built-in agent hands work to subagents (`delegate_task`; this page also calls one a child),
+several of them now work at the same time, each in its own copy of the project. While they work they
+leave short notes in the [**Subtasks** panel](../130-task_board/en.md), and each one ends with a
+report in four parts. When they are done, the lead agent can bring their results together in one
+more copy of the project and bring that into the project on one approval card.
 
 ## How many work at once
 
-Settings › Agents & models › **Child agents at once**: 1 to 8, 3 at first. It counts the children
-of one run of one chat. The others wait in the queue in the order they were accepted and start as
-places free up; the board shows them as **Queued**.
+**Subagents at once** (Settings › Agents & models, on the **AI Bridge** tab under **Advanced**): 1 to
+8, 3 at first. It counts the children of one run of one chat. The others wait in the queue in the
+order they were accepted and start as places free up; the panel shows them as **Queued**.
 
 The setting is global (`nativeChildConcurrency` in `~/.ai-bridge/settings.js`) and never read from a
-project. At project scope the row shows it but cannot change it.
+project, so it is not among the settings of **This project**.
 
-Children no longer count against **Concurrent tasks** (Settings › Agents & models), which still
-limits the turns of all chats. A chat whose children run therefore does not keep another chat from
-starting, and a limit of one task no longer means one child at a time.
+Children no longer count against **Chats working at once** (Settings › Chat & notifications, and in
+**Running chats & resources**), which still limits the turns of all chats. A chat whose children run
+therefore does not keep another chat from starting, and a limit of one task no longer means one
+child at a time.
 
 ### Why 3
 
@@ -127,27 +128,28 @@ is `apply_task_result` and one card per task. For several, the lead agent first 
    since the merge began. The files are written through the checkpoint ledger, so the apply can be
    restored like any edit.
 
-The task board shows the chat's last merge under the tasks: **Ready to bring in**, **Conflicts to
-resolve** with each file and why, what was not merged, and the merge worktree's folder. After the card
-it shows **Brought in** beside the run that did it.
+The **Subtasks** panel shows the chat's last merge under the tasks, as **Merged results**: **Ready
+to bring in**, **Conflicts to resolve** with each file and why, what was not merged, and the merge
+worktree's folder. After the card it shows **Brought in** beside the run that did it.
 
 A chat keeps one merge at a time: a new merge replaces an open one, whose worktree stays on disk
-until you remove it in Settings › Advanced like any retained task folder. Nothing is merged or
-brought in by itself; the lead agent decides when, and you approve every write to the project.
+until you remove it in Settings › Computer & remote access › **Retained task files**, like any
+task's folder. Nothing is merged or brought in by itself; the lead agent decides when, and you
+approve every write to the project.
 
 ## Commands are not sandboxed
 
 The command sandbox has been off by default since 2026-11-03 (Settings › Permissions ›
-Command sandbox). A child's command starts in its own worktree: that is the child's only folder, and
+**Command sandbox (Windows)**). A child's command starts in its own worktree: that is the child's only folder, and
 a command's working folder must be inside it. With the sandbox off, though, nothing stops the command
 from writing outside it, into the project, into `.git`, anywhere you can write. Since this change it
 can also run while a sibling's command runs.
 
 Before, only the AppContainer on Windows stopped such a write, and a single lock kept two commands
 from running at once. A child's commands follow the approval mode of the chat that started it, as it
-is at that moment: in **Ask before edit** every command still needs its approval card, which shows
+is at that moment: in **Ask before edits** every command still needs its approval card, which shows
 its shell, folder and text; in **Bypass permissions**, the mode a new chat starts in, the child's
-commands and edits run without a card too, up to **Child agents at once** of them together. A child
+commands and edits run without a card too, up to **Subagents at once** of them together. A child
 never uses an approval or an allow rule you saved, and your refuse rules apply to it. Since
 2026-11-10 the `delegate_task` description and the child's own instructions say this in the same
 words; before, they told the model that every action needs approval. Turn the sandbox on to confine

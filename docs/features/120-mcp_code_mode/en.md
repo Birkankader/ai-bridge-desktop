@@ -1,6 +1,6 @@
 # MCP Code Mode
 
-Settings › MCP servers › Code Mode, off by default. A large MCP server's schemas otherwise sit in every request of a built-in chat. In Code Mode the model has three tools instead, whatever the servers offer:
+Settings › Tools & MCP servers › Code Mode, off by default. A large MCP server's schemas otherwise sit in every request of a built-in chat. In Code Mode the model has three tools instead, whatever the servers offer:
 
 - **`mcp_search`** finds tools by words, or lists them with an empty query, from the catalogue this turn discovered. No server is called and no approval is asked. A tool's description and schema come back marked as untrusted server content.
 - **`mcp_run`** calls one tool by its exact name, `server name/tool name`.

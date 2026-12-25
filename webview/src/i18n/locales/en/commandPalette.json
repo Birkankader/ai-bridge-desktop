@@ -4,8 +4,8 @@
     "quickRequests": "Quick requests",
     "model": "Model",
     "customize": "Customize",
-    "customCommands": "Your commands",
-    "slashCommands": "Slash Commands",
+    "customCommands": "Commands & skills",
+    "slashCommands": "The agent's commands",
     "settings": "Settings",
     "support": "Support"
   },
@@ -19,34 +19,34 @@
       "empty": "The file has no instructions",
       "frontmatter": "The frontmatter is not closed",
       "not_a_folder": "The skill must be a folder",
-      "budget": "Not listed in the prompt: the skills budget is full"
+      "budget": "The agent is not told about it: the list of skills is full"
     }
   },
   "context": {
     "attachFile": "Attach file...",
     "mentionFile": "Mention file from this project...",
-    "clearConversation": "Clear conversation",
+    "clearConversation": "Stop and start a new chat (/clear)",
     "resumeConversation": "Resume conversation",
     "toggleSidebar": "Toggle sidebar",
-    "showBackgroundTasks": "Workflow: Show background tasks",
     "scheduleSend": "Schedule a message..."
   },
   "clearConfirm": {
     "title": "Stop and start a new chat?",
     "lead": "This chat is still working.",
     "reply": "The reply in progress is stopped.",
-    "children_one": "{{count}} child task is cancelled.",
-    "children_other": "{{count}} child tasks are cancelled.",
+    "children_one": "{{count}} subtask is cancelled.",
+    "children_other": "{{count}} subtasks are cancelled.",
     "queued_one": "{{count}} queued message is not sent.",
     "queued_other": "{{count}} queued messages are not sent.",
     "goal": "Its goal is paused.",
     "kept": "The chat stays in the sidebar.",
-    "confirm": "Stop and start new"
+    "confirm": "Stop and start a new chat"
   },
   "scheduleSend": {
     "title": "Schedule a message",
     "editTitle": "Edit scheduled message",
     "close": "Close",
+    "openList": "$t(shell:rail.scheduled) ({{waiting}})",
     "messageLabel": "Message",
     "messagePlaceholder": "Message to send later",
     "whenLabel": "When",
@@ -54,7 +54,7 @@
     "submit": "Schedule",
     "updateSubmit": "Save",
     "scheduledToast": "Message scheduled",
-    "updatedToast": "Reservation updated",
+    "updatedToast": "Scheduled message updated",
     "presets": {
       "in5min": "In 5 min",
       "in30min": "In 30 min",
@@ -94,18 +94,18 @@
     "toggleAutoResume": "Toggle auto-resume on limit"
   },
   "customize": {
-    "mcpServers": "MCP Servers",
-    "openInTerminal": "Open Claude in Terminal"
+    "mcpServers": "MCP servers",
+    "openInTerminal": "Open Claude in the terminal"
   },
   "settings": {
-    "generalConfig": "General config..."
+    "generalConfig": "Open settings"
   },
   "support": {
     "copyFrontLog": "Copy UI log",
     "copyFrontLogDone_one": "UI log copied ({{count}} line)",
     "copyFrontLogDone_other": "UI log copied ({{count}} lines)",
     "copyFrontLogFailed": "No UI log to copy",
-    "viewHelpDocs": "View help docs",
+    "viewHelpDocs": "Guide",
     "restartPlugin": "Restart backend",
     "restartConfirm": {
       "title": "Restart backend?",
@@ -114,7 +114,7 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Clear conversation"
+    "clearDescription": "Stop and start a new chat"
   },
   "panel": {
     "refreshVersion": "Refresh version",

@@ -1,9 +1,7 @@
 {
   "loading": "Projeler yükleniyor…",
   "searchPlaceholder": "Projelerde ara",
-  "empty": "Kullanılabilir proje yok",
   "noMatches": "Eşleşen proje yok",
-  "addProject": "Proje Ekle",
   "addFavorite": "Üste sabitle",
   "removeFavorite": "Sabitlemeyi kaldır",
   "descriptionIconLabel": "Açıklamayı göster",
@@ -49,7 +47,6 @@
   "sessionCount_other": "{{count}} sohbet",
   "firstRun": {
     "lead": "Projenizi okuyan, düzenleyen ve çalıştıran bir masaüstü kodlama ajanı.",
-    "openFolder": "Proje klasörü aç",
     "connect": {
       "title": "Yerleşik ajanı bağla",
       "body": "AI Bridge kendi ajanını çalıştırır. Anahtarınızı girin ve bir model seçin; bir dakika sürer.",

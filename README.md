@@ -25,13 +25,13 @@ AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interf
 ## Features
 
 - **Settings → Appearance** previews each theme. Choose **Custom** to set the background and accent colors.
-- A session rail with the current project's chats, a project switcher and several windows.
-- Workspaces: a main project plus linked projects in one chat, with review grouped by project.
+- A session rail with the chats of every environment, pinned chats on top, and several windows.
+- Environments: one project folder, or a main one plus linked ones in one chat, with review grouped by project.
 - A review sheet for proposed edits: step through the files, approve or decline hunks, add line comments.
 - Permission prompts inline in the conversation.
-- A built-in runtime with its own tools, checkpoints, fork, compaction, MCP and delegated tasks; Claude Code, OpenCode, DeepSeek and Codex remain optional adapters.
+- A built-in runtime with its own tools, checkpoints, fork, compaction, MCP and subagents; Claude Code, OpenCode, DeepSeek and Codex remain optional adapters.
 - Scheduled messages, and automatic continue after a usage limit resets (on by default for Claude Code chats).
-- A task queue with a concurrency limit and a local CPU and memory panel; a low resource mode.
+- A limit on how many chats work at once, a list of the running and waiting ones with the CPU and memory the app uses, and a low resource mode.
 - Search across conversations, bookmarks and decision notes.
 - Nine interface languages (English, Türkçe, Deutsch, Español, Français, Português, Русский, فارسی, العربية).
 
@@ -44,15 +44,15 @@ The built-in agent talks directly to an OpenAI Chat Completions-compatible gatew
 
 The installer is not signed with a code-signing certificate yet, so Windows SmartScreen may show a warning. Updates are different: every update archive is signed, and the app verifies the signature against the public key it was built with before it installs anything.
 
-**Updates.** About a quarter of a minute after it starts, the app asks the feed above for the latest version number (a plain web request, no account or identifier). When there is a newer version a banner offers "Install and restart"; nothing is downloaded or installed until you click it. Turn the check off in Settings → About → Updates.
+**Updates.** About a quarter of a minute after it starts, the app asks the feed above for the latest version number (a plain web request, no account or identifier). When there is a newer version a banner offers **Install and restart**, and the app also installs it by itself once it has been idle for 15 minutes. With **Install updates automatically** off in Settings → Updates & about, nothing is downloaded or installed until you click. **Check for updates on start** on the same page, under **Advanced**, turns that check off.
 
 macOS and Linux: there is no installer yet. The code builds and its tests run on both (see CI), so you can [build from source](#build-from-source).
 
 ## First run
 
-1. Open **Settings → Agents & connections → AI Bridge connection**, enter your gateway's exact endpoint, model and API key, and use **Test connection**. The provider profile is global and its key is stored privately in `~/.ai-bridge/native-provider.json`.
-2. Choose **Chat without a folder** or open a project folder, then send a message. Folderless chats share a working folder named `AI Bridge Chats` in your home directory. New chats use the agent selected in **Settings → Agents & connections → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
-3. Claude Code, OpenCode, DeepSeek and Codex are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. To use Codex, install `codex-acp` (Settings › Agents & models › Install, or `npm install -g @agentclientprotocol/codex-acp`), sign in with `codex login`, then choose **Codex**. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
+1. Open **Settings → Agents & models → AI Bridge connection**, enter your gateway's exact endpoint, model and API key, and use **Test connection**. The provider profile is global. Its key is kept in Windows Credential Manager; on other systems it is stored privately in `~/.ai-bridge/native-provider.json`.
+2. Choose **Chat without a folder** or open a project folder, then send a message. Folderless chats share a working folder named `AI Bridge Chats` in your home directory. New chats use the agent selected in **Settings → Agents & models → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
+3. Claude Code, OpenCode, DeepSeek and Codex are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. To use Codex, install `codex-acp` (Settings → Agents & models → **Set up another agent**, or `npm install -g @agentclientprotocol/codex-acp`), sign in with `codex login`, then choose **Codex**. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
 - Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`).
 - Diagnostic logs are in `~/.ai-bridge/logs/`; see [logging.md](logging.md).
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeMcpServer } from '@/shared';
 import { Button } from '@/components/Button';
@@ -23,11 +23,21 @@ interface Props {
 export function NativeMcpServerCard({ server, busy, discoveryId, authenticating = false, onEnable, onDiscover, onCancel, onAuthenticate, onCancelAuth, onEdit, onDelete }: Props) {
   const { t } = useTranslation('settings');
   const [confirmEnable, setConfirmEnable] = useState(false);
+  // The question takes the pressed button with it: the focus goes back to the one that opened it,
+  // which turns the server off again once it is on.
+  const power = useRef<HTMLButtonElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (confirmEnable) asked.current = true;
+    if (confirmEnable || busy || !asked.current) return;
+    asked.current = false;
+    if (document.activeElement === document.body) power.current?.focus();
+  }, [busy, confirmEnable]);
   const operation = discoveryId ?? (server.status === 'discovering' ? server.discoveryId : undefined);
   const discovering = !!discoveryId || server.status === 'discovering';
   const status = discovering ? 'discovering' : server.status;
   const stdio = server.config.type === 'stdio' ? server.config : null;
-  return <section className="space-y-3 rounded-lg border border-border-default bg-surface-raised p-4">
+  return <section role="group" aria-label={server.name} className="space-y-3 rounded-lg border border-border-default bg-surface-raised p-4">
     <div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="m-0 text-title font-medium text-text-primary">{server.name}</h3>
         <StatusChip tone={STATUS_TONE[status]}>{t(`nativeMcp.status.${status}`)}</StatusChip></div>
@@ -46,8 +56,8 @@ export function NativeMcpServerCard({ server, busy, discoveryId, authenticating 
       <Button variant="line" size="sm" onClick={onCancelAuth}>{t('nativeMcp.cancelSignIn')}</Button>
     </div>}
     <div className="flex flex-wrap gap-2">
-      {server.enabled ? <Button variant="line" size="sm" disabled={busy} onClick={() => onEnable(false)}>{t('nativeMcp.disable')}</Button>
-        : <Button variant="line" size="sm" disabled={busy || discovering} onClick={() => setConfirmEnable(true)}>{t('nativeMcp.enable')}</Button>}
+      {server.enabled ? <Button ref={power} variant="line" size="sm" disabled={busy} onClick={() => onEnable(false)}>{t('nativeMcp.disable')}</Button>
+        : <Button ref={power} variant="line" size="sm" aria-expanded={confirmEnable} disabled={busy || discovering} onClick={() => setConfirmEnable(true)}>{t('nativeMcp.enable')}</Button>}
       {server.enabled && server.status === 'needs-auth' && !authenticating && <Button variant="line" size="sm" disabled={busy} onClick={onAuthenticate}>{t('nativeMcp.signIn')}</Button>}
       <Button variant="line" size="sm" disabled={busy || !server.enabled || discovering} onClick={onDiscover}>{t('nativeMcp.discover')}</Button>
       {operation && <Button variant="line" size="sm" onClick={() => onCancel(operation)}>{t('nativeMcp.cancelDiscovery')}</Button>}

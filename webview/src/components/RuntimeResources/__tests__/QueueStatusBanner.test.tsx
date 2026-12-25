@@ -159,7 +159,7 @@ it('shows a retry when the queued tasks could not be loaded, even with no tasks'
   mocks.state.runtimeTask = null;
   mocks.state.runtimeTaskError = 'No bridge available';
   render(<QueueStatusBanner />);
-  expect(screen.getByRole('alert')).toHaveTextContent('Queued tasks could not be loaded.');
+  expect(screen.getByRole('alert')).toHaveTextContent('The queued messages could not be loaded.');
   // The raw transport message is not user text.
   expect(screen.queryByText('No bridge available')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -168,7 +168,7 @@ it('shows a retry when the queued tasks could not be loaded, even with no tasks'
 it('shows the load error above the queue when tasks are listed too', () => {
   mocks.state.runtimeTaskError = 'x';
   render(<QueueStatusBanner />);
-  expect(screen.getByRole('alert')).toHaveTextContent('Queued tasks could not be loaded.');
+  expect(screen.getByRole('alert')).toHaveTextContent('The queued messages could not be loaded.');
   expect(screen.getByText('My latest instruction')).toBeVisible();
 });
 
@@ -221,7 +221,7 @@ it('keeps what was typed when the message started before the edit was saved', as
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Message text' }), { target: { value: 'Too late' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('The message started before your edit was saved. Your text is in the composer.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('The message started before your edit was saved. Your text is in the message box.');
   expect(mocks.state.restoreToComposer).toHaveBeenCalledExactlyOnceWith('Too late');
 });
 it('copies the text instead when the composer already has a draft', async () => {

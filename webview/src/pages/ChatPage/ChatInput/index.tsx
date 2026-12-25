@@ -18,6 +18,7 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
+import { useOpenerPress } from './hooks/useOpenerPress';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { useAttachments } from './hooks/useAttachments';
@@ -55,7 +56,7 @@ import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
 import { deliveryFor, isAltEnterSend, type SendDelivery } from './sendDelivery';
 import { escapeIsOwnedElsewhere } from './escapeOwner';
-import { useEscapeLayer } from '@/components/escapeLayer';
+import { COMPOSER_ATTRIBUTE, isInOpenLayer, useEscapeLayer } from '@/components/escapeLayer';
 import { isComposerLocked } from './composerLock';
 import { arrowRecallsHistory } from './caretAtEdge';
 import { basename } from './basename';
@@ -97,7 +98,7 @@ export const ChatInput = memo(function ChatInput() {
   const agent = agentName(harness);
   const { controlResponse } = useCliConfig();
   const capabilities = useEngineCapabilities(controlResponse?.response.response.capabilities);
-  const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
+  const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer, toWaitingCard, takeKeyboard } = useChatInputFocus();
   const labels = useComposerLabels();
   const composerId = useId();
   const { currentSessionId, isNewlyCreatedSession, sessionState, workingDirectory, inputMode: mode, cycleInputMode: cycleMode, setInputMode, availableModes, autoFallbackNotice, dismissAutoFallback } = useSessionContext();
@@ -135,7 +136,6 @@ export const ChatInput = memo(function ChatInput() {
   const imagesEnabled = harness === 'native' ? nativeImagesEnabled : capabilities.attachments;
   const attachmentsEnabled = harness === 'native' ? true : capabilities.attachments;
   const [isFocused, setIsFocused] = useState(false);
-  const paletteWasOpenRef = useRef(false);
   // Known path tokens (e.g. `src/file.ts`) inserted by an @-mention, highlighted as chips in the
   // composer. Reset on submit and session switch (where `value` returns to '').
   const [pathTokens, setPathTokens] = useState<string[]>([]);
@@ -216,6 +216,7 @@ export const ChatInput = memo(function ChatInput() {
   const [showModePanel, setShowModePanel] = useState(false);
   const modePanelRef = useRef<HTMLDivElement>(null);
   const [showSchedulePopover, setShowSchedulePopover] = useState(false);
+  const attachPress = useOpenerPress(showAttachMenu, () => setShowAttachMenu(prev => !prev));
 
   // Each of these takes Escape for itself while open; the question waiting in the
   // stream stands aside for them (see escapeLayer). The model picker and the
@@ -225,6 +226,16 @@ export const ChatInput = memo(function ChatInput() {
   useEffect(() => {
     if (showAttachMenu || showModelSwitch || showModePanel || showSchedulePopover) setCollapsed(false);
   }, [showAttachMenu, showModelSwitch, showModePanel, showSchedulePopover, setCollapsed]);
+
+  // A list over the composer that closes hands the keyboard on. Not on a touch screen, where that
+  // would bring up the on-screen keyboard over the chat.
+  const returnKeyboard = useCallback(() => {
+    if (window.matchMedia?.('(hover: none)')?.matches) return;
+    // A terminal takes the keyboard at the very press that closes the list, and keeps it.
+    const at = document.activeElement;
+    if (at && at !== document.body && !isInOpenLayer(at) && !at.closest(`[${COMPOSER_ATTRIBUTE}]`)) return;
+    takeKeyboard();
+  }, [takeKeyboard]);
 
   // Mode select panel: closes on outside click / Esc.
   useEffect(() => {
@@ -239,6 +250,7 @@ export const ChatInput = memo(function ChatInput() {
         e.preventDefault();
         e.stopPropagation();
         setShowModePanel(false);
+        returnKeyboard();
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -247,7 +259,7 @@ export const ChatInput = memo(function ChatInput() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onEsc);
     };
-  }, [showModePanel]);
+  }, [showModePanel, returnKeyboard]);
 
   // Files dropped on the window from the operating system: the host receives them (the window has
   // dragDropEnabled) and pushes their paths as NATIVE_DROP_ENTRIES to the window that got the drop.
@@ -393,6 +405,7 @@ export const ChatInput = memo(function ChatInput() {
   // render, and palette is recreated each one.
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
+  const palettePress = useOpenerPress(palette.showSlashCommands, palette.handleSlashButtonClick);
 
   // In a workspace, `@` searches every project of the chat; and where the backend knows
   // workspaces, it also offers files of known projects the chat does not have, which
@@ -605,10 +618,12 @@ export const ChatInput = memo(function ChatInput() {
     return () => window.removeEventListener(OPEN_COMPOSER_PANEL_EVENT, open);
   }, [openMentionPicker, setCollapsed, textareaRef]);
 
-  // Focus on session change or when input becomes enabled
+  // Focus on session change or when input becomes enabled, but not out of something open above the
+  // chat: a dialog, or the list of its scheduled messages, which can open together with it.
   useEffect(() => {
     if (!disabled) {
       const timer = setTimeout(() => {
+        if (isInOpenLayer(document.activeElement)) return;
         textareaRef.current?.focus();
       }, 100);
       return () => clearTimeout(timer);
@@ -625,7 +640,7 @@ export const ChatInput = memo(function ChatInput() {
   useEffect(() => {
     const handleFocus = () => {
       if (document.activeElement === document.body) {
-        textareaRef.current?.focus();
+        takeKeyboard();
       }
     };
 
@@ -642,7 +657,7 @@ export const ChatInput = memo(function ChatInput() {
       window.removeEventListener('focus', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [textareaRef]);
+  }, [takeKeyboard]);
 
   // Reset ChatInput local state when the session changes
   const prevChatInputSessionRef = useRef(currentSessionId);
@@ -716,11 +731,13 @@ export const ChatInput = memo(function ChatInput() {
   // four-tap run is interrupt + three.
   useEffect(() => {
     const handleEscKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // One still held from a list it closed does not go on to stop the reply.
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
       // The open surface owns Escape, regardless of listener registration order.
       if (showAttachMenu) {
         e.preventDefault();
         setShowAttachMenu(false);
+        returnKeyboard();
         return;
       }
       // Also a question waiting in the stream: see escapeOwner.
@@ -745,7 +762,7 @@ export const ChatInput = memo(function ChatInput() {
 
     window.addEventListener('keydown', handleEscKey);
     return () => window.removeEventListener('keydown', handleEscKey);
-  }, [isInterruptible, onStop, textareaRef, showAttachMenu, showSchedulePopover, showModePanel, showModelSwitch, confirmStopBackgroundTasks]);
+  }, [isInterruptible, onStop, textareaRef, showAttachMenu, showSchedulePopover, showModePanel, showModelSwitch, confirmStopBackgroundTasks, returnKeyboard]);
 
   // The prompt history is no longer built from the loaded transcript. It cannot
   // be: pagination hands the webview the newest 50 *entries*, and entries are
@@ -911,7 +928,8 @@ export const ChatInput = memo(function ChatInput() {
       );
       if (willSubmit) {
         e.preventDefault();
-        if (!disabled && !isEffortSaving && (value.trim() || attachments.length > 0)) {
+        // One still held from the list it chose a row in sends nothing.
+        if (!e.repeat && !disabled && !isEffortSaving && (value.trim() || attachments.length > 0)) {
           void submitDraft(deliveryFor({ altKey: e.altKey, active: isActive }, appSettings.enterWhileRunning));
         }
         return;
@@ -1089,12 +1107,17 @@ export const ChatInput = memo(function ChatInput() {
         {showModelSwitch && (
           harness === 'native'
             ? <div className="absolute bottom-full start-0 w-full z-30 mb-2">
-                <NativeModelPicker onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }} />
+                <NativeModelPicker onClose={() => {
+                  setShowModelSwitch(false);
+                  setModelSwitchQuery(null);
+                  // At once, not after the unmount: a press outside the list closes it too, and what was pressed keeps the keyboard then.
+                  returnKeyboard();
+                }} />
               </div>
             : <ModelSwitchOverlay
                 placement="composer"
                 autoSelectQuery={modelSwitchQuery}
-                onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }}
+                onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); returnKeyboard(); }}
               />
         )}
 
@@ -1108,7 +1131,7 @@ export const ChatInput = memo(function ChatInput() {
                 setShowSchedulePopover(false);
                 // Defer past unmount so focus lands on the composer, not a
                 // node being torn down (matches the mode-panel restore pattern).
-                setTimeout(() => textareaRef.current?.focus(), 0);
+                setTimeout(takeKeyboard, 0);
               }}
             />
           </div>
@@ -1199,13 +1222,13 @@ export const ChatInput = memo(function ChatInput() {
                 imagesEnabled={imagesEnabled}
                 foldersEnabled={harness !== 'native'}
                 isOpen={showAttachMenu}
-                onClose={() => setShowAttachMenu(false)}
+                onClose={() => { setShowAttachMenu(false); returnKeyboard(); }}
               />
               <button
                 type="button"
                 className="workbench-composer-control"
                 disabled={!attachmentsEnabled}
-                onClick={() => setShowAttachMenu(prev => !prev)}
+                {...attachPress}
                 title={!attachmentsEnabled ? t('native.attachmentsUnavailable') : t('chatInput.actionButtons.attachFile')}
                 aria-label={t('chatInput.actionButtons.attachFile')}
                 aria-haspopup="menu"
@@ -1216,13 +1239,13 @@ export const ChatInput = memo(function ChatInput() {
                 </svg>
               </button>
             </div>
-            <ModelTag />
-            {harness === 'native' && <TeamPicker team={teamAttachment} onPick={addTeamAttachment} onClear={removeTeamAttachment} />}
-            {harness === 'native' && <PromptMenu />}
+            <ModelTag open={showModelSwitch} />
+            {harness === 'native' && <TeamPicker team={teamAttachment} onPick={addTeamAttachment} onClear={removeTeamAttachment} onClosed={toWaitingCard} />}
+            {harness === 'native' && <PromptMenu turnActive={isActive} />}
           </div>
 
           <div data-composer-group="behavior" className="flex min-w-0 flex-wrap items-center gap-0.5 xs:gap-1">
-            {harness !== 'native' && <EffortChip />}
+            {harness !== 'native' && <EffortChip onDone={returnKeyboard} />}
             {/* Anchor to the composer so narrow desktop panels also constrain the menu. */}
             <div className="flex items-center min-w-0" ref={modePanelRef}>
               {showModePanel && (
@@ -1230,11 +1253,11 @@ export const ChatInput = memo(function ChatInput() {
                   <ModeSelectPanel
                     modes={availableModes}
                     currentMode={mode}
-                    onSelect={(m) => { setInputMode(m); setShowModePanel(false); }}
+                    onSelect={(m) => { setInputMode(m); setShowModePanel(false); returnKeyboard(); }}
                   />
                 </div>
               )}
-              <InputModeTag mode={mode} onClick={() => setShowModePanel((v) => !v)} />
+              <InputModeTag mode={mode} open={showModePanel} onClick={() => setShowModePanel((v) => !v)} />
             </div>
           </div>
 
@@ -1242,19 +1265,10 @@ export const ChatInput = memo(function ChatInput() {
               shrink-0 protects them (issue #217). */}
           <div className="ms-auto flex items-center gap-0.5 xs:gap-1 shrink-0">
             {/* The one way into commands and settings; typing "/" opens the same
-                panel. The panel closes itself on any press outside it, this
-                button included, so a press that found it open only closes it. */}
+                panel. */}
             <Tooltip content={labels.commandsHint} placement="top">
               <button type="button" className="workbench-composer-control" aria-label={labels.commands}
-                aria-haspopup="menu" aria-expanded={palette.showSlashCommands}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  paletteWasOpenRef.current = palette.showSlashCommands;
-                }}
-                onClick={() => {
-                  if (!paletteWasOpenRef.current) palette.handleSlashButtonClick();
-                  paletteWasOpenRef.current = false;
-                }}>
+                aria-haspopup="menu" aria-expanded={palette.showSlashCommands} {...palettePress}>
                 {/* The key that opens the panel, rather than a settings glyph. */}
                 <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center font-mono text-heading font-semibold leading-none">/</span>
               </button>

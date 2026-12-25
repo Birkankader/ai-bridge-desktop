@@ -17,6 +17,7 @@ import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
 import { NATIVE_SETUP_CLOSED_EVENT, openNativeSetup } from '@/utils/openNativeSetup';
 import { Button } from '@/components/Button';
+import { foldText } from '@/utils/textSearch';
 
 /**
  * [projects] ordered by the chosen timestamp, newest first.
@@ -67,7 +68,7 @@ export function filterProjects(
   homeDir: string | null,
   projectMeta: ProjectMeta[] = [],
 ): Project[] {
-  const needle = query.trim().toLowerCase();
+  const needle = foldText(query.trim());
   if (!needle) return projects;
 
   return projects.filter((project) => {
@@ -77,7 +78,7 @@ export function filterProjects(
       project.path,
       abbreviateHomeDir(project.path, homeDir),
     ];
-    return haystacks.some((value) => value.toLowerCase().includes(needle));
+    return haystacks.some((value) => foldText(value).includes(needle));
   });
 }
 
@@ -96,10 +97,8 @@ export function ProjectSelectorPage() {
   const { send } = useBridgeContext();
   const { setWorkingDirectory } = useWorkingDir();
   const { t } = useTranslation('projectSelector');
-  const { t: tw } = useTranslation('workspaces');
-  // Only a backend that knows workspaces gets the entry point; without one this page is as it was.
   const workspaces = useWorkspacesOrNull();
-  const canCreateWorkspace = workspaces?.status === 'ready' && projects.length > 0;
+  const hasEnvironments = workspaces?.status === 'ready' && workspaces.visible.length > 0;
   const searchRef = useRef<HTMLInputElement>(null);
   // The built-in agent needs a connection before it can do anything: the first
   // screen offers that as the second step, not as a tutorial. Read straight from
@@ -308,7 +307,7 @@ export function ProjectSelectorPage() {
     );
   }
 
-  if (projects.length === 0) {
+  if (projects.length === 0 && !hasEnvironments) {
     return (
       <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-surface-base">
         <div className="w-full max-w-md px-6 py-10 text-center">
@@ -318,7 +317,7 @@ export function ProjectSelectorPage() {
           <Button variant="primary" size="lg" className="mt-6 w-full"
             onClick={() => void handleOpenFolderDialog()}
           >
-            {t('firstRun.openFolder')}
+            {t('shell:rail.openFolder')}
           </Button>
           <div className="mt-2">{chatButton}</div>
           {needsAgentSetup && (
@@ -362,20 +361,15 @@ export function ProjectSelectorPage() {
               className="w-full rounded bg-transparent py-2 ps-9 pe-3 text-sm text-text-primary outline-none placeholder:text-text-tertiary"
             />
           </div>
-          {chatButton}
-          <ProjectSortToggle order={sortOrder} onChange={handleSortOrderChange} />
-          <Button variant="line" size="lg" className="flex-shrink-0"
-            onClick={() => void handleOpenFolderDialog()}
-          >
-            {t('addProject')}
-          </Button>
-          {canCreateWorkspace && (
+          <div className="ms-auto flex flex-wrap items-center gap-3">
+            {chatButton}
+            <ProjectSortToggle order={sortOrder} onChange={handleSortOrderChange} />
             <Button variant="primary" size="lg" className="flex-shrink-0"
-              onClick={() => workspaces?.openCreateDialog()}
+              onClick={() => void handleOpenFolderDialog()}
             >
-              {tw('newWorkspace')}
+              {t('shell:rail.openFolder')}
             </Button>
-          )}
+          </div>
         </div>
 
         <div className="mt-3 border-t border-border-default" />
@@ -391,7 +385,7 @@ export function ProjectSelectorPage() {
         <div className="project-picker-list min-h-0 flex-1 overflow-y-auto py-3 pe-3">
           <WorkspacesSection query={query} />
           {visible.length === 0 ? (
-            <p className="py-10 text-center text-sm text-text-tertiary">{t('noMatches')}</p>
+            query.trim() && <p className="py-10 text-center text-sm text-text-tertiary">{t('noMatches')}</p>
           ) : (
             visible.map((project, index) => {
               const meta = metaFor(projectMeta, project.path);

@@ -6,6 +6,7 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 import { SettingRow } from '../common';
 import { useSavedSetting } from '../common/useSavedSetting';
 import { SettingSaveStatus } from '../common/SettingSaveStatus';
+import { useInheritLabel } from '../common/useInheritLabel';
 
 export function DensityRow() {
   const { scope } = useSettings();
@@ -14,7 +15,8 @@ export function DensityRow() {
 
 function DensityControl() {
   const { t } = useTranslation('settings');
-  const { scopeSettings, scope, updateSettingWithScope, resetToGlobal } = useSettings();
+  const inheritLabel = useInheritLabel();
+  const { settings, scopeSettings, scope, updateSettingWithScope, resetToGlobal } = useSettings();
   const isOverridden = useIsOverriddenByProject();
   const value = scopeSettings[SettingKey.UI_DENSITY] ?? (scope === 'project' ? 'inherit' : 'compact');
   const saved = useSavedSetting(value, async next => {
@@ -25,7 +27,7 @@ function DensityControl() {
     isOverridden={isOverridden(SettingKey.UI_DENSITY)}>
     <Select value={saved.value} ariaLabel={t('density.label')} disabled={saved.state === 'saving'}
       options={[
-        ...(scope === 'project' ? [{ value: 'inherit', label: t('appearance.theme.colorTheme.notSet') }] : []),
+        ...(scope === 'project' ? [{ value: 'inherit', label: inheritLabel(value === 'inherit', t(`density.${settings[SettingKey.UI_DENSITY] ?? 'compact'}`)) }] : []),
         { value: 'compact', label: t('density.compact') }, { value: 'comfortable', label: t('density.comfortable') },
       ]} onChange={saved.change} />
     <SettingSaveStatus state={saved.state} label={t('density.label')} onRetry={saved.flush} />

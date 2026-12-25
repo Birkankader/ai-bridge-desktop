@@ -35,8 +35,9 @@ which is why it stood out during long runs.
 
 ### Second, auto-scroll switched off with nothing to show for it
 
-Settings has an **auto-scroll resume distance**. Stay within that distance of the bottom
-and the view keeps following; move past it and the view stops so you can read in peace.
+Settings has an **Auto-scroll resume distance** (Chat & notifications, under **Advanced**).
+Stay within that distance of the bottom and the view keeps following; move past it and the
+view stops so you can read in peace.
 
 That setting only governed **resuming**, though. The decision to **stop** was held by a
 separate 2-pixel rule that had nothing to do with the setting.

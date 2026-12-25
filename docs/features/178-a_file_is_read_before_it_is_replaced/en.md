@@ -1,6 +1,6 @@
 # A file is read before it is replaced
 
-The built-in agent can write a whole file at once with `write_file`. A model that does this to a file it never opened writes what it supposes is there: an old version, a guess, or a shortened copy with "the rest stays the same" where your code was. In Ask mode the approval card is then the only thing between your file and that guess; in full-access mode nothing is.
+The built-in agent can write a whole file at once with `write_file`. A model that does this to a file it never opened writes what it supposes is there: an old version, a guess, or a shortened copy with "the rest stays the same" where your code was. In Ask mode the approval card is then the only thing between your file and that guess; in Bypass permissions nothing is.
 
 Now the agent has to read a file before it can replace it, as in Claude Code.
 

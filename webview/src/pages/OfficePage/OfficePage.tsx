@@ -134,7 +134,7 @@ function StatusLine({ view }: { view: OfficeView }) {
       <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${tone}`} aria-hidden="true" />
       <span className="min-w-0" title={view.status.error ?? undefined}>
         {t(`status.${phase}`)}
-        {view.notice && <span className="mt-1 block text-status-error">{view.notice}</span>}
+        {view.notice && <span className="mt-1 block text-state-error-fg">{view.notice}</span>}
       </span>
     </p>
   );
@@ -160,7 +160,7 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
               <PowerIcon className="h-4 w-4" aria-hidden="true" />{t('off.turnOn')}
             </Button>
           ) : (
-            <Button variant="line" size="lg" onClick={() => void openSettingsAt(Route.SETTINGS_SYSTEM, { settingId: 'office-server' })}>
+            <Button variant="line" size="lg" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS, { settingId: 'office-server' })}>
               <Cog6ToothIcon className="h-4 w-4" aria-hidden="true" />{t('noServer.open')}
             </Button>
           )}
@@ -706,7 +706,7 @@ export function OfficePage() {
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <PageHeader title={t('title')} />
+      <PageHeader back title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
           <OfficeRoom
@@ -931,7 +931,14 @@ export function OfficePage() {
             <>
               {view && (
                 <div className="space-y-2">
-                  <StatusLine view={view} />
+                  <div>
+                    <StatusLine view={view} />
+                    {/* Whoever wants to hide their status or leave the office looks for it here. */}
+                    <button type="button" className="ms-2 mt-0.5 block rounded px-1.5 py-1 text-xs text-text-link hover:bg-surface-hover"
+                      onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS, { settingId: 'office' })}>
+                      {t('settings.open')}
+                    </button>
+                  </div>
                   <p className="m-0 text-xs text-text-secondary">
                     {t('counts', counts)}
                   </p>

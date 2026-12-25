@@ -8,6 +8,7 @@
 //! the lengths and offsets here are UTF-16 as well, and are converted to byte offsets only to cut
 //! a Rust string.
 
+use super::fold::{fold, unfolded};
 use super::index::ScanState;
 use crate::sessions::js::{is_js_whitespace, js_len, js_trim};
 use regex::Regex;
@@ -201,7 +202,7 @@ fn title_from(text: &str) -> String {
 }
 
 /// `indexEntry`: the row for one transcript line, or `None` when the line is not a user or
-/// assistant message with text. Updates the scan's running `cwd`, title and tool-use map.
+/// assistant message with text. Updates the scan's `cwd`, title and tool-use map.
 pub(super) fn index_entry(
     raw: &str,
     end: u64,
@@ -215,8 +216,12 @@ pub(super) fn index_entry(
         Value::Null => return Err(IndexError::Unusable),
         _ => return Ok(None),
     };
+    // The first one names the chat's folder, as the project list reads it. A later one is where a
+    // command of the agent went, and the chat cannot be opened from there.
     if let Some(cwd) = record.get("cwd").and_then(Value::as_str) {
-        state.cwd = cwd.to_owned();
+        if state.cwd.is_empty() {
+            state.cwd = cwd.to_owned();
+        }
     }
     if let Some(title) = record.get("customTitle").and_then(Value::as_str) {
         state.title = title.to_owned();
@@ -363,17 +368,13 @@ fn byte_at(text: &str, units: usize) -> usize {
     text.len()
 }
 
-/// `resultFor`: the hit for `query` (already lower-cased) in `row`, if its text holds it.
-///
-/// The offset is found in the lower-cased text and applied to the original, as the Node code did;
-/// the two have the same length for any text whose lower-casing does not change its length.
+/// `resultFor`: the hit for `query` (already folded, [`fold`]) in `row`, if its text holds it.
 pub(super) fn result_for(row: &IndexedEntry, query: &str) -> Option<SearchResult> {
-    let lower = row.text.to_lowercase();
-    let at_byte = lower.find(query)?;
+    let at_byte = fold(&row.text).find(query)?;
     if row.working_dir.is_empty() {
         return None;
     }
-    let at = js_len(&lower[..at_byte]);
+    let at = js_len(&row.text[..unfolded(&row.text, at_byte)]);
     let text_len = js_len(&row.text);
     let start = at.saturating_sub(75);
     let finish = text_len.min(at + js_len(query) + 150);
@@ -506,6 +507,15 @@ mod tests {
         assert_eq!(row.timestamp.as_deref(), Some("2026-01-01T00:00:00Z"));
         assert_eq!(row.end, 10);
         assert!(row.navigation_ranges.is_empty());
+    }
+
+    #[test]
+    fn a_chat_stays_in_the_folder_it_began_in_when_the_agent_goes_into_another() {
+        let mut state = ScanState::for_test("");
+        let line = |cwd: &str| json!({ "type": "user", "uuid": "m1", "cwd": cwd, "message": { "content": "hello" } });
+        index(line("/work"), &mut state).unwrap();
+        let row = index(line("/work/webview"), &mut state).unwrap();
+        assert_eq!(row.working_dir, "/work");
     }
 
     #[test]
@@ -694,6 +704,13 @@ mod tests {
     #[test]
     fn matching_ignores_case_and_a_miss_is_none() {
         assert!(result_for(&row("A NEEDLE"), "needle").is_some());
+        // Many letters that fold to fewer bytes stand before the words: the line shown is still theirs.
+        let text = format!("{} İzin hatası{}", "İ".repeat(200), "b".repeat(200));
+        let hit = result_for(&row(&text), "izin hatasi").unwrap();
+        assert_eq!(
+            hit.snippet,
+            format!("…{} İzin hatası{}…", "İ".repeat(74), "b".repeat(150))
+        );
         assert!(result_for(&row("haystack"), "needle").is_none());
     }
 

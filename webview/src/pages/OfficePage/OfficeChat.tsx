@@ -130,9 +130,10 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
     return true;
   };
 
-  // Above the room's hint, which may take two lines in a narrow window (OfficeRoom).
+  // Above the room's hint, which may take two lines in a narrow window: its text, padding and place come to
+  // 4rem from the foot (OfficeRoom).
   return (
-    <div className="pointer-events-none absolute inset-x-3 bottom-14 flex flex-col items-center gap-1">
+    <div className="pointer-events-none absolute inset-x-3 bottom-[4.5rem] flex flex-col items-center gap-1">
       {historyOpen && (
         <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} people={people} guest={guest} />
       )}

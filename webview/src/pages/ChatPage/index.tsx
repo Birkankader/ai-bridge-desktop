@@ -106,7 +106,10 @@ function ChatPageContent() {
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
 
   const api = useApi();
-  const { textareaRef, focus: focusInput } = useChatInputFocus();
+  const { textareaRef, focus: focusInput, toWaitingCard } = useChatInputFocus();
+  const handleFindClosed = useCallback(() => {
+    if (!toWaitingCard()) focusInput();
+  }, [toWaitingCard, focusInput]);
   const { currentSessionId, currentSession, currentSessionHarness, workingDirectory } = useSessionContext();
   // A child chat is the parent's work: it shows what the child does and takes no message.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
@@ -616,7 +619,7 @@ function ChatPageContent() {
         </div>
       </div>
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
-      <ChatFindBar transcript={scrollContainerRef} sessionId={currentSessionId} top={headerHeight} onClosed={focusInput} />
+      <ChatFindBar transcript={scrollContainerRef} sessionId={currentSessionId} top={headerHeight} onClosed={handleFindClosed} />
       <QuoteSelectionButton transcript={scrollContainerRef} />
       <NotesKeeper />
       <CanvasWatcher />

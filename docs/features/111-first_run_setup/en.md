@@ -9,7 +9,7 @@ Last updated 2026-11-26.
 
 1. **Endpoint.** The full chat URL of your gateway, or a known provider's by one click. A URL ending in `/messages` uses the Anthropic protocol; any other uses the OpenAI-compatible one.
 2. **API key.** Saved together with the endpoint, the same way as in Settings: in Windows Credential Manager on Windows, never shown again.
-3. **Model.** The list comes from your gateway. If the gateway cannot give one, its own words are shown and the build's own model, if it has one, stays in the field, where you can change it. **Send a test request** saves the model and reports what the gateway answered. The test is optional, and **Done** finishes.
+3. **Model.** The list comes from your gateway, without the models the profile uses for code search and speech. If the gateway cannot give one, its own words are shown and the build's own model, if it has one, stays in the field, where you can change it. **Send a test request** saves the model and reports what the gateway answered. The test is optional, and **Done** finishes.
 
 **Skip for now** is on every step and never waits for a request in progress.
 
@@ -30,7 +30,7 @@ the key goes to the address. An address you typed yourself, or none at all, star
   endpoint you typed. The organization gateway's address alone is no setup, so the setup is still offered. It is not shown
   to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one.
 - **The first screen** (no project open yet): **Set up the agent** on its **Connect the built-in agent** card opens the
-  setup in a dialog over that screen, so you stay where **Open a project folder** is. When the dialog closes the screen
+  setup in a dialog over that screen, so you stay where **Open a folder…** is. When the dialog closes the screen
   asks again whether the agent is connected, and the card goes once it is.
 - **The Guide**: the **Connect a model** topic's button opens the same dialog. While new chats start on another agent,
   it opens Settings › Agents & models instead.

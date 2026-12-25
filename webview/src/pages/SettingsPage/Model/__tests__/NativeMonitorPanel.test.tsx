@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MessageType } from '@/shared';
+import { Route } from '@/router/routes';
+import { OPEN_SETTINGS_EVENT, type OpenSettingsDetail } from '@/utils/openSettingsAt';
 
 const bridge = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ send: bridge.send, isConnected: true }) }));
@@ -70,8 +72,34 @@ describe('the monitor', () => {
     expect(screen.getByText('Provider said no')).toBeInTheDocument();
     expect(screen.getByText('npm run dev')).toBeInTheDocument();
     expect(screen.getByText(/docs/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    // The one button leads to a setting; nothing here changes what runs.
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Change the limit']);
     expect(new Set(bridge.send.mock.calls.map(([type]) => type))).toEqual(new Set([MessageType.GET_NATIVE_MONITOR]));
+  });
+
+  it('says how many chats work at once and leads to the limit', async () => {
+    const opened: OpenSettingsDetail[] = [];
+    const listen = (event: Event) => { opened.push((event as CustomEvent<OpenSettingsDetail>).detail); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, listen);
+    render(<NativeMonitorPanel />);
+    expect(await screen.findByText('Working at once: 1 / 4 · waiting: 0')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Change the limit' }));
+    window.removeEventListener(OPEN_SETTINGS_EVENT, listen);
+    expect(opened).toEqual([{ route: Route.SETTINGS_CHAT, settingId: 'concurrent-chats' }]);
+  });
+
+  it('says how a turn ended and what a goal is doing in words, and nothing about a turn that ended as asked', async () => {
+    const idle = { ...view.chats[1], journal: view.chats[0].journal };
+    bridge.send.mockResolvedValue({ ...view, chats: [
+      { ...idle, sessionId: 'a', title: 'Done', lastTurnStatus: 'completed' },
+      { ...idle, sessionId: 'b', title: 'Broken', goal: { status: 'paused', turnsUsed: 3 } },
+      { ...idle, sessionId: 'c', title: 'Newer', lastTurnStatus: 'some_new_end' },
+    ] });
+    render(<NativeMonitorPanel />);
+    const stateOf = async (title: string) => (await screen.findByText(title)).closest('tr')!.children[1].textContent;
+    expect(await stateOf('Done')).toBe('Idle');
+    expect(await stateOf('Broken')).toBe('Idle · Failed · Goal paused, turns: 3');
+    expect(await stateOf('Newer')).toBe('Idle · some_new_end');
   });
 
   it('asks again while on screen, and not behind another window or once gone', async () => {

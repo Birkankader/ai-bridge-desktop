@@ -1,4 +1,4 @@
-//! The Jira and Bitbucket Data Center connections in Settings › Integrations.
+//! The Jira and Bitbucket Data Center connections in Settings › Jira, Bitbucket & Office.
 //!
 //! Every answer is the view of [`crate::atlassian::Atlassian::view`], or the server's own JSON
 //! for a test; a token is never sent back.

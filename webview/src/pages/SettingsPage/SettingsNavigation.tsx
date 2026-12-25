@@ -5,7 +5,7 @@ import { Route, pathToRoute, ROUTE_META, ICON_COMPONENTS } from '@/router/routes
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
 import { availableCategories, type CategorySection, type SettingsCategory } from './catalog';
-import { SettingsSearchInput, useShowSettingsPage, useSettingsSearch } from './SettingsSearch';
+import { SettingsSearchInput, useSettingsQuery, useShowSettingsPage } from './SettingsSearch';
 import { useCloseSettings } from './useCloseSettings';
 
 /**
@@ -16,14 +16,14 @@ import { useCloseSettings } from './useCloseSettings';
  */
 export function SettingsNavigation({ current }: { current: SettingsCategory }) {
   const { navigate } = useRouter();
-  const { clear, query } = useSettingsSearch();
+  const { clear, query } = useSettingsQuery();
   const close = useCloseSettings();
   const showPage = useShowSettingsPage();
   const background = useLocation().state?.backgroundLocation;
   const returnsToChat = !background || [Route.NEW_SESSION, Route.SESSION].includes(pathToRoute(background.pathname));
   const { t } = useTranslation('settings');
   const currentRef = useRef<HTMLButtonElement>(null);
-  // A search replaces the page, so no page is marked while results are shown.
+  // A search covers the page, so no page is marked while results are shown.
   const searching = query.trim() !== '';
   const categories = availableCategories();
   // The pages under two headings, what the agent does and the app, in the catalog's order.
@@ -70,7 +70,7 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         clear();
-                        if (!isActive) navigate(category.route);
+                        if (current.id !== category.id) navigate(category.route);
                         showPage();
                       }}
                       className={[

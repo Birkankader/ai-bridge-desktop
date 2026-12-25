@@ -60,7 +60,7 @@ function OfficeNotice({ onClose }: { onClose: (then?: () => void) => void }) {
       </header>
       <p className="m-0 px-5 pb-4 text-sm leading-relaxed text-text-secondary">{t('notice.body')}</p>
       <footer className="flex flex-wrap justify-end gap-2 border-t border-border-subtle px-5 py-3">
-        <Button variant="quiet" size="lg" onClick={() => onClose(() => void openSettingsAt(Route.SETTINGS_SYSTEM, { settingId: 'office-server' }))}>
+        <Button variant="quiet" size="lg" onClick={() => onClose(() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS, { settingId: 'office' }))}>
           {t('notice.settings')}
         </Button>
         <Button variant="line" size="lg" onClick={() => onClose(openOffice)}>

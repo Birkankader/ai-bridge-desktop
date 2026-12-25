@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { VoiceConfig } from '@/pages/VoiceControlPage/types';
 import { SettingRow } from '../common';
+import { AboutRow, OnComputer } from './VoiceSetting';
 
 interface AmountFieldProps {
   /** 0 is drawn as an empty field: nothing was given. */
@@ -35,10 +36,12 @@ interface Props {
   /** What the model cost since the bar opened; null while there is no price or no bar. */
   cost: number | null;
   set: (patch: Partial<VoiceConfig>) => void;
+  /** Why the last choice could not be saved. */
+  problem?: string;
 }
 
 /** A limit in money. The app knows no prices, so the user types what a million tokens cost. */
-export function VoiceCostFields({ config, cost, set }: Props) {
+export function VoiceCostFields({ config, cost, set, problem }: Props) {
   const { t, i18n } = useTranslation('voice');
   const { priceRead, priceWritten, costLimit } = config;
   // Without a price nothing can be measured, so the limit goes with the last one.
@@ -49,8 +52,8 @@ export function VoiceCostFields({ config, cost, set }: Props) {
   const spent = cost === null || cost === 0 ? ''
     : ` ${t('settings.costUsed', { cost: cost.toLocaleString(i18n.language, { maximumSignificantDigits: 3 }) })}`;
   return (
-    <>
-      <SettingRow label={t('settings.price')} description={t('settings.priceHint')}>
+    <OnComputer>
+      <SettingRow label={t('settings.price')} description={<AboutRow problem={problem}>{t('settings.priceHint')}</AboutRow>}>
         <div className="flex items-center gap-2 text-sm text-text-secondary">
           <span aria-hidden>{t('settings.priceReadShort')}</span>
           <AmountField value={priceRead} ariaLabel={t('settings.priceRead')} onSave={value => price({ priceRead: value })} />
@@ -64,6 +67,6 @@ export function VoiceCostFields({ config, cost, set }: Props) {
             onSave={value => set({ costLimit: value })} />
         </SettingRow>
       )}
-    </>
+    </OnComputer>
   );
 }

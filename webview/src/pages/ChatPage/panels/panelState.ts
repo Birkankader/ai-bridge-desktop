@@ -182,6 +182,14 @@ export function closePanels(): void {
   notify();
 }
 
+/**
+ * Closing the panels and moving the dock take the pressed button away with them, so the focus goes
+ * to the header's button, which shows and hides the panels.
+ */
+export function focusPanelsButton(): void {
+  document.querySelector<HTMLElement>('[data-panels-button]')?.focus();
+}
+
 export function usePanelOpen(id: BottomPanelId): boolean {
   return useSyncExternalStore(subscribePanels, () => open[id]);
 }

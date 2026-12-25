@@ -7,19 +7,20 @@ import { Route, routeToPath, withWorkingDir, type TeamsAreaTab } from '@/router/
 import { mayLeave } from './leaveGuard';
 
 const TABS: Array<{ id: TeamsAreaTab; route: Route }> = [
-  { id: 'teams', route: Route.TEAMS },
   { id: 'agents', route: Route.AGENTS },
   { id: 'skills', route: Route.SKILLS },
+  { id: 'teams', route: Route.TEAMS },
 ];
 
 /**
- * The area's own header row, the shell's PageHeader holding the tab row: Teams, Agents and
- * Skills, links to their lists, the current one marked. Links, not tabs, because each is a page of
- * its own; they wear the app's tab look (`app-tabs--pills`). It draws no title: the page's body names
- * the open tab in its `h1`.
+ * The area's own header row, the shell's PageHeader holding the tab row: Subagents, Skills and
+ * Teams, links to their lists, the current one marked. Teams come last because a team is made of
+ * the subagents of the first tab. Links, not tabs, because each is a page of its own; they wear the
+ * app's tab look (`app-tabs--pills`). It draws no title: the page's body names the open tab in its
+ * `h1`.
  */
 export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
-  const { t } = useTranslation('teams');
+  const { t } = useTranslation(['teams', 'shell']);
   const navigate = useNavigate();
   const ledger = useLedgerView();
 
@@ -29,8 +30,9 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   };
 
   return (
-    // The Ledger view names the area in the row, as the Board does, and the tabs are a track.
-    <PageHeader back title={ledger ? t('tabs.teams') : undefined}>
+    // The Ledger view names the area in the row, in the words of the rail's row, as the Board does,
+    // and the tabs are a track.
+    <PageHeader back title={ledger ? t('shell:rail.teams') : undefined}>
       <nav aria-label={t('tabs.label')} className={`app-tabs ${ledger ? 'app-tabs--segmented' : 'app-tabs--pills'} shrink-0`}>
         {TABS.map(item => {
           const current = item.id === tab;

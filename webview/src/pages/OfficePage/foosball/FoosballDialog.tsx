@@ -110,7 +110,7 @@ export function FoosballDialog({ foosball, people, me, person, balance, locale, 
           {t('music.buyCoinFor', { price })}
         </Button>
       </div>
-      {(error ?? blocked) && <p role="alert" className="m-0 mx-5 mb-3 text-xs text-status-error">{error ?? blocked}</p>}
+      {(error ?? blocked) && <p role="alert" className="m-0 mx-5 mb-3 text-xs text-state-error-fg">{error ?? blocked}</p>}
 
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-border-subtle">
         <section className="space-y-2 px-5 py-4" aria-label={t('foosball.computer')}>

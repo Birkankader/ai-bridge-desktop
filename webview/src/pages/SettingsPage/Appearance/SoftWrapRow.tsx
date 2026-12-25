@@ -1,6 +1,4 @@
-import { SettingRow } from '../common';
-import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { useSettings } from '@/contexts/SettingsContext';
+import { ScopedSwitch, SettingRow } from '../common';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
@@ -14,7 +12,6 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 export function SoftWrapRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { scopeSettings, updateSetting } = useSettings();
 
   return (
     <SettingRow
@@ -22,11 +19,7 @@ export function SoftWrapRow() {
       description={t('appearance.softWrap.description')}
       isOverridden={isOverridden(SettingKey.SOFT_WRAP)}
     >
-      <ToggleSwitch
-        checked={scopeSettings[SettingKey.SOFT_WRAP] === true}
-        onChange={(checked) => updateSetting(SettingKey.SOFT_WRAP, checked)}
-        ariaLabel={t('appearance.softWrap.label')}
-      />
+      <ScopedSwitch settingKey={SettingKey.SOFT_WRAP} label={t('appearance.softWrap.label')} />
     </SettingRow>
   );
 }

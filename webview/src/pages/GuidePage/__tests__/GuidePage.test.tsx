@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '@/components/AppShell/railState';
 import en from '@/i18n/locales/en/guide.json';
@@ -8,7 +8,9 @@ import { pendingComposerTextIsForAnyAgent, takePendingComposerText } from '@/pag
 import { Route } from '@/router/routes';
 
 const openSettingsAt = vi.fn();
-vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => openSettingsAt(route) }));
+vi.mock('@/utils/openSettingsAt', () => ({
+  openSettingsAt: (route: unknown, at?: { settingId?: string }) => (at?.settingId ? openSettingsAt(route, at.settingId) : openSettingsAt(route)),
+}));
 const openTeams = vi.fn();
 vi.mock('@/utils/openTeams', () => ({ openTeams: (options?: unknown) => openTeams(options) }));
 const openBoard = vi.fn();
@@ -36,7 +38,7 @@ const update = vi.hoisted(() => ({ currentVersion: null as string | null }));
 vi.mock('@/contexts/AppUpdateContext', () => ({ useAppUpdateOrNull: () => ({ currentVersion: update.currentVersion }) }));
 
 import { OPEN_WHATS_NEW_EVENT, rememberUpdateNotes, resetWhatsNewForTests } from '@/components/WhatsNew/whatsNewStore';
-import { GuidePage, topicMatches } from '../GuidePage';
+import { GuidePage } from '../GuidePage';
 import { GUIDE_SECTIONS, GUIDE_TOPICS } from '../topics';
 
 type TopicTexts = Record<string, Record<string, string>>;
@@ -125,9 +127,33 @@ describe('the guide page', () => {
     expect(card('modes').querySelector('[aria-hidden="true"]')?.textContent).toBe('4');
     expect(screen.queryByRole('region', { name: en.sections.more.title })).toBeNull();
 
+    // Not one topic has both words: the ones with either are offered as what they are, near.
+    fireEvent.change(search, { target: { value: 'bypass jira' } });
+    expect(screen.getByRole('status')).toHaveTextContent(en.close);
+    expect(document.querySelector('[data-guide-topic]')).not.toBeNull();
+
     fireEvent.change(search, { target: { value: 'zzzz' } });
     expect(screen.getByRole('status')).toHaveTextContent('Nothing in the guide matches.');
     expect(document.querySelector('[data-guide-topic]')).toBeNull();
+  });
+
+  it('puts the topic a search is about first, in one list, whatever section it is in', async () => {
+    renderPage();
+    const search = await screen.findByRole('searchbox', { name: 'Search the guide' });
+    fireEvent.change(search, { target: { value: 'schedule' } });
+    const found = [...document.querySelectorAll<HTMLElement>('[data-guide-topic]')].map(each => each.dataset.guideTopic);
+    expect(found[0]).toBe(GUIDE_TOPICS.find(topic => topic.action?.kind === 'scheduled')?.id);
+    expect(screen.getAllByRole('list')).toHaveLength(1);
+    for (const section of GUIDE_SECTIONS) expect(screen.queryByRole('region', { name: en.sections[section].title })).toBeNull();
+  });
+
+  it('finds a topic by its words in the app\'s other language too', async () => {
+    renderPage();
+    const search = await screen.findByRole('searchbox', { name: 'Search the guide' });
+    fireEvent.change(search, { target: { value: tr.topics.palette.title } });
+    await waitFor(() => expect(document.querySelector<HTMLElement>('[data-guide-topic]')?.dataset.guideTopic).toBe('palette'));
+    expect(card('palette')).toHaveTextContent(en.topics.palette.title);
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('opens what each button names: a settings page, a tab, the board, the scheduled tasks, the palette', async () => {
@@ -139,6 +165,9 @@ describe('the guide page', () => {
     expect(openSettingsAt).not.toHaveBeenCalled();
     fireEvent.click(tryButton('modes'));
     expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_PERMISSIONS);
+    // A topic about one setting opens the page at it.
+    fireEvent.click(tryButton('mcp'));
+    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_TOOLS, 'mcp-servers');
     fireEvent.click(tryButton('skills'));
     expect(openTeams).toHaveBeenLastCalledWith({ tab: 'skills' });
     fireEvent.click(tryButton('teams'));
@@ -221,20 +250,5 @@ describe('the guide page', () => {
     renderPage();
     await screen.findByRole('heading', { name: 'What do you want to do?' });
     expect(within(card('review')).queryByRole('button')).toBeNull();
-  });
-});
-
-describe('topicMatches', () => {
-  const topic = { title: 'Ask for a plan', body: 'Nothing is edited until you approve.', how: 'Switch to Plan mode.' };
-
-  it('wants every word, in any of the three texts, whatever the case', () => {
-    expect(topicMatches(topic, '')).toBe(true);
-    expect(topicMatches(topic, 'PLAN approve')).toBe(true);
-    expect(topicMatches(topic, 'plan terminal')).toBe(false);
-  });
-
-  it('lowers Turkish letters by Turkish rules', () => {
-    expect(topicMatches({ title: 'İzinler', body: '', how: '' }, 'izin', 'tr')).toBe(true);
-    expect(topicMatches({ title: 'IŞIK', body: '', how: '' }, 'ışık', 'tr')).toBe(true);
   });
 });

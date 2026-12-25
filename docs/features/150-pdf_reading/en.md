@@ -15,8 +15,8 @@ A file counts as a PDF by its content (the `%PDF-` header), not its name.
 
 ## Attaching a PDF to a message
 
-**Attach files** in the composer's attach menu now takes a PDF as well. The message carries the
-PDF's text, as it carries a text file. The chip and the transcript show the PDF's own name.
+The paperclip in the composer (**Attach file**, then **File**) takes a PDF as well. The message carries
+the PDF's text, as it carries a text file. The chip and the transcript show the PDF's own name.
 
 The text an attachment carries is limited to 256 KiB, as for any text file. For a larger PDF the
 send is refused with a note; ask the agent to read the file with `read_file` instead.

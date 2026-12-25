@@ -172,7 +172,7 @@
       "unknownPerson": "Bu kişi ofiste değil.",
       "noGifts": "Bu ofis sunucusu henüz hediye gönderemiyor.",
       "muted": "Bir ofis yöneticisi sizi ofiste susturdu.",
-      "notEnough": "Bu hediye için henüz yeterli tokeniniz yok."
+      "notEnough": "Bu hediye için henüz yeterli token'ınız yok."
     }
   },
   "snow": {
@@ -209,7 +209,7 @@
     "movingLowResource": "Düşük kaynak modu açık; oda yine de hareket ediyor.",
     "whereWindows": "Windows Ayarlar › Erişilebilirlik › Görsel efektler › Animasyon efektleri",
     "whereSystem": "Hareketin azaltılması, sistemin erişilebilirlik ayarlarından değiştirilir.",
-    "whereLowResource": "Ayarlar › Görünüm › Düşük kaynak modu",
+    "whereLowResource": "Ayarlar › $t(settings:nav.appearance) › $t(aibridge:performance.title)",
     "play": "Yine de oynat",
     "playTitle": "Ofisi yalnızca bu bilgisayarda hareketlendirir.",
     "stop": "Durdur"
@@ -265,7 +265,7 @@
       "musicFull": "Kutunun sırası dolu. Sıradaki şarkıdan sonra yeniden deneyin.",
       "tooManySongs": "Sırada bir kişinin koyabileceği kadar şarkınız var. Biri bitince yeniden deneyin.",
       "tooMany": "Bir kişinin tutabileceği kadar jetonunuz var.",
-      "notEnough": "Bir jeton için henüz yeterli tokeniniz yok.",
+      "notEnough": "Bir jeton için henüz yeterli token'ınız yok.",
       "muted": "Bir ofis yöneticisi sizi ofiste susturdu.",
       "noMusic": "Bu ofis sunucusunda henüz müzik kutusu yok."
     }
@@ -343,7 +343,7 @@
       "unknownPerson": "Ofis sunucusu bu kişiyi tanımıyor.",
       "tooFast": "Az önce birkaç kişiyi çağırdınız. Birazdan yeniden deneyin.",
       "tooMany": "Bir kişinin tutabileceği kadar jetonunuz var.",
-      "notEnough": "Bir jeton için henüz yeterli tokeniniz yok.",
+      "notEnough": "Bir jeton için henüz yeterli token'ınız yok.",
       "musicOff": "Ofis yöneticisi jeton satışını kapattı.",
       "muted": "Bir ofis yöneticisi sizi ofiste susturdu.",
       "noMusic": "Bu ofis sunucusu henüz jeton satmıyor.",
@@ -436,18 +436,19 @@
   },
   "notice": {
     "title": "Ofiste bir masanız var",
-    "body": "AI Bridge artık aynı ofis sunucusundaki çalışma arkadaşlarınızı ortak bir odada gösteriyor: kim çalışıyor, kim masasında, kim uyuyor. Kullanıcı adınız, çalışıp çalışmadığınız, bilgisayarınızı kullanıp kullanmadığınız, klasik Outlook takviminize göre toplantıda olup olmadığınız (yalnızca bitiş saati) ve her gün kaç token harcadığınız ofis sunucusuna gönderilir. Günlük token sıralamasında yalnızca kendi adınızı görürsünüz. Bunu istediğiniz zaman Ayarlar › Cihazlar ve sistem sayfasından kapatabilirsiniz.",
+    "body": "AI Bridge artık aynı ofis sunucusundaki çalışma arkadaşlarınızı ortak bir odada gösteriyor: kim çalışıyor, kim masasında, kim uyuyor. Kullanıcı adınız, çalışıp çalışmadığınız, bilgisayarınızı kullanıp kullanmadığınız, klasik Outlook takviminize göre toplantıda olup olmadığınız (yalnızca bitiş saati) ve her gün kaç token harcadığınız ofis sunucusuna gönderilir. Günlük token sıralamasında yalnızca kendi adınızı görürsünüz. Bunu istediğiniz zaman Ayarlar › $t(settings:nav.integrations) sayfasından kapatabilirsiniz.",
     "open": "Ofisi aç",
     "settings": "Ayarlar",
     "ok": "Anladım"
   },
   "settings": {
     "server": {
-      "builtIn": "Gömülü: {{url}}",
-      "noBuiltIn": "Bu sürümde gömülü bir adres yok.",
+      "builtIn": "Boş bırakırsanız bu sürümün kendi adresi kullanılır: {{url}}",
+      "noBuiltIn": "Bu sürümün kendi adresi yok; ofise bağlanmak için bir adres girin.",
       "placeholder": "http://ofis-pc:7420",
       "saved": "Kaydedildi."
-    }
+    },
+    "open": "Ofis ayarları"
   },
   "arrange": {
     "title": "Masanızı düzenliyorsunuz",
@@ -518,14 +519,14 @@
     "unit": "token",
     "earned": "{{earned}} kazanıldı · {{spent}} harcandı",
     "earnedWithGifts": "{{earned}} kazanıldı · {{received}} hediyelerden · {{spent}} harcandı",
-    "how": "Yerleşik ajanın, bilgisayarınızın başındayken istediğiniz işler için harcadığı tokenler cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları ve bilgisayar yarım saattir kullanılmıyorken harcananlar sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
-    "howUnattendedCounts": "Yerleşik ajanın, istediğiniz işler için harcadığı tokenler cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "how": "Yerleşik ajanın, bilgisayarınızın başındayken istediğiniz işler için harcadığı token'lar cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları ve bilgisayar yarım saattir kullanılmıyorken harcananlar sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "howUnattendedCounts": "Yerleşik ajanın, istediğiniz işler için harcadığı token'lar cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
     "fair": {
       "counted": "Bugün sayılan: {{today}} / {{cap}} token",
       "countedNoCap": "Bugün sayılan: {{today}} token",
-      "frozen": "Bir ofis yöneticisi kazancınızı durdurdu. Yeniden açana kadar tokenleriniz sayılmaz.",
-      "updateNeeded": "AI Bridge'in bu sürümü ofisin istediğinden eski. Güncellediğinizde tokenleriniz yeniden sayılır.",
-      "capReached": "Bir günde sayılan en fazla tokene ulaştınız. Yarın yeniden sayılır."
+      "frozen": "Bir ofis yöneticisi kazancınızı durdurdu. Yeniden açana kadar token'larınız sayılmaz.",
+      "updateNeeded": "AI Bridge'in bu sürümü ofisin istediğinden eski. Güncellediğinizde token'larınız yeniden sayılır.",
+      "capReached": "Bir günde sayılan en fazla token'a ulaştınız. Yarın yeniden sayılır."
     },
     "arrange": "Masamı düzenle",
     "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür.",
@@ -556,9 +557,9 @@
     "adminOnlyHint": "Buna yalnızca ofis yöneticisi sahip olabilir.",
     "price": "{{price}} token",
     "free": "Ücretsiz",
-    "buy": "{{price}} tokena al",
+    "buy": "{{price}} token'a al",
     "buyFree": "Ücretsiz al",
-    "buyAnother": "{{price}} tokena bir tane daha al",
+    "buyAnother": "{{price}} token'a bir tane daha al",
     "buyAnotherFree": "Ücretsiz bir tane daha al",
     "noRoom": "Masanızda buna yer yok. Masadan bir şey kaldırın ya da Masamı düzenle ile eşyaları birbirine yaklaştırın.",
     "confirm": "Cüzdanınızdan {{price}} token çıkar; {{after}} kalır.",
@@ -572,7 +573,7 @@
     "put": "{{name}} masanızda.",
     "takenOff": "{{name}} masanızdan kaldırıldı; sizin olmaya devam ediyor.",
     "refused": {
-      "notEnough": "Bunun için henüz yeterli tokeniniz yok.",
+      "notEnough": "Bunun için henüz yeterli token'ınız yok.",
       "owned": "Bu zaten sizde var.",
       "notOwned": "Önce satın alın.",
       "unknownItem": "Ofis sunucusu bunu satmıyor.",

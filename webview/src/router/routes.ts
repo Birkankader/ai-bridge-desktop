@@ -94,24 +94,24 @@ export enum Route {
   SETTINGS_GENERAL = 'settings/general',
   // One route per settings category, in the order of the settings catalog.
   SETTINGS_MODEL = 'settings/model',
-  SETTINGS_TOOLS = 'settings/tools',
-  SETTINGS_CHAT = 'settings/chat',
   SETTINGS_PERMISSIONS = 'settings/permissions',
+  SETTINGS_CHAT = 'settings/chat',
+  SETTINGS_TOOLS = 'settings/tools',
   SETTINGS_COMMANDS = 'settings/commands',
-  SETTINGS_MEMORY = 'settings/memory',
   SETTINGS_PLUGINS = 'settings/plugins',
-  SETTINGS_MCP = 'settings/mcp',
-  SETTINGS_SHORTCUTS = 'settings/shortcuts',
-  SETTINGS_APPEARANCE = 'settings/appearance',
-  SETTINGS_EDITOR = 'settings/editor',
-  SETTINGS_INTEGRATIONS = 'settings/integrations',
+  SETTINGS_MEMORY = 'settings/memory',
   SETTINGS_USAGE = 'settings/usage',
+  SETTINGS_APPEARANCE = 'settings/appearance',
+  SETTINGS_SHORTCUTS = 'settings/shortcuts',
   SETTINGS_VOICE = 'settings/voice-control',
+  SETTINGS_INTEGRATIONS = 'settings/integrations',
   SETTINGS_SYSTEM = 'settings/system',
   SETTINGS_ABOUT = 'settings/about',
   // Retired category routes. A window restored from desktop-state.json can
   // still name one, so they stay resolvable and redirect (see
   // SETTINGS_REDIRECTS) rather than falling back to the first page.
+  SETTINGS_MCP = 'settings/mcp',
+  SETTINGS_EDITOR = 'settings/editor',
   SETTINGS_BEHAVIOUR = 'settings/behaviour',
   SETTINGS_NOTIFICATIONS = 'settings/notifications',
   SETTINGS_CLAUDE_CODE = 'settings/claude-code',
@@ -248,7 +248,7 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   },
   [Route.SETTINGS_CHAT]: {
     path: '/settings/chat',
-    label: 'Chat',
+    label: 'Chat & notifications',
     icon: IconName.CHAT_BUBBLE,
   },
   [Route.SETTINGS_PERMISSIONS]: {
@@ -273,7 +273,7 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   },
   [Route.SETTINGS_INTEGRATIONS]: {
     path: '/settings/integrations',
-    label: 'Integrations',
+    label: 'Jira, Bitbucket & Office',
     icon: IconName.LINK,
   },
   [Route.SETTINGS_USAGE]: {
@@ -318,7 +318,7 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   },
   [Route.SETTINGS_TOOLS]: {
     path: '/settings/tools',
-    label: 'Tools',
+    label: 'Tools & MCP servers',
     icon: IconName.WRENCH,
   },
   [Route.SETTINGS_MEMORY]: {
@@ -333,12 +333,12 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   },
   [Route.SETTINGS_SYSTEM]: {
     path: '/settings/system',
-    label: 'Devices & system',
+    label: 'Computer & remote access',
     icon: IconName.COMPUTER_DESKTOP,
   },
   [Route.SETTINGS_ABOUT]: {
     path: '/settings/about',
-    label: 'About',
+    label: 'Updates & about',
     icon: IconName.INFORMATION_CIRCLE,
   },
 };
@@ -634,6 +634,17 @@ export const SETTINGS_REDIRECTS: Partial<Record<Route, Route>> = {
   [Route.SETTINGS_CLAUDE_CODE]: Route.SETTINGS_MODEL,
   [Route.SETTINGS_AGENTS]: Route.SETTINGS_MODEL,
   [Route.SETTINGS_ADVANCED]: Route.SETTINGS_ABOUT,
+  // Tools and MCP servers are one page. Editor & diff held three rows: opening files went to Computer,
+  // the diff of a question to Permissions, Claude's terminal behind its own agent.
+  [Route.SETTINGS_MCP]: Route.SETTINGS_TOOLS,
+  [Route.SETTINGS_EDITOR]: Route.SETTINGS_SYSTEM,
+};
+
+/** The one setting a retired page was about, where the page that holds it now has others before it. */
+export const SETTINGS_REDIRECT_SETTING: Partial<Record<Route, string>> = {
+  [Route.SETTINGS_MCP]: 'mcp-servers',
+  // Behind the agent switch, which a link to one of its settings turns to it.
+  [Route.SETTINGS_CLAUDE_CODE]: 'claude-status',
 };
 
 /**

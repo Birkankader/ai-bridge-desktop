@@ -11,9 +11,11 @@ import { openSettingsAt } from '@/utils/openSettingsAt';
  * token, not a translatable phrase, so it stays a literal.
  */
 export const getSettingsItems = (): StaticItem[] => [
+  // Search-only: the user menu has it. `/config` is the CLI's name for it.
   new StaticItem('general-config', i18n.t('commandPalette:settings.generalConfig'), {
     disabled: false,
-    keywords: [enKeyword('commandPalette:settings.generalConfig')],
+    searchOnly: true,
+    keywords: [enKeyword('commandPalette:settings.generalConfig'), 'config', 'settings'],
     action: async () => {
       await openSettingsAt(Route.SETTINGS_MODEL);
     },

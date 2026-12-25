@@ -22,7 +22,7 @@ describe('WorkflowTaskSummary', () => {
 
     expect(screen.getByText('completed')).toBeInTheDocument();
     expect(screen.getByText('Workflow')).toBeInTheDocument();
-    expect(screen.getByText('1 agent')).toBeInTheDocument();
+    expect(screen.getByText('1 subagent')).toBeInTheDocument();
   });
 
   it('shows the Bash label instead of Workflow for a local_bash task', () => {

@@ -5,10 +5,9 @@ import { SettingKey } from '@/types/settings';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 
 /**
- * Settings > About > Updates: the installed version, the switch for the check at start-up, the switch for
- * installing by itself when idle, and
- * "Check now" with its result written under it (up to date, an update, no feed, a failure), plus the
- * way an install that was started shows here.
+ * Settings > Updates & about, updates: the version with how the last check ended under it, whoever asked for it (up
+ * to date, an update, no feed, a failure), its "Check for updates", the way an install that was started
+ * shows there, and the switches for the check at start-up and for installing by itself when idle.
  */
 
 type Handler = (message: { payload?: unknown }) => void;
@@ -35,7 +34,6 @@ vi.mock('@/contexts/SettingsContext', () => ({
 }));
 
 import { AppUpdateProvider } from '@/contexts/AppUpdateContext';
-import { UpdateVersionRow } from '../UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from '../CheckForUpdatesOnStartRow';
 import { AutoInstallUpdatesRow } from '../AutoInstallUpdatesRow';
 import { CheckForUpdatesRow } from '../CheckForUpdatesRow';
@@ -51,16 +49,15 @@ let answers: Record<string, unknown>;
 function mount() {
   return render(
     <AppUpdateProvider>
-      <UpdateVersionRow />
-      <CheckForUpdatesOnStartRow />
-      <AutoInstallUpdatesRow />
       <CheckForUpdatesRow />
+      <AutoInstallUpdatesRow />
+      <CheckForUpdatesOnStartRow />
     </AppUpdateProvider>,
     { wrapper: makeQueryWrapper(createTestQueryClient()) },
   );
 }
 
-const checkNowButton = () => screen.getByRole('button', { name: 'Check now' });
+const checkNowButton = () => screen.getByRole('button', { name: 'Check for updates' });
 
 /** What the page asked the feed of: not the ask for what the host already knows (`{ cached: true }`). */
 const feedChecks = () => send.mock.calls.filter(([type, payload]) => type === MessageType.CHECK_FOR_UPDATE && !(payload as { cached?: boolean } | undefined)?.cached);
@@ -80,12 +77,21 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+/** The row is there, with the version the host said is running. */
+const versionRow = () => screen.findByText('Version 0.13.0');
+
 describe('Updates: the version', () => {
   it('shows the version that is running', async () => {
     mount();
-    expect(await screen.findByText('0.13.0')).toBeInTheDocument();
-    expect(screen.getByText('Installed version')).toBeInTheDocument();
+    expect(await versionRow()).toBeInTheDocument();
     expect(screen.queryByText(/has no update feed/)).toBeNull();
+  });
+
+  it('does not wait for the version of Claude Code to say its own', async () => {
+    answers[MessageType.GET_VERSION] = new Promise(() => {});
+    mount();
+    expect(await versionRow()).toBeInTheDocument();
+    expect(screen.getByText('Not checked since the app started.')).toBeInTheDocument();
   });
 
   it('says once, in one sentence, that a build without an update feed cannot update, and does not offer a check', async () => {
@@ -132,7 +138,7 @@ describe('Updates: install by itself', () => {
   it('is on until it is turned off, and says what idle means', () => {
     mount();
     expect(toggle()).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText(/idle for 15 minutes/)).toBeInTheDocument();
+    expect(screen.getByText(/after 15 idle minutes/)).toBeInTheDocument();
     cleanup();
     settings = { [SettingKey.AUTO_INSTALL_UPDATES]: false };
     mount();
@@ -154,21 +160,48 @@ describe('Updates: install by itself', () => {
   });
 });
 
-describe('Updates: Check now', () => {
+describe('Updates: how the last check ended', () => {
   const status = () => screen.queryByRole('status');
 
-  it('says nothing before it is pressed', async () => {
+  it('says that none was made yet, and asks the feed nothing by itself', async () => {
     mount();
-    await screen.findByText('0.13.0');
-    expect(status()).toBeNull();
+    await versionRow();
+    expect(await screen.findByText('Not checked since the app started.')).toBeInTheDocument();
     expect(feedChecks()).toHaveLength(0);
   });
 
-  it('says AI Bridge is up to date', async () => {
+  it('shows how the start-up check ended while the page is open', async () => {
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
+    push(MessageType.UPDATE_CHECKED, { checkedAt: new Date().setHours(9, 5, 0, 0) });
+    expect(status()).toHaveTextContent(/^Up to date\. Last checked: 09:05 AM$/);
+    push(MessageType.UPDATE_CHECKED, { checkedAt: Date.now(), checkError: 'the feed answered 404' });
+    expect(status()).toHaveTextContent('Could not check for updates: the feed answered 404');
+  });
+
+  it('shows how it ended in a window opened after it, with the day when that was not today', async () => {
+    answers[MessageType.CHECK_FOR_UPDATE] = {
+      status: 'ok', available: false, currentVersion: '0.13.0', checkedAt: new Date(2026, 0, 5, 9, 5).getTime(),
+    };
+    mount();
+    expect(await screen.findByText(/^Up to date\. Last checked: Jan 5, 09:05 AM$/)).toBeInTheDocument();
+    expect(feedChecks()).toHaveLength(0);
+  });
+
+  it('keeps the offer when a later check fails, and says both', async () => {
+    mount();
+    await versionRow();
+    push(MessageType.UPDATE_AVAILABLE, UPDATE);
+    push(MessageType.UPDATE_CHECKED, { checkedAt: Date.now(), checkError: 'no network' });
+    expect(status()).toHaveTextContent('AI Bridge 0.14.0 is available. Could not check for updates: no network');
+    expect(screen.getByRole('button', { name: 'Install and restart' })).toBeInTheDocument();
+  });
+
+  it('says AI Bridge is up to date after a check the user asked for', async () => {
+    mount();
+    await versionRow();
     fireEvent.click(checkNowButton());
-    expect(await screen.findByText('AI Bridge 0.13.0 is up to date.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Up to date\. Last checked: /)).toBeInTheDocument();
     expect(feedChecks()).toHaveLength(1);
   });
 
@@ -177,18 +210,18 @@ describe('Updates: Check now', () => {
     send.mockImplementation((type: string) =>
       type === MessageType.CHECK_FOR_UPDATE ? new Promise((resolve) => { answer = resolve; }) : Promise.resolve(answers[type] ?? { status: 'ok' }));
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     fireEvent.click(checkNowButton().closest('button')!);
     expect(await screen.findAllByText('Checking…')).not.toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
     await act(async () => { answer({ status: 'ok', available: false, currentVersion: '0.13.0' }); });
-    expect(await screen.findByText('AI Bridge 0.13.0 is up to date.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Up to date\. Last checked: /)).toBeInTheDocument();
   });
 
   it('shows an update it found, with "Install and restart" - and installs nothing until that is clicked', async () => {
     answers[MessageType.CHECK_FOR_UPDATE] = { status: 'ok', available: true, ...UPDATE };
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     fireEvent.click(checkNowButton());
 
     expect(await screen.findByText('AI Bridge 0.14.0 is available.')).toBeInTheDocument();
@@ -199,7 +232,7 @@ describe('Updates: Check now', () => {
 
   it('shows an update the start-up check already found, without pressing anything', async () => {
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
     expect(await screen.findByText('AI Bridge 0.14.0 is available.')).toBeInTheDocument();
   });
@@ -207,7 +240,7 @@ describe('Updates: Check now', () => {
   it('says a reply is running when the host is busy', async () => {
     answers[MessageType.INSTALL_UPDATE] = { status: 'busy', reason: 'reply' };
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' })); });
 
@@ -218,7 +251,7 @@ describe('Updates: Check now', () => {
   it('says how many background tasks will be stopped, and "Install anyway" gives them up', async () => {
     answers[MessageType.INSTALL_UPDATE] = { status: 'busy', reason: 'backgroundTasks', count: 2 };
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' })); });
 
@@ -232,7 +265,7 @@ describe('Updates: Check now', () => {
 
   it('shows how a started install is going instead of the result', async () => {
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Install and restart' })); });
     push(MessageType.UPDATE_PROGRESS, { downloaded: 40, total: 100 });
@@ -245,7 +278,7 @@ describe('Updates: Check now', () => {
   it('says a build without an update feed has none, if the host says so only now', async () => {
     answers[MessageType.CHECK_FOR_UPDATE] = { status: 'disabled', reason: 'not-configured' };
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     fireEvent.click(checkNowButton());
     expect(await screen.findByText('This build of AI Bridge has no update feed, so it cannot update itself.')).toBeInTheDocument();
   });
@@ -253,7 +286,7 @@ describe('Updates: Check now', () => {
   it('says why a check failed', async () => {
     answers[MessageType.CHECK_FOR_UPDATE] = { status: 'error', error: 'could not reach the update server' };
     mount();
-    await screen.findByText('0.13.0');
+    await versionRow();
     fireEvent.click(checkNowButton());
     expect(await screen.findByText('Could not check for updates: could not reach the update server')).toBeInTheDocument();
     // And it can be pressed again.

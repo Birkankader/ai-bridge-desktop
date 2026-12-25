@@ -211,7 +211,7 @@ created in-process).
 | Send selection/file, IDE selection chip | dropped (no editor); files come by drag and drop, the attach button and `@` |
 | Chat tabs, unread dot, restore tabs | the session rail, extra windows, `~/.ai-bridge/desktop-state.json` restores windows and geometry; unread = rail dot + taskbar attention |
 | IDE diff viewer | the in-app review sheet (2B/2E) |
-| Status bar widget | dropped: it showed the separate Node backend's liveness; the core now runs inside the app, and Restart backend is in the command palette |
+| Status bar widget | dropped: it showed the separate Node backend's liveness; the core now runs inside the app, and Restart backend is in the `/` panel |
 | Theme sync with the IDE | OS theme (`prefers-color-scheme`) or the user's Appearance choice |
 | Native drop | The dropped paths → the `NATIVE_DROP_ENTRIES` push the UI handles (`NATIVE_DROP` and `NATIVE_DROP_FLUSH` left with the plugin). On Linux and macOS the paths come from Tauri's drag-drop event; on Windows Tauri's handler is off (it cannot take a drop from today's WebView2, whose windows belong to its own process) and the page hands the dropped files to the host with `chrome.webview.postMessageWithAdditionalObjects`, which gives their paths (`src-tauri/src/native_drop.rs`). An image the model takes is attached as an image by the page |
 | JCEF DevTools | Host `open_devtools` |
@@ -223,7 +223,9 @@ sessions live) + linked projects passed as `--add-dir`; `CLAUDE_CODE_ADDITIONAL_
 linked CLAUDE.md" is on (default). Stored in `~/.ai-bridge/workspaces.json`
 (`{version:1, workspaces:[{id,name,mainProject,linkedProjects,readLinkedClaudeMd,createdAt,hidden}], sessions:{<sessionId>:<workspaceId>}}`),
 atomic writes, unknown keys kept. A project may be in several workspaces; workspace sessions are listed only under the
-workspace; workspaces sit above projects in the rail and the picker; linking a project mid-chat (2F) restarts the CLI
+workspace; workspaces sit above projects in the picker, and since
+[feature 073](../features/073-environments/en.md) the rail lists both in one list and the word on screen for either is
+**environment**; linking a project mid-chat (2F) restarts the CLI
 with `--resume` and the new `--add-dir`. New `MessageType` members: `GET_WORKSPACES`, `CREATE_WORKSPACE`,
 `UPDATE_WORKSPACE`, `DELETE_WORKSPACE`, `LINK_PROJECT`, `WORKSPACES_UPDATED`.
 
@@ -419,7 +421,8 @@ All new strings go in the nine locales.
 - No ACP harness takes extra roots, so a harness chat gets no linked projects: the ACP bridge's `parse_bridge_args`
   drops `--add-dir` and logs a warning naming the directories. The webview says so: when the chat's runtime is a
   harness, the `@` menu hides the "not linked" group, and the footer (and, in a workspace window, an input banner) say
-  that linked projects are used only with Claude Code. If a harness gains a real extra-roots option, map the list there.
+  that linked projects are used only with Claude Code and the built-in agent. If a harness gains a real extra-roots
+  option, map the list there.
 - Store hygiene, once per run at app start (`workspaces::tidy_at_start`, spawned by `Services::start` so the core's
   tests cover it): a mapping whose session has no transcript in the main project's Claude folder and no harness session
   file is dropped, and then a hidden workspace with no mapped session left is deleted. A visible workspace is never
@@ -516,10 +519,11 @@ copy). The final plugin release note, which the user publishes, points to the de
   - The public key lives in `desktop/src-tauri/tauri.updater.conf.json`, merged like the bundle config.
   - The private key is the user's: they create it with `tauri signer generate` and keep it outside the repository.
     `release-desktop` reads it from `TAURI_SIGNING_PRIVATE_KEY`.
-  - Without a public key the app builds and runs with updates switched off. The Updates setting then says so; there is
-    no error.
+  - Without a public key the app builds and runs with updates switched off. Settings › Updates & about then says so;
+    there is no error.
 - Update UI:
-  - A global-only setting (check on start, default on), plus "Check now" in Settings.
+  - A global-only setting (check on start, default on), plus "Check for updates" in Settings, beside the version. Under
+    it stands how the last check ended and when, whoever asked for it.
   - When an update is found, a top banner offers "Install and restart".
   - Nothing downloads or installs without that click, unless `autoInstallUpdates` (global, default on) is on:
     then the core installs it by itself once the app is idle (below, and
@@ -636,8 +640,12 @@ copy). The final plugin release note, which the user publishes, points to the de
   `INSTALL_UPDATE { allowBackgroundTasks: true }`, and the install then ends them with the CLIs.
   The flag changes nothing for the other six reasons: a reply, a CLI update, a harness install, an MCP sign-in, a rewind and an
   MCP configuration write are never forced. The copy names the reason in all nine locales (`aibridge:updates.busy*`, `installAnyway`, `refusedSend`).
-- `CHECK_FOR_UPDATE { cached: true }` answers from what the last check found, without asking the feed: a window opened
-  or reloaded after the push learns of the update that way. `GET_VERSION` also says `updatesConfigured`.
+- Every check that asked the feed ends with `UPDATE_CHECKED { checkedAt, checkError? }` to every window, after the
+  `UPDATE_AVAILABLE` of what it found: most checks (at start-up, every 4 hours, after a change of channel) are asked for by
+  no window, and Settings still says how the last one ended.
+- `CHECK_FOR_UPDATE { cached: true }` answers from what the last check found, without asking the feed, with the fields of
+  `UPDATE_CHECKED` once a check was made: a window opened or reloaded after the pushes learns of the update and of the check
+  that way. `GET_VERSION` also says `updatesConfigured`.
 - `checkForUpdatesOnStart` and `autoInstallUpdates` are global-only like a program setting but are not one:
   `settings::APP_WIDE_KEYS` beside `LAUNCH_KEYS`, and `GLOBAL_ONLY_SETTING_KEYS` in the webview lists both.
 - **The automatic install** (`app_update/auto.rs`, 2026-12-10). A task of the core ticks every minute while a feed is
@@ -756,7 +764,7 @@ which sets the native title (`native_title`: a blank title, or the address a bro
 project selector after the app. A test pins that every builder has the hook.
 
 **The tray is dropped.** The status bar widget showed whether the separate Node backend was alive; the core runs inside the app
-now, "Restart backend" is in the command palette, and a tray that keeps the app alive with no window is not Cursor-like.
+now, "Restart backend" is in the `/` panel, and a tray that keeps the app alive with no window is not Cursor-like.
 
 **The release has two runs** (GitHub Releases of `Birkankader/ai-bridge-releases` since 2026-11-03; before that the runs
 staged into and pushed the website checkout). `release-desktop --notes <file>` refuses before building when the releases

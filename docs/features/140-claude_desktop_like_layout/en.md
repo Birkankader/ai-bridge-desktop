@@ -14,7 +14,7 @@ keeps its own name, mark, colours and fonts.
 - **Bigger rows.** Chats and environments are 32px tall with 14px text and more space between them, so the list no longer
   looks like a wall of text. Status dots are larger and easier to see.
 - **New chat has its own button.** It is a little taller and carries a round accent button with a plus.
-- **A folder icon on each environment.** An environment of several folders keeps its workspace mark. The section label
+- **A folder icon on each environment.** An environment of several folders keeps its own mark. The section label
   ("Environments") is quiet, like "Recents" in Claude Desktop.
 - **A softer selected row.** The chat you are in sits on a darker pill instead of a pale one.
 - **A roomier user menu and menus.** The row at the foot has a larger avatar, and every menu of the rail has more padding

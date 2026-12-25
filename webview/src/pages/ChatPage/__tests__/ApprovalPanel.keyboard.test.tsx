@@ -100,6 +100,23 @@ describe('ApprovalPanel keyboard ownership', () => {
     expect(props.onOptionSelect).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  it('takes no answer from a key still held from before the card had the keyboard', () => {
+    const props = renderPanel();
+    // The Enter that chose a row of a list which then closed goes on repeating with the focus nowhere.
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.keyDown(document.body, { key: 'Enter', repeat: true });
+    fireEvent.keyDown(document.body, { key: '1', repeat: true });
+    expect(props.onOptionSelect).not.toHaveBeenCalled();
+    // On the answer itself the browser would click: the repeat is stopped there, a fresh press is not.
+    const first = screen.getByRole('button', { name: '1 Yes' });
+    focus(first);
+    expect(fireEvent.keyDown(first, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(first, { key: 'Enter' })).toBe(true);
+    // Moving along the answers with a held arrow is fine.
+    fireEvent.keyDown(first, { key: 'ArrowDown', repeat: true });
+    expect(screen.getByRole('button', { name: '2 Yes, for this session' })).toHaveFocus();
+  });
+
   it('does not take keys from a button outside the panel, including window dispatches', async () => {
     const user = userEvent.setup();
     const onOutside = vi.fn();

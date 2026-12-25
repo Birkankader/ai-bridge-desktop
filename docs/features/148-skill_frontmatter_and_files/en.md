@@ -18,7 +18,7 @@ Run the full test suite, tag the release, then publish it.
 
 ## The four keys
 
-| Key | Built-in agent | `/` panel (every agent) | Claude Code | Settings › Skills |
+| Key | Built-in agent | `/` panel (every agent) | Claude Code | Skills tab (**Subagents & skills** in the sidebar) |
 |---|---|---|---|---|
 | `disable-model-invocation: true` | The skill is not listed in the prompt, so the agent is not offered it. Once you start it with `/name`, the agent may read it and its files: when the skill has files of its own, the `/name` command tells the agent the skill's name, which `read_skill` needs. | Unchanged: it is the way to start it | The key is written into Claude Code's copy | "Starts only with /name" |
 | `user-invocable: false` | Listed as usual | No `/` command | The key is written into the copy | "Only the agent uses it; no / command" |
@@ -27,8 +27,8 @@ Run the full test suite, tag the release, then publish it.
 
 - `true` and `false` are the only values the two switches take (any case). Any other value, an
   `argument-hint` over 200 characters, or an `allowed-tools` list over 32 entries or with an entry over
-  128 characters, makes the skill a **frontmatter** problem: it is listed in Settings with the reason
-  and never loaded. A typo must never quietly expose a skill you meant to hide. A skill you wrote
+  128 characters, makes the skill a **frontmatter** problem: it is listed on the Skills tab with the
+  reason and never loaded. A typo must never quietly expose a skill you meant to hide. A skill you wrote
   before this release with, for example, `disable-model-invocation: yes` shows that problem until you
   write `true`. A trailing comment on the same line (`true # only /name`) counts as part of the value, so
   keep comments on their own line.
@@ -41,8 +41,8 @@ Run the full test suite, tag the release, then publish it.
 
 ## `allowed-tools` never approves anything
 
-In Claude Code that key pre-approves tools. Here it does not, on any agent: the built-in agent shows
-it in Settings and gives it to the model as a suggestion (`read_skill` answers with `allowedTools` and
+In Claude Code that key pre-approves tools. Here it does not, on any agent: the Skills tab shows it,
+and the built-in agent gives it to the model as a suggestion (`read_skill` answers with `allowedTools` and
 the note "Suggested by the skill; never approved in advance"), and the copy of the skill that Claude
 Code reads does not carry it. A skill must not have more authority on one agent than on another, and
 the approval cards, the sandbox and your command rules are the only things that decide what runs.
@@ -70,7 +70,7 @@ Regular files under the skill's `references/` and `scripts/` folders are part of
   exist.
 - **Scripts are only read, never run.** The agent runs one with `run_command` and its usual approval;
   no folder path is handed out for it.
-- The app's own skills have no bundled files. The list in Settings shows the count of files.
+- The app's own skills have no bundled files. A card on the Skills tab shows the count of files.
 
 ## Plugin skills
 
@@ -95,9 +95,9 @@ skill disappears from it at the next chat start.
   `agent`, ...): still ignored and not copied.
 - OpenCode and DeepSeek keep the `/` command only, as before.
 - `argument-hint` for your own `commands/*.md`.
-- Browsing a skill's file tree in Settings; only the count is shown. Since 0.30.0 the Skills tab's editor
+- Browsing a skill's file tree in the list; only the count is shown. Since 0.30.0 the Skills tab's editor
   shows the tree and edits the four keys and the files: see
-  [Make agents and skills in the app](../152-make_agents_and_skills/en.md).
+  [Make subagents and skills in the app](../152-make_agents_and_skills/en.md).
 
 The `read_skill` tool's description grew by a sentence, so a chat's cached prompt prefix is rebuilt
 once after the update.

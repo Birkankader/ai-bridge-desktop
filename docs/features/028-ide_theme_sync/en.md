@@ -2,6 +2,8 @@
 
 > Related: [#267](https://github.com/Swttch/swttch/issues/267)
 
+> This is how it worked inside a JetBrains IDE, while AI Bridge was a plugin. The desktop app has colour themes of its own, in Settings › Appearance.
+
 ## The report
 
 A user pointed out that the chat's background color did not match their IDE theme, and suggested

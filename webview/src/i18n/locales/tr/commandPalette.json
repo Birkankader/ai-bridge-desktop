@@ -4,8 +4,8 @@
     "quickRequests": "Hızlı istekler",
     "model": "Model",
     "customize": "Özelleştir",
-    "customCommands": "Komutlarınız",
-    "slashCommands": "Eğik Çizgi Komutları",
+    "customCommands": "Komutlar ve beceriler",
+    "slashCommands": "Ajanın komutları",
     "settings": "Ayarlar",
     "support": "Destek"
   },
@@ -19,20 +19,19 @@
       "empty": "Dosyada talimat yok",
       "frontmatter": "Ön bilgi bloğu kapatılmamış",
       "not_a_folder": "Beceri bir klasör olmalı",
-      "budget": "İstemde listelenmedi: beceri bütçesi dolu"
+      "budget": "Ajana bildirilmedi: beceri listesi dolu"
     }
   },
   "context": {
     "attachFile": "Dosya ekle…",
     "mentionFile": "Bu projeden dosya seç…",
-    "clearConversation": "Sohbeti temizle",
+    "clearConversation": "Durdur ve yeni sohbet aç (/clear)",
     "resumeConversation": "Sohbete devam et",
     "toggleSidebar": "Kenar çubuğunu aç/kapat",
-    "showBackgroundTasks": "İş akışı: Arka plan görevlerini göster",
-    "scheduleSend": "Mesaj planla…"
+    "scheduleSend": "Mesajı zamanla…"
   },
   "clearConfirm": {
-    "title": "Durdurulup yeni sohbet başlatılsın mı?",
+    "title": "Durdurulup yeni sohbet açılsın mı?",
     "lead": "Bu sohbet hâlâ çalışıyor.",
     "reply": "Süren yanıt durdurulur.",
     "children_one": "{{count}} alt görev iptal edilir.",
@@ -41,20 +40,21 @@
     "queued_other": "Kuyruktaki {{count}} mesaj gönderilmez.",
     "goal": "Hedefi duraklatılır.",
     "kept": "Sohbet kenar çubuğunda kalır.",
-    "confirm": "Durdur ve yeni sohbet başlat"
+    "confirm": "Durdur ve yeni sohbet aç"
   },
   "scheduleSend": {
-    "title": "Mesaj planla",
+    "title": "Mesajı zamanla",
     "editTitle": "Zamanlanmış mesajı düzenle",
     "close": "Kapat",
+    "openList": "$t(shell:rail.scheduled) ({{waiting}})",
     "messageLabel": "Mesaj",
     "messagePlaceholder": "Daha sonra gönderilecek mesaj",
     "whenLabel": "Zaman",
     "customLabel": "Özel tarih ve saat",
-    "submit": "Planla",
+    "submit": "Zamanla",
     "updateSubmit": "Kaydet",
-    "scheduledToast": "Mesaj planlandı",
-    "updatedToast": "Planlanan mesaj güncellendi",
+    "scheduledToast": "Mesaj zamanlandı",
+    "updatedToast": "Zamanlanmış mesaj güncellendi",
     "presets": {
       "in5min": "5 dakika sonra",
       "in30min": "30 dakika sonra",
@@ -74,7 +74,7 @@
       "none": "Tekrarlanmaz",
       "hourly": "Her saat",
       "daily": "Her gün",
-      "weekdays": "Her hafta içi günü (Pzt–Cum)",
+      "weekdays": "Hafta içi her gün (Pzt–Cum)",
       "weekly": "Her hafta"
     },
     "minuteLabel": "Dakika",
@@ -94,18 +94,18 @@
     "toggleAutoResume": "Limit sonrası otomatik devamı aç/kapat"
   },
   "customize": {
-    "mcpServers": "MCP Sunucuları",
-    "openInTerminal": "Claude'u Terminalde Aç"
+    "mcpServers": "MCP sunucuları",
+    "openInTerminal": "Claude'u terminalde aç"
   },
   "settings": {
-    "generalConfig": "Genel ayarlar…"
+    "generalConfig": "Ayarları aç"
   },
   "support": {
     "copyFrontLog": "Arayüz günlüğünü kopyala",
     "copyFrontLogDone_one": "Arayüz günlüğü kopyalandı ({{count}} satır)",
     "copyFrontLogDone_other": "Arayüz günlüğü kopyalandı ({{count}} satır)",
     "copyFrontLogFailed": "Kopyalanacak arayüz günlüğü yok",
-    "viewHelpDocs": "Yardım belgelerini aç",
+    "viewHelpDocs": "Rehber",
     "restartPlugin": "Arka ucu yeniden başlat",
     "restartConfirm": {
       "title": "Arka uç yeniden başlatılsın mı?",
@@ -114,7 +114,7 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Sohbeti temizle"
+    "clearDescription": "Durdur ve yeni sohbet aç"
   },
   "panel": {
     "refreshVersion": "Sürümü yenile",

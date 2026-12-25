@@ -34,7 +34,7 @@ pub const MAX_WHY: usize = 600;
 
 /// The tool a child leaves its progress notes with.
 pub fn definition() -> Value {
-    json!({"type":"function","function":{"name":"report_progress","description":"Tell the user what you are doing now and why, in one short sentence each. It is shown on your card of the task board while you work and replaces your previous note. Use it when you start a new part of the task, not after every step. It changes nothing and grants nothing.","parameters":{"type":"object","properties":{"doing":{"type":"string","minLength":1,"maxLength":MAX_DOING},"why":{"type":"string","maxLength":MAX_WHY}},"required":["doing"],"additionalProperties":false}}})
+    json!({"type":"function","function":{"name":"report_progress","description":"Tell the user what you are doing now and why, in one short sentence each. It is shown on your card in the Subtasks panel while you work and replaces your previous note. Use it when you start a new part of the task, not after every step. It changes nothing and grants nothing.","parameters":{"type":"object","properties":{"doing":{"type":"string","minLength":1,"maxLength":MAX_DOING},"why":{"type":"string","maxLength":MAX_WHY}},"required":["doing"],"additionalProperties":false}}})
 }
 
 /// The note in a `report_progress` call: what the child does, and why when it said so.

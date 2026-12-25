@@ -99,7 +99,9 @@ function apply(value: boolean): void {
 export function setBoardOpen(value: boolean, chat?: string | null): void {
   if (chat) setClosedChat(chat, !value);
   focusRequested = value;
-  apply(value);
+  // A board that is open already hears that it was asked for, and takes the focus.
+  if (value && isOpen()) notify();
+  else apply(value);
 }
 
 /** Whether the board should take focus now; asking answers once. */

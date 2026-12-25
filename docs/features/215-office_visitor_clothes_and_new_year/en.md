@@ -13,11 +13,11 @@ the desks.
 
 ## A visitor in the office
 
-Whoever runs the office sets the visitor on the admin pages: **Settings › Ofis teması ve ziyaretçi**
-(`/admin/settings`). There they write the name that shows over the visitor's figure, tick the days of the
-week (Tuesday and Thursday at first) and set the hours (9:00 to 18:00 at first, on the office server's
-own clock). The name starts as **Hoca**; change it to the name your office knows. Leave the name empty
-and no visitor comes.
+Whoever runs the office sets the visitor on the server's admin pages: **Kurallar ve şifre › Ofis teması,
+ziyaretçi ve hediyeler** (`/admin/settings`). There they write the name that shows over the visitor's
+figure, tick the days of the week (Tuesday and Thursday at first) and set the hours (9:00 to 18:00 at
+first, on the office server's own clock). The name starts as **Hoca**; change it to the name your office
+knows. Leave the name empty and no visitor comes.
 
 During those hours the visitor walks the office's walkways, a man in a light-blue shirt and dark
 trousers. Every forty seconds or so he moves on: he stands behind someone's chair and looks at their
@@ -49,10 +49,10 @@ they stay yours.
 
 ## Things among the desks
 
-When you place something you bought for the office, the place panel now asks **Where it stands**:
-**Among the desks** or **Lounge**. Among the desks it may stand on the free floor along the walls and,
-once the first thing stands there, on a strip of floor in front of the last row that the room grows for
-it. It never stands on a desk, a chair, a walkway, the way into the lounge or the corner kept for the New
+When you place something you bought for the office, the place panel now asks where it stands:
+**Among the desks**, where it starts, or **Lounge**. Among the desks it may stand on the free floor along
+the walls and, once the first thing stands there, on a strip of floor in front of the last row that the
+room grows for it. It never stands on a desk, a chair, a walkway, the way into the lounge or the corner kept for the New
 Year tree: dragged there, it moves to the nearest free spot. Drag a thing to the left of the lounge to
 bring it among the desks, or switch with the panel's buttons.
 
@@ -70,7 +70,7 @@ From 15 December to 6 January, on the office server's calendar, the office celeb
 - Snow falls over the whole room, lounge included, and lies on the floor: roll it into
   [snowmen and send the plough out](../227-office_walking/en.md#snow-a-plough-with-a-job-and-snowmen).
 - A tree with blinking lights, a star and presents stands in the front corner on the right.
-- Everyone wears a Santa hat over whatever they wear.
+- Everyone wears a Santa hat over whatever they wear. You can take yours off on the **Figure** tab.
 - The visitor comes as Santa Claus, in a red suit with a white beard.
 
 The admin can turn the season off, or keep New Year on all year, on the same admin page (**Tema**:

@@ -87,7 +87,7 @@ nasılsınız yaz"), so what you said just before the pause is typed with the re
 
 ## A model that hears you itself
 
-Name a **Live model** in **Settings › Voice control › Model** and your voice goes straight to it. It hears how you say
+Name a **Live model** in **Settings › Voice control › Advanced** and your voice goes straight to it. It hears how you say
 it and sees the window and your mouse pointer while you are still speaking. With **Say the answers aloud** on it
 answers in its own voice; begin to speak and it is silent.
 
@@ -110,8 +110,8 @@ It listens for the language of your computer's region, of the app and of your ke
 the app, or all of Windows, is in English. A few words are easily taken for English and then written by their sound
 ("not after natch" for "Not defterini aç"), so they count as English only when the speech model is very sure. A
 provider's speech model does not say how sure it is: anything shorter than four seconds is read in your own language
-there, unless your provider profile names a language. Pick one language in Settings if it mixes them up, or if you speak
-English on a computer set up for another language.
+there, unless your provider profile names a language. Pick one under **Language you speak to voice control** in Settings
+if it mixes them up, or if you speak English on a computer set up for another language.
 
 The speech model on this computer is told in Turkish and English what everyday commands sound like, because a few short
 words alone are easily heard wrong, and the names of the programs you have, so "Outlook" is not taken for a word of your
@@ -124,14 +124,15 @@ second and just under one.
 
 - "Learn: open the report", then do it yourself and say "done". From then on "open the report" repeats it. When a
   button has moved, the model takes over from there.
-- Or write one in Settings: a name and what you would say, one command on each line. A command with a blank,
-  such as "type {text}", takes the words you say after the name.
+- Or write one in Settings, under **Routines, remembered things and history**: a name and what you would say, one
+  command on each line. A command with a blank, such as "type {text}", takes the words you say after the name.
 - "Remember that my browser is Edge", "forget Edge". "In this app remember that dates go day first" is kept for the
   program in front, and the model is told it only while that program is in front.
 
 All of it is in **Settings › Voice control**, with the shortcut, the microphone, the language, the speech model, the
-model that thinks, a wake word, answers said aloud, the look and place of the bar, the size and colour of the
-drawings, and the history of what you asked for.
+model that thinks, answers said aloud, and the history of what you asked for. The rest waits in its **Advanced** box: a
+wake word, how it stops and goes on, the look and place of the bar, the size and colour of the drawings, your own
+instructions, the live model and the two limits.
 
 - **Token limit** ends what the model may use for one opening of the bar. The page also says how many were used so far.
   The built-in commands use none and go on. When your server does not say how much a request used, the app estimates it.
@@ -140,7 +141,7 @@ drawings, and the history of what you asked for.
   no such limit. Tokens from your provider's cache count at the full price, so the sum is rather too high than too low.
   Speech sent to a provider's speech model is not counted. Whichever limit is reached first ends it; both are checked
   before a request, so one already on its way still finishes.
-- **Start with Windows** (Settings › Devices & system, off at first) opens the app minimized when you sign in, so the
+- **Start with Windows** (Settings › Computer & remote access, off at first) opens the app minimized when you sign in, so the
   shortcut always works. The microphone stays off until you open the bar.
 
 ## What goes where
@@ -164,4 +165,4 @@ How it compares with ChatGPT's Skydive and the open source tools it learned from
 
 Windows only. A separate browser stays open when the bar closes; its profile is a temporary folder that is removed
 the next time one opens. A program that runs as administrator does not take input from AI Bridge. A quick model that reads
-pictures feels best; choose one for voice control alone under **Settings › Voice control › Model**.
+pictures feels best; choose one for voice control alone under **Settings › Voice control › Model for voice commands**.

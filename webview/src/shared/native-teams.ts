@@ -10,7 +10,7 @@ export interface NativeTeamTemplate {
   name: string;
   description: string;
   agents: string[];
-  /** Absent means Child agents at once. */
+  /** Absent means Subagents at once. */
   maxParallel?: number;
   /** In the shape of `propose_task_plan`, with no step locked. */
   plan?: NativeTaskPlan;

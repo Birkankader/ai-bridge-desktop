@@ -19,7 +19,7 @@ find macOS's own Terminal.app.
 
 ## What you see
 
-The setting lives at **Settings → Editor**.
+The setting lives at **Settings › Computer & remote access**.
 
 - **When a JetBrains IDE is attached** (a JCEF webview, or a browser tab opened
   from an IDE session): the value is fixed to that IDE and not editable — a
@@ -30,8 +30,9 @@ The setting lives at **Settings → Editor**.
   **Arguments** field whose `%TARGET_PATH%` token is replaced with the file
   path — the same shape as GitHub Desktop's external-editor UI.
 
-The Terminal App picker in the same tab now lists the terminals it actually
-finds (e.g. Terminal, iTerm2), the same way.
+The Terminal App picker now lists the terminals it actually finds (e.g. Terminal,
+iTerm2), the same way. Today it is **Terminal for Claude Code**, in
+**Settings › Agents & models** on the Claude Code tab.
 
 ## How it works
 

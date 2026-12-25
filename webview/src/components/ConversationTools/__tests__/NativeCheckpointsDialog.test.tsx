@@ -9,7 +9,10 @@ const state = vi.hoisted(() => ({ sessionId: 's1', send: vi.fn(), handlers: new 
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: state.send, subscribe: (type: string, handler: (message: IPCMessage) => void) => {
   state.handlers.set(type, handler); return () => { state.handlers.delete(type); };
 } }) }));
-vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ currentSessionId: state.sessionId, workingDirectory: '/workspace' }) }));
+vi.mock('@/contexts/SessionContext', () => {
+  const session = () => ({ currentSessionId: state.sessionId, workingDirectory: '/workspace' });
+  return { useSessionContext: session, useSessionContextOrNull: session };
+});
 
 const label = (key: string) => i18n.t(`checkpoints.${key}`, { ns: 'chat' });
 const page: NativeCheckpointsResponse = { checkpoints: [{ checkpointId: 'run', runId: 'run', messageId: 'user', turnSeq: 1, createdAt: '2026-10-28', label: 'Change the file', fileCount: 2, commandCount: 1, status: 'recorded' }], restore: null, recovery: null };

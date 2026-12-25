@@ -1,5 +1,11 @@
 # See the edit in your IDE — and keep only the parts you want
 
+> This is how it worked inside a JetBrains IDE, while AI Bridge was a plugin. In the
+> desktop app the change opens in a review over the chat, with **Accept** and
+> **Reject** on each change;
+> [Keeping the diff from opening on its own](../043-diff_auto_open_toggle/en.md)
+> has the setting for it.
+
 Until now, approving a file edit meant reading one line and guessing:
 
 > **Edit config.txt?**
@@ -60,8 +66,8 @@ So the **file name in the prompt is a link**. Click it and that edit's diff open
 again (or comes forward if it is already open, with your ticks intact). Looking
 is not answering: the question stays, and the turn carries on.
 
-Where an IDE diff cannot be shown — outside an IDE, or with the setting below
-turned off — the name stays plain text, rather than underlining something that
+Where an IDE diff could not be shown — outside an IDE, or with the IDE's viewer
+turned off — the name stayed plain text, rather than underlining something that
 would do nothing.
 
 ## Cancelling means "stop what you are doing"
@@ -85,28 +91,27 @@ it, and sees the real state then.
 
 ## Turning it off
 
-**Settings → Editor → Diff View → Review edits in → Built-in diff viewer.** With
-that choice, no diff tab opens in the IDE.
+**Settings → Permissions → Open the diff automatically** decides whether the
+change opens by itself. While it is off, nothing opens until you click the file
+name in the prompt.
 
-> A later release changed what this setting means, from whether you see a diff
-> to **where** you see one. The built-in viewer now shows the diff in the chat
-> instead, so the change is never hidden either way. See
+> The switch of this release turned the IDE's diff tab off. A later one, **Review
+> edits in**, chose **where** you see the diff: in that tab or in the chat. Both
+> left with the plugin, because the desktop app has one review, its own. See
 > [Fix the proposed code where you are reading it](../042-editable_diff_review/en.md).
-
-Running outside an IDE, the option is shown but inactive, since there is no IDE
-window to open anything in.
 
 ![The IDE settings section with three toggles, the diff-viewer one greyed out](./assets/ide-settings.png)
 
-*Running outside an IDE: the two carried-over settings still work, and only the
-new diff option is inactive, with a line saying why.*
+*The switch as it was then, running outside an IDE: the two carried-over settings
+still work, and only the new diff option is inactive, with a line saying why.*
 
 ## A new IDE section in settings
 
 Two settings that only mean anything inside an IDE — *Attach the editor file by
 default* and *Focus chat input after attaching file path* — used to sit under
 General, where they were visible to people running in a browser who could never
-use them. They have moved to the new **IDE** section, keeping their values.
+use them. They have moved to the new **IDE** section, keeping their values. The
+desktop app has no IDE around it, so the section and both settings are gone.
 
 Related: [#109](https://github.com/Swttch/swttch/issues/109),
 [#41](https://github.com/Swttch/swttch/issues/41)

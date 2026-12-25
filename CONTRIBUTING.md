@@ -155,7 +155,7 @@ The Rust tests are the contract of the core: they run without Tauri, without a n
 
 ### Logs
 
-The app writes `~/.ai-bridge/logs/desktop.log` and `webview.log`; see [logging.md](logging.md). Settings → Advanced → Developer tools opens the web view's DevTools.
+The app writes `~/.ai-bridge/logs/desktop.log` and `webview.log`; see [logging.md](logging.md). Settings → Updates & about → Advanced → Developer tools opens the web view's DevTools.
 
 ## Code Style
 

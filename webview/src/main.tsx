@@ -18,7 +18,7 @@ import './styles/atmosphere.css';
 import './styles/board.css';
 import './styles/board-review.css';
 import './styles/board-findings.css';
-// The Ledger view (Settings › Appearance), scoped under `html.ledger`: last, so it restyles the rest.
+// The Ledger view (Settings › Chat & notifications), scoped under `html.ledger`: last, so it restyles the rest.
 import './styles/ledger/fonts.css';
 import './styles/ledger/tokens.css';
 import './styles/ledger/surface.css';

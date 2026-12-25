@@ -29,7 +29,7 @@ export function StartWithSystemRow() {
   }, [remote]);
   if (!problem && !state?.available) return null;
   return (
-    <SettingRow label={t('settings.startWithSystem')} description={problem ? <span role="alert" className="text-status-error">{problem}</span> : t('settings.startWithSystemHint')}>
+    <SettingRow label={t('settings.startWithSystem')} description={problem ? <span role="alert" className="text-state-error-fg">{problem}</span> : t('settings.startWithSystemHint')}>
       <ToggleSwitch checked={state?.enabled ?? false} ariaLabel={t('settings.startWithSystem')}
         onChange={enabled => void ask(MessageType.SET_START_WITH_SYSTEM, { enabled })} />
     </SettingRow>

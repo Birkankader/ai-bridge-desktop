@@ -26,6 +26,7 @@ import {
   ViewColumnsIcon,
 } from '@heroicons/react/24/outline';
 import { Route } from '@/router/routes';
+import type { HarnessId } from '@/shared';
 
 /**
  * The guide's topics: what each is about lives in the `guide` catalog (`topics.<id>.title`,
@@ -43,7 +44,8 @@ export const GUIDE_SECTIONS: readonly GuideSectionId[] = ['start', 'daily', 'mor
  * page it opens, the palette, or words put into a new chat's composer for the user to send.
  */
 export type GuideAction =
-  | { kind: 'settings'; route: Route }
+  /** `settingId`: the setting the page opens at, where the topic is about one; `agent`: whose tab it is on. */
+  | { kind: 'settings'; route: Route; settingId?: string; agent?: HarnessId }
   /** The built-in agent's setup dialog; Agents & models when new chats start on another agent. */
   | { kind: 'setup' }
   | { kind: 'teams'; tab: 'teams' | 'agents' | 'skills' }
@@ -80,11 +82,14 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'goal', section: 'more', icon: FlagIcon },
   { id: 'scheduled', section: 'more', icon: ClockIcon, action: { kind: 'scheduled' } },
   { id: 'board', section: 'more', icon: ViewColumnsIcon, action: { kind: 'board' } },
-  { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS } },
-  { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_MCP } },
-  { id: 'hooks', section: 'more', icon: BoltIcon, action: { kind: 'settings', route: Route.SETTINGS_PLUGINS } },
-  { id: 'otherDevice', section: 'more', icon: DevicePhoneMobileIcon, action: { kind: 'settings', route: Route.SETTINGS_SYSTEM } },
+  { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'web-search' } },
+  { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'mcp-servers' } },
+  { id: 'hooks', section: 'more', icon: BoltIcon, action: { kind: 'settings', route: Route.SETTINGS_PLUGINS, settingId: 'hooks' } },
+  { id: 'otherDevice', section: 'more', icon: DevicePhoneMobileIcon, action: { kind: 'settings', route: Route.SETTINGS_SYSTEM, settingId: 'remote-access' } },
   { id: 'voiceControl', section: 'more', icon: SpeakerWaveIcon, action: { kind: 'settings', route: Route.SETTINGS_VOICE } },
-  { id: 'dictation', section: 'more', icon: MicrophoneIcon, action: { kind: 'settings', route: Route.SETTINGS_MODEL } },
-  { id: 'updates', section: 'more', icon: ArrowPathIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT } },
+  {
+    id: 'dictation', section: 'more', icon: MicrophoneIcon,
+    action: { kind: 'settings', route: Route.SETTINGS_MODEL, settingId: 'native-transcription-model', agent: 'native' },
+  },
+  { id: 'updates', section: 'more', icon: ArrowPathIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT, settingId: 'check-for-updates' } },
 ];

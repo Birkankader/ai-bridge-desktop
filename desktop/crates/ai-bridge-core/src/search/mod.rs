@@ -7,6 +7,7 @@
 //! |---|---|
 //! | [`index`] | `ConversationSearchIndex`: cursors, the page budget, discovery, the small-file cache |
 //! | [`entry`] | `contentText`, `indexEntry`, `resultFor`, `entryBytes` |
+//! | `fold` | how two texts are compared: no case, and one letter for the Turkish i's |
 //! | `lines` | the resumable line reader (`lines`) |
 //! | [`fs`] | the `realpath`/`resolve`/`stat` helpers this and `background` share |
 //!
@@ -15,6 +16,7 @@
 //! handler).
 
 pub mod entry;
+pub(crate) mod fold;
 pub(crate) mod fs;
 pub mod index;
 mod lines;

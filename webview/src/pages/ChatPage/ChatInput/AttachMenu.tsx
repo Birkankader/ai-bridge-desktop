@@ -5,6 +5,7 @@ import { MessageType } from '@/shared';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { isRemotePage } from '@/config/environment';
+import { useChoiceKeys } from './hooks/useChoiceKeys';
 
 interface Props {
   addImageAttachment: (file: File) => Promise<void>;
@@ -36,6 +37,7 @@ export function AttachMenu(props: Props) {
   const bridge = useBridgeContext();
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const moveFocus = useChoiceKeys(menuRef, isOpen);
 
   // Close the menu on an outside click
   useEffect(() => {
@@ -83,7 +85,7 @@ export function AttachMenu(props: Props) {
   }, [addImageAttachment]);
 
   return (
-    <div ref={menuRef}>
+    <div ref={menuRef} onKeyDown={moveFocus}>
       {isOpen && (
         <div className="absolute bottom-full start-0 mb-1 w-40 py-1 bg-surface-overlay border border-border-default rounded-md shadow-lg z-30">
           <button onClick={handleAttachImage} disabled={!imagesEnabled} title={!imagesEnabled ? t('native.imagesUnavailable') : undefined} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent">

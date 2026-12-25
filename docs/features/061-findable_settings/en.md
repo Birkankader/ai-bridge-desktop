@@ -1,8 +1,7 @@
 # Seven settings pages, named for what they change, and a search that finds every row
 
-> The page list below was replaced by [Settings by subject](../138-settings_by_subject/en.md): Behaviour & permissions is now
-> Chat, Permissions, Commands & skills, Plugins & hooks and Keyboard shortcuts, and token usage and the monitor are on
-> Usage. The search, the scope tabs and the rail work as described here.
+> The page list below was replaced: [Find things in Settings and the menus](../231-find_things_in_settings/en.md) has today's
+> pages, and what changed in the search and in **This project**. The rail works as described here.
 
 ## What's new
 
@@ -48,22 +47,25 @@ Type in the settings search in the rail:
 - It matches a setting's **name**, its **description**, the **page and box** it sits in, and its **key** —
   `fileSuggestion`, `CLAUDE_CONFIG_DIR` and `lowResourceMode` all work.
 - It matches **English and Turkish** words whichever interface language is on, so `bellek` finds Low resource
-  mode in English and `theme` finds Tema in Turkish. Accents don't matter: `yogunluk` finds Yoğunluk.
+  mode in English and `theme` finds Renk teması in Turkish. Accents don't matter: `yogunluk`
+  finds Arayüz yoğunluğu.
 - The setting named after what you typed comes first.
-- Each result shows **where it lives** above it, e.g. **Editor & diff › Diff View**, and the setting itself,
-  ready to change. Click that line to open its page with the row outlined and its control focused.
+- Each result shows **where it lives** above it, e.g. **Chat & notifications › Chat view**, and the setting itself,
+  ready to change. Click that line to open its page with the row outlined and its control focused. A box that is more
+  than one row, such as the MCP servers, has **Go to setting** instead.
 - **Esc** clears the search.
 
 ### All projects / This project
 
 The scope tabs are called **All projects** and **This project**, and appear only on pages holding at least one
-setting that can differ per project. MCP servers and About & diagnostics show none.
+setting that can differ per project. Memory, Keyboard shortcuts and Updates & about, for example, show none.
 
 ## Good to know
 
-- A link or restored window naming an old page still works: `/settings/chat`, `/settings/permissions` and
-  `/settings/notifications` open **Behaviour & permissions**, `/settings/claude-code` and `/settings/agents` open **Agents & models**,
-  `/settings/advanced` opens **About & diagnostics**, and `/settings/general` opens **Agents & models**.
+- A link or restored window naming an old page still works: `/settings/behaviour` opens **Permissions**,
+  `/settings/notifications` opens **Chat & notifications**, `/settings/general`, `/settings/claude-code` and
+  `/settings/agents` open **Agents & models**, `/settings/mcp` opens **Tools & MCP servers**, `/settings/editor` opens
+  **Computer & remote access**, and `/settings/advanced` opens **Updates & about**.
 - Nothing about how a setting is saved changed: switches and dropdowns save as you change them, text boxes when
   you leave them, in the same files as before.
 - The setting keys did not change, so existing settings keep loading.

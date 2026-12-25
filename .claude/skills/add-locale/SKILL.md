@@ -102,11 +102,11 @@ console.log(miss?`❌ ${miss} problems`:`✅ ${L} matches en`);
 - **Type check** — `bash ./scripts/build.sh wv-lint` (must be clean).
 - **Tests** — `bash ./scripts/build.sh wv-test`.
 - **Eyeball it** — run the app (`bash ./scripts/build.sh desktop-dev`), open Settings → Appearance →
-  Interface Language, pick the new language, and click through the app.
+  Interface language, pick the new language, and click through the app.
 
 ## Notes
 
-- The **Interface Language** (this) is separate from the **Claude response
-  language** (a free-text field). Adding a UI locale only affects the interface.
+- The **Interface language** (this) is separate from the **Response language**
+  (a free-text field). Adding a UI locale only affects the interface.
 - If you only ship some namespaces, untranslated keys fall back to English —
   the app still works. But aim for full parity per §3.

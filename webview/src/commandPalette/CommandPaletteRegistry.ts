@@ -48,9 +48,6 @@ export class CommandPaletteRegistry {
         return {
           id: sectionDef.id,
           title: sectionDef.title,
-          showDividerAbove: sectionDef.showDividerAbove,
-          scrollable: sectionDef.scrollable,
-          maxHeight: sectionDef.maxHeight,
           items: uniqueCommands.map(commandToItem),
         } as PanelSection;
       })

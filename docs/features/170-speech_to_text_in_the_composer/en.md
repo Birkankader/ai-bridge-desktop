@@ -23,7 +23,7 @@ An empty field takes the microphone away again. The microphone shows only while 
 provider profile starts with `Whisper-Large-v3` and Turkish (`tr`) as the spoken language; a profile you already had
 keeps what it named.
 
-**Spoken language** under the field tells the model which language to listen for. **Detect** (the default) lets the
+**Language you speak when dictating** under the field tells the model which language to listen for. **Detect** (the default) lets the
 model hear it; Whisper does that well for a sentence or more, but a few words of Turkish can come back as another
 language, and naming the language fixes that.
 

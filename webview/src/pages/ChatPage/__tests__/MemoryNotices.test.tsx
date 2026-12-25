@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
 import { MessageType, type EngineEvent, type EngineEventEnvelope } from '@/shared';
+import { Route } from '@/router/routes';
 import { getTextContent } from '@/types';
+import { OPEN_SETTINGS_EVENT, type OpenSettingsDetail } from '@/utils/openSettingsAt';
 import { SystemMessageRenderer } from '../message-renderers/SystemMessageRenderer';
 import { forgetRecallMarks } from '../message-renderers/MemoryRecallNotice';
 
@@ -78,6 +80,24 @@ describe('what went into a project\'s memory without a card', () => {
     expect(await within(entry('tests')).findByRole('alert')).toHaveTextContent('changed since it was saved');
     expect(screen.getByRole('button', { name: 'Undo: tests' })).toBeEnabled();
     expect(within(entry('tests')).queryByText('Undone')).toBeNull();
+  });
+
+  it('names a note that was left for the user to approve, with the way to its answer and nothing to undo', () => {
+    draw({ type: 'memory_saved', source: 'curate', entries: [], waiting: [
+      { folder: J, folderName: 'acme-j', key: 'note-generated', type: 'lesson', summary: 'Never delete the generated folder.' },
+    ] });
+    const notice = document.querySelector('[data-memory-saved]') as HTMLElement;
+    expect(notice).toHaveTextContent('it was left for you to approve:');
+    expect(notice).not.toHaveTextContent("The app saved what this turn taught to this project's memory:");
+    expect(entry('note-generated')).toHaveTextContent('Never delete the generated folder.');
+    expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
+
+    const opened: OpenSettingsDetail[] = [];
+    const listen = (event: Event) => { opened.push((event as CustomEvent<OpenSettingsDetail>).detail); };
+    window.addEventListener(OPEN_SETTINGS_EVENT, listen);
+    fireEvent.click(screen.getByRole('button', { name: 'Answer in Settings › Memory' }));
+    window.removeEventListener(OPEN_SETTINGS_EVENT, listen);
+    expect(opened).toEqual([{ route: Route.SETTINGS_MEMORY, settingId: 'memory' }]);
   });
 
   it('draws nothing for a record with no entries', () => {

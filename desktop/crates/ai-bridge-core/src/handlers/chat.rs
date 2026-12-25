@@ -1856,7 +1856,7 @@ mod tests {
             .services
             .native
             .checkpoints
-            .reserve_delete("restore", &roots)
+            .reserve_apply("restore", &roots)
             .unwrap();
         rig.services.native.stop("first");
         tokio::time::timeout(std::time::Duration::from_secs(5), async {

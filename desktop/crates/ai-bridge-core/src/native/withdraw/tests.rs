@@ -104,7 +104,7 @@ fn a_turn_with_tasks_a_plan_or_a_goal_is_refused() {
         end(&mut records, "run-1");
         assert_eq!(
             refused(&records, "m1"),
-            "This turn started tasks, a plan or a goal; use Fork conversation instead.",
+            "This turn started tasks, a plan or a goal; use Fork conversation from here instead.",
             "{kind}"
         );
     }
@@ -122,7 +122,7 @@ fn a_turn_with_an_uncertain_outside_effect_is_refused() {
     end(&mut records, "run-1");
     assert_eq!(
         refused(&records, "m1"),
-        "A tool of this turn may have changed something outside the chat; use Fork conversation instead."
+        "A tool of this turn may have changed something outside the chat; use Fork conversation from here instead."
     );
 }
 
@@ -138,7 +138,7 @@ fn a_chat_summarized_after_the_turn_started_is_refused() {
     );
     assert_eq!(
         refused(&records, "m1"),
-        "The chat was summarized after this reply; use Fork conversation instead."
+        "The chat was summarized after this reply; use Fork conversation from here instead."
     );
     // A summary from before the turn does not matter.
     let mut earlier = vec![];
@@ -164,7 +164,7 @@ fn a_team_template_or_a_working_goal_is_refused() {
     end(&mut records, "run-1");
     assert_eq!(
         refused(&records, "m1"),
-        "A message with a team template cannot be sent again; use Fork conversation."
+        "A message with a team template cannot be sent again; use Fork conversation from here."
     );
     // A goal an earlier turn set is still working, and a turn would run beside it.
     let mut goal = vec![];

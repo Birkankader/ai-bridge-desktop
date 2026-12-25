@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nativeGroup, nativeTask } from '@/__tests__/nativeDelegationFixtures';
+import { ChatInputFocusProvider, useChatInputFocus } from '@/contexts/ChatInputFocusContext';
 import { MessageType, type NativeTask, type NativeTaskGroup, type NativeTaskMerge } from '@/shared';
 import { boardStatus, clockText, TaskBoard } from '../TaskBoard';
-import { resetBoardStateForTests } from '../boardState';
+import { resetBoardStateForTests, setBoardOpen } from '../boardState';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), navigate: vi.fn(), cancel: vi.fn(), group: null as NativeTaskGroup | null, merge: null as NativeTaskMerge | null,
@@ -80,7 +81,7 @@ describe('task board', () => {
   it('shows the progress of the run and one card per task with its agent, state, note and figures', async () => {
     render(<TaskBoard onClose={() => {}} goal={{ goalId: 'g', objective: 'Make the map load in a second', status: 'active', turnsUsed: 2 }} />);
     await flush();
-    const summary = screen.getByRole('region', { name: 'Progress of the delegated tasks' });
+    const summary = screen.getByRole('region', { name: 'Progress of the subtasks' });
     expect(within(summary).getByText('Make the map load in a second')).toBeVisible();
     expect(within(summary).getByText('1 of 3 done')).toBeVisible();
     expect(within(summary).queryByText(/Did not complete/)).not.toBeInTheDocument();
@@ -96,7 +97,7 @@ describe('task board', () => {
     expect(within(finished).getByRole('button', { name: 'Report' })).toBeVisible();
 
     const running = screen.getByRole('article', { name: 'Check the indexes' });
-    expect(within(running).getByText('General agent')).toBeVisible();
+    expect(within(running).getByText('General subagent')).toBeVisible();
     expect(running.querySelector('[data-identity-mark="general"]')).not.toBeNull();
     expect(within(running).getByText('Running')).toBeVisible();
     expect(within(running).getByText('Now: Reading the schema')).toBeVisible();
@@ -114,7 +115,7 @@ describe('task board', () => {
       ],
     });
     render(<TaskBoard onClose={() => {}} />); await flush();
-    const summary = screen.getByRole('region', { name: 'Progress of the delegated tasks' });
+    const summary = screen.getByRole('region', { name: 'Progress of the subtasks' });
     expect(within(summary).getByText('3 of 3 done')).toBeVisible();
     expect(within(summary).getByText('Did not complete: 2')).toBeVisible();
   });
@@ -146,7 +147,7 @@ describe('task board', () => {
   it('says there is nothing yet, and points a child chat to its lead agent', async () => {
     mocks.group = null;
     const view = render(<TaskBoard onClose={() => {}} />); await flush();
-    expect(screen.getByText(/No delegated tasks in this chat yet/)).toBeVisible();
+    expect(screen.getByText(/No subtasks in this chat yet/)).toBeVisible();
     view.rerender(<TaskBoard onClose={() => {}} leadChat={{ rootSessionId: 'lead' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Back to the lead agent' }));
     expect(mocks.navigate).toHaveBeenCalledWith('lead', '/workspace');
@@ -184,11 +185,54 @@ describe('task board', () => {
   it('resizes from its edge with the keys, toward the chat in either direction of writing', async () => {
     const widths: number[] = [];
     render(<TaskBoard onClose={() => {}} width={360} onWidth={width => widths.push(width)} />); await flush();
-    const edge = screen.getByRole('separator', { name: 'Resize the task board' });
+    const edge = screen.getByRole('separator', { name: 'Resize the subtasks panel' });
     fireEvent.keyDown(edge, { key: 'ArrowLeft' });
     fireEvent.keyDown(edge, { key: 'ArrowRight', shiftKey: true });
     fireEvent.keyDown(edge, { key: 'End' });
     expect(widths).toEqual([368, 328, 640]);
     expect(window.localStorage.getItem('aibridge:taskBoard:width:main')).toBe('640');
+  });
+
+  it('gives the focus back when it closes with the focus in it: to what had it, else to the message box', async () => {
+    const MessageBox = () => {
+      const { textareaRef } = useChatInputFocus();
+      return <div ref={textareaRef} role="textbox" aria-label="Message" tabIndex={0} />;
+    };
+    const page = (open: boolean, opener = true) => <ChatInputFocusProvider>
+      <MessageBox />
+      {opener && <button type="button">Opener</button>}
+      {open && <TaskBoard onClose={() => {}} />}
+    </ChatInputFocusProvider>;
+    const view = render(page(false));
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    const close = () => screen.getByRole('button', { name: 'Close the subtasks panel' });
+
+    screen.getByRole('button', { name: 'Opener' }).focus();
+    view.rerender(page(true)); await flush();
+    close().focus();
+    view.rerender(page(false));
+    expect(screen.getByRole('button', { name: 'Opener' })).toHaveFocus();
+
+    // The header's button of a chat without subtasks goes away with the board.
+    view.rerender(page(true)); await flush();
+    close().focus();
+    view.rerender(page(false, false));
+    expect(box).toHaveFocus();
+
+    // Closed from elsewhere (the shortcut, in the message box), it moves nothing.
+    view.rerender(page(true)); await flush();
+    act(() => box.focus());
+    view.rerender(page(false));
+    expect(box).toHaveFocus();
+  });
+
+  it('takes the focus when a link asks for it, also while it is already open', async () => {
+    act(() => setBoardOpen(true, 'root'));
+    render(<><button type="button">1 subtask</button><TaskBoard onClose={() => {}} /></>); await flush();
+    const heading = screen.getByRole('heading', { name: 'Subtasks' });
+    expect(heading).toHaveFocus();
+    screen.getByRole('button', { name: '1 subtask' }).focus();
+    act(() => setBoardOpen(true, 'root'));
+    expect(heading).toHaveFocus();
   });
 });

@@ -89,7 +89,7 @@
   },
   "exitPlanMode": {
     "title": "Claude's Plan",
-    "planModeTitle": "Plan Mode",
+    "planModeTitle": "Plan mode",
     "approved": "User approved the plan",
     "stayedInPlanMode": "Stayed in plan mode",
     "feedbackLabel": "RE:"
@@ -126,14 +126,14 @@
     }
   },
   "workflow": {
-    "agentsMeta": "{{count}} agents",
+    "agentsMeta": "{{count}} subagents",
     "tokensMeta": "{{value}} tokens",
     "phaseSuffix": " ({{count}} phases)",
     "phaseSuffix_one": " ({{count}} phase)",
     "phaseSuffix_other": " ({{count}} phases)",
     "taskIdDetail": "Task ID: {{taskId}}",
     "runningInBackground": "Running in background…",
-    "agentsUsageLabel": "agents {{count}}",
+    "agentsUsageLabel": "subagents {{count}}",
     "tokensUsageLabel": "tokens {{value}}",
     "toolsUsageLabel": "tools {{count}}"
   },
@@ -405,7 +405,7 @@
       "mergeTasksFailed": "Could not merge the task results",
       "proposeTaskPlan": "Proposed a plan of steps: {{target}}",
       "proposeTaskPlanFailed": "The plan of tasks did not run",
-      "agent": "Ran an agent: {{target}}",
+      "agent": "Ran a subagent: {{target}}",
       "skill": "Used the skill {{target}}",
       "toolSearch": "Looked up tools",
       "enterPlan": "Entered plan mode",

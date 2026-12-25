@@ -57,7 +57,7 @@ export function RemotePairPage({
           />
         </label>
         {refusal && (
-          <p role="alert" className="text-sm text-status-error">
+          <p role="alert" className="text-sm text-state-error-fg">
             {t(`remote.pair.refused.${refusal.error}`, { attempts: refusal.attemptsLeft ?? 0 })}
           </p>
         )}

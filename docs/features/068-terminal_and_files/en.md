@@ -4,7 +4,7 @@ AI Bridge now has three more of the things one reaches for while coding, and non
 
 ## Your own terminal
 
-`Ctrl+backtick` opens a bottom panel of real shells in the project folder. Tabs hold separate shells, `+` starts another, and the tab's × closes that shell. The panel follows the app's theme and text size, has a thin scrollbar, and remembers its height per window.
+`Ctrl+backtick` opens the **Terminal** tab of the panels beside the chat: real shells in the project folder. Tabs hold separate shells, `+` starts another, and the tab's × closes that shell. The panel follows the app's theme and text size, has a thin scrollbar, and remembers its size per window.
 
 This is your terminal, not the agent's: the shell is **not sandboxed**, the model never sees it and cannot type into it. Holding `Ctrl+Shift+C` copies the selection and `Ctrl+Shift+V` pastes — the app's browser-key guard steps aside inside the panel, so those keys mean the terminal's copy and paste rather than the browser's inspector.
 
@@ -28,17 +28,17 @@ On Windows there is one limit worth knowing before you ask for a server: **a pro
 
 ## The project file panel and a read-only viewer
 
-**Files** in the top bar's ⋮ menu opens a panel with the project tree on the left and a viewer on the right:
+**Files** is a tab of the same panels, with the project tree and a viewer under it (beside it once the panel is wide enough or docked at the foot):
 
 - The tree lists one folder at a time and **honours `.gitignore`**, `.ignore` and Git's own excludes through the same walker the agent's file tools use. Folders open when you ask for them; symbolic links and reparse points are never followed.
-- Keyboard: the arrow keys walk and expand, `Enter` opens, `Home`/`End` jump. Right-click opens a menu: **Open in viewer**, **Open file**, **Reveal in the file manager**, **Copy path**, **Mention in the composer**.
+- Keyboard: the arrow keys walk and expand, `Enter` opens, `Home`/`End` jump. Right-click opens a menu: **Open in viewer**, **Open file**, **Reveal in the file manager**, **Copy path**, **Mention in the message box**.
 - The viewer is read-only. It shows a file up to 512 KiB with syntax colour and line numbers, and names "too large" or "binary" instead of showing part of it. Nothing in the panel edits, checkpoints or writes.
 
 "Open file" and "Reveal" still go to your own editor and file manager — the same behaviour as every other file link in the app.
 
 ## Where they live
 
-Both panels are rows of the top bar's ⋮ menu, each with a check mark while it is open. They used to be icons of a dock beside ⋮, which is gone since [a simpler top bar](../134-simpler_top_bar/en.md).
+Both are panels beside the chat: open them with the panels button at the end of the top bar and pick the tab, or type its name in the command palette (`Ctrl+K`). While the panels are docked at the foot of the chat, both are rows of the top bar's ⋮ menu too, each with a check mark while it is open ([Panels on the side](../159-chat_or_code_pinned_chats_and_the_side_panel/en.md#panels-on-the-side)).
 
 ## Limits
 

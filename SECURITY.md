@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the next release only. The app checks for updates by itself (Settings → About → Updates),
+Security fixes go into the next release only. The app checks for updates by itself (Settings → Updates & about),
 so keeping it current is enough.
 
 ## Reporting a vulnerability

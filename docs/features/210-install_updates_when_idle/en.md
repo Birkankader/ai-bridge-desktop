@@ -39,7 +39,7 @@ While automatic installs are on, AI Bridge also checks for a new version every 4
 
 ## Turning it off
 
-Turn off **Settings › About & diagnostics › Updates › Install updates automatically**. Then nothing is installed until you click **Install and restart**, as before. The setting is global, so a project's settings cannot change it. It is on by default.
+Turn off **Settings › Updates & about › Install updates automatically**. Then nothing is installed until you click **Install and restart**, as before. The setting is global, so a project's settings cannot change it. It is on by default.
 
 Dismissing the banner hides it for that version, but the update still installs when AI Bridge is idle. To keep the version you have, turn the setting off.
 

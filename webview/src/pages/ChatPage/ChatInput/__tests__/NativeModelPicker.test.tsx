@@ -1,7 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Route } from '@/router';
 import { MessageType, type NativeProviderFile } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
+import { editProfile, useEditedProfileId } from '@/pages/SettingsPage/Model/useShownProfile';
+import { OPEN_NATIVE_SETUP_EVENT } from '@/utils/openNativeSetup';
+import { OPEN_SETTINGS_EVENT } from '@/utils/openSettingsAt';
 import { NativeModelPicker } from '../NativeModelPicker';
 
 const { send, setNativeModelChoice, setNativeModel, sheet } = vi.hoisted(() => ({
@@ -11,6 +15,7 @@ const { send, setNativeModelChoice, setNativeModel, sheet } = vi.hoisted(() => (
   sheet: {
     session: 'chat-1' as string | null,
     model: null as null | { profileId: string; profileName: string; protocol: 'openai_chat_completions' | 'anthropic_messages'; model: string; imageInput: boolean; choiceMissing: boolean },
+    choice: null as null | { profileId: string; model: string },
   },
 }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -20,6 +25,7 @@ vi.mock('@/contexts/SessionContext', () => ({
 vi.mock('@/contexts/ChatStreamContext', () => ({
   useChatStreamContext: () => ({
     nativeModel: sheet.model,
+    nativeModelChoice: sheet.choice,
     setNativeModel,
     setNativeModelChoice,
   }),
@@ -38,6 +44,8 @@ beforeEach(() => {
   setNativeModelChoice.mockReset();
   setNativeModel.mockReset();
   sheet.session = 'chat-1';
+  sheet.choice = null;
+  editProfile(null);
   sheet.model = { profileId: 'first', profileName: 'Gateway', protocol: 'openai_chat_completions',
     model: 'model-a', imageInput: true, choiceMissing: false };
   send.mockImplementation((type: string, payload?: Record<string, unknown>) => {
@@ -52,6 +60,56 @@ beforeEach(() => {
 });
 
 describe('the built-in agent\'s model picker', () => {
+  it('starts the keyboard at the chat\'s profile and goes along the choices, not out of the field for an ID', async () => {
+    sheet.model = { ...sheet.model!, profileId: 'second', profileName: 'Other provider', model: 'claude-a' };
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    const other = await screen.findByRole('button', { name: /Other provider/ });
+    await waitFor(() => expect(other).toHaveFocus());
+    const model = await screen.findByRole('button', { name: 'model-b' });
+    // Its models have come, and the keyboard is where it was.
+    expect(other).toHaveFocus();
+
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    press('ArrowUp');
+    expect(screen.getByRole('button', { name: /Gateway/ })).toHaveFocus();
+    model.focus();
+    press('ArrowUp');
+    expect(screen.getByRole('button', { name: 'model-a' })).toHaveFocus();
+    press('End');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    const field = screen.getByRole('textbox');
+    field.focus();
+    expect(press('Home')).toBe(true);
+    expect(press('ArrowDown')).toBe(true);
+    expect(field).toHaveFocus();
+  });
+
+  it('keeps the keyboard on what was pressed while it is saved', async () => {
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    const model = await screen.findByRole('button', { name: 'model-b' });
+    const answer = send.getMockImplementation()!;
+    let refuse: (error: Error) => void = () => {};
+    send.mockImplementation((type: string, payload?: Record<string, unknown>) => (
+      type === MessageType.SET_NATIVE_MODEL || type === MessageType.UPDATE_NATIVE_PROVIDER
+        ? new Promise((_, reject) => { refuse = reject; })
+        : answer(type, payload)
+    ));
+    for (const [button, type] of [[model, MessageType.SET_NATIVE_MODEL], [screen.getByRole('button', { name: 'High' }), MessageType.UPDATE_NATIVE_PROVIDER]] as const) {
+      button.focus();
+      fireEvent.click(button);
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      expect(button).toHaveFocus();
+      // A second press while the first is under way asks for nothing.
+      fireEvent.click(button);
+      expect(send.mock.calls.filter(([sent]) => sent === type)).toHaveLength(1);
+      await act(async () => { refuse(new Error('Not now')); });
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not now');
+      expect(button).not.toHaveAttribute('aria-disabled');
+      expect(button).toHaveFocus();
+    }
+  });
+
   it('lists every profile, warns once about another provider and switches with the exact pair', async () => {
     const client = createTestQueryClient();
     render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
@@ -72,6 +130,62 @@ describe('the built-in agent\'s model picker', () => {
     }));
   });
 
+  it('says what a choice reaches: this chat, or every chat of the profile', async () => {
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    const effort = await screen.findByRole('group', { name: 'Reasoning effort' });
+    const model = await screen.findByRole('button', { name: 'model-b' });
+    expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual(['This chat', 'All chats of this profile']);
+    const [chat, all] = screen.getAllByRole('heading');
+    const follows = (before: Element, after: Element) => Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(chat, model) && follows(model, screen.getByLabelText('Model ID'))).toBe(true);
+    expect(follows(screen.getByLabelText('Model ID'), all) && follows(all, effort)).toBe(true);
+  });
+
+  it('names the profile\'s default model and opens its settings row, on the profile it shows', async () => {
+    const opened: unknown[] = [];
+    const listen = (event: Event) => opened.push((event as CustomEvent).detail);
+    window.addEventListener(OPEN_SETTINGS_EVENT, listen);
+    const close = vi.fn();
+    const wrapper = makeQueryWrapper(createTestQueryClient());
+    render(<NativeModelPicker onClose={close} />, { wrapper });
+    const edited = renderHook(() => useEditedProfileId());
+    fireEvent.click(await screen.findByRole('button', { name: /Default model: model-a/ }));
+    expect(opened).toEqual([{ route: Route.SETTINGS_MODEL, agent: 'native', settingId: 'native-model' }]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(edited.result.current).toBeNull();
+
+    // A profile that sends no reasoning effort has a default model all the same.
+    fireEvent.click(screen.getByRole('button', { name: /Other provider/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Default model: claude-a/ }));
+    expect(opened).toHaveLength(2);
+    expect(edited.result.current).toBe('second');
+    window.removeEventListener(OPEN_SETTINGS_EVENT, listen);
+  });
+
+  it('says when a profile has no default model yet', async () => {
+    const bare = { ...first, model: '' };
+    send.mockImplementation((type: string) => Promise.resolve(type === MessageType.GET_NATIVE_PROVIDER
+      ? { ...provider, ...bare, profiles: [bare] } : { models: [] }));
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    expect(await screen.findByRole('button', { name: /No default model chosen/ })).toBeInTheDocument();
+  });
+
+  it('marks the model the next message goes to, before the chat has one of its own too', async () => {
+    sheet.session = null;
+    sheet.model = null;
+    const marked = () => screen.getAllByRole('button', { pressed: true, name: /^model-/ }).map(button => button.textContent);
+    const { unmount } = render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    await screen.findByRole('button', { name: 'model-b' });
+    expect(marked()).toEqual(['model-a']);
+    unmount();
+
+    // One that was picked waits for the first message.
+    sheet.choice = { profileId: 'first', model: 'model-b' };
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    await screen.findByRole('button', { name: 'model-b' });
+    expect(marked()).toEqual(['model-b']);
+  });
+
   it('lists the provider\'s own models and applies a listed one', async () => {
     const client = createTestQueryClient();
     render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
@@ -83,6 +197,39 @@ describe('the built-in agent\'s model picker', () => {
     // Refresh asks again with the explicit bypass flag.
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Refresh/ })); });
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.GET_NATIVE_MODELS, { profileId: 'first', refresh: true }));
+  });
+
+  it('offers no model of one profile under another, however late its list comes', async () => {
+    const asked: Record<string, (value: unknown) => void> = {};
+    send.mockImplementation((type: string, payload?: Record<string, unknown>) => (type === MessageType.GET_NATIVE_MODELS
+      ? new Promise((resolve) => { asked[String(payload?.profileId)] = resolve; }) : Promise.resolve(provider)));
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    await waitFor(() => expect(asked.first).toBeDefined());
+    fireEvent.click(screen.getByRole('button', { name: /Other provider/ }));
+    await waitFor(() => expect(asked.second).toBeDefined());
+    await act(async () => { asked.second({ models: ['claude-b'] }); });
+    await act(async () => { asked.first({ models: ['model-b'] }); });
+    expect(screen.getByRole('button', { name: 'claude-b' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'model-b' })).toBeNull();
+
+    // Nor while the other one's list is still on its way.
+    fireEvent.click(screen.getByRole('button', { name: /Gateway/ }));
+    expect(screen.queryByRole('button', { name: 'claude-b' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Listing/ })).toBeDisabled();
+  });
+
+  it('leaves out the models the profile names for code search and speech', async () => {
+    send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_PROVIDER) {
+        const own = { ...first, embeddingModel: 'embedder', transcriptionModel: 'listener' };
+        return Promise.resolve({ ...provider, ...own, profiles: [own, second] });
+      }
+      return Promise.resolve({ models: ['model-a', 'embedder', 'model-b', 'listener'] });
+    });
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    expect(await screen.findByRole('button', { name: 'model-b' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'embedder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'listener' })).toBeNull();
   });
 
   it('carries a choice made before the first message with that send instead of storing it', async () => {
@@ -110,6 +257,31 @@ describe('the built-in agent\'s model picker', () => {
     render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
     expect(await screen.findByRole('alert')).toHaveTextContent('type the model ID instead');
     expect(screen.getByLabelText('Model ID')).toBeEnabled();
+  });
+
+  it('leads to the setup while the connection has no address or key, instead of asking for its models', async () => {
+    const opened: unknown[] = [];
+    const settings = (event: Event) => opened.push((event as CustomEvent).detail);
+    const setup = () => opened.push('setup');
+    window.addEventListener(OPEN_SETTINGS_EVENT, settings);
+    window.addEventListener(OPEN_NATIVE_SETUP_EVENT, setup);
+    const bare = [{ ...first, endpoint: '', hasApiKey: false }, { ...second, hasApiKey: false }];
+    send.mockImplementation((type: string) => Promise.resolve(type === MessageType.GET_NATIVE_PROVIDER
+      ? { ...provider, ...bare[0], profiles: bare } : {}));
+    const wrapper = makeQueryWrapper(createTestQueryClient());
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper });
+    expect(await screen.findByText(/has no address or key yet/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Model ID')).toBeNull();
+    expect(send).not.toHaveBeenCalledWith(MessageType.GET_NATIVE_MODELS, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Set up the connection' }));
+    // The steps are the active profile's; another one opens on its own rows.
+    fireEvent.click(screen.getByRole('button', { name: /Other provider/ }));
+    // There is nothing to choose there yet, so the chat goes nowhere either.
+    expect(screen.queryByText(/from the next message/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Set up the connection' }));
+    expect(opened).toEqual(['setup', { route: Route.SETTINGS_MODEL, agent: 'native', settingId: 'native-endpoint' }]);
+    window.removeEventListener(OPEN_SETTINGS_EVENT, settings);
+    window.removeEventListener(OPEN_NATIVE_SETUP_EVENT, setup);
   });
 
   it('says when the chat\'s saved profile was deleted', async () => {

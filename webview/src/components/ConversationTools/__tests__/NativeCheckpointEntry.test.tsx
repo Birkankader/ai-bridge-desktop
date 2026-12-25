@@ -23,7 +23,7 @@ async function openMenu(harness: HarnessId) {
   return user;
 }
 
-const checkpoints = () => i18n.t('checkpoints.title', { ns: 'chat' });
+const checkpoints = () => i18n.t('checkpoints.menu', { ns: 'chat' });
 const compaction = () => i18n.t('compaction.title', { ns: 'chat' });
 const turns = () => i18n.t('turnInspector.title', { ns: 'chat' });
 

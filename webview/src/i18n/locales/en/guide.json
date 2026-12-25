@@ -4,6 +4,7 @@
   "intro": "Each card names a job, says how it is done in AI Bridge and, where it can, takes you there. Start with the four steps below; the rest is for when you need it.",
   "search": "Search the guide",
   "none": "Nothing in the guide matches. Try another word.",
+  "close": "Nothing in the guide has all these words. The nearest:",
   "how": "How:",
   "needsWindow": "Not available until the app has connected.",
   "sections": {
@@ -24,12 +25,12 @@
     "connect": {
       "title": "Connect a model",
       "body": "The built-in agent talks to the model gateway you give it. Until it has an endpoint, a key and a model, nothing else in this guide works.",
-      "how": "The button below opens the setup: the endpoint, your key and a model from the gateway's list, with a test request. On a new install the address is already filled in, so it starts at the key. Later all of it is in Settings › Agents & models, under AI Bridge connection, with Test connection beside it; while new chats start on another agent, the button opens that page instead.",
+      "how": "The button below opens the setup: the endpoint, your key and a model from the gateway's list, with a test request. On a new install the address is already filled in, so it starts at the key. Later all of it is in Settings › $t(settings:nav.model), under AI Bridge connection, with Test connection beside it; while new chats start on another agent, the button opens that page instead.",
       "try": "Set up the connection"
     },
     "firstChat": {
       "title": "Open a folder and write the first message",
-      "body": "At the top of the left rail, Code works in a project folder and Chat is a conversation without one, where no code is touched. Every folder you open becomes an environment in the rail, with its own chats under it.",
+      "body": "At the top of the sidebar on the left, Code works in a project folder and Chat is a conversation without one, where no code is touched. Every folder you open becomes an environment in the sidebar, with its own chats under it.",
       "how": "In Code, press + beside Environments and choose Open a folder…. Then press New chat ({{newChatKey}}), write what you want and press Enter."
     },
     "composer": {
@@ -42,8 +43,8 @@
     "modes": {
       "title": "Decide how much the agent may do without asking",
       "body": "A new chat starts in Bypass permissions: the agent edits files and runs commands without asking you, apart from a few things that cannot be undone. That is fast, and it should be your choice.",
-      "how": "Click the mode in the message box, or press {{modeKey}}, to change it for this chat. Ask before edits shows a card before each change; Plan mode only reads and proposes. In Settings › Permissions, Tool approvals sets how often a card asks and Command rules holds the commands that are always allowed or always refused.",
-      "try": "Open Permissions"
+      "how": "Click the mode in the message box, or press {{modeKey}}, to change it for this chat. Ask before edits shows a card before each change; Plan mode only reads and proposes. In Settings › $t(settings:nav.permissions), Tool approvals sets how often a card asks and Command rules holds the commands that are always allowed or always refused.",
+      "try": "Open $t(settings:nav.permissions)"
     },
     "plan": {
       "title": "Ask for a plan before anything changes",
@@ -60,106 +61,106 @@
     "whileWorking": {
       "title": "Write while the agent is working",
       "body": "You do not have to wait for a reply to end. What you send in the meantime waits in a queue, and you decide whether it goes next or right now.",
-      "how": "Type and send as usual: the message appears under Queued messages above the box, where Send now makes the agent turn to it as soon as its current step ends. {{interruptKey}} stops the reply and sends at once, and the stop button ends the reply. A chat goes on working when you move to another one."
+      "how": "Type and send as usual: the message appears under Queued messages above the message box, where Send now makes the agent turn to it as soon as its current step ends. {{interruptKey}} stops the reply and sends at once, and the stop button ends the reply. A chat goes on working when you move to another one."
     },
     "panels": {
       "title": "Use a terminal, the files, Git and a browser beside the chat",
-      "body": "A panel on the side of the chat holds your own terminal, the project's files, the working tree's changes and a browser preview, each on its own tab.",
+      "body": "A panel on the side of the chat holds your own terminal, the project's files, the working tree's changes and a preview of a web page, each on its own tab.",
       "how": "The panels button at the top right of the chat opens it, and {{terminalKey}} goes straight to the terminal. In Git you stage files, let the model write the commit message with Write message, then commit and push. In the preview, Pick element puts a part of the page into your message."
     },
     "palette": {
       "title": "Find anything with the command palette",
-      "body": "One search box over what the app can do: actions, settings pages, panels, modes, your commands and your chats. It is the quickest way to something you cannot find.",
-      "how": "Press {{paletteKey}} and type a few letters. Other keys worth knowing: {{newChatKey}} for a new chat, {{searchChatsKey}} to search chats, {{railKey}} to hide the rail and {{settingsKey}} for Settings. Every one of them can be changed in Settings › Keyboard shortcuts.",
+      "body": "One search box over what the app can do: actions, every single setting, panels, modes, your commands and your chats. It is the quickest way to something you cannot find.",
+      "how": "Press {{paletteKey}} and type a few letters. Other keys worth knowing: {{newChatKey}} for a new chat, {{searchChatsKey}} to search chats, {{railKey}} to hide the sidebar and {{settingsKey}} for Settings. Every one of them can be changed in Settings › $t(settings:nav.shortcuts).",
       "try": "Open the command palette"
     },
     "skills": {
       "title": "Run a ready-made skill or your own command",
       "body": "A skill is a set of instructions for one kind of job, such as reviewing changes, debugging a failure or writing tests. Several come with the app, and you can write your own.",
-      "how": "Type / in the message box and pick one, for example /review-changes or /write-tests. The Skills tab lists them with a switch each and has an editor for new ones. Your own short commands are Markdown files, listed in Settings › Commands & skills.",
+      "how": "Type / in the message box and pick one, for example /review-changes or /write-tests. The Skills tab lists them with a switch each and has an editor for new ones. Your own short commands are Markdown files, listed in Settings › $t(settings:nav.commands).",
       "try": "Open Skills"
     },
     "memory": {
       "title": "Say it once, and have it remembered",
       "body": "The built-in agent keeps short notes for every chat (how you like your answers, what your team calls things) and rules for each project folder. It also learns a note by itself when a command fails and is then fixed.",
-      "how": "Say \"remember that …\" in a chat; a note meant for every chat always asks you first on a card. To read, add or delete what it remembers, open Settings › Memory.",
-      "try": "Open Memory"
+      "how": "Say \"remember that …\" in a chat; a note meant for every chat always asks you first on a card. To read, add or delete what it remembers, open Settings › $t(settings:nav.memory).",
+      "try": "Open $t(settings:nav.memory)"
     },
     "longChats": {
       "title": "Keep a long chat going",
       "body": "A chat does not end when the model's context fills up: the built-in agent summarizes the older part and goes on, and it waits out a provider outage instead of stopping.",
-      "how": "Hover the context indicator beside the send button to see what fills the context and about how many more turns fit. The chat's ⋮ menu has Compact context to summarize now and Turn inspector to see what a turn cost."
+      "how": "Hover the context indicator beside the send button to see what fills the context and about how many more turns fit. The chat's ⋮ menu has Compact context to summarize now and Look at a turn step by step to see what a turn cost."
     },
     "agents": {
-      "title": "Hand parts of the work to other agents",
-      "body": "The built-in agent can give a piece of work to a specialist, such as a code reviewer, a debugger or a test writer, which works in a chat of its own and reports back. Several can work at the same time.",
-      "how": "Ask in words (\"have the code reviewer look at this\") or let the agent decide. Their chats appear under yours in the rail, and the Task board ({{taskBoardKey}}) shows each task, its state and its report. The Agents tab lists the agents; you can write your own and give each a model. An agent that edits files needs the folder to be a Git repository with at least one commit.",
-      "try": "Open Agents"
+      "title": "Hand parts of the work to subagents",
+      "body": "The built-in agent can give a piece of work to a subagent: a specialist, such as a code reviewer, a debugger or a test writer, which works in a chat of its own and reports back. Several can work at the same time.",
+      "how": "Ask in words (\"have the code reviewer look at this\") or let the agent decide. Their chats appear under yours in the sidebar, and Subtasks ({{taskBoardKey}}) shows each of them, its state and its report. The subagents themselves are on the $t(shell:rail.teams) page, in the sidebar; you can write your own there and give each a model. A subagent that edits files needs the folder to be a Git repository with at least one commit.",
+      "try": "Open Subagents"
     },
     "teams": {
       "title": "Start a job with a team",
-      "body": "A team is a saved way of splitting a job: which agents take part and in what steps. The lead agent turns it into a plan, and you approve that plan before anything runs.",
-      "how": "Pick one with the Team button beside the model in the message box, or press Start a chat on a team's card. Teams are made and edited on the Teams page, which the Teams row of the rail opens.",
+      "body": "A team is a saved way of splitting a job: which subagents take part and in what steps. The lead agent turns it into a plan, and you approve that plan before anything runs.",
+      "how": "First make a team on the Teams tab of $t(shell:rail.teams). Then pick it with the Team button beside the model in the message box, or press Start a chat on its card.",
       "try": "Open Teams"
     },
     "goal": {
       "title": "Let it work until something is true",
       "body": "Give the built-in agent a condition instead of a task, such as \"all tests pass\", and it keeps taking turns until a separate check says the condition holds. There is no limit on turns, and a goal comes back after a restart.",
-      "how": "Type /goal followed by the condition. A line above the message box shows the turns so far, with Pause, Resume and Clear. For a long run, see Keep the computer awake in Settings › Devices & system."
+      "how": "Type /goal followed by the condition. A line above the message box shows the turns so far, with Pause, Resume and Clear. For a long run, see Keep the computer awake in Settings › $t(settings:nav.system)."
     },
     "scheduled": {
       "title": "Have something done every morning",
-      "body": "A scheduled task sends a prompt to a chat of its own at the times you choose, while the app is running: look at the comments on my pull requests, tell me which worklogs are missing.",
-      "how": "Open Scheduled tasks under New chat in the rail, then New task: what to do, when it repeats, in which folder, and whether it may change anything (read only unless you say otherwise). To send one message later from a chat, type / and choose Schedule a message….",
+      "body": "A scheduled task sends a message to a chat of its own at the times you choose, while the app is running: look at the comments on my pull requests, tell me which worklogs are missing.",
+      "how": "Open Scheduled tasks under New chat in the sidebar, then New task: what to do, when it repeats, in which folder, and whether it may change anything (read only unless you say otherwise). To send one message later from a chat, type / and choose $t(commandPalette:context.scheduleSend)",
       "try": "Open Scheduled tasks"
     },
     "board": {
       "title": "Work from Jira issues and review pull requests",
-      "body": "With Jira and Bitbucket Data Center connected, the Board shows your issues in columns and your open pull requests. A chat can start from an issue on its own branch, and every pull request gets a review and a score from the agent. Nothing is posted until you post it.",
-      "how": "First give each of them an address and a personal access token in Settings › Integrations. Then open Board in the rail, under New chat. There, / takes you to the filter of the cards or the search of the pull requests.",
-      "try": "Open the Board"
+      "body": "With Jira and Bitbucket Data Center connected, the $t(shell:rail.board) page shows your issues in columns and, on its second tab, your open pull requests. A chat can start from an issue on its own branch, and every pull request gets a review and a score from the agent. Nothing is posted until you post it.",
+      "how": "First give each of them an address and a personal access token in Settings › $t(settings:nav.integrations). Then open $t(shell:rail.board) in the sidebar, under New chat. There, / takes you to the filter of the cards or the search of the pull requests.",
+      "try": "Open $t(shell:rail.board)"
     },
     "web": {
       "title": "Let it look things up on the web",
       "body": "The built-in agent can search the web and read pages, and its reply cites what it used. It needs no key: free services are asked in turn until you choose one yourself or turn search off.",
-      "how": "Ask a question that needs current information. The search service, the page reader and their keys are in Settings › Tools › Web search.",
-      "try": "Open Tools"
+      "how": "Ask a question that needs current information. The search service, the page reader and their keys are in Settings › $t(settings:nav.tools) › $t(settings:webSearch.title).",
+      "try": "Open $t(settings:nav.tools)"
     },
     "mcp": {
       "title": "Give the agent more tools with MCP servers",
       "body": "An MCP server adds tools the agent can call: a database, an internal API, a browser. A server you add starts nothing until you enable that exact configuration.",
-      "how": "In Settings › MCP servers choose Add server and save it, then Enable… and Test & discover to see its tools. A call asks on a card unless the chat's mode or your tool approvals say otherwise.",
-      "try": "Open MCP servers"
+      "how": "In Settings › $t(settings:nav.tools) choose Add server and save it, then Enable… and Test & discover to see its tools. A call asks on a card unless the chat's mode or your tool approvals say otherwise.",
+      "try": "Open $t(settings:nav.tools)"
     },
     "hooks": {
       "title": "Put your own checks around what the agent does",
-      "body": "Hooks run at set moments of the agent's work. The app's own ask before a command that cannot be undone, keep lock files to the package manager and ask before a secret is written into a file. You can add commands of your own, and a plugin bundles skills, agents and hooks together.",
-      "how": "Settings › Plugins & hooks lists them with a switch each. A hook or a plugin of your own runs only after you enable it there, and is off again when its files change outside Settings.",
-      "try": "Open Plugins & hooks"
+      "body": "Hooks are commands of your own that run at set moments of the agent's work, and a plugin bundles skills, subagents and hooks together. AI Bridge's own checks run in every mode: they ask before a command that cannot be undone and before a secret is written into a file, and keep lock files to the package manager.",
+      "how": "AI Bridge's checks are in Settings › $t(settings:nav.permissions), hooks and plugins in Settings › $t(settings:nav.plugins). A hook or a plugin of your own runs only after you enable it there, and is off again when its files change outside Settings.",
+      "try": "Open $t(settings:nav.plugins)"
     },
     "otherDevice": {
       "title": "Carry on from your phone",
       "body": "A browser on your phone or another computer can show the same app and answer the agent's approval cards, while the work runs on this computer. It is off until you turn it on, and the connection is not encrypted, so use it over a private network such as Tailscale.",
-      "how": "In Settings › Devices & system, press Manage beside Access from another device. Turn on Listen for other devices, then Create pairing code, and open the address it shows on the other device.",
-      "try": "Open Devices & system"
+      "how": "In Settings › $t(settings:nav.system), press $t(settings:remote.open) beside $t(settings:remote.title). Turn on $t(settings:remote.enabled), choose your local network or Tailscale address under $t(settings:remote.address), then press $t(settings:remote.createCode) and open the address it shows on the other device.",
+      "try": "Open $t(settings:nav.system)"
     },
     "voiceControl": {
       "title": "Use the computer by talking",
       "body": "Say what you want and AI Bridge does it on your Windows computer, in any program: open an app, click, type, find something on the screen, or explain what is in front of you.",
-      "how": "Click Voice control in the side bar, or press Ctrl+Alt+J in any program; hold the keys to talk only while you hold them. The first time, download the speech model. Say “stop” or press Esc twice to stop at once. It asks before it sends, pays or deletes.",
-      "try": "Open Voice control settings"
+      "how": "Click Voice control in the sidebar, or press Ctrl+Alt+J in any program; hold the keys to talk only while you hold them. The first time, download the speech model. Say “stop” or press Esc twice to stop at once. It asks before it sends, pays or deletes.",
+      "try": "Open $t(settings:nav.voice) settings"
     },
     "dictation": {
       "title": "Dictate into any program",
       "body": "On Windows, AI Bridge can type what you say into any program, not only its own message box: an email, a document or another app's chat.",
-      "how": "While AI Bridge runs, press Ctrl+Alt+Space in any program. A small window opens at the foot of the screen; speak, and each phrase is typed where the cursor is. Press the keys again or the window's X to stop. It listens with the speech-to-text model of the active profile in Settings › Agents & models.",
-      "try": "Open Agents & models"
+      "how": "While AI Bridge runs, press Ctrl+Alt+Space in any program. A small window opens at the foot of the screen; speak, and each phrase is typed where the cursor is. Press the keys again or the window's X to stop. It listens with the speech-to-text model of the active profile in Settings › $t(settings:nav.model).",
+      "try": "Open $t(settings:nav.model)"
     },
     "updates": {
       "title": "Get updates, and new things early",
-      "body": "The app can look for a new version when it starts; nothing is downloaded until you choose to install it. The beta channel gets new versions earlier, and they may have more bugs.",
-      "how": "In Settings › About & diagnostics, under Version, press Check now. Update channel there chooses Stable or Beta.",
-      "try": "Open About & diagnostics"
+      "body": "The app finds a new version by itself, installs it after 15 idle minutes and restarts; with that turned off, nothing installs until you choose it. The beta channel gets new versions earlier, and they may have more bugs.",
+      "how": "In Settings › $t(settings:nav.about) press Check for updates; Install updates automatically is a switch there. Update channel, under Advanced on the same page, chooses Stable or Beta.",
+      "try": "Open $t(settings:nav.about)"
     }
   },
   "whatsNew": {

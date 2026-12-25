@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 /**
  * A row of tabs: a choice between views of one place. One look a kind of place, drawn by
@@ -68,6 +68,25 @@ export function Tabs<T extends string>({
   // The one tab the Tab key lands on: the chosen one, else the first that can be chosen.
   const focusable = chosen >= 0 && !items[chosen].disabled ? chosen : items.findIndex(item => !item.disabled);
 
+  const row = useRef<HTMLDivElement>(null);
+  // A row that scrolls keeps its chosen tab in sight: a menu, a shortcut or the app itself can
+  // choose one outside it, and a row that got narrower leaves the chosen one behind. Where every
+  // tab fits nothing moves, so a row further up a page never pulls the page back to itself.
+  useEffect(() => {
+    const element = row.current;
+    if (!element || chosen < 0) return;
+    const show = () => {
+      if (element.scrollWidth > element.clientWidth) {
+        element.children[chosen]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(show);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [chosen]);
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(':scope > [role="tab"]:not(:disabled)'));
     const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
@@ -87,6 +106,7 @@ export function Tabs<T extends string>({
   const style = filled ? ({ '--tab-count': items.length, '--tab-index': Math.max(chosen, 0) } as CSSProperties) : undefined;
   return (
     <div
+      ref={row}
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}

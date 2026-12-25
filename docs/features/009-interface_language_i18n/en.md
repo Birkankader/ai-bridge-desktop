@@ -6,38 +6,33 @@
 
 The whole GUI can now render in your language. Settings, the chat screen, tool
 cards, dialogs, the session list, notifications — everything the app draws is
-translated, across **9 languages**.
+translated, in **English and Turkish**.
 
-A new **Settings → Appearance → Interface Language** option controls it, and it's
-kept **separate from Claude's response language** (the existing "Language"
-setting). Two different things:
+A new **Settings → Appearance → Interface language** option controls it, and it's
+kept **separate from Claude's response language** (**Response language**, in
+**Settings → Chat & notifications**). Two different things:
 
-- **Language** — the language *Claude replies in*. It's a free-text field, just
-  like it is in your Claude settings file, so you can type any language.
-- **Interface Language** — the language *the app's own UI* is drawn in. A dropdown
+- **Response language** — the language *Claude and the built-in agent reply in*. It's
+  a free-text field, just like it is in your Claude settings file, so you can type
+  any language.
+- **Interface language** — the language *the app's own UI* is drawn in. A dropdown
   of the languages we ship translations for.
 
 ## Supported interface languages
 
 - English
 - Türkçe (Turkish)
-- Español (Spanish)
-- Français (French)
-- Deutsch (German)
-- Português (Portuguese)
-- Русский (Russian)
-- فارسی (Persian)
-- العربية (Arabic)
 
-Korean, Japanese and Chinese (Simplified and Traditional) were shipped at first
-and later removed. A saved choice of one of them is no longer recognized, so the
-UI falls back to English instead of failing.
+Spanish, French, German, Portuguese, Russian, Persian, Arabic, Korean, Japanese and
+Chinese (Simplified and Traditional) were shipped at first and later removed. A
+saved choice of one of them is no longer recognized, so the UI falls back to English
+instead of failing.
 
 ## What you see
 
-In **Settings → Chat**:
+In **Settings → Chat & notifications**:
 
-- **Language** is now a text box. If you've never set it, it's empty with a
+- **Response language** is now a text box. If you've never set it, it's empty with a
   "Türkçe" placeholder: with no value of yours, both agents are told to answer in
   Türkçe (Claude Code through the settings file the app passes with `--settings`,
   the built-in agent in its prompt), and nothing is written into `~/.claude`. If you
@@ -45,10 +40,9 @@ In **Settings → Chat**:
 
 In **Settings → Appearance**:
 
-- **Interface Language** is a new dropdown. Options are labelled in
-  each language's own name (Türkçe, Deutsch, Русский, العربية, …). Pick one and the
-  UI switches immediately — the sidebar/tool window, chat, dialogs, and every
-  screen follow.
+- **Interface language** is a new dropdown. Options are labelled in
+  each language's own name (English, Türkçe). Pick one and the UI switches
+  immediately — the sidebar, chat, dialogs, and every screen follow.
 
 If you never pick an interface language, the UI is in **Türkçe** (a new install
 writes `uiLanguage: "turkish"`, and an unset value means the same); pick English to

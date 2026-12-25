@@ -5,6 +5,7 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useFableProbe } from '@/contexts/FableProbeContext';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { useOpenerPress } from './hooks/useOpenerPress';
 import { DEFAULT_MODEL_ALIAS, resolveModelInfo, resolveModelLabel, toModelAlias, withFableFallback } from '@/types/models';
 import { useCurrentModel } from '@/hooks/useCurrentModel';
 import { useModelSwitch } from '@/hooks/useModelSwitch';
@@ -44,7 +45,7 @@ function fallbackModelLabel(current: string): string {
  * (see `resolveModelLabel`). If the current model can't be resolved
  * (models not loaded yet), the tag renders nothing.
  */
-export function ModelTag() {
+export function ModelTag({ open }: { /** Its list of models is open. */ open: boolean }) {
   const { t } = useTranslation('chat');
   const { appendMessage } = useChatStreamContext();
   const { controlResponse } = useCliConfig();
@@ -98,9 +99,11 @@ export function ModelTag() {
 
   const rotateHint = useShortcutLabel('rotate-model');
 
-  const handleClick = () => {
-    window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT));
-  };
+  const opener = {
+    ...useOpenerPress(open, () => window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT))),
+    'aria-haspopup': 'dialog',
+    'aria-expanded': open,
+  } as const;
 
   // Models not loaded yet — nothing meaningful to show. The CLI config arrives
   // shortly and fills this in; this is the ONLY case where the tag is hidden.
@@ -110,7 +113,7 @@ export function ModelTag() {
   if (models.length === 0 && !(native && labelSource)) {
     if (!native || !controlResponse) return null;
     return (
-      <Tag title={t('chatInput.modelTag.chooseModel')} onClick={handleClick}>
+      <Tag title={t('chatInput.modelTag.chooseModel')} {...opener}>
         <span className="truncate">{t('chatInput.modelTag.chooseModel')}</span>
         <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
       </Tag>
@@ -148,7 +151,7 @@ export function ModelTag() {
       // The label may be ellipsized, so carry the full model name in the
       // tooltip — that is where a truncated custom name stays readable.
       title={`${label} — ${t('chatInput.modelTag.switchModel', { hint: rotateHint })}`}
-      onClick={handleClick}
+      {...opener}
     >
       {labelSpans}
       <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />

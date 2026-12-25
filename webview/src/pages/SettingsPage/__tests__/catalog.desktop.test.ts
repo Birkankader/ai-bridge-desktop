@@ -32,6 +32,19 @@ describe('settings catalog in the desktop app', () => {
     installBrowserNotifications();
   });
 
+  it('offers what only the computer itself can do on the computer, and not on a paired device', () => {
+    const ofTheComputer = ['browser-bridge', 'start-with-system', 'dev-tools'];
+    expect(entryIds()).toEqual(expect.arrayContaining(ofTheComputer));
+    const meta = document.createElement('meta');
+    meta.name = 'ai-bridge-remote';
+    document.head.append(meta);
+    try {
+      expect(entryIds().filter((id) => ofTheComputer.includes(id))).toEqual([]);
+    } finally {
+      meta.remove();
+    }
+  });
+
   it('keeps the notification sound, on the chat page', () => {
     expect(categoryIds()).toContain('chat');
     expect(entryIds()).toContain('notification-sound');

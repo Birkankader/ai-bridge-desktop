@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import { useKeepsFocus } from '@/hooks/useKeepsFocus';
+
 interface Props {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -8,6 +11,8 @@ interface Props {
 
 export const ToggleSwitch = (props: Props) => {
   const { checked, onChange, disabled = false, size = 'normal', ariaLabel } = props;
+  const button = useRef<HTMLButtonElement>(null);
+  useKeepsFocus(button, disabled);
 
   const isSmall = size === 'small';
   const trackClass = isSmall ? 'h-4 w-7' : 'h-6 w-11';
@@ -22,6 +27,7 @@ export const ToggleSwitch = (props: Props) => {
 
   return (
     <button
+      ref={button}
       type="button"
       role="switch"
       aria-checked={checked}

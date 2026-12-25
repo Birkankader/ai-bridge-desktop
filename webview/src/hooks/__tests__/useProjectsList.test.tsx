@@ -17,9 +17,11 @@ vi.mock('@/contexts/BridgeContext', () => ({
 
 import { useProjectsList, metaFor, displayNameOf } from '../useProjectsList';
 
+const CHATS = { name: 'AI Bridge Chats', path: String.raw`C:\Users\me\AI Bridge Chats`, sessionCount: 1, lastModified: '2026-10-28T10:00:00Z', createdAt: '2026-10-01T10:00:00Z' };
 const PROJECT = { name: 'ai-bridge', path: String.raw`C:\Users\me\ai-bridge`, sessionCount: 3, lastModified: '2026-10-27T10:00:00Z', createdAt: '2026-09-01T10:00:00Z' };
 
 beforeEach(() => {
+  localStorage.clear();
   listeners.clear();
   send.mockReset();
   send.mockResolvedValue({});
@@ -47,6 +49,14 @@ describe('useProjectsList', () => {
     expect(result.current.projectMeta).toEqual([{ path: PROJECT.path, name: 'Bridge' }]);
     // One answer is enough: the subscription is released.
     expect(listeners.has(MessageType.PROJECTS_LIST)).toBe(false);
+  });
+
+  it.each([[false, [PROJECT]], [true, [CHATS, PROJECT]]])('leaves out the folder of the chats without a project, but for the rail (%s)', async (withChatFolder, offered) => {
+    localStorage.setItem('aibridge:rail:chatDir', 'c:/users/me/AI Bridge Chats');
+    const { result } = renderHook(() => useProjectsList(true, { withChatFolder }));
+    await waitFor(() => expect(listeners.has(MessageType.PROJECTS_LIST)).toBe(true));
+    act(() => { listeners.get(MessageType.PROJECTS_LIST)!({ payload: { projects: [CHATS, PROJECT] } }); });
+    expect(result.current.projects).toEqual(offered);
   });
 
   it('has no user name until the push brings one, and treats an empty or missing one as none', async () => {

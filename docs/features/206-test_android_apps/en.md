@@ -5,7 +5,7 @@ your desktop: a screenshot of the whole screen, a guess at where a button is, a 
 no words, such as icons, a floating action button or the bottom navigation, were hard to find that
 way, and some screens could not be passed at all.
 
-Now, when **Computer use** is on (Settings › Permissions) and `adb` is on this computer, the agent
+Now, when **Computer use** is on (Settings › Computer & remote access) and `adb` is on this computer, the agent
 has tools that talk to the emulator or phone itself. It reads the screen as Android's accessibility
 tools see it, so every element has a number and a position, icon buttons included. It taps, types,
 presses keys, scrolls and starts apps through adb, and nothing on your desktop moves: the emulator's
@@ -54,8 +54,8 @@ A skill that comes with the app tells the agent how to go about it: find or star
 go through the screens by their targets, read `adb logcat` when something fails, and turn a flow
 that worked into an `integration_test` (Flutter) or an `androidTest` (native) that runs with one
 command. Start it with `/test-android-app` and the flow you want tested, or just ask the agent to
-test the app: it picks the skill up by itself. It is on the Skills tab of the Teams page, with its
-switch.
+test the app: it picks the skill up by itself. It is on the **Skills** tab (**Subagents &
+skills** in the sidebar), with its switch.
 
 ## Good to know
 

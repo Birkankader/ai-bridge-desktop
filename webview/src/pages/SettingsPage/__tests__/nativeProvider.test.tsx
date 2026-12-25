@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
@@ -16,6 +17,7 @@ import { NativeSideModelRow } from '../Model/NativeSideModelRow';
 import { NativeEmbeddingModelRow } from '../Model/NativeEmbeddingModelRow';
 import { NativeSummaryModelRow } from '../Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from '../Model/NativePromptCacheKeyRow';
+import { NativeTranscriptionModelRow } from '../Model/NativeTranscriptionModelRow';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -24,12 +26,14 @@ const profile = { protocol: 'openai_chat_completions', endpoint: 'https://gatewa
 
 beforeEach(() => {
   send.mockReset().mockImplementation((type: string, payload?: Record<string, unknown>) => {
-    if (type === MessageType.TEST_NATIVE_PROVIDER) return Promise.resolve({ status: 'ok', message: 'Connected' });
+    if (type === MessageType.TEST_NATIVE_PROVIDER) return Promise.resolve({ status: 'ok', message: 'the core\'s words' });
     return Promise.resolve({ ...profile, ...(payload?.endpoint ? { endpoint: payload.endpoint } : {}),
       ...(payload?.model ? { model: payload.model } : {}), ...(payload?.apiKey === null ? { hasApiKey: false } : {}),
       ...(payload?.commandEnv ? { commandEnv: payload.commandEnv } : {}) });
   });
 });
+
+const CONNECTED = 'The connection works: the model answered.';
 
 describe('native provider settings IPC', () => {
   it('keeps the secret write-only, saves on blur and clears it explicitly', async () => {
@@ -54,7 +58,7 @@ describe('native provider settings IPC', () => {
     const client = createTestQueryClient();
     render(<><NativeEndpointRow /><NativeModelRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
     const endpoint = screen.getByLabelText('Endpoint URL');
-    const model = screen.getByLabelText('AI Bridge model');
+    const model = screen.getByLabelText('Default model');
     await waitFor(() => expect(endpoint).toHaveValue(profile.endpoint));
     expect(model).toHaveValue(profile.model);
     fireEvent.change(endpoint, { target: { value: 'https://gateway.test/exact/chat' } }); fireEvent.blur(endpoint);
@@ -63,7 +67,7 @@ describe('native provider settings IPC', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { model: 'custom-no-catalog-model' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Test connection' })); });
     expect(send).toHaveBeenCalledWith(MessageType.TEST_NATIVE_PROVIDER);
-    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getByText(CONNECTED)).toBeInTheDocument();
     const updates = send.mock.calls.filter(([type]) => type === MessageType.UPDATE_NATIVE_PROVIDER);
     for (const [, payload] of updates) {
       expect(payload).not.toHaveProperty('workingDir'); expect(payload).not.toHaveProperty('scope'); expect(payload).not.toHaveProperty('apiKey');
@@ -106,15 +110,15 @@ describe('native provider settings IPC', () => {
   it('drops a connection result once the profile it was tested against changes', async () => {
     const client = createTestQueryClient();
     render(<><NativeModelRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
-    const model = screen.getByLabelText('AI Bridge model');
+    const model = screen.getByLabelText('Default model');
     await waitFor(() => expect(model).toHaveValue(profile.model));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Test connection' })); });
-    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getByText(CONNECTED)).toBeInTheDocument();
 
     fireEvent.change(model, { target: { value: 'another/model' } });
     fireEvent.blur(model);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { model: 'another/model' }));
-    await waitFor(() => expect(screen.queryByText('Connected')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(CONNECTED)).toBeNull());
   });
 
   it('says the save failed instead of pretending the endpoint stuck', async () => {
@@ -134,21 +138,35 @@ describe('native provider settings IPC', () => {
     render(<><NativeApiKeyRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
     await waitFor(() => expect(screen.getByLabelText('API key')).toHaveAttribute('placeholder', 'API key configured'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Test connection' })); });
-    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(screen.getByText(CONNECTED)).toBeInTheDocument();
 
     const input = screen.getByLabelText('API key');
     fireEvent.change(input, { target: { value: 'rotated-secret-value' } });
     fireEvent.blur(input);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { apiKey: 'rotated-secret-value' }));
-    await waitFor(() => expect(screen.queryByText('Connected')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(CONNECTED)).toBeNull());
     expect(document.body.textContent ?? '').not.toContain('rotated-secret-value');
+  });
+
+  it('shows a test that failed as an error, with the provider\'s own reason', async () => {
+    render(<NativeProviderTestRow />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    const button = screen.getByRole('button', { name: 'Test connection' });
+    await waitFor(() => expect(button).toBeEnabled());
+    // The core answers it; it does not refuse the request.
+    send.mockResolvedValueOnce({ status: 'error', message: '401: wrong key' });
+    fireEvent.click(button);
+    expect(await screen.findByRole('alert')).toHaveTextContent('401: wrong key');
+    expect(screen.queryByText(CONNECTED)).toBeNull();
+    fireEvent.click(button);
+    expect(await screen.findByText(CONNECTED)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('discards a test result that arrives after the profile changed', async () => {
     const client = createTestQueryClient();
     let resolveTest: (value: unknown) => void = () => {};
     render(<><NativeModelRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
-    const model = screen.getByLabelText('AI Bridge model');
+    const model = screen.getByLabelText('Default model');
     await waitFor(() => expect(model).toHaveValue(profile.model));
     send.mockImplementation((type: string, payload?: Record<string, unknown>) => {
       if (type === MessageType.TEST_NATIVE_PROVIDER) return new Promise((resolve) => { resolveTest = resolve; });
@@ -159,8 +177,8 @@ describe('native provider settings IPC', () => {
     fireEvent.change(model, { target: { value: 'newer/model' } });
     fireEvent.blur(model);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { model: 'newer/model' }));
-    await act(async () => { resolveTest({ status: 'ok', message: 'Connected' }); });
-    await waitFor(() => expect(screen.queryByText('Connected')).toBeNull());
+    await act(async () => { resolveTest({ status: 'ok', message: '' }); });
+    await waitFor(() => expect(screen.queryByText(CONNECTED)).toBeNull());
   });
 
   it('saves command environment names without values and rejects invalid names', async () => {
@@ -350,6 +368,8 @@ describe('native provider settings IPC', () => {
     const first = render(<NativeSummaryModelRow />, { wrapper: makeQueryWrapper(client) });
     await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
     expect(screen.getByRole('switch', { name: 'Summaries use the side model' })).toBeDisabled();
+    // A dead switch says what brings it to life.
+    expect(screen.getByText('First choose a side model under Helper models.')).toBeInTheDocument();
     first.unmount();
     send.mockImplementation(async () => ({ ...profile, sideModel: 'cheap-model' }));
     const second = createTestQueryClient();
@@ -357,6 +377,7 @@ describe('native provider settings IPC', () => {
     await waitFor(() => expect(second.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
     const toggle = screen.getByRole('switch', { name: 'Summaries use the side model' });
     await waitFor(() => expect(toggle).toBeEnabled());
+    expect(screen.queryByText(/^First choose a side model/)).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { summariesUseSideModel: true }));
   });
@@ -427,6 +448,24 @@ describe('native provider settings IPC', () => {
     await act(async () => { fireEvent.click(refresh); });
     expect(await screen.findByRole('alert')).toHaveTextContent('upstream down');
     expect(screen.getByRole('button', { name: 'GLM-5.3-Flash' })).toBeInTheDocument();
-    expect(screen.getByLabelText('AI Bridge model')).toBeEnabled();
+    expect(screen.getByLabelText('Default model')).toBeEnabled();
+  });
+
+  it('offers only models that can chat as the default and the side model, and every model for speech', async () => {
+    send.mockImplementation(async (type: string) => (type === MessageType.GET_NATIVE_MODELS
+      ? { models: ['chat-a', 'embedder', 'listener'], source: 'gateway' }
+      : { ...profile, id: 'default', embeddingModel: 'embedder', transcriptionModel: 'listener' }));
+    const offered = async (row: ReactElement) => {
+      const { container, unmount } = render(row, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+      const refresh = await screen.findByRole('button', { name: /Refresh/ });
+      await waitFor(() => expect(refresh).toBeEnabled());
+      await act(async () => { fireEvent.click(refresh); });
+      const names = [...container.querySelectorAll('li button[dir="ltr"]')].map(button => button.textContent);
+      unmount();
+      return names;
+    };
+    expect(await offered(<NativeModelRow />)).toEqual(['chat-a']);
+    expect(await offered(<NativeSideModelRow />)).toEqual(['chat-a']);
+    expect(await offered(<NativeTranscriptionModelRow />)).toEqual(['chat-a', 'embedder', 'listener']);
   });
 });

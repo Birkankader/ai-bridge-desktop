@@ -66,7 +66,7 @@ chat simply has no held messages. It is not exported with a chat and not copied 
 
 ## What the send key does while a reply is running
 
-**Settings › Chat › While a reply is running, the send key** chooses what Enter does when a reply
+**Settings › Chat & notifications › While a reply is running, the send key** chooses what Enter does when a reply
 is already running (when you send with Ctrl/Cmd+Enter, that key does it):
 
 | Choice | What happens |

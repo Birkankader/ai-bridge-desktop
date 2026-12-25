@@ -1,7 +1,7 @@
 {
   "performance": {
     "title": "Düşük kaynak modu",
-    "description": "Gizli sohbetlerin çizimini duraklatır, ekran dışı yerleşim hesaplarını azaltır. Taslaklar, kaydırma konumu ve çalışan görevler korunur."
+    "description": "Uygulama yavaşsa açın: animasyonlar azalır, görünmeyen sohbetler çizilmez. Çalışan işler etkilenmez."
   },
   "conversationTools": {
     "title": "Sohbetlerde ve yer imlerinde ara",
@@ -54,34 +54,85 @@
   },
   "independence": {
     "owner": "Sahibi ve geliştiricisi",
-    "description": "AI Bridge bir masaüstü kodlama ajanıdır. Yerleşik çalışma zamanı yapılandırdığınız model ağ geçidine bağlanır; Claude Code, OpenCode, DeepSeek ve Codex isteğe bağlı adaptörlerdir.",
-    "helpTitle": "Yerel yardım",
-    "help": "Yerleşik ajanın bağlantısını Ayarlar › Ajanlar ve modeller bölümünde kurun, bir proje seçip mesaj gönderin. Claude Code, OpenCode, DeepSeek ve Codex gibi harici ajanlar Ayarlar › Ajanlar ve modeller bölümünde kurulur. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
+    "description": "AI Bridge bir masaüstü kodlama ajanıdır. Yerleşik ajan bağladığınız model ağ geçidini kullanır; Claude Code, OpenCode, DeepSeek ve Codex isteğe bağlıdır.",
+    "helpTitle": "Yardım",
+    "help": "Uygulamanın neler yapabildiği ve nasıl yapıldığı.",
     "privacyTitle": "Gizlilik",
-    "localDataTitle": "Bu cihazdaki veriler",
-    "localData": "AI Bridge; ayarları, taslakları, yer imlerini, notları ve yerel tanılama kayıtlarını bu cihazda saklar. Claude kendi kimlik bilgilerini ve sohbet dosyalarını ayrı yönetir. Tanılama kayıtları ancak siz dışa aktardığınızda veya kopyaladığınızda paylaşılır.",
-    "networkTitle": "Bağlantılar",
-    "network": "Mesajlar, seçtiğiniz dosyalar ve araç istekleri yapılandırdığınız Claude hesabına veya diğer sağlayıcıya gönderilir. Sağlayıcı girişi, model istekleri ve MCP sunucuları kendi hizmetlerini kullanır. Bu hizmetlerin veri politikaları geçerlidir. Jira ve Bitbucket istekleri yalnızca Ayarlar › Entegrasyonlar sayfasında eklediğiniz sunuculara, her biri için kaydettiğiniz belirteçle gider. Pano pull request'leri kendiliğinden incelerken (Pano › Pull request'ler; siz kapatana kadar açık), yerleşik ajan listelediği her açık pull request'i commit başına bir kez, uygulamanın kendine ayırdığı bir depo kopyasında okur: diff, ajanın açtığı dosyalar ve pull request'in açıklaması, commit'leri, yorumları ve bağlı Jira işleri sağlayıcınıza gönderilir. Sesle kontrol açıkken yerleşik komutların bilmediği istekler, öndeki pencerenin görüntüsüyle birlikte sağlayıcınıza gider; canlı model ayarlıysa söylediklerinizin sesi de gider. Bu bilgisayarın konuşma modeli, siz istediğinizde bir kez uygulamanın GitHub'daki kendi sürümlerinden, orası olmazsa yayımcılarının GitHub, Hugging Face ve PyPI sayfalarından indirilir. Kenar çubuğundaki hata düğmesiyle gönderdiğiniz bir rapor, kendi Outlook hesabınızdan AI Bridge geliştiricisinin adresine e-postayla gider ve Gönderilmiş Öğeler'de kalır; siz çıkarmadıkça uygulama loglarının sonu da eklenir. Yerleşik ajanın varsayılan eklentilerinden ikisi internete çıkar: Context7, bir sohbetin kütüphaneler hakkında sorduğu soruları mcp.context7.com'a gönderir; Serena ise ilk açılışında Python'u ve paketlerini bir kez GitHub ve PyPI'dan indirir. İkisi de Ayarlar › Eklentiler ve hook'lar sayfasından kapatılabilir. GitHub eklentisi, onun için bir belirteç kaydedene kadar hiçbir şey göndermez. Ofisin müzik kutusu çalarken şarkı, hangi sayfada olursanız olun YouTube'dan (youtube-nocookie.com) gelir; YouTube bu cihazın adresini ve şarkıyı görür. Müziği kapatırsanız YouTube'a hiçbir istek gitmez.",
-    "noTelemetry": "AI Bridge; ürün telemetrisi, hata raporu, duyuru, sponsor bilgisi veya ödeme isteğini özgün projeye göndermez. Çevrimiçi AI Bridge hesabı bulunmaz.",
-    "updateCheck": "AI Bridge, açıldıktan kısa süre sonra en son sürüm numarasını GitHub'dan (github.com) bir kez sorar: hesap veya kimlik bilgisi içermeyen sıradan bir web isteğidir. Ayarlar › Hakkında ve tanılama bölümünden kapatabilirsiniz. Güncellemeleri otomatik yükle açıkken 4 saatte bir de sorar ve yeni sürüm AI Bridge boşta kaldığında indirilip yüklenir; bu ayar kapalıyken güncelleme yalnızca siz yüklemeyi seçince indirilir.",
+    "noTelemetry": "AI Bridge kendiliğinden ürün telemetrisi veya hata raporu göndermez; çevrimiçi bir AI Bridge hesabı da yoktur.",
+    "dataTitle": "Hangi veri nereye gider?",
+    "data": {
+      "here": {
+        "label": "Bu bilgisayarda saklanır",
+        "text": "Ayarlar, sohbetler, taslaklar, notlar, hafıza ve loglar. Claude Code oturum açma bilgilerini ve sohbetlerini ayrı tutar."
+      },
+      "provider": {
+        "label": "Model sağlayıcısı",
+        "text": "Mesajlarınız, ajanın hafızası, seçtiğiniz dosyalar ve ajanın okudukları bağladığınız sağlayıcıya gider; onun veri politikası geçerlidir. Embedding modeli seçiliyse projenin kaynak dosyaları da gider."
+      },
+      "mcp": {
+        "label": "MCP sunucuları",
+        "text": "Her sunucu ajanın ondan istediğini görür; kendi veri politikası geçerlidir."
+      },
+      "atlassian": {
+        "label": "Jira ve Bitbucket",
+        "text": "İstekler yalnızca Ayarlar › $t(settings:nav.integrations) sayfasındaki sunuculara, her birinin kendi token'ıyla gider."
+      },
+      "reviews": {
+        "label": "Pull request incelemesi",
+        "text": "Ayarlar › $t(settings:nav.integrations) sayfasından kapatmadıkça her açık pull request, commit başına bir kez uygulamanın kendi depo kopyasında incelenir. Diff, ajanın açtığı dosyalar, açıklama, commit'ler, yorumlar ve bağlı Jira işleri sağlayıcınıza gider."
+      },
+      "microphone": {
+        "label": "Mikrofon",
+        "text": "Profilde konuşmadan yazıya modeli varsa söyledikleriniz sağlayıcınıza gider; yoksa bu bilgisayarda yazıya çevrilir."
+      },
+      "voiceControl": {
+        "label": "Sesle kontrol",
+        "text": "Yerleşik komutların bilmediği istekler öndeki pencerenin görüntüsüyle sağlayıcınıza gider; canlı model ayarlıysa sesiniz de gider."
+      },
+      "speechModel": {
+        "label": "Konuşma modeli",
+        "text": "Siz istediğinizde bir kez iner: uygulamanın GitHub'daki sürümlerinden, orası olmazsa yayımcılarının GitHub, Hugging Face ve PyPI sayfalarından."
+      },
+      "plugins": {
+        "label": "Eklentiler",
+        "text": "Context7, sohbetin kütüphane sorularını mcp.context7.com'a gönderir; Serena, Python'u ve paketlerini bir kez GitHub ve PyPI'dan indirir. İkisi de Ayarlar › $t(settings:nav.plugins) sayfasından kapatılır. GitHub eklentisi, siz token kaydedene kadar hiçbir şey göndermez."
+      },
+      "office": {
+        "label": "Ofis",
+        "text": "Ofis açıkken sunucusu adınızı, çalışıp çalışmadığınızı, bilgisayar başında olup olmadığınızı, klasik Outlook'taki toplantınızın bitişini, günlük token sayınızı ve ofiste yazıp yaptıklarınızı alır; ajan sohbetleriniz, projeleriniz ve dosyalarınız gitmez. Müzik çalarken YouTube (youtube-nocookie.com) bu cihazın adresini ve şarkıyı görür; müziği kapatırsanız istek gitmez."
+      },
+      "bugReport": {
+        "label": "Hata bildirimi",
+        "text": "Gönderdiğiniz bildirim kendi Outlook hesabınızdan AI Bridge geliştiricisine e-postayla gider ve Gönderilmiş Öğeler'de kalır; siz çıkarmadıkça logların sonu da eklenir."
+      },
+      "updates": {
+        "label": "Güncellemeler",
+        "text": "Yeni sürüm, uygulama açıldıktan kısa süre sonra ve Güncellemeleri otomatik yükle açıkken 4 saatte bir GitHub'a (github.com) sorulur; hesap veya kimlik bilgisi gitmez. İkisi de bu sayfadan kapatılır."
+      },
+      "webSearch": {
+        "label": "Web araması",
+        "text": "Ajanın aradıkları Ayarlar › $t(settings:nav.tools) sayfasındaki arama servislerine gider; açtığı siteler bu bilgisayarın adresini görür."
+      }
+    },
     "creditsTitle": "Lisans",
     "credits": "AI Bridge, GNU AGPL v3 lisansıyla ve herhangi bir garanti olmadan sunulur. Lisans ve kaynak bildirimleri dağıtımla birlikte sağlanır.",
-    "providerCredit": "Claude ve Claude Code, Anthropic ürünleridir. AI Bridge bağımsız geliştirilir; resmi bir Anthropic ürünü değildir."
+    "providerCredit": "Claude ve Claude Code, Anthropic ürünleridir. AI Bridge bağımsız geliştirilir; resmi bir Anthropic ürünü değildir.",
+    "title": "Lisans ve yardım"
   },
   "updates": {
     "channelLabel": "Güncelleme kanalı",
     "channelDescription": "Beta yeni sürümleri daha erken alır; daha çok hata içerebilirler.",
     "channelStable": "Kararlı",
     "channelBeta": "Beta",
-    "title": "Sürüm",
-    "version": "Kurulu sürüm",
+    "version": "Sürüm {{version}}",
     "checkOnStartLabel": "Açılışta güncellemeleri denetle",
     "checkOnStartDescription": "AI Bridge açıldıktan kısa süre sonra yeni sürümü bir kez denetler.",
     "autoInstallLabel": "Güncellemeleri otomatik yükle",
-    "autoInstallDescription": "AI Bridge 15 dakika boşta kaldığında (hiçbir pencere kullanılmadı; yanıt, arka plan işi, PR incelemesi ya da terminalde program çalışmıyor) güncellemeyi yükler, yeniden başlar ve pencerelerinizi kaldıkları yerde açar. Açıkken 4 saatte bir yeni sürüm de arar. Kapalıyken siz seçmeden hiçbir şey yüklenmez.",
-    "checkNow": "Şimdi denetle",
+    "autoInstallDescription": "15 dakika boşta kalınca yeni sürümü yükler ve yeniden başlar. Kapalıyken siz seçmeden yüklenmez.",
+    "checkNow": "Güncellemeleri denetle",
     "checking": "Denetleniyor…",
-    "upToDate": "AI Bridge {{version}} güncel.",
+    "upToDate": "Güncel. Son denetim: {{when}}",
+    "notChecked": "Uygulama açıldığından beri denetlenmedi.",
     "available": "AI Bridge {{version}} kullanıma hazır.",
     "checkFailed": "Güncellemeler denetlenemedi: {{error}}",
     "notConfigured": "Bu AI Bridge sürümünde güncelleme kaynağı yok, bu yüzden kendini güncelleyemez.",
@@ -102,7 +153,7 @@
     "busyBackgroundTasks_one": "{{count}} arka plan işi durdurulacak.",
     "busyBackgroundTasks_other": "{{count}} arka plan işi durdurulacak.",
     "installAnyway": "Yine de yükle",
-    "refusedSend": "Bir güncelleme yükleniyor. İletiniz gönderilmedi.",
+    "refusedSend": "Bir güncelleme yükleniyor. Mesajınız gönderilmedi.",
     "failed": "Güncelleme yüklenemedi: {{error}}"
   },
   "errors": {
@@ -117,7 +168,7 @@
     "edit": "Düzenle",
     "save": "Kaydet",
     "cancelEdit": "Vazgeç",
-    "editStarted": "Mesaj, düzenlemeniz kaydedilmeden önce başladı. Metniniz yazı alanında.",
+    "editStarted": "Mesaj, düzenlemeniz kaydedilmeden önce başladı. Metniniz mesaj kutusunda.",
     "editStartedCopied": "Mesaj, düzenlemeniz kaydedilmeden önce başladı. Metniniz kopyalandı.",
     "interrupt": "Durdur ve gönder",
     "interruptHint": "Yanıtı şimdi durdurur ve sıradaki olarak bu mesajı gönderir. Kuyruktaki diğer mesajlar beklemeye devam eder.",
@@ -127,16 +178,18 @@
     "sendAllHeld": "Tümünü gönder",
     "removeHeld": "Kaldır",
     "editLabel": "Mesaj metni",
-    "waiting": "Alt görevler bekleniyor; yürütme yuvası kullanılmıyor",
-    "resuming": "Devam etmek için yürütme kapasitesi bekleniyor",
-    "title": "Kaynaklar ve görevler",
+    "waiting": "Alt görevler bekleniyor; sınıra sayılmıyor",
+    "resuming": "Devam etmek için boş yer bekleniyor",
+    "title": "Çalışan sohbetler ve kaynaklar",
     "close": "Kapat",
-    "backend": "Arka uç",
+    "backend": "AI Bridge",
     "cli": "Claude işlemleri",
     "cpu": "CPU",
     "memory": "Bellek",
-    "limit": "Eşzamanlı görev",
-    "limitHint": "Bu arka uçtaki tüm sohbetlerin turlarına uygulanır; yerleşik ajanın alt ajanları Ajanlar ve modeller’deki kendi ayarına uyar. Sınırı düşürmek çalışan görevleri durdurmaz.",
+    "limit": "Aynı anda çalışan sohbet",
+    "limitDescription": "Fazlası sırada bekler; sınırı düşürmek çalışanı durdurmaz.",
+    "limitHint": "Fazlası sırada bekler; sınırı düşürmek çalışanı durdurmaz. Yerleşik ajanın alt ajanlarının sınırı ayrıdır: Ayarlar › $t(settings:nav.model).",
+    "changeLimit": "Sınırı değiştir",
     "active": "Etkin",
     "queued": "Sırada",
     "starting": "Başlatılıyor",
@@ -148,18 +201,15 @@
     "cancel": "İptal et",
     "remove": "Kuyruktan kaldır",
     "stop": "Durdur",
-    "empty": "Etkin veya sırada görev yok.",
+    "empty": "Çalışan ya da sırada bekleyen sohbet yok.",
     "noCli": "Çalışan Claude işlemi yok.",
-    "sampling": "CPU için iki ölçüm gerekir. %100 bir CPU çekirdeğidir. Bellek Claude alt işlemlerini içerir.",
-    "local": "Panel görünürken arka uç ve CLI süreç ağaçları yerel olarak ölçülür. Web görünümünün belleği dahil değildir. Ölçülemeyen değerler — olarak gösterilir.",
-    "updated": "Güncelleme",
+    "sampling": "CPU ikinci ölçümde görünür; %100 bir çekirdektir. Belleğe Claude'un alt işlemleri de dahildir.",
+    "local": "Yalnızca bu panel açıkken ölçülür. Pencerenin kendi belleği dahil değildir.",
+    "updated": "Son ölçüm",
     "loading": "Kaynaklar yükleniyor…",
     "process": "İşlem",
     "disconnected": "Bağlantı yok",
-    "connectedViews": "Bağlı sohbet görünümleri",
-    "queuedHint": "Boş görev yeri bekleniyor",
-    "startingHint": "Claude başlatılıyor",
-    "cancelledHint": "Sıradaki görev iptal edildi",
+    "connectedViews": "Bağlı pencere ve cihaz",
     "queue": "Bekleyen mesajlar",
     "select": "Mesajı seç",
     "merge": "Seçili mesajları birleştir",
@@ -173,7 +223,7 @@
     "steerHint": "Ajan düşündüğü ya da yazdığı cevabı bırakıp bunu hemen okur. Çalışan bir araç önce tamamlanır.",
     "delivering": "İletiliyor…",
     "queuedAttachment": "Ekli mesaj",
-    "loadFailed": "Sıradaki görevler yüklenemedi.",
+    "loadFailed": "Kuyruktaki mesajlar yüklenemedi.",
     "retry": "Yeniden dene"
   }
 }

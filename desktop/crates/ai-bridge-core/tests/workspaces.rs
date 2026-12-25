@@ -281,7 +281,7 @@ async fn a_request_that_cannot_be_done_is_an_error_ack_and_changes_nothing() {
         (
             MessageType::CREATE_WORKSPACE,
             json!({ "name": "  ", "mainProject": main, "linkedProjects": [] }),
-            "The workspace needs a name.",
+            "The environment needs a name.",
         ),
         (
             MessageType::CREATE_WORKSPACE,
@@ -311,17 +311,17 @@ async fn a_request_that_cannot_be_done_is_an_error_ack_and_changes_nothing() {
         (
             MessageType::UPDATE_WORKSPACE,
             json!({ "id": "ghost", "name": "n" }),
-            "This workspace no longer exists.",
+            "This environment no longer exists.",
         ),
         (
             MessageType::UPDATE_WORKSPACE,
             json!({ "id": id, "mainProject": missing }),
-            "The main project of a workspace cannot change",
+            "The main project of an environment cannot change",
         ),
         (
             MessageType::UPDATE_WORKSPACE,
             json!({ "id": id, "name": "" }),
-            "The workspace needs a name.",
+            "The environment needs a name.",
         ),
         (MessageType::UPDATE_WORKSPACE, json!({}), "id is required."),
         (MessageType::DELETE_WORKSPACE, json!({}), "id is required."),

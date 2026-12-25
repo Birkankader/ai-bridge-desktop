@@ -10,6 +10,8 @@
 //!   With `{ cached: true }` it asks nothing of the feed and says what the last check found
 //!   (`available: false` when none did): a window that opens after the start-up check, or is
 //!   reloaded, learns of the update that way, because the push went to the windows that were there.
+//!   `checkedAt` (milliseconds since 1970) and, when it failed, `checkError` say how that check
+//!   ended; neither is there before the first check of a run.
 //! * `INSTALL_UPDATE { allowBackgroundTasks? }` answers `ACK { status: 'ok' }` once the install has
 //!   begun (its progress follows as `UPDATE_PROGRESS`), `{ status: 'busy', reason, count? }` while work
 //!   is running that the installer would cut off (nothing was done), or `{ status: 'error', error }`.
@@ -22,7 +24,7 @@
 //!   install ([`crate::app_update::auto`]) waits until nobody has for a quarter of an hour.
 
 use super::fields;
-use crate::app_update::{info_fields, start_install, InstallStart};
+use crate::app_update::{info_fields, last_check_fields, start_install, InstallStart};
 use crate::host::{UpdateCheck, UPDATES_NOT_CONFIGURED};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
@@ -32,12 +34,13 @@ const NOTHING_TO_INSTALL: &str = "There is no update to install. Check for updat
 
 pub(super) async fn check_for_update(ctx: Ctx, request: Envelope) -> HandlerResult {
     let services = &ctx.services;
-    let found = if request.payload_bool("cached") == Some(true) {
+    let cached = request.payload_bool("cached") == Some(true);
+    let found = if cached {
         Ok(services.app_updates.remembered())
     } else {
         services.app_updates.check().await
     };
-    let ack = match found {
+    let mut ack = match found {
         Ok(UpdateCheck::Available(info)) => {
             let mut ack = fields([("status", "ok".into()), ("available", true.into())]);
             ack.extend(info_fields(&info));
@@ -54,6 +57,9 @@ pub(super) async fn check_for_update(ctx: Ctx, request: Envelope) -> HandlerResu
         ]),
         Err(error) => fields([("status", "error".into()), ("error", error.into())]),
     };
+    if let Some(last) = services.app_updates.last_check().filter(|_| cached) {
+        ack.extend(last_check_fields(&last));
+    }
     ctx.ack(&request, ack);
     Ok(())
 }
@@ -262,12 +268,15 @@ mod tests {
             .find(|e| e.kind == "ACK")
             .and_then(|e| e.payload)
             .unwrap();
+        let checked = pushes(&rig, MessageType::UPDATE_CHECKED);
+        assert_eq!(checked.len(), 1);
         assert_eq!(
             ack,
             json!({
                 "requestId": "r2", "status": "ok", "available": true,
                 "version": "0.14.0", "currentVersion": "0.0.0-test",
-                "notes": "Faster start.", "date": "2026-11-02T10:00:00Z"
+                "notes": "Faster start.", "date": "2026-11-02T10:00:00Z",
+                "checkedAt": checked[0]["checkedAt"]
             })
         );
         // The feed was not asked again, and nothing was pushed to the other windows.
@@ -312,6 +321,42 @@ mod tests {
             })
         );
         assert!(rig.host.calls().is_empty(), "no feed was asked");
+    }
+
+    #[tokio::test]
+    async fn a_cached_check_says_why_the_last_one_failed_and_keeps_what_was_on_offer() {
+        let rig = TestRig::new();
+        rig.host
+            .set_updater(script(Ok(UpdateCheck::Available(info()))));
+        ack_of(&rig, "CHECK_FOR_UPDATE").await;
+        rig.host.set_updater(script(Err(HostError::Failed(
+            "could not reach the update server".into(),
+        ))));
+        ack_of(&rig, "CHECK_FOR_UPDATE").await;
+
+        rig.router()
+            .handle(
+                "late",
+                envelope("CHECK_FOR_UPDATE", Some("r3"), json!({ "cached": true })),
+            )
+            .await;
+        let known = rig
+            .sink
+            .sent_to("late")
+            .into_iter()
+            .find(|e| e.kind == "ACK")
+            .and_then(|e| e.payload)
+            .unwrap();
+        assert_eq!(known["status"], "ok");
+        assert_eq!(known["version"], "0.14.0");
+        assert_eq!(known["checkError"], "could not reach the update server");
+        let checked = pushes(&rig, MessageType::UPDATE_CHECKED);
+        assert_eq!(checked.len(), 2);
+        assert_eq!(checked[0].get("checkError"), None);
+        assert_eq!(
+            checked[1],
+            json!({ "checkedAt": known["checkedAt"], "checkError": "could not reach the update server" })
+        );
     }
 
     #[tokio::test]

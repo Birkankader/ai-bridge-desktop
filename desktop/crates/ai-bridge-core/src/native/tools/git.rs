@@ -374,7 +374,7 @@ fn withhold_secret_diffs(diff: &str, denied: impl Fn(&Path) -> bool) -> (String,
                 let shown = shown.strip_prefix("b/").unwrap_or(shown);
                 withheld.push(shown.to_owned());
                 out.push_str(if kept {
-                    "# AI Bridge: the changes of this file are not shown, because the user keeps it from the agent (Settings › Permissions › Files the agent never reads).\n"
+                    "# AI Bridge: the changes of this file are not shown, because the user keeps it from the agent (Settings › Permissions › Files closed to the file tools).\n"
                 } else {
                     "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves, unless it is one of AI Bridge's own credential files.\n"
                 });
@@ -1228,7 +1228,7 @@ mod tests {
         let (text, withheld) = withhold_secret_diffs(diff, |side| side.starts_with("private"));
         assert!(!text.contains("secret plan"), "{text}");
         assert!(text.contains("+open change"));
-        assert!(text.contains("Files the agent never reads"));
+        assert!(text.contains("Files closed to the file tools"));
         assert_eq!(withheld, vec!["private/notes.md".to_owned()]);
         let (text, withheld) = withhold_secret_diffs(diff, |_| false);
         assert!(text.contains("secret plan") && withheld.is_empty());

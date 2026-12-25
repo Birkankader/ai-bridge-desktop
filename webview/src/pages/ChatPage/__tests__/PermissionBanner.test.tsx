@@ -102,7 +102,7 @@ describe('the memory card', () => {
   const draw = (permission: PendingPermission) => render(
     <PermissionBanner permission={permission} onApprove={vi.fn()} onApproveForSession={vi.fn()} onApproveEveryChat={vi.fn()} onDeny={vi.fn()} />);
 
-  it('shows the key, the new and the old text, the warning and the size, and why full access still asks', () => {
+  it('shows the key, the new and the old text, the warning and the size, and why Bypass permissions asks too', () => {
     const { container } = draw(card());
     expect(screen.getByText('Save this to memory?')).toBeInTheDocument();
     expect(screen.getByText(/^Name: .?tone.?$/)).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('the memory card', () => {
     expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');
     expect(screen.getByText(/Every new built-in chat will receive this/)).toBeInTheDocument();
     expect(screen.getByText('Memory after this: entries 2, bytes 40')).toBeInTheDocument();
-    expect(container.querySelector('[data-ask-reason]')).toHaveTextContent('Memory reaches every new chat, so full-access mode still asks.');
+    expect(container.querySelector('[data-ask-reason]')).toHaveTextContent('Memory reaches every new chat, so it is asked in Bypass permissions too.');
   });
 
   it('writes hidden characters out in the text and offers only Allow once and Deny', () => {

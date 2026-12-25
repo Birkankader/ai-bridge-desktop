@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,8 +19,10 @@ import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useBridge } from '@/hooks/useBridge';
+import { useKeepsFocus } from '@/hooks/useKeepsFocus';
 import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
+import { SUPPORTED_LOCALES } from '@/i18n/languageMap';
 import { buildRepeat, defaultRepeatDraft, isRepeatValid, repeatDraftFrom, type RepeatDraft } from '@/pages/ChatPage/ChatInput/ScheduleSendPopover/repeat';
 import { formatAbsolute, formatRepeat, weekdayName } from '@/pages/ChatPage/ScheduledMessagesPanel/formatSchedule';
 import { sessionToPath, withWorkingDir } from '@/router/routes';
@@ -60,6 +63,49 @@ type Mode = (typeof MODES)[number];
 const EXAMPLES = ['dailyChanges', 'prComments', 'worklogs'] as const;
 type Example = (typeof EXAMPLES)[number];
 
+/** What the form holds. */
+interface TaskDraft {
+  name: string;
+  prompt: string;
+  example?: Example;
+  folder?: string;
+  mode: Mode;
+  repeat: RepeatDraft;
+}
+
+/** What the user changed in a form. The parts of the schedule count one by one. */
+type TaskChanges = Partial<Omit<TaskDraft, 'repeat'>> & { repeat?: Partial<RepeatDraft> };
+
+/**
+ * Forms the user changed and has not saved or cancelled, by the id of the task or `NEW`: a page left
+ * with one open (a chat opened from the rail, the palette) has it open again on return. A task's form
+ * keeps only what the user changed: the rest may be changed in the task's own chat meanwhile. In this
+ * window only, never on disk.
+ */
+const drafts = new Map<string, TaskChanges>();
+const NEW = 'new';
+
+/** For tests: no form was left open. */
+export function resetTaskDrafts(): void {
+  drafts.clear();
+}
+
+/** The fields of [to] that are not as in [from]. */
+function differing<T extends object>(to: T, from: T): Partial<T> {
+  return Object.fromEntries(Object.entries(to).filter(([field, value]) => value !== from[field as keyof T])) as Partial<T>;
+}
+
+/** What [draft] changes in [from]. */
+function changesIn(draft: TaskDraft, from: TaskDraft): TaskChanges {
+  const repeat = differing(draft.repeat, from.repeat);
+  return { ...differing({ ...draft, repeat: from.repeat }, from), ...(Object.keys(repeat).length > 0 && { repeat }) };
+}
+
+/** [from] with [changes] made in it. */
+function withChanges(from: TaskDraft, changes: TaskChanges): TaskDraft {
+  return { ...from, ...changes, repeat: { ...from.repeat, ...changes.repeat } };
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -89,30 +135,70 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
   const { send } = useBridge();
   const client = useQueryClient();
   const { projects, projectMeta } = useProjectsList();
-  const [name, setName] = useState(task?.title ?? (example ? t(`examples.${example}.name`) : ''));
-  const [prompt, setPrompt] = useState(task?.message ?? (example ? t(`examples.${example}.prompt`) : ''));
+  const { confirm, confirmDialog } = useConfirmDialog();
+  // The task as it is now: its own chat may change it while this form is open or kept.
+  const untouched: TaskDraft = {
+    name: task?.title ?? (example ? t(`examples.${example}.name`) : ''),
+    prompt: task?.message ?? (example ? t(`examples.${example}.prompt`) : ''),
+    example,
+    folder: undefined,
+    mode: MODES.includes(task?.inputMode as Mode) ? task!.inputMode as Mode : 'plan',
+    repeat: task ? repeatDraftFrom(task) : { ...defaultRepeatDraft(), choice: ScheduledRepeatFrequency.WEEKDAYS },
+  };
+  const draftKey = task?.id ?? NEW;
+  // Opened again by the page, not by the user: the caret stays where it is.
+  const [kept] = useState(() => drafts.has(draftKey));
+  const [changes, setChanges] = useState<TaskChanges>(() => drafts.get(draftKey) ?? {});
+  // A field put back to what the task has is no change.
+  const change = (part: TaskChanges) => (
+    setChanges(before => changesIn(withChanges(withChanges(untouched, before), part), untouched))
+  );
+  const draft = withChanges(untouched, changes);
+  const { name, prompt, example: selectedExample, folder: chosenFolder, mode, repeat } = draft;
   const activeDir = useWorkingDirOrNull()?.workingDirectory;
-  const [selectedExample, setExample] = useState(example);
-  const [chosenFolder, setFolder] = useState<string>();
   const needsProject = !task && selectedExample === 'dailyChanges';
   const current = activeDir && projects.find(project => isSameWorkingDir(project.path, activeDir));
   const folder = chosenFolder ?? (needsProject && current ? current.path : NO_FOLDER);
   const missingProject = needsProject && !folder;
-  const [mode, setMode] = useState<Mode>(() => (MODES.includes(task?.inputMode as Mode) ? task!.inputMode as Mode : 'plan'));
-  const [repeat, setRepeat] = useState<RepeatDraft>(() => (task
-    ? repeatDraftFrom(task)
-    : { ...defaultRepeatDraft(), choice: ScheduledRepeatFrequency.WEEKDAYS }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  // The form may be drawn once more between the end of it and its going away.
+  const finished = useRef(false);
+  useEffect(() => {
+    if (finished.current) return;
+    if (Object.keys(changes).length === 0) drafts.delete(draftKey);
+    // A folder only suggested so far is kept as shown: the window may be in another project on return.
+    else drafts.set(draftKey, task ? changes : { ...draft, folder: chosenFolder ?? (folder || undefined) });
+  });
+  /** Saved or cancelled: there is nothing to come back to. */
+  const done = () => {
+    finished.current = true;
+    drafts.delete(draftKey);
+    onDone();
+  };
 
   const folders = useMemo<SelectOption[]>(() => [
     { value: NO_FOLDER, label: t('form.noFolder'), italic: true },
     ...projects.map(project => ({ value: project.path, label: `${displayNameOf(project, projectMeta)} · ${project.path}` })),
-  ], [projects, projectMeta, t]);
-  const fill = (chosen: Example) => {
-    setExample(chosen);
-    setName(t(`examples.${chosen}.name`));
-    setPrompt(t(`examples.${chosen}.prompt`));
+    // The folder of a kept form may have left the list since, and the task still runs there.
+    ...(folder && !projects.some(project => project.path === folder) ? [{ value: folder, label: `${folderName(folder)} · ${folder}` }] : []),
+  ], [projects, projectMeta, folder, t]);
+  /** Text of the user's own, not one of the examples', in whichever language the app was when it filled the form. */
+  const isOwn = (text: string, part: 'name' | 'prompt') => (
+    text.trim() !== '' && !EXAMPLES.some(id => SUPPORTED_LOCALES.some(lng => text === t(`examples.${id}.${part}`, { lng })))
+  );
+  const fill = async (chosen: Example) => {
+    if (isOwn(name, 'name') || isOwn(prompt, 'prompt')) {
+      const sure = await confirm({
+        title: t('examples.replace.title'),
+        message: t('examples.replace.message'),
+        confirmLabel: t('examples.replace.confirm'),
+        variant: 'danger',
+      });
+      if (!sure) return;
+    }
+    change({ example: chosen, name: t(`examples.${chosen}.name`), prompt: t(`examples.${chosen}.prompt`) });
   };
   const valid = !missingProject && prompt.trim() !== '' && isRepeatValid(repeat) && repeat.choice !== 'none';
 
@@ -123,17 +209,19 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
     setError('');
     try {
       if (task) {
+        // Only what was changed here; the core leaves the rest as it is by now.
         await send(MessageType.UPDATE_SCHEDULED_MESSAGE, {
           sessionId: task.sessionId,
           id: task.id,
-          message: prompt.trim(),
+          ...('prompt' in changes && { message: prompt.trim() }),
           // An emptied name takes the name away.
-          title: name.trim() || null,
-          repeat: buildRepeat(repeat),
-          inputMode: mode,
+          ...('name' in changes && { title: name.trim() || null }),
+          ...('repeat' in changes && { repeat: buildRepeat(repeat) }),
+          // A mode the form does not offer is shown as the safest one, so that is what is saved.
+          ...(('mode' in changes || !MODES.includes(task.inputMode as Mode)) && { inputMode: mode }),
         });
         await client.invalidateQueries({ queryKey: QUERY_KEY });
-        onDone();
+        done();
         return;
       }
       // With no project the task runs where chats without a folder live.
@@ -153,7 +241,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
         inputMode: mode,
       });
       await client.invalidateQueries({ queryKey: QUERY_KEY });
-      onDone();
+      done();
     } catch (caught) {
       setError(messageOf(caught));
       setBusy(false);
@@ -166,17 +254,17 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
         <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
           <span>{t('examples.title')}</span>
           {EXAMPLES.map(id => (
-            <button key={id} type="button" className={CHIP} onClick={() => fill(id)}>{t(`examples.${id}.name`)}</button>
+            <button key={id} type="button" className={CHIP} onClick={() => void fill(id)}>{t(`examples.${id}.name`)}</button>
           ))}
         </div>
       )}
       <label className="block space-y-1.5">
         <span className={LABEL}>{t('form.name')}</span>
-        <input value={name} onChange={event => setName(event.target.value)} maxLength={200} className={FIELD} />
+        <input autoFocus={!kept} value={name} onChange={event => change({ name: event.target.value })} maxLength={200} className={FIELD} />
       </label>
       <label className="block space-y-1.5">
         <span className={LABEL}>{t('form.prompt')}</span>
-        <textarea value={prompt} onChange={event => setPrompt(event.target.value)} rows={5} className={FIELD} />
+        <textarea value={prompt} onChange={event => change({ prompt: event.target.value })} rows={5} className={FIELD} />
       </label>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
@@ -184,7 +272,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
           <Select
             value={repeat.choice}
             options={FREQUENCIES.map(frequency => ({ value: frequency, label: tp(`scheduleSend.repeat.${frequency}`) }))}
-            onChange={value => setRepeat(draft => ({ ...draft, choice: value as ScheduledRepeatFrequency }))}
+            onChange={value => change({ repeat: { choice: value as ScheduledRepeatFrequency } })}
             ariaLabel={t('form.repeat')}
             className={`${FIELD} min-w-[160px] text-start`}
           />
@@ -195,7 +283,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
             <Select
               value={repeat.weekday}
               options={SCHEDULED_REPEAT_WEEKDAYS.map(day => ({ value: day, label: weekdayName(day) }))}
-              onChange={value => setRepeat(draft => ({ ...draft, weekday: value as ScheduledRepeatWeekday }))}
+              onChange={value => change({ repeat: { weekday: value as ScheduledRepeatWeekday } })}
               ariaLabel={t('form.weekday')}
               className={`${FIELD} min-w-[140px] text-start`}
             />
@@ -204,12 +292,12 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
         {repeat.choice === ScheduledRepeatFrequency.HOURLY ? (
           <label className="space-y-1.5">
             <span className={LABEL}>{t('form.minute')}</span>
-            <input type="number" min={0} max={59} value={repeat.minute} onChange={event => setRepeat(draft => ({ ...draft, minute: Number(event.target.value) }))} className={`${FIELD} w-24`} />
+            <input type="number" min={0} max={59} value={repeat.minute} onChange={event => change({ repeat: { minute: Number(event.target.value) } })} className={`${FIELD} w-24`} />
           </label>
         ) : (
           <label className="space-y-1.5">
             <span className={LABEL}>{t('form.time')}</span>
-            <input type="time" value={repeat.time} onChange={event => setRepeat(draft => ({ ...draft, time: event.target.value }))} className={`${FIELD} w-32`} />
+            <input type="time" value={repeat.time} onChange={event => change({ repeat: { time: event.target.value } })} className={`${FIELD} w-32`} />
           </label>
         )}
         <span className="pb-2 text-xs text-text-tertiary">{repeat.timeZone}</span>
@@ -219,7 +307,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
           <span className={LABEL}>{t('form.folder')}</span>
           {task
             ? <p className="break-all py-1.5 text-sm text-text-secondary" title={t('form.folderFixed')}>{task.workingDir ?? '—'}</p>
-            : <Select value={folder} options={folders} onChange={setFolder} ariaLabel={t('form.folder')} className={`${FIELD} text-start`} />}
+            : <Select value={folder} options={folders} onChange={value => change({ folder: value })} ariaLabel={t('form.folder')} className={`${FIELD} text-start`} />}
           {missingProject && <p role="status" className="text-xs text-state-warning-fg">{t('chooseProject')}</p>}
         </div>
         <div className="space-y-1.5">
@@ -227,7 +315,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
           <Select
             value={mode}
             options={MODES.map(each => ({ value: each, label: t(`form.modes.${each}`) }))}
-            onChange={value => setMode(value as Mode)}
+            onChange={value => change({ mode: value as Mode })}
             ariaLabel={t('form.mode')}
             className={`${FIELD} min-w-[200px] text-start`}
           />
@@ -235,9 +323,10 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
       </div>
       {error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
-        <Button variant="quiet" size="lg" onClick={onDone}>{t('form.cancel')}</Button>
+        <Button variant="quiet" size="lg" onClick={done}>{t('form.cancel')}</Button>
         <Button variant="primary" size="lg" type="submit" disabled={!valid || busy}>{task ? t('form.save') : t('form.create')}</Button>
       </div>
+      {confirmDialog}
     </form>
   );
 }
@@ -248,9 +337,15 @@ function TaskRow({ task }: { task: ScheduledTask }) {
   const { send } = useBridge();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const scheduled = useScheduledMessagesOrNull();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => drafts.has(task.id));
+  const editButton = useRef<HTMLButtonElement>(null);
+  const runButton = useRef<HTMLButtonElement>(null);
+  const pauseButton = useRef<HTMLButtonElement>(null);
+  useKeepsFocus(runButton, busy);
+  useKeepsFocus(pauseButton, busy);
   const { confirm, confirmDialog } = useConfirmDialog();
   const name = task.title || task.message.split('\n')[0].slice(0, 80);
   const act = async (type: MessageType, payload: Record<string, unknown> = {}, timeout?: number) => {
@@ -276,9 +371,19 @@ function TaskRow({ task }: { task: ScheduledTask }) {
     });
     if (sure) void act(MessageType.CANCEL_SCHEDULED_MESSAGE);
   };
-  const ran = Boolean(task.lastRunAt);
+  // A repeating task may have no chat before its first run, which makes it. A message scheduled once
+  // was written in a chat, so its chat is always there.
+  const hasChat = Boolean(task.lastRunAt) || !task.repeat;
+  const openChat = () => {
+    if (!task.repeat) scheduled?.openPanelIn(task.sessionId);
+    navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir));
+  };
   if (editing) {
-    return <li data-task={task.id}><TaskForm task={task} onDone={() => setEditing(false)} /></li>;
+    const close = () => {
+      setEditing(false);
+      window.setTimeout(() => editButton.current?.focus(), 0);
+    };
+    return <li data-task={task.id}><TaskForm task={task} onDone={close} /></li>;
   }
   return (
     <li className={`flex gap-3 p-4 transition-colors hover:border-border-default ${CARD}`} data-task={task.id}>
@@ -303,23 +408,23 @@ function TaskRow({ task }: { task: ScheduledTask }) {
         </p>
         {error && <p role="alert" className="rounded-[8px] bg-state-error-bg px-2.5 py-1.5 text-xs text-state-error-fg">{error}</p>}
         <div className="-ms-2 flex flex-wrap gap-0.5">
-          <Button variant="quiet" disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>
+          <Button ref={runButton} variant="quiet" disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>
             <PlayIcon className={ICON} aria-hidden="true" />{t('row.runNow')}
           </Button>
           {task.repeat && (
-            <Button variant="quiet" disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
+            <Button ref={pauseButton} variant="quiet" disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
               {task.paused ? <PlayIcon className={ICON} aria-hidden="true" /> : <PauseIcon className={ICON} aria-hidden="true" />}
               {task.paused ? t('row.resume') : t('row.pause')}
             </Button>
           )}
-          {/* A message scheduled once is edited in its own chat, where its time is picked. */}
+          {/* A message scheduled once is edited in its own chat: "Open its chat" opens that chat's list. */}
           {task.repeat && (
-            <Button variant="quiet" disabled={busy} onClick={() => setEditing(true)}>
+            <Button ref={editButton} variant="quiet" disabled={busy} onClick={() => setEditing(true)}>
               <PencilSquareIcon className={ICON} aria-hidden="true" />{t('row.edit')}
             </Button>
           )}
-          {ran && task.workingDir && (
-            <Button variant="quiet" onClick={() => navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir))}>
+          {hasChat && task.workingDir && (
+            <Button variant="quiet" onClick={openChat}>
               <ChatBubbleLeftRightIcon className={ICON} aria-hidden="true" />{t('row.open')}
             </Button>
           )}
@@ -344,17 +449,30 @@ export function ScheduledTasksPage() {
   useStaticDocumentTitle(t('title'));
   const { send, isConnected } = useBridge();
   // The form, opened empty (true) or filled from an example.
-  const [adding, setAdding] = useState<false | true | Example>(false);
+  const [adding, setAdding] = useState<false | true | Example>(() => drafts.has(NEW));
   const query = useQuery({
     queryKey: QUERY_KEY,
     enabled: isConnected,
-    // A run changes a task's next time and last status; the page is not told, so it asks.
+    // A run changes a task's next time and last status, and its chat may change the task itself. The
+    // page is not told, so it asks: when it opens, over the list it remembers, and while it is open.
+    refetchOnMount: 'always',
     refetchInterval: 30_000,
     queryFn: () => send<{ schedules: Record<string, ScheduledTask[]> }>(MessageType.GET_ALL_SCHEDULED_MESSAGES, {}),
   });
   const tasks = useMemo(() => tasksOf(query.data?.schedules), [query.data]);
   // With no task yet, the way to make one is in the empty state itself, next to an example.
   const empty = Boolean(query.data) && tasks.length === 0;
+
+  // The form closes, or a task is deleted, and the focused button goes with it: the keyboard goes on
+  // at New task instead of the top of the page.
+  const newButton = useRef<HTMLButtonElement>(null);
+  const count = tasks.length;
+  const before = useRef({ adding, count });
+  useEffect(() => {
+    const gone = (before.current.adding && !adding) || count < before.current.count;
+    before.current = { adding, count };
+    if (gone && document.activeElement === document.body) newButton.current?.focus();
+  }, [adding, count]);
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
@@ -364,7 +482,7 @@ export function ScheduledTasksPage() {
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <p className="min-w-[240px] max-w-[60ch] flex-1 text-sm leading-relaxed text-text-secondary">{t('intro')}</p>
             {!adding && !empty && (
-              <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+              <Button ref={newButton} variant="primary" size="lg" onClick={() => setAdding(true)}>
                 <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
               </Button>
             )}
@@ -379,7 +497,7 @@ export function ScheduledTasksPage() {
               <p className="m-0 text-body font-medium text-text-primary">{t('none')}</p>
               <p className="m-0 max-w-[48ch] text-sm text-text-secondary">{t('emptyExample')}</p>
               <div className="mt-1 flex flex-wrap justify-center gap-2">
-                <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+                <Button ref={newButton} variant="primary" size="lg" onClick={() => setAdding(true)}>
                   <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
                 </Button>
                 <Button variant="line" size="lg" onClick={() => setAdding('dailyChanges')}>

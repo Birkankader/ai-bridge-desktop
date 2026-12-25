@@ -370,10 +370,10 @@ impl Agents {
     fn disabled(&self) -> Result<HashSet<String>, String> {
         let bytes = match std::fs::read(&self.state) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
-            Err(_) => return Err("native-agents.json is unreadable; no agent is enabled".into()),
+            Err(_) => return Err("native-agents.json is unreadable; no subagent is enabled".into()),
             Ok(bytes) => bytes,
         };
-        let unusable = || "native-agents.json is unusable; no agent is enabled".to_owned();
+        let unusable = || "native-agents.json is unusable; no subagent is enabled".to_owned();
         let value: Value = serde_json::from_slice(&bytes).map_err(|_| unusable())?;
         value["disabled"]
             .as_array()
@@ -584,7 +584,7 @@ impl Agents {
     pub fn set_enabled(&self, name: &str, enabled: bool) -> Result<Value, String> {
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         if !self.listed().iter().any(|file| file.name == name) {
-            return Err("Unknown agent".into());
+            return Err("Unknown subagent".into());
         }
         let mut disabled = self.disabled()?;
         if enabled {
@@ -602,7 +602,7 @@ impl Agents {
         let mut names = disabled.into_iter().collect::<Vec<_>>();
         names.sort();
         let body = json!({"disabled": names}).to_string();
-        let failed = || "Could not save the agent settings.".to_owned();
+        let failed = || "Could not save which subagents are on.".to_owned();
         std::fs::create_dir_all(self.state.parent().unwrap_or(&self.dir)).map_err(|_| failed())?;
         let temp = self
             .state
@@ -1012,7 +1012,7 @@ mod tests {
         std::fs::write(&state, "{broken").unwrap();
         let (offered, notice) = agents.for_delegation(None);
         assert!(offered.is_empty());
-        assert!(notice.unwrap().contains("no agent is enabled"));
+        assert!(notice.unwrap().contains("no subagent is enabled"));
         let listed = agents.list();
         assert_eq!(listed["agents"][0]["enabled"], false);
         assert!(listed["notice"].is_string());

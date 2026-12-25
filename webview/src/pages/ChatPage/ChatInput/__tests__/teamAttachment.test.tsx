@@ -3,10 +3,27 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MessageType } from '@/shared';
 import { AttachmentType, TeamAttachment, attachmentFromPayload } from '@/types';
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), openTeams: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  send: vi.fn(), openTeams: vi.fn(),
+  /** What the window's own list of teams answers, and its push. */
+  teams: { list: [] as unknown[], changed: () => {} },
+}));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send }) }));
 vi.mock('@/utils/openTeams', () => ({ openTeams: mocks.openTeams }));
+vi.mock('@/api/bridge/Bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/bridge/Bridge')>()),
+  getBridge: () => ({
+    isConnected: true,
+    request: async (type: string) => (type === MessageType.GET_NATIVE_TEAM_TEMPLATES ? { templates: mocks.teams.list } : { agents: [] }),
+    subscribe: (type: string, handler: () => void) => {
+      if (type === MessageType.NATIVE_TEAM_TEMPLATES_UPDATED) mocks.teams.changed = handler;
+      return () => {};
+    },
+    onConnectionChange: () => () => {},
+  }),
+}));
 
+import { resetIdentityStores } from '@/components/Identity';
 import { AttachMenu } from '../AttachMenu';
 import { TeamHint, TeamPicker } from '../TeamPicker';
 
@@ -22,6 +39,8 @@ const lone = { id: 't2', name: 'Docs sweep', description: '', agents: [], create
 let notice: string | undefined;
 
 beforeEach(() => {
+  resetIdentityStores();
+  mocks.teams.list = [gis, lone];
   notice = undefined;
   mocks.send.mockImplementation(async () => ({ templates: [gis, lone], notice }));
 });
@@ -34,19 +53,48 @@ afterEach(() => {
 function renderPicker(team?: TeamAttachment) {
   const onPick = vi.fn();
   const onClear = vi.fn();
-  render(<TeamPicker team={team} onPick={onPick} onClear={onClear} />);
-  return { onPick, onClear };
+  const onClosed = vi.fn();
+  render(<TeamPicker team={team} onPick={onPick} onClear={onClear} onClosed={onClosed} />);
+  return { onPick, onClear, onClosed };
 }
 const button = () => document.querySelector('[data-team-picker] button[aria-haspopup]') as HTMLButtonElement;
+const arrives = () => waitFor(() => expect(button()).not.toBeNull());
 const open = async () => {
+  await arrives();
   fireEvent.click(button());
   await screen.findByRole('option', { name: /GIS review/ });
 };
 const box = () => screen.getByRole('combobox');
 
 describe('the team picker', () => {
-  it('reads the teams only when it opens, and lists them with one line each', async () => {
+  it('has no button until there is a team, and follows the teams as they change', async () => {
+    mocks.teams.list = [];
     renderPicker();
+    await act(async () => {});
+    expect(button()).toBeNull();
+    mocks.teams.list = [lone];
+    await act(async () => mocks.teams.changed());
+    expect(button()).toHaveTextContent('Team');
+    mocks.teams.list = [];
+    await act(async () => mocks.teams.changed());
+    expect(button()).toBeNull();
+  });
+
+  it('keeps the button of a picked team that is gone, so the pick can be taken back', async () => {
+    mocks.teams.list = [];
+    mocks.send.mockImplementation(async () => ({ templates: [] }));
+    const { onClear } = renderPicker(new TeamAttachment({ templateId: 'gone', name: 'Old team' }));
+    await act(async () => {});
+    expect(button()).toHaveTextContent('Old team');
+    fireEvent.click(button());
+    expect(await screen.findByText('No teams yet. Make one on the Teams tab of Subagents & skills.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'No team' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the teams again when it opens, and lists them with one line each', async () => {
+    renderPicker();
+    await arrives();
     expect(mocks.send).not.toHaveBeenCalled();
     expect(button()).toHaveTextContent('Team');
     await open();
@@ -54,7 +102,7 @@ describe('the team picker', () => {
     expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual([
       'No team',
       'GIS reviewpostgis, crs-reviewer · 2 steps',
-      'Docs sweepGeneral agent only · No steps',
+      'Docs sweepGeneral subagent only · No steps',
     ]);
   });
 
@@ -82,9 +130,10 @@ describe('the team picker', () => {
   });
 
   it('is driven from the keyboard: arrows, Enter, and Escape that returns focus to the button', async () => {
-    const { onPick } = renderPicker();
+    const { onPick, onClosed } = renderPicker();
     await open();
     expect(box()).toHaveFocus();
+    expect(onClosed).not.toHaveBeenCalled();
     expect(box()).toHaveAttribute('aria-activedescendant', expect.stringMatching(/-none$/));
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     expect(screen.getByRole('option', { name: /GIS review/ })).toHaveAttribute('id', box().getAttribute('aria-activedescendant'));
@@ -96,12 +145,15 @@ describe('the team picker', () => {
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(onPick).toHaveBeenCalledWith('t2', 'Docs sweep');
     expect(button()).toHaveFocus();
+    // The composer hears of it, for a card that waits for the keyboard.
+    expect(onClosed).toHaveBeenCalledTimes(1);
 
     fireEvent.click(button());
     await screen.findByRole('listbox');
     fireEvent.keyDown(box(), { key: 'Escape' });
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(button()).toHaveFocus();
+    expect(onClosed).toHaveBeenCalledTimes(2);
   });
 
   it('filters by typing, on the name, the description and the agents', async () => {
@@ -110,6 +162,8 @@ describe('the team picker', () => {
     fireEvent.change(box(), { target: { value: 'crs-rev' } });
     expect(screen.getAllByRole('option').map(row => row.textContent?.split(/(?=postgis)/)[0])).toEqual(['No team', 'GIS review']);
     fireEvent.change(box(), { target: { value: 'map' } });
+    expect(screen.getByRole('option', { name: /GIS review/ })).toBeInTheDocument();
+    fireEvent.change(box(), { target: { value: 'GİS REVİEW' } });
     expect(screen.getByRole('option', { name: /GIS review/ })).toBeInTheDocument();
     fireEvent.change(box(), { target: { value: 'zzz' } });
     expect(screen.getByText('No team matches.')).toBeInTheDocument();
@@ -131,7 +185,7 @@ describe('the team picker', () => {
     expect(preview).toHaveTextContent('Steps of GIS review');
     expect(preview.querySelectorAll('li')).toHaveLength(2);
     expect(preview.querySelectorAll('li')[0]).toHaveTextContent('Check the CRS · crs-reviewer');
-    expect(preview.querySelectorAll('li')[1]).toHaveTextContent('Index it · general agent');
+    expect(preview.querySelectorAll('li')[1]).toHaveTextContent('Index it · general subagent');
     // An agent's name is in the UI font, like every other name in the app; it reads left to right.
     expect(preview.querySelectorAll('li')[0].querySelector('[dir="ltr"]')).toHaveTextContent('crs-reviewer');
     expect(preview.querySelectorAll('li')[0].querySelector('.font-mono')).toBeNull();
@@ -143,17 +197,13 @@ describe('the team picker', () => {
     expect(preview).toHaveTextContent('This team has no steps.');
   });
 
-  it('shows the file notice, says when there are no teams, and opens the Teams page from Manage teams', async () => {
+  it('shows the file notice, and opens the Teams page from Manage teams', async () => {
     notice = 'The teams file could not be read.';
     mocks.send.mockImplementation(async () => ({ templates: [], notice }));
     renderPicker();
+    await arrives();
     fireEvent.click(button());
     expect(await screen.findByText('The teams file could not be read.')).toBeInTheDocument();
-    cleanup();
-    notice = undefined;
-    renderPicker();
-    fireEvent.click(button());
-    expect(await screen.findByText('No teams yet. Make one on the Teams page.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Manage teams…' }));
     expect(mocks.openTeams).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
@@ -162,6 +212,7 @@ describe('the team picker', () => {
   it('shows the error when the teams cannot be read', async () => {
     mocks.send.mockRejectedValue(new Error('no core'));
     renderPicker();
+    await arrives();
     fireEvent.click(button());
     expect(await screen.findByText('no core')).toBeInTheDocument();
   });

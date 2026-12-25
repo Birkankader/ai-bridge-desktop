@@ -1,6 +1,6 @@
 # A plan of tasks
 
-When the built-in agent wants to split work into several [child tasks](../131-parallel_child_agents/en.md),
+When the built-in agent wants to split work into several [subtasks](../131-parallel_child_agents/en.md),
 it can first propose them as a plan. You see the plan on a card in the chat, change it, and approve or
 reject it. When you approve it, the app runs it: each step starts as a task once the steps it waits for
 are done, a few at a time, and the lead agent gets every report back when the plan has ended.
@@ -10,13 +10,13 @@ The lead agent calls `propose_task_plan`. It can still launch one task at a time
 ## What a plan holds
 
 - **Goal**: what the plan is for, shown as the card's subtitle.
-- **Tasks at once**: how many of the plan's steps work at the same time, from 1 to **Child agents at
-  once** (Settings › Agents & models), which is also the default.
+- **Tasks at once**: how many of the plan's steps work at the same time, from 1 to **Subagents at
+  once** (Settings › Agents & models, under **Advanced**), which is also the default.
 - **Steps**, 1 to 16, each with:
   - an **id** (letters, digits, `-` and `_`), which other steps use to name it;
   - a **title** and **instructions**, what the task is told to do;
-  - an **agent**: one of your enabled agent files, or the general agent. A read-only agent's step
-    only reads;
+  - a **subagent**: one of your enabled agent files, or the general subagent. A read-only subagent's
+    step only reads;
   - **files it keeps to**: globs relative to the project, such as `src/map/**`. None means the whole
     project. The task is told to keep to them; nothing enforces it;
   - the steps it **waits for**;
@@ -30,7 +30,7 @@ The lead agent calls `propose_task_plan`. It can still launch one task at a time
 
 ## Checked before you see it
 
-The app checks a plan before the card opens: the agents exist and are enabled, every step a step
+The app checks a plan before the card opens: the subagents exist and are enabled, every step a step
 waits for is in the plan, no steps wait for each other in a circle, a step starts only from a step it
 waits for, the globs stay inside the project, and the texts and the number of steps are within their
 limits. A plan that fails goes back to the lead agent as the error, and no card opens.
@@ -42,7 +42,7 @@ step. In plan mode every step only reads.
 ## The card
 
 The card shows the whole plan and lets you change all of it: the goal, the number at once, each
-step's title, instructions, agent, files, what it waits for and starts from, and the order. You can
+step's title, instructions, subagent, files, what it waits for and starts from, and the order. You can
 add and delete steps. Deleting a step also takes it out of the steps that waited for it.
 
 Every change is checked by the app the same way, a moment after you stop typing; the card shows what
@@ -74,7 +74,7 @@ After you approve:
 3. A step reads the reports of the steps it waited for, with each one's title and whether its
    changes are in the step's own folder (new on 2026-11-26). Long reports are shortened, their
    start and end kept, so that together they take at most 24 KiB of the task's context.
-4. The tasks are ordinary child tasks: they appear on the [task board](../130-task_board/en.md),
+4. The tasks are ordinary subtasks: they appear in the [**Subtasks** panel](../130-task_board/en.md),
    which opens by itself, ask for their approvals there, and leave their notes and four-part reports.
 5. The lead agent waits and sends no requests while the plan runs.
 6. When every step has ended or cannot start, the lead agent gets one result: each step with its task

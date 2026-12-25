@@ -26,7 +26,7 @@ export function OfficeRow() {
       description={(
         <>
           {t('officeRoom.description')}
-          {problem && <span role="alert" className="mt-1 block text-status-error">{problem}</span>}
+          {problem && <span role="alert" className="mt-1 block text-state-error-fg">{problem}</span>}
         </>
       )}
     >
