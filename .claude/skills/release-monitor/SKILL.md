@@ -1,6 +1,6 @@
 ---
 name: release-monitor
-description: Watch a published AI Bridge Desktop release go live: poll the update feed https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json (and the beta feed for a beta) until it shows the new version, check that the setup, its .sig and the source zip of release v<ver> are served and match the local build, and tell the user what to check on GitHub or in the app when they do not. Read-only. Trigger on: release monitoring, release-monitor, is the release live, update feed, check the feed, sürüm takibi, yayın kontrolü.
+description: Watch a published AI Bridge Desktop release go live: poll the update feed https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json (and the beta feed for a beta) until it shows the new version, check that the setup, its .sig and the source link of release v<ver> are served and match the local build, and tell the user what to check on GitHub or in the app when they do not. Read-only. Trigger on: release monitoring, release-monitor, is the release live, update feed, check the feed, sürüm takibi, yayın kontrolü.
 ---
 
 > This document is written in English; if the user communicates in another language, read it and relay it translated into the user's language.
@@ -37,14 +37,15 @@ not say; for a beta, `<feed>` below is the beta feed, otherwise the stable feed.
    not a few hundred bytes of an error page).
 3. **The signature file** — `curl -fsSL --max-time 10 <url>.sig`: its content, with whitespace removed, equals the feed's
    `signature`.
-4. **The source zip** — `curl -fsSIL --max-time 30 https://github.com/Birkankader/ai-bridge-releases/releases/download/v<ver>/ai-bridge-desktop-<ver>-source.zip`
-   ends in `200`.
+4. **The source link** — `curl -fsSL --max-time 30 https://github.com/Birkankader/ai-bridge-releases/releases/download/v<ver>/ai-bridge-desktop-<ver>-source.txt`
+   names a commit of `https://github.com/Birkankader/ai-bridge-desktop`, and `curl -fsSIL` of that address ends in `200`.
+   (Releases up to 0.101.0 have `ai-bridge-desktop-<ver>-source.zip` instead.)
 5. **The release itself (read-only)** — `gh release view v<ver> --repo <repo>`: not a draft; for a stable release not a
-   prerelease, for a beta a prerelease; the assets are exactly the setup, its `.sig`, the source zip and, for a stable
+   prerelease, for a beta a prerelease; the assets are exactly the setup, its `.sig`, the source link and, for a stable
    release, `latest.json`. `gh release list --repo <repo> --limit 5` shows which release is Latest (it should be `v<ver>` for
    a stable release, and not for a beta). If `gh` is missing or not logged in, mark this check `SKIPPED` with the reason.
 6. **Checksums (optional but preferred)** — if the local `dist/` still holds the build that was published, download the setup
-   (and the zip) with `curl -fsSL -o` into a temporary directory (the scratchpad or `mktemp -d`, never into the repository), run `sha256sum`, compare
+   with `curl -fsSL -o` into a temporary directory (the scratchpad or `mktemp -d`, never into the repository), run `sha256sum`, compare
    with `dist/<same file>`, then delete the downloads. The feed carries a signature, not a hash, so equality with the local file
    is the check that the served bytes are the built ones.
 
@@ -81,9 +82,9 @@ Report a table:
 | latest.json version = 0.14.0       | PASS   |
 | setup URL (200, expected name)     | PASS   |
 | .sig equals the feed's signature   | PASS   |
-| source zip (200)                   | PASS   |
+| source link (200)                  | PASS   |
 | release v0.14.0 (published, Latest)| PASS   |
-| SHA-256 of setup and zip vs dist/  | PASS   |
+| SHA-256 of the setup vs dist/      | PASS   |
 ```
 
 The last step is the user's: in an installed older copy, **Settings → Updates & about → Check for updates** (up to 0.101.0

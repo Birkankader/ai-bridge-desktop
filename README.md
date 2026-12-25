@@ -77,11 +77,11 @@ Build outputs:
 |---|---|---|
 | `dist/ai-bridge-desktop-<version>-windows-<arch>-setup.exe` | `desktop-build` | The Windows installer |
 | `dist/ai-bridge-desktop-<version>-windows-<arch>-setup.exe.sig` | `desktop-build` | Its update signature (only when a signing key is set) |
-| `dist/ai-bridge-desktop-<version>-source.zip` | `source-zip` | The corresponding source |
+| `dist/ai-bridge-desktop-<version>-source.zip` | `source-zip` | The corresponding source as an archive |
 
 `bash ./scripts/build.sh -h` lists every command. A build made without `desktop/src-tauri/tauri.updater.conf.json` has no update feed and never checks for updates. How the project is put together: [docs/desktop/ARCHITECTURE.md](docs/desktop/ARCHITECTURE.md).
 
-A build can also be made for one organization, with its model gateway, Jira and Bitbucket servers, bug report address and its own agents compiled in from a git-ignored `desktop/organization/` folder. A build without that folder, like the one CI makes, carries none of them. See "Organization builds" in [AGENTS.md](AGENTS.md).
+A build can also be made for one organization, with its model gateway, Jira and Bitbucket servers, bug report address and its own agents compiled in from a git-ignored `desktop/organization/` folder. A build without that folder, like the one CI makes, carries none of them, and neither does a published release. See "Organization builds" in [AGENTS.md](AGENTS.md).
 
 ## Reporting problems and security issues
 
@@ -89,7 +89,7 @@ Report bugs and ask for features in this repository's [issues](https://github.co
 
 ## License
 
-GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip`, and development happens in this repository. The software is provided without warranty.
+GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. Development happens in this repository, and `ai-bridge-desktop-<version>-source.txt` next to each installer links to the commit it was built from, its corresponding source. Older releases carry a source zip instead. The software is provided without warranty.
 
 AI Bridge began as a fork of [Swttch](https://github.com/Swttch/swttch) v0.30.1. The React interface started from Swttch's and keeps its notices; the Rust core was written for AI Bridge, partly porting the behaviour of Swttch's Node.js backend, and the built-in agent runtime is new. It is not an official Anthropic or Swttch product.
 

@@ -228,6 +228,19 @@ check "the zip holds organization.env" contains "$NAMES" "ai-bridge-source/deskt
 check "the zip holds the organization's agents" contains "$NAMES" "ai-bridge-source/desktop/organization/agents/acme-build.md"
 check "... once" test "$(grep -c 'desktop/organization/agents/acme-build.md' <<< "$NAMES")" -eq 1
 
+echo "-- AI_BRIDGE_ORGANIZATION=none is a build that carries none, as a release is"
+# script-test runs with the environment every command of build.sh gets, so a test script can print it.
+printf 'env | grep -c "^AI_BRIDGE_ORG_"\nexit 0\n' > "$ORG/scripts/test/alpha.test.sh"
+cp "$ORG/scripts/test/alpha.test.sh" "$ORG/scripts/test/beta.test.sh"
+OUT="$(cd "$ORG" && bash ./scripts/build.sh script-test 2>&1)"
+check "with the folder a command gets its values" contains "$OUT" "$(printf 'alpha.test.sh ===\n2')"
+OUT="$(cd "$ORG" && AI_BRIDGE_ORG_JIRA_URL=https://jira.example.com AI_BRIDGE_ORGANIZATION=none bash ./scripts/build.sh script-test 2>&1)"
+check "with none it gets no value, not even one from the environment" contains "$OUT" "$(printf 'alpha.test.sh ===\n0')"
+OUT="$(cd "$ORG" && AI_BRIDGE_ORGANIZATION=none bash ./scripts/build.sh source-zip 2>&1)"
+STATUS=$?
+check "its source zip is made" test "$STATUS" -eq 0
+check "... and holds nothing of the folder" not_contains "$(zip_names "$ORG/$ZIP_REL")" "desktop/organization"
+
 echo "-- source-zip-check on its own"
 GOOD2="$(new_repo check-alone 'dist/')"
 (cd "$GOOD2" && bash ./scripts/build.sh source-zip >/dev/null 2>&1)

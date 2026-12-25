@@ -79,9 +79,9 @@ git branch --show-current
 git log --oneline origin/main..HEAD
 ```
 
-- The tree is clean, and **there are no untracked files** (the second command prints nothing): the prepare run refuses
-  while there are any, because `source-zip` packs tracked and not-yet-tracked files that git does not ignore. Untracked files
-  under `ignore/` are ignored by git and do not count.
+- The tree is clean, untracked files included (the first two commands print nothing), and pushed (the last prints nothing):
+  the prepare run refuses otherwise, because a release links to its commit on the public `main` as its source. Files under
+  `ignore/` are ignored by git and do not count.
 - The branch is the one the user means to release from.
 
 ### 5. Gates
@@ -143,8 +143,8 @@ If there is no live feed yet, say so; the record is then the only one checked.
 
 ### 8. Source archive and legal
 
-- `bash ./scripts/build.sh source-zip` builds `dist/ai-bridge-desktop-<ver>-source.zip` (needs Python 3). It is the AGPL
-  "corresponding source". It then runs `source-zip-check` on the zip, which holds the zip to exactly the list
+- `bash ./scripts/build.sh source-zip` builds `dist/ai-bridge-desktop-<ver>-source.zip` (needs Python 3). No release
+  carries it (a release links to its commit), but it proves that a checkout builds itself. It then runs `source-zip-check` on the zip, which holds the zip to exactly the list
   `source-zip` packed from (the same `git ls-files` call: a missing entry fails, and so does a file entry that is not in the
   list; directory entries do not count), checks that the scripts `build.sh` sources
   or runs are in it, and runs `bash ./scripts/build.sh -h` in an unpacked copy; **a zip that fails is deleted**, so a zip that

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Tests of scripts/release-desktop.sh: the updater configuration checks and `release-desktop`, against
 # temporary git repositories standing in for this one and a stand-in for GitHub (release_desktop_gh and
-# release_desktop_fetch are replaced by functions that keep releases in a temporary folder). The two
-# functions that run real builds are replaced too, so nothing here builds, signs, needs a key or the
+# release_desktop_fetch are replaced by functions that keep releases in a temporary folder). The
+# function that runs the real build is replaced too, so nothing here builds, signs, needs a key or the
 # network, and nothing reaches GitHub. Run: bash ./scripts/build.sh script-test
 #
 # The notes shellcheck makes at info level are how this file is written: `... && pass || fail` after a
@@ -35,7 +35,7 @@ not_contains() { [[ "$1" != *"$2"* ]]; }
 
 git_quiet() { git -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
 
-# A repository standing in for this one: an updater config, and nothing untracked.
+# A repository standing in for this one: an updater config, all of it committed.
 new_root() {
   local root="$TMP/root-$1"
   mkdir -p "$root/desktop/src-tauri" "$root/dist"
@@ -44,7 +44,7 @@ new_root() {
   printf '{ "plugins": { "updater": { "pubkey": "%s", "endpoints": ["%s"], "requireSignedVersion": true } } }\n' \
     "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IFRFU1QKUldUZXN0S2V5" "$RELEASE_DESKTOP_FEED_URL" \
     > "$root/$UPDATER_CONF_REL"
-  printf 'dist/\n' > "$root/.gitignore"
+  printf 'dist/\ndesktop/target/\ndesktop/organization/\n' > "$root/.gitignore"
   git -C "$root" add -A
   git_quiet -C "$root" commit -m init
   echo "$root"
@@ -60,20 +60,31 @@ good_comment() { # good_comment <version>: what the Tauri CLI writes
   printf 'timestamp:1700000000\tfile:ai-bridge-desktop-%s-windows-x64-setup.exe\tversion:%s' "$1" "$1"
 }
 
-# The stand-ins for the two real builds. They leave what the real ones leave in dist/, and write a line
-# into $TMP/calls (a run happens in a subshell, so a count in a variable would be lost). FAKE_SIGN=0
-# leaves no .sig; FAKE_SIG_COMMENT is the trusted comment of the .sig (by default it signs the version).
+# The real one, before the stand-in below takes its name.
+REAL_BUILD="$(declare -f release_desktop_build)"
+
+# The stand-in for the real build. It leaves what the real one leaves in dist/, and writes a line into
+# $TMP/calls (a run happens in a subshell, so a count in a variable would be lost). FAKE_SIGN=0 leaves no
+# .sig; FAKE_SIG_COMMENT is the trusted comment of the .sig (by default it signs the version);
+# FAKE_PROGRAM is what the built program holds (nothing: no program is left); FAKE_BUILD_COMMITS=1
+# commits to the checkout meanwhile, as another session would.
 release_desktop_build() {
   echo build >> "$TMP/calls"
   echo "installer bytes $FAKE_VERSION" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-windows-${FAKE_ARCH:-x64}-setup.exe"
   if [[ "${FAKE_SIGN:-1}" == 1 ]]; then
     fake_sig "${FAKE_SIG_COMMENT-$(good_comment "$FAKE_VERSION")}" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-windows-${FAKE_ARCH:-x64}-setup.exe.sig"
   fi
+  if [[ -n "${FAKE_PROGRAM:-}" ]]; then
+    mkdir -p "$1/desktop/target/release"
+    printf 'MZ\0%s\0' "$FAKE_PROGRAM" > "$1/desktop/target/release/ai-bridge-desktop.exe"
+  fi
+  if [[ "${FAKE_BUILD_COMMITS:-0}" == 1 ]]; then git_quiet -C "$1" commit --allow-empty -m meanwhile; fi
 }
-release_desktop_source_zip() {
-  echo zip >> "$TMP/calls"
-  echo "zip bytes $FAKE_VERSION" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-source.zip"
-}
+unset CARGO_TARGET_DIR
+# How the source commit compares with main of the source repository (identical, behind, ahead, diverged),
+# or "missing": GitHub does not know the commit; GH_SOURCE_PRIVATE=1: its page needs an account.
+GH_SOURCE_STATUS="identical"
+GH_SOURCE_PRIVATE=""
 FAKE_VERSION="0.13.0"
 
 # ─── A stand-in for GitHub ──────────────────────────────────────────────────
@@ -216,6 +227,10 @@ gh_fake_api() {
   local repo="repos/$RELEASE_DESKTOP_REPO" all="$*" head sha message n
   head="$(gh_head)"
   case "$all" in
+    "repos/$RELEASE_DESKTOP_SOURCE_REPO/compare/main..."*" --jq .status")
+      if [[ "$GH_SOURCE_STATUS" == missing ]]; then echo "HTTP 404: Not Found (fake)" >&2; return 1; fi
+      echo "$GH_SOURCE_STATUS"
+      ;;
     "$repo --jq .default_branch") echo main ;;
     "$repo/commits/main --jq .sha + \" \" + .commit.tree.sha") echo "$head $GH_TREE" ;;
     "-X POST $repo/git/commits -f message=Release "*" -f tree=$GH_TREE -f parents[]=$head --jq .sha")
@@ -337,6 +352,10 @@ gh_fake_delete() { # <tag> --repo R --yes
 release_desktop_fetch() {
   local path="${1#"$RELEASE_DESKTOP_BASE_URL"/}" dir="" name="" rest
   echo "fetch $1" >> "$GH_STORE/log"
+  if [[ "$1" == "$RELEASE_DESKTOP_SOURCE_URL/tree/"* && "$GH_SOURCE_PRIVATE" != 1 ]]; then
+    echo "the page of the commit" > "$2"
+    return 0
+  fi
   case "$path" in
     latest/download/*)
       name="${path#latest/download/}"
@@ -364,7 +383,7 @@ NOTES="$TMP/notes.md"
 printf 'Faster start.\n\nFixes "quotes" and \\ backslashes.\n' > "$NOTES"
 
 # run_release <root> [args...]: a run as build.sh makes it, under `set -e`, in a subshell. Output (both
-# streams) in $OUT, status in $STATUS, and the builds it ran in $BUILD_CALLS and $ZIP_CALLS.
+# streams) in $OUT, status in $STATUS, and the builds it ran in $BUILD_CALLS.
 run_release() {
   local root="$1"
   shift
@@ -376,7 +395,6 @@ run_release() {
   STATUS=$?
   OUT="$(cat "$TMP/release.out")"
   BUILD_CALLS="$(grep -c '^build$' "$TMP/calls")"
-  ZIP_CALLS="$(grep -c '^zip$' "$TMP/calls")"
 }
 
 echo "--- updater configuration checks"
@@ -547,6 +565,12 @@ run_release "$ROOT_UNTRACKED" --notes "$NOTES"
 check "untracked files in this repository are refused" test "$STATUS" -ne 0
 check "... listing them" contains "$OUT" "stray-file.txt"
 check "... without building" test "$BUILD_CALLS" -eq 0
+rm "$ROOT_UNTRACKED/stray-file.txt"
+echo "changed" >> "$ROOT_UNTRACKED/.gitignore"
+run_release "$ROOT_UNTRACKED" --notes "$NOTES"
+check "a changed file is refused" test "$STATUS" -ne 0
+check "... saying to commit it" contains "$OUT" "changes that are not committed"
+check "... without building" test "$BUILD_CALLS" -eq 0
 
 (
   unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH
@@ -580,9 +604,16 @@ expect_prepare_refused() {
   run_release "$ROOT1" --notes "$NOTES" "${@:3}"
   check "$1: refused" test "$STATUS" -ne 0
   check "$1: says why ($2)" contains "$OUT" "$2"
-  check "$1: before the build" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
+  check "$1: before the build" test "$BUILD_CALLS" = 0
   check "$1: GitHub holds what it held" test "$(gh_state)" = "$before"
 }
+for GH_SOURCE_STATUS in missing ahead diverged; do
+  expect_prepare_refused "a commit that is not on the public main ($GH_SOURCE_STATUS)" "Push it there first"
+done
+GH_SOURCE_STATUS="identical"
+GH_SOURCE_PRIVATE=1
+expect_prepare_refused "a source that needs an account" "does not open without an account"
+GH_SOURCE_PRIVATE=""
 GH_NO_REPO=1
 expect_prepare_refused "a releases repository that does not exist" "gh repo create $RELEASE_DESKTOP_REPO --public --add-readme"
 GH_NO_REPO=""
@@ -623,12 +654,18 @@ ROOT2="$(new_root 2)"
 GH_BEFORE="$(gh_state)"
 run_release "$ROOT2" --notes "$NOTES"
 check "a prepare run succeeds" test "$STATUS" -eq 0
-check "... built once and zipped once" test "$BUILD_CALLS-$ZIP_CALLS" = "1-1"
+check "... built once" test "$BUILD_CALLS" = 1
 SETUP="ai-bridge-desktop-$FAKE_VERSION-windows-x64-setup.exe"
 RECORD="$ROOT2/dist/release-$FAKE_VERSION.feed.json"
 check "the feed is written into dist/ as the record" test -f "$RECORD"
 check "... and no beta record" test ! -e "$ROOT2/dist/release-$FAKE_VERSION.beta.feed.json"
-check "the setup, .sig and source zip are in dist/" test -f "$ROOT2/dist/$SETUP" -a -f "$ROOT2/dist/$SETUP.sig" -a -f "$ROOT2/dist/ai-bridge-desktop-$FAKE_VERSION-source.zip"
+check "the setup, .sig and source link are in dist/" test -f "$ROOT2/dist/$SETUP" -a -f "$ROOT2/dist/$SETUP.sig" -a -f "$ROOT2/dist/ai-bridge-desktop-$FAKE_VERSION-source.txt"
+ROOT2_HEAD="$(git -C "$ROOT2" rev-parse HEAD)"
+check "... the link names the commit it was built from" \
+  grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/tree/$ROOT2_HEAD" "$ROOT2/dist/ai-bridge-desktop-$FAKE_VERSION-source.txt"
+check "... and its download" \
+  grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/archive/$ROOT2_HEAD.zip" "$ROOT2/dist/ai-bridge-desktop-$FAKE_VERSION-source.txt"
+check "... and no source is packed" test -z "$(find "$ROOT2/dist" -name '*.zip')"
 
 FEED_CHECK='
 import json, re, sys
@@ -683,9 +720,36 @@ check "an unknown architecture is refused" test "$STATUS" -ne 0
 check "... and no record is written" test ! -e "$ROOT4/dist/release-$FAKE_VERSION.feed.json"
 check "GitHub was only read by all of them" bash -c '! grep -Eq "release (create|edit|upload|delete)" "$0"' "$GH_STORE/log"
 
+echo "--- a release carries no organization"
+check "the real build is made for none" contains "$REAL_BUILD" "AI_BRIDGE_ORGANIZATION=none bash"
+new_github organization
+ROOT5="$(new_root 5)"
+mkdir -p "$ROOT5/desktop/organization/agents"
+printf '# Acme\r\nAI_BRIDGE_ORG_GATEWAY=https://gateway.acme.example/api/v1\r\nAI_BRIDGE_ORG_JIRA_URL=\r\nAI_BRIDGE_ORG_BUG_REPORT_TO=reports@acme.example\r\nAI_BRIDGE_ORG_MODEL=Acme-Large\r\n' \
+  > "$ROOT5/desktop/organization/organization.env"
+echo "# Acme" > "$ROOT5/desktop/organization/agents/acme-build.md"
+FAKE_PROGRAM="nothing of theirs, Acme-Large" run_release "$ROOT5" --notes "$NOTES"
+check "a program that carries nothing of it is prepared" test "$STATUS" -eq 0
+for found in "AI_BRIDGE_ORG_GATEWAY https://gateway.acme.example/other" "AI_BRIDGE_ORG_BUG_REPORT_TO to:reports@acme.example" "agents/acme-build.md the acme-build agent"; do
+  FAKE_PROGRAM="${found#* }" run_release "$ROOT5" --notes "$NOTES"
+  check "a program that carries ${found%% *} is refused" test "$STATUS" -ne 0
+  check "... naming the entry" contains "$OUT" "  ${found%% *}"
+  check "... not its value" not_contains "$OUT" "acme.example"
+  check "... and nothing is prepared" test ! -e "$ROOT5/dist/release-$FAKE_VERSION.feed.json" -a ! -e "$ROOT5/dist/ai-bridge-desktop-$FAKE_VERSION-source.txt"
+done
+rm -r "$ROOT5/desktop/target"
+run_release "$ROOT5" --notes "$NOTES"
+check "a build that left no program to look into is refused" test "$STATUS" -ne 0
+check "... saying so" contains "$OUT" "left no program"
+rm -r "$ROOT5/desktop/organization"
+FAKE_BUILD_COMMITS=1 run_release "$ROOT5" --notes "$NOTES"
+check "a checkout that moved during the build is refused" test "$STATUS" -ne 0
+check "... saying so" contains "$OUT" "while the program was built"
+check "... and nothing is prepared" test ! -e "$ROOT5/dist/release-$FAKE_VERSION.feed.json"
+
 echo "--- prepare, review, then publish exactly what was prepared"
 SETUP_NAME="ai-bridge-desktop-$FAKE_VERSION-windows-x64-setup.exe"
-ZIP_NAME="ai-bridge-desktop-$FAKE_VERSION-source.zip"
+SOURCE_NAME="ai-bridge-desktop-$FAKE_VERSION-source.txt"
 RECORD_NAME="release-$FAKE_VERSION.feed.json"
 TAG="v$FAKE_VERSION"
 
@@ -711,7 +775,7 @@ expect_refused() {
   run_release "$P_ROOT" "${args[@]}"
   check "$description: refused" test "$STATUS" -ne 0
   check "$description: says why ($fragment)" contains "$OUT" "$fragment"
-  check "$description: nothing built" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
+  check "$description: nothing built" test "$BUILD_CALLS" = 0
   check "$description: GitHub holds what it held" test "$(gh_state)" = "$before"
   check "$description: no commit was made" test "$(gh_head)" = "$head"
 }
@@ -727,7 +791,7 @@ HEAD_BEFORE="$(gh_head)"
 run_release "$P_ROOT" --publish
 export TAURI_SIGNING_PRIVATE_KEY="$SAVED_KEY"
 check "--publish publishes what the prepare run left" test "$STATUS" -eq 0
-check "... without building or zipping, and with no signing key" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
+check "... without building, and with no signing key" test "$BUILD_CALLS" = 0
 check "... and says what it publishes" contains "$OUT" "$SETUP_NAME"
 HAPPY="$(gh_folder "$TAG")"
 check "the release $TAG exists" test -n "$HAPPY"
@@ -735,9 +799,11 @@ check "... published" test "$(cat "$HAPPY/draft")" = false
 check "... not a prerelease" test "$(cat "$HAPPY/prerelease")" = false
 check "... and marked Latest, which moves the public feed" test "$(cat "$GH_STORE/latest")" = "${HAPPY##*/}"
 check "... titled for the version" test "$(cat "$HAPPY/title")" = "AI Bridge $FAKE_VERSION"
-check "... with the notes as its text" test "$(cat "$HAPPY/notes")" = "$(printf 'Faster start.\n\nFixes "quotes" and \\ backslashes.')"
-check "... holding the installer, .sig, source zip and latest.json, and nothing else" \
-  test "$(ls "$HAPPY/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$ZIP_NAME $SETUP_NAME $SETUP_NAME.sig latest.json"
+check "... with the notes and the link to the source as its text" \
+  test "$(cat "$HAPPY/notes")" = "$(printf 'Faster start.\n\nFixes "quotes" and \\ backslashes.\n\nFree software under the GNU AGPL v3. The source of this version: %s' "$RELEASE_DESKTOP_SOURCE_URL/tree/$(git -C "$P_ROOT" rev-parse HEAD)")"
+check "... which the feed's notes do not have" not_contains "$(cat "$HAPPY/assets/latest.json")" "AGPL"
+check "... holding the installer, .sig, source link and latest.json, and nothing else" \
+  test "$(ls "$HAPPY/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$SOURCE_NAME $SETUP_NAME $SETUP_NAME.sig latest.json"
 check "... the installer byte for byte the one built here" cmp -s "$HAPPY/assets/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
 check "... and latest.json byte for byte the record" cmp -s "$HAPPY/assets/latest.json" "$P_ROOT/dist/$RECORD_NAME"
 check "it was made a draft first" test "$(gh_line 'release create .* --draft')" -gt 0
@@ -792,9 +858,18 @@ prepared no-sig
 rm "$P_ROOT/dist/$SETUP_NAME.sig"
 expect_refused "a dist/ without the .sig" "$SETUP_NAME.sig does not exist"
 
-prepared no-zip
-rm "$P_ROOT/dist/$ZIP_NAME"
-expect_refused "a dist/ without the source zip" "$ZIP_NAME does not exist"
+prepared no-source
+rm "$P_ROOT/dist/$SOURCE_NAME"
+expect_refused "a dist/ without the link to the source" "$SOURCE_NAME does not exist"
+
+prepared changed-source
+sed -i 's|/tree/[0-9a-f]*|/tree/0000000000000000000000000000000000000000|' "$P_ROOT/dist/$SOURCE_NAME"
+expect_refused "a source link changed after the prepare run" "is not the link to the source"
+
+prepared source-gone
+GH_SOURCE_STATUS="missing"
+expect_refused "a source commit that is not public any more" "Push it there first"
+GH_SOURCE_STATUS="identical"
 
 prepared no-setup
 rm "$P_ROOT/dist/$SETUP_NAME"
@@ -1070,8 +1145,8 @@ check "--publish --beta publishes the beta" test "$STATUS" -eq 0
 BETA="$(gh_folder "$TAG")"
 check "... as a published prerelease" test "$(cat "$BETA/draft")-$(cat "$BETA/prerelease")" = "false-true"
 check "... titled as a beta" test "$(cat "$BETA/title")" = "AI Bridge $FAKE_VERSION (beta)"
-check "... holding the installer, .sig and source zip, and no feed of its own" \
-  test "$(ls "$BETA/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$ZIP_NAME $SETUP_NAME $SETUP_NAME.sig"
+check "... holding the installer, .sig and source link, and no feed of its own" \
+  test "$(ls "$BETA/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$SOURCE_NAME $SETUP_NAME $SETUP_NAME.sig"
 check "... leaving Latest, and so the public feed, as it was" test "$(cat "$GH_STORE/latest")" = "$LATEST_BEFORE"
 check "... and published without Latest" test "$(gh_line 'release edit .* --draft=false --latest=false$')" -gt 0
 FEED_RELEASE="$(gh_folder "$RELEASE_DESKTOP_BETA_TAG")"

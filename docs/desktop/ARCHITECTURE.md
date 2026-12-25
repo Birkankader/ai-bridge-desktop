@@ -529,7 +529,7 @@ copy). The final plugin release note, which the user publishes, points to the de
     then the core installs it by itself once the app is idle (below, and
     [the feature doc](../features/210-install_updates_when_idle/en.md)).
 - `release-desktop --notes <file>` and `release-desktop --publish`, the counterpart of the old `release-site`:
-  - The first builds the setup, its `.sig` and the source zip and writes the feed (`latest.json`) into `dist/` only.
+  - The first builds the setup and its `.sig` and writes the link to the source and the feed (`latest.json`) into `dist/` only.
   - Only `--publish` uploads them, as GitHub release `v<ver>` of `Birkankader/ai-bridge-releases`, and the user gives that
     go-ahead.
 - Not in R6:
@@ -770,7 +770,7 @@ now, "Restart backend" is in the `/` panel, and a tray that keeps the app alive 
 staged into and pushed the website checkout). `release-desktop --notes <file>` refuses before building when the releases
 repository is missing, not public or empty or already has a release `v<ver>`, then builds and writes the feed into `dist/`
 only; `release-desktop --publish` publishes exactly that (no build, no `--notes`), after checking that `dist/` holds one
-installer of the version in `desktop/Cargo.toml`, its `.sig` carrying that version, the source zip and the feed a prepare run
+installer of the version in `desktop/Cargo.toml`, its `.sig` carrying that version, the link to its source and the feed a prepare run
 writes for them. It creates release `v<ver>` as a draft, downloads every asset back and compares it byte for byte with
 `dist/`, and only then publishes it: a stable release marked Latest, a beta a prerelease whose feed is the `latest.json` of
 the `beta` release. Last it reads the public feed and the installer back. See CLAUDE.md and the `/deploy` skill.
@@ -893,4 +893,4 @@ the install itself is still only pinned by the core test and the source test.
   once failed (`left: 27644, right: 55080`) because it took the last record of the fake CLI after `wait_for_starts(1)`, which the
   first CLI's record can satisfy before the survivor has written its own. It now waits for the record that has the survivor's pid.
 
-The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.101.0 today).
+The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.102.0 today).

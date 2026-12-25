@@ -30,9 +30,11 @@ backend and the `ai-bridge` terminal launcher were retired with that move; the
 last tree that has their source is commit `e74c71a` of the repository. Plugin
 users keep the last plugin version, which gets no further releases.
 
-The corresponding modified source is supplied alongside the installer, as
-`ai-bridge-desktop-<version>-source.zip`. Keep this notice, LICENSE, and the
-matching source available when sharing the distribution.
+The corresponding modified source is the commit of
+<https://github.com/Birkankader/ai-bridge-desktop> that
+`ai-bridge-desktop-<version>-source.txt`, alongside the installer, links to (older
+releases supply it as a source zip). Keep this notice, LICENSE, and the matching
+source available when sharing the distribution.
 The desktop application has the identifier `com.birkankader.ai-bridge.desktop`;
 the plugin used the plugin ID `com.birkankader.ai-bridge`. Both use the
 settings directory (`~/.ai-bridge`). AI Bridge installs independently of upstream

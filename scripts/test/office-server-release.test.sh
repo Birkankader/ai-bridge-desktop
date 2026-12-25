@@ -177,7 +177,7 @@ gh_fake_api() {
   local repo="repos/$RELEASE_DESKTOP_REPO" all="$*" head sha message tag dir n
   head="$(gh_head)"
   case "$all" in
-    "repos/$OFFICE_RELEASE_SOURCE_REPO/compare/main..."*" --jq .status")
+    "repos/$RELEASE_DESKTOP_SOURCE_REPO/compare/main..."*" --jq .status")
       if [[ "$GH_SOURCE_STATUS" == missing ]]; then echo "HTTP 404: Not Found (fake)" >&2; return 1; fi
       echo "$GH_SOURCE_STATUS"
       ;;
@@ -316,7 +316,7 @@ gh_fake_delete() { # <tag> --repo R --yes
 release_desktop_fetch() {
   local path="${1#"$RELEASE_DESKTOP_BASE_URL"/}" dir="" name="" rest
   echo "fetch $1" >> "$GH_STORE/log"
-  if [[ "$1" == "$OFFICE_RELEASE_SOURCE_URL/tree/"* && "$GH_SOURCE_PRIVATE" != 1 ]]; then
+  if [[ "$1" == "$RELEASE_DESKTOP_SOURCE_URL/tree/"* && "$GH_SOURCE_PRIVATE" != 1 ]]; then
     echo "the page of the commit" > "$2"
     return 0
   fi
@@ -474,7 +474,7 @@ check "the source file links to the commit it was built from" \
   grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/tree/$ROOT_A_HEAD" "$FOLDER/$SOURCE_NAME"
 check "... and to its download" grep -qx "    https://github.com/Birkankader/ai-bridge-desktop/archive/$ROOT_A_HEAD.zip" "$FOLDER/$SOURCE_NAME"
 check "... names the licence" grep -q "GNU Affero General Public License, version 3" "$FOLDER/$SOURCE_NAME"
-check "... and is read back as that commit" test "$(office_release_source_commit "$FOLDER/$SOURCE_NAME" "$FAKE_VERSION")" = "$ROOT_A_HEAD"
+check "... and is read back as that commit" test "$(release_desktop_source_commit "$FOLDER/$SOURCE_NAME" "$FAKE_VERSION" office_release_source_text)" = "$ROOT_A_HEAD"
 check "no source is packed" test -z "$(find "$ROOT_A/dist" -name '*.zip')"
 check "it says where the source is" contains "$OUT" "/tree/$ROOT_A_HEAD"
 check "nothing was uploaded" test "$(grep -c '^gh release' "$GH_STORE/log")" -eq 0
@@ -599,7 +599,7 @@ check "... holding exactly the four files" \
 check "... the program byte for byte" cmp -s "$RELEASE/assets/$PROGRAM_NAME" "$P_FOLDER/$PROGRAM_NAME"
 check "... titled with the version" test "$(cat "$RELEASE/title")" = "AI Bridge office server $FAKE_VERSION"
 check "... with the install command in its notes" grep -qF "curl -fsSL $OFFICE_RELEASE_INSTALLER_URL | bash" "$RELEASE/notes"
-check "... and the link to its source" grep -qF "$OFFICE_RELEASE_SOURCE_URL/tree/$(git -C "$P_ROOT" rev-parse HEAD)" "$RELEASE/notes"
+check "... and the link to its source" grep -qF "$RELEASE_DESKTOP_SOURCE_URL/tree/$(git -C "$P_ROOT" rev-parse HEAD)" "$RELEASE/notes"
 check "the app's release is still Latest" test "$(cat "$GH_STORE/latest")" = "$APP_LATEST"
 check "release $OFFICE_RELEASE_INSTALLER_TAG exists" test -n "$INSTALLER_RELEASE"
 check "... a published prerelease" test "$(cat "$INSTALLER_RELEASE/draft") $(cat "$INSTALLER_RELEASE/prerelease")" = "false true"

@@ -87,9 +87,17 @@ load_build_env
 # one organization carries: organization.env, its AI_BRIDGE_ORG_* values, loaded like a .env file,
 # and agents/, its own agents, which the core's build.rs compiles in (AI_BRIDGE_ORG_AGENTS, relative
 # to the repository root). Without the folder the build carries no organization.
-load_env_file "$ROOT/desktop/organization/organization.env"
-if [[ -d "$ROOT/desktop/organization/agents" && -z "${AI_BRIDGE_ORG_AGENTS:-}" ]]; then
-  export AI_BRIDGE_ORG_AGENTS="desktop/organization/agents"
+#
+# AI_BRIDGE_ORGANIZATION=none makes a build that carries none although the folder is there: what
+# release-desktop publishes for everyone. The values a build.sh above this one, or a .env file, already
+# put into the environment go too.
+if [[ "${AI_BRIDGE_ORGANIZATION:-}" == none ]]; then
+  for org_name in "${!AI_BRIDGE_ORG_@}"; do unset "$org_name"; done
+else
+  load_env_file "$ROOT/desktop/organization/organization.env"
+  if [[ -d "$ROOT/desktop/organization/agents" && -z "${AI_BRIDGE_ORG_AGENTS:-}" ]]; then
+    export AI_BRIDGE_ORG_AGENTS="desktop/organization/agents"
+  fi
 fi
 
 usage() {
@@ -150,13 +158,16 @@ Source and release:
                    runs from it, unpacked into a temporary folder. An archive that fails is deleted:
                    the check names what is missing or extra and exits 1. No installs, a few seconds.
   release-desktop --notes <file>
-                 PREPARE: build the signed installer and the source zip, and write the update feed
-                   into dist/release-<ver>.feed.json, for you to review. Uploads nothing. Refuses on
-                   untracked files here, without TAURI_SIGNING_PRIVATE_KEY and
-                   tauri.updater.conf.json, when github.com/Birkankader/ai-bridge-releases is missing,
-                   not public or empty, already has a release v<ver> or a newer one (all before the
-                   build), and when the built .sig does not carry the version (version:<ver> in its
-                   signed comment). Needs gh, logged in as the owner.
+                 PREPARE: build the signed installer for no organization, and write the link to its
+                   source (the commit it is built from) into dist/ai-bridge-desktop-<ver>-source.txt
+                   and the update feed into dist/release-<ver>.feed.json, for you to review. Uploads
+                   nothing. Refuses on changes here that are not committed, when that commit is not on
+                   the public main of github.com/Birkankader/ai-bridge-desktop, without
+                   TAURI_SIGNING_PRIVATE_KEY and tauri.updater.conf.json, when
+                   github.com/Birkankader/ai-bridge-releases is missing, not public or empty, already
+                   has a release v<ver> or a newer one (all before the build), when the built .sig does
+                   not carry the version (version:<ver> in its signed comment), and when a built program
+                   names what desktop/organization/ holds. Needs gh, logged in as the owner.
   release-desktop --notes <file> --beta
   release-desktop --publish --beta
                  The same two runs for a beta: the record is dist/release-<ver>.beta.feed.json, the
@@ -165,7 +176,7 @@ Source and release:
   release-desktop --publish
                  PUBLISH exactly what the prepare run left in dist/: no build, no --notes. Refuses
                    unless dist/ holds one installer of the version of desktop/Cargo.toml, its .sig
-                   with exactly one version field, the version, the source zip, and the record of this
+                   with exactly one version field, the version, the source link, and the record of this
                    channel, with exactly the keys a prepare run writes (notes a string, pub_date an
                    RFC 3339 date-time), this installer's platform and no other. Then makes release
                    v<ver> a draft with the files (and latest.json for a stable release), downloads
@@ -351,7 +362,7 @@ source_zip_files() {
   rm -f "$listing"
   # The organization a build is made for (desktop/organization/, AGENTS.md "Organization builds") is
   # git-ignored, yet it is part of the corresponding source of that build: every file of it goes in.
-  if [[ -d "$root/desktop/organization" ]]; then
+  if [[ "${AI_BRIDGE_ORGANIZATION:-}" != none && -d "$root/desktop/organization" ]]; then
     (cd "$root" && find desktop/organization -type f -print0 | LC_ALL=C sort -z)
   fi
 }

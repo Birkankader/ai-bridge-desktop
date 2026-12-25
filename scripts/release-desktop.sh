@@ -14,7 +14,8 @@
 #   The releases of github.com/Birkankader/ai-bridge-releases, a public repository (an installed app
 #   downloads without a token) that holds nothing but releases:
 #     v<ver>   one release per version: ai-bridge-desktop-<ver>-windows-<arch>-setup.exe, its .sig,
-#              ai-bridge-desktop-<ver>-source.zip (the AGPL corresponding source) and, for a stable
+#              ai-bridge-desktop-<ver>-source.txt (where the AGPL corresponding source is: the commit it
+#              was built from, in the public repository RELEASE_DESKTOP_SOURCE_REPO) and, for a stable
 #              release, latest.json. A beta is a prerelease, is never marked Latest and has no feed of
 #              its own.
 #     beta     a prerelease that holds only latest.json, the beta feed, which every beta replaces.
@@ -23,9 +24,13 @@
 #                                              release GitHub marks Latest. Installed apps poll it.
 #   .../releases/download/beta/latest.json     the beta feed, same format, same key.
 #
-# Everything here is plain functions so a test can source the file and replace the two that run real
-# builds (release_desktop_build, release_desktop_source_zip), the one that runs gh (release_desktop_gh)
-# and the one that downloads as an installed app does (release_desktop_fetch).
+# Everything here is plain functions so a test can source the file and replace the one that runs the real
+# build (release_desktop_build), the one that runs gh (release_desktop_gh) and the one that downloads as
+# an installed app does (release_desktop_fetch).
+#
+# A release is for everyone, so it carries no organization ("Organization builds" in AGENTS.md): it is
+# built with AI_BRIDGE_ORGANIZATION=none, and the programs are searched for what desktop/organization/
+# holds before anything is prepared. That also keeps the commit its whole source.
 #
 # Two runs, with the user's review between them
 #
@@ -39,7 +44,7 @@
 # so a beta reaches stable as a new version.
 #
 # The publish run trusts nothing it did not just check: dist/ holds the installer, the .sig and the
-# source zip of the version of desktop/Cargo.toml, the .sig carries that version, and the record is the
+# source link of the version of desktop/Cargo.toml, the .sig carries that version, and the record is the
 # feed a prepare run writes for them (release_desktop_check_prepared). It makes the release a draft,
 # which only the owner sees, downloads every file back and compares it with dist/
 # (release_desktop_verify_release), and only then publishes it. Last it downloads the feed and the
@@ -56,6 +61,10 @@ RELEASE_DESKTOP_BASE_URL="https://github.com/$RELEASE_DESKTOP_REPO/releases"
 # The feed installed apps poll (the address in tauri.updater.conf.json.example), and the beta feed the
 # app derives from it.
 RELEASE_DESKTOP_FEED_URL="$RELEASE_DESKTOP_BASE_URL/latest/download/latest.json"
+# The public repository a release's source link names, and the branch its commits are on.
+RELEASE_DESKTOP_SOURCE_REPO="Birkankader/ai-bridge-desktop"
+RELEASE_DESKTOP_SOURCE_BRANCH="main"
+RELEASE_DESKTOP_SOURCE_URL="https://github.com/$RELEASE_DESKTOP_SOURCE_REPO"
 RELEASE_DESKTOP_BETA_TAG="beta"
 RELEASE_DESKTOP_BETA_FEED_URL="$RELEASE_DESKTOP_BASE_URL/download/$RELEASE_DESKTOP_BETA_TAG/latest.json"
 # 1 for a --beta run, set by release_desktop for each run.
@@ -235,14 +244,131 @@ release_desktop_usage() {
   echo "       bash ./scripts/build.sh release-desktop --publish [--beta]        (publish what was prepared, on GitHub)" >&2
 }
 
-# release_desktop_build <root>: the signed installer and its .sig, in <root>/dist.
+# release_desktop_build <root>: the signed installer and its .sig, in <root>/dist, for no organization.
 release_desktop_build() {
-  bash "$1/scripts/build.sh" desktop-build
+  AI_BRIDGE_ORGANIZATION=none bash "$1/scripts/build.sh" desktop-build
 }
 
-# release_desktop_source_zip <root>: dist/ai-bridge-desktop-<ver>-source.zip.
-release_desktop_source_zip() {
-  bash "$1/scripts/build.sh" source-zip
+# release_desktop_check_no_organization <root>: the programs the installer holds (as built, before they
+# are compressed into it) name no server, address or agent of desktop/organization/. The message says
+# which entry was found, not its value. Nothing to look for without that folder.
+release_desktop_check_no_organization() {
+  local root="$1" folder="$1/desktop/organization" release program line key value agent programs=() found=()
+  if [[ ! -d "$folder" ]]; then return 0; fi
+  release="${CARGO_TARGET_DIR:-$root/desktop/target}/release"
+  for program in "$release/ai-bridge-desktop.exe" "$release/ai-bridge-agent-tools.exe" "$release/aib.exe"; do
+    if [[ -f "$program" ]]; then programs+=("$program"); fi
+  done
+  if [[ ${#programs[@]} -eq 0 ]]; then
+    echo "The build left no program in $release, so it cannot be checked that it carries nothing of desktop/organization/." >&2
+    return 1
+  fi
+  if [[ -f "$folder/organization.env" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      key="${line%%=*}"
+      case "$key" in
+        AI_BRIDGE_ORG_GATEWAY | AI_BRIDGE_ORG_JIRA_URL | AI_BRIDGE_ORG_BITBUCKET_URL | AI_BRIDGE_ORG_OFFICE_URL | AI_BRIDGE_ORG_BUG_REPORT_TO) ;;
+        *) continue ;;
+      esac
+      # The host alone, or the mail address.
+      value="${line#*=}"
+      value="${value//[\"\' ]/}"
+      value="${value#*://}"
+      value="${value%%/*}"
+      if [[ -n "$value" ]] && LC_ALL=C grep -aqF -- "$value" "${programs[@]}"; then found+=("$key"); fi
+    done < "$folder/organization.env"
+  fi
+  for agent in "$folder"/agents/*.md; do
+    if [[ ! -f "$agent" ]]; then continue; fi
+    value="${agent##*/}"
+    if LC_ALL=C grep -aqF -- "${value%.md}" "${programs[@]}"; then found+=("agents/$value"); fi
+  done
+  if [[ ${#found[@]} -gt 0 ]]; then
+    echo "The programs carry what desktop/organization/ holds, and a release is for everyone:" >&2
+    printf '  %s\n' "${found[@]}" >&2
+    return 1
+  fi
+}
+
+# ─── The source a release links to ──────────────────────────────────────────
+# The AGPL asks that whoever gets the program can get its corresponding source as easily; a link to the
+# exact commit in a public repository, next to the program, does that (section 6d). Both releases use
+# these, the app's and the office server's (release-office-server.sh).
+
+# release_desktop_source_text <version> <commit>: the file that says where the app's source is.
+release_desktop_source_text() {
+  cat <<SOURCE
+AI Bridge $1 is free software under the GNU Affero General Public License, version 3.
+
+Its corresponding source is the commit it was built from:
+
+    $RELEASE_DESKTOP_SOURCE_URL/tree/$2
+
+The same as a download:
+
+    $RELEASE_DESKTOP_SOURCE_URL/archive/$2.zip
+
+README.md there says what is needed to build it; the installer is built on Windows with:
+
+    bash ./scripts/build.sh wv-install
+    bash ./scripts/build.sh desktop-build
+SOURCE
+}
+
+# release_desktop_source_commit <file> <version> <text function>: the commit <file> links to. Fails when the
+# file is not, byte for byte, the one a prepare run writes for that commit and version.
+release_desktop_source_commit() {
+  local commit
+  commit="$(grep -oE '/tree/[0-9a-f]{40}$' "$1" 2> /dev/null | head -1)"
+  commit="${commit#/tree/}"
+  if [[ -z "$commit" ]] || ! cmp -s "$1" <("$3" "$2" "$commit"); then
+    echo "${1##*/} is not the link to the source that a prepare run writes for $2." >&2
+    return 1
+  fi
+  echo "$commit"
+}
+
+# release_desktop_head <root>: the commit this checkout is, when it is exactly that commit: no changed and
+# no untracked file, or the link would name other source than what is built.
+release_desktop_head() {
+  local changed
+  changed="$(git -C "$1" status --porcelain)" || return 1
+  if [[ -n "$changed" ]]; then
+    echo "This repository has changes that are not committed. A release links to the commit it was built from as its source, so commit them (or put them away) first:" >&2
+    printf '%s\n' "$changed" | head -20 >&2
+    return 1
+  fi
+  git -C "$1" rev-parse HEAD
+}
+
+# release_desktop_check_not_moved <root> <commit>: the checkout is still <commit> after the build.
+release_desktop_check_not_moved() {
+  local after
+  after="$(release_desktop_head "$1")" || return 1
+  if [[ "$after" != "$2" ]]; then
+    echo "This checkout moved from $2 to $after while the program was built, so it is not known which of them it is. Prepare the release again." >&2
+    return 1
+  fi
+}
+
+# release_desktop_check_source_public <commit>: the commit is on the public repository's main branch, so it
+# stays there, and its page opens without an account.
+release_desktop_check_source_public() {
+  local commit="$1" status page
+  # Compared with main: "identical" is its head, "behind" an older commit of it.
+  if ! status="$(release_desktop_gh api "repos/$RELEASE_DESKTOP_SOURCE_REPO/compare/$RELEASE_DESKTOP_SOURCE_BRANCH...$commit" --jq .status)" \
+    || [[ "${status//$'\r'/}" != identical && "${status//$'\r'/}" != behind ]]; then
+    echo "Commit $commit is not on the $RELEASE_DESKTOP_SOURCE_BRANCH branch of $RELEASE_DESKTOP_SOURCE_REPO, and the release links to it as the source. Push it there first." >&2
+    return 1
+  fi
+  page="$(mktemp)" || return 1
+  if ! release_desktop_fetch "$RELEASE_DESKTOP_SOURCE_URL/tree/$commit" "$page" 2> /dev/null; then
+    rm -f "$page"
+    echo "$RELEASE_DESKTOP_SOURCE_URL/tree/$commit does not open without an account, and it is the source the release links to. $RELEASE_DESKTOP_SOURCE_REPO must be public." >&2
+    return 1
+  fi
+  rm -f "$page"
 }
 
 # The `windows-<arch>` platform key of the feed for the architecture in an installer's name.
@@ -326,15 +452,17 @@ fs.writeFileSync(out, JSON.parse(unBom(fs.readFileSync(feed, "utf8"))).notes);
 #
 # The prepare run (--notes), in this order. Every check that can refuse comes before the long build, and
 # nothing is uploaded.
-#   1. this repository has no untracked file the source zip would pick up;
+#   1. this checkout is exactly one commit (release_desktop_head), which the release links to as its source;
 #   2. a signing key and tauri.updater.conf.json exist;
 #   3. the releases repository can be published to, has no release v<ver> yet and no newer release of
-#      this channel;
-#   4. desktop-build (setup + .sig);  5. source-zip; the .sig must sign version <ver>;
+#      this channel, and the commit is public (release_desktop_check_source_public);
+#   4. desktop-build for no organization (setup + .sig); the .sig must sign version <ver>, the programs
+#      must carry nothing of desktop/organization/, and the checkout must still be that commit;
+#   5. the link to the source is written into dist/;
 #   6. the feed is written into dist/ (the record): release-<ver>.feed.json, or with --beta
 #      release-<ver>.beta.feed.json;
 #   7. what was written is printed.
-# The setup, .sig, zip and record stay in dist/ for the user to review and for the publish run.
+# The setup, .sig, source link and record stay in dist/ for the user to review and for the publish run.
 #
 # The publish run (--publish) builds nothing and takes no --notes; see release_desktop_publish_run.
 release_desktop() {
@@ -379,14 +507,9 @@ release_desktop() {
   fi
   notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
 
-  # 1. Untracked files would end up in the corresponding source.
-  local untracked
-  untracked="$(git -C "$root" ls-files --others --exclude-standard)"
-  if [[ -n "$untracked" ]]; then
-    echo "This repository has untracked files. The source zip would include them; commit or remove them first:" >&2
-    printf '%s\n' "$untracked" | head -20 >&2
-    return 1
-  fi
+  # 1. The commit is the corresponding source.
+  local commit
+  commit="$(release_desktop_head "$root")" || return 1
 
   # 2. The keys.
   if ! updater_signing_key_present; then
@@ -413,20 +536,20 @@ release_desktop() {
     return 1
   fi
   release_desktop_check_not_older "$version" || return 1
+  release_desktop_check_source_public "$commit" || return 1
 
-  # 4 and 5. The build outputs of an earlier run must not be mistaken for this one's.
+  # 4 and 5. The outputs of an earlier run must not be mistaken for this one's.
   mkdir -p "$root/dist"
   rm -f "$root/dist/ai-bridge-desktop-$version"-windows-*-setup.exe \
     "$root/dist/ai-bridge-desktop-$version"-windows-*-setup.exe.sig \
-    "$root/dist/ai-bridge-desktop-$version-source.zip" \
+    "$root/dist/ai-bridge-desktop-$version-source.txt" \
     "$root/dist/release-$version.feed.json" \
     "$root/dist/release-$version.beta.feed.json"
   release_desktop_build "$root" || return 1
-  release_desktop_source_zip "$root" || return 1
 
-  local setup sig zip
+  local setup sig source
   setup="$(find "$root/dist" -maxdepth 1 -name "ai-bridge-desktop-$version-windows-*-setup.exe" | head -1)"
-  zip="$root/dist/ai-bridge-desktop-$version-source.zip"
+  source="$root/dist/ai-bridge-desktop-$version-source.txt"
   if [[ -z "$setup" || ! -f "$setup" ]]; then
     echo "desktop-build left no ai-bridge-desktop-$version-windows-<arch>-setup.exe in dist/." >&2
     return 1
@@ -437,10 +560,9 @@ release_desktop() {
     return 1
   fi
   release_desktop_sig_check "$sig" "$version" || return 1
-  if [[ ! -f "$zip" ]]; then
-    echo "source-zip left no ai-bridge-desktop-$version-source.zip in dist/." >&2
-    return 1
-  fi
+  release_desktop_check_no_organization "$root" || return 1
+  release_desktop_check_not_moved "$root" "$commit" || return 1
+  release_desktop_source_text "$version" "$commit" > "$source" || return 1
 
   # 6. The feed.
   local platform setup_name record url
@@ -459,7 +581,7 @@ release_desktop() {
   echo "Prepared $kind $version in dist/:"
   echo "  $setup_name"
   echo "  $setup_name.sig"
-  echo "  ${zip##*/}"
+  echo "  ${source##*/}  ($RELEASE_DESKTOP_SOURCE_URL/tree/$commit)"
   echo "  ${record##*/}  (the feed: $platform -> $url)"
   echo "Nothing was uploaded. Review the files and the notes in the feed, then publish exactly these files (no build, no --notes) with:"
   echo "  bash ./scripts/build.sh release-desktop $publish_flags"
@@ -613,7 +735,8 @@ release_desktop_check_not_older() {
 # What release_desktop_check_prepared found in dist/, for the publish run.
 PREPARED_SETUP=""
 PREPARED_SIG=""
-PREPARED_ZIP=""
+PREPARED_SOURCE=""
+PREPARED_COMMIT=""
 PREPARED_RECORD=""
 
 # release_desktop_check_prepared <root> <version>: dist/ holds what the prepare run of this channel left for
@@ -621,15 +744,16 @@ PREPARED_RECORD=""
 #   * the record of this channel, and not the other channel's as well: a version is published as what it
 #     was prepared as;
 #   * exactly one installer of <version>, its .sig, which carries version:<version> in its signed comment,
-#     and the source zip;
+#     and the link to the source, as a prepare run writes it;
 #   * a record that is the feed a prepare run writes for these facts: this installer's platform and no
 #     other, the address of the installer in release v<version>, the content of the .sig, exactly the keys
 #     a prepare run writes (see RELEASE_DESKTOP_JS_FEED).
 release_desktop_check_prepared() {
-  local root="$1" version="$2" record other prepared_as flags prepare_flags="" setup="" count=0 candidate platform url
+  local root="$1" version="$2" record other prepared_as flags prepare_flags="" setup="" count=0 candidate platform url source commit
   PREPARED_SETUP=""
   PREPARED_SIG=""
-  PREPARED_ZIP=""
+  PREPARED_SOURCE=""
+  PREPARED_COMMIT=""
   PREPARED_RECORD=""
   record="$(release_desktop_record "$root" "$version")"
   if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
@@ -670,8 +794,13 @@ release_desktop_check_prepared() {
     echo "dist/${setup##*/}.sig does not exist or is empty. Prepare the release again." >&2
     return 1
   fi
-  if [[ ! -f "$root/dist/ai-bridge-desktop-$version-source.zip" ]]; then
-    echo "dist/ai-bridge-desktop-$version-source.zip does not exist. Do not clear dist/ between the two runs; prepare the release again." >&2
+  source="$root/dist/ai-bridge-desktop-$version-source.txt"
+  if [[ ! -f "$source" ]]; then
+    echo "dist/${source##*/} does not exist. Do not clear dist/ between the two runs; prepare the release again." >&2
+    return 1
+  fi
+  if ! commit="$(release_desktop_source_commit "$source" "$version" release_desktop_source_text)"; then
+    echo "Prepare the release again." >&2
     return 1
   fi
   # The signature is for this version: every installed app checks the version inside it.
@@ -685,17 +814,19 @@ release_desktop_check_prepared() {
   fi
   PREPARED_SETUP="$setup"
   PREPARED_SIG="$setup.sig"
-  PREPARED_ZIP="$root/dist/ai-bridge-desktop-$version-source.zip"
+  PREPARED_SOURCE="$source"
+  PREPARED_COMMIT="$commit"
   PREPARED_RECORD="$record"
 }
 
 # release_desktop_publish_run <root> <version>: the --publish run. In this order, and the first thing wrong
 # refuses it, with the reason:
 #   1. dist/ holds what the prepare run of this channel left (release_desktop_check_prepared);
-#   2. the releases repository can be published to, no release of this channel there is newer, and a
-#      release v<ver> that exists already is of this channel and is the only one of its tag;
+#   2. the releases repository can be published to, no release of this channel there is newer, a release
+#      v<ver> that exists already is of this channel and is the only one of its tag, and the commit the
+#      source link names is public;
 #   3. release v<ver> is made, as a draft that only the owner sees, with the files: the installer, its
-#      .sig, the source zip and, for a stable release, the feed as latest.json, its tag to be put on a
+#      .sig, the source link and, for a stable release, the feed as latest.json, its tag to be put on a
 #      commit of its own (release_desktop_dated_commit). A release that exists is taken up as it is;
 #   4. the release holds exactly these files, byte for byte (release_desktop_verify_release); a draft this
 #      run made and could not verify is deleted, and a release that exists is never replaced;
@@ -721,6 +852,7 @@ release_desktop_publish_run() {
     echo "$RELEASE_DESKTOP_REPO already has a release $tag, $FOUND_STATE. A version is published once, and a beta reaches stable as a new version." >&2
     return 1
   fi
+  release_desktop_check_source_public "$PREPARED_COMMIT" || return 1
 
   if ! scratch="$(mktemp -d)"; then
     echo "This run could not make a temp folder: check TMPDIR. Nothing was uploaded." >&2
@@ -731,7 +863,7 @@ release_desktop_publish_run() {
     rm -rf "$scratch"
     return 1
   fi
-  assets=("$PREPARED_SETUP" "$PREPARED_SIG" "$PREPARED_ZIP")
+  assets=("$PREPARED_SETUP" "$PREPARED_SIG" "$PREPARED_SOURCE")
   if [[ "$RELEASE_DESKTOP_BETA" == 0 ]]; then assets+=("$scratch/latest.json"); fi
   echo "Publishing $tag to $RELEASE_DESKTOP_REPO, exactly as it was prepared:"
   printf '  %s\n' "${assets[@]##*/}"
@@ -744,6 +876,9 @@ release_desktop_publish_run() {
       rm -rf "$scratch"
       return 1
     fi
+    # On GitHub only: the notes in the feed, which the app shows, stay as they were written.
+    printf '\n\nFree software under the GNU AGPL v3. The source of this version: %s\n' \
+      "$RELEASE_DESKTOP_SOURCE_URL/tree/$PREPARED_COMMIT" >> "$scratch/notes.md"
     if ! target="$(release_desktop_dated_commit "$tag")"; then
       rm -rf "$scratch"
       return 1

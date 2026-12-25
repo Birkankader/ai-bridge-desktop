@@ -1,16 +1,16 @@
 ---
 name: deploy
-description: Release AI Bridge Desktop through its own update feed on GitHub Releases (Birkankader/ai-bridge-releases) with bash ./scripts/build.sh release-desktop in two runs: prepare (--notes) builds the signed installer, its .sig and the source zip and writes the feed only into dist/, uploading nothing; the user reviews dist/; publish (--publish) then creates release v<ver> as a draft with exactly those files, reads every asset back, publishes it (stable marked Latest; a beta as a prerelease plus the beta release's latest.json) and reads the public feed back, and only on an explicit go-ahead. This repository is never pushed unless the user asks. Trigger on: deploy, release, publish, ship a version, update feed, yayınla, sürüm çıkar.
+description: Release AI Bridge Desktop through its own update feed on GitHub Releases (Birkankader/ai-bridge-releases) with bash ./scripts/build.sh release-desktop in two runs: prepare (--notes) builds the signed installer and its .sig, for no organization, and writes the link to its source and the feed only into dist/, uploading nothing; the user reviews dist/; publish (--publish) then creates release v<ver> as a draft with exactly those files, reads every asset back, publishes it (stable marked Latest; a beta as a prerelease plus the beta release's latest.json) and reads the public feed back, and only on an explicit go-ahead. This repository is never pushed unless the user asks. Trigger on: deploy, release, publish, ship a version, update feed, yayınla, sürüm çıkar.
 ---
 
 > This document is written in English; if the user communicates in another language, read it and relay it translated into the user's language.
 
 # deploy — Release Through the AI Bridge Update Feed
 
-AI Bridge Desktop ships from its own feed on GitHub Releases. `release-desktop` builds the signed Windows installer and the
-source zip and publishes them as a release of the public repository `Birkankader/ai-bridge-releases`, which holds only
-release assets (the source zip attached to every release is the AGPL corresponding source; this repository is public too,
-but it does not hold `desktop/organization/`, which a build made with it carries and its source zip packs).
+AI Bridge Desktop ships from its own feed on GitHub Releases. `release-desktop` builds the signed Windows installer and
+publishes it as a release of the public repository `Birkankader/ai-bridge-releases`, which holds only release assets. The
+AGPL corresponding source is the commit it was built from, in this public repository, which the release links to. A release
+carries nothing of `desktop/organization/`: it is built with `AI_BRIDGE_ORGANIZATION=none` and checked for it.
 Installed apps poll `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`, the
 `latest.json` of the release GitHub marks Latest, and offer the update when its `version` is higher than theirs. An app on
 the beta channel also reads `https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json`, the
@@ -23,17 +23,17 @@ holds (the tag `v<ver>`, the asset names below, the `latest.json` layout); insta
 What a release is, in `Birkankader/ai-bridge-releases`:
 
 ```
-release v<ver>     title "AI Bridge <ver>", body = the release notes
+release v<ver>     title "AI Bridge <ver>", body = the release notes and the link to the source
   ai-bridge-desktop-<ver>-windows-<arch>-setup.exe         the installer
   ai-bridge-desktop-<ver>-windows-<arch>-setup.exe.sig     its update signature
-  ai-bridge-desktop-<ver>-source.zip                       the AGPL corresponding source
+  ai-bridge-desktop-<ver>-source.txt                       the link to the AGPL corresponding source
   latest.json                                              the feed (Tauri's static format), stable releases only
 release beta       a prerelease, created by the first beta publish
   latest.json                                              the beta feed, replaced at every beta
 ```
 
 The `url` in a feed is `https://github.com/Birkankader/ai-bridge-releases/releases/download/v<ver>/<setup>`. A stable release
-is marked Latest, which moves the stable feed. A beta is a prerelease `v<ver>` with the setup, its `.sig` and the zip only,
+is marked Latest, which moves the stable feed. A beta is a prerelease `v<ver>` with the setup, its `.sig` and the source link only,
 never marked Latest; its feed is the `beta` release's `latest.json`. A tag is never reused or replaced, so a beta reaches
 stable only as a new version.
 
@@ -44,13 +44,15 @@ A release is two runs of the same command, with the user's review between them:
 | Prepare | `release-desktop --notes <file>` (a beta: `--beta` too) | Checks, builds, and writes the feed **only into `dist/`**: `dist/release-<ver>.feed.json` (a beta: `dist/release-<ver>.beta.feed.json`), the exact bytes that will be uploaded as `latest.json` (the record). Uploads nothing. |
 | Publish | `release-desktop --publish` (a beta: `--beta` too) | Publishes **exactly what the prepare run left in `dist/`**: no build, no `--notes` (it refuses `--notes`). A draft, every asset read back, then published, then the public addresses read back. |
 
-The prepare run refuses, before the long build, while this repository has untracked files, without
+The prepare run refuses, before the long build, while this repository has changes that are not committed, while its commit is
+not on the public `main` (push first, on the user's word), without
 `TAURI_SIGNING_PRIVATE_KEY` or `desktop/src-tauri/tauri.updater.conf.json`, when the releases repository is missing, not
 public or empty (no commit to put a tag on), and when a release `v<ver>` already exists there, draft or published. After the
-build (`desktop-build`, `source-zip`) it refuses a `.sig` that does not carry `version:<ver>` in its signed comment.
+build (`desktop-build`) it refuses a `.sig` that does not carry `version:<ver>` in its signed comment, a program that names
+what `desktop/organization/` holds, and a checkout that moved meanwhile.
 
 The publish run refuses, with the reason, unless `dist/` holds exactly one installer of `<ver>` (the version in
-`desktop/Cargo.toml`), its `.sig` carrying `version:<ver>` (exactly one `version:` field), the source zip, and the record of
+`desktop/Cargo.toml`), its `.sig` carrying `version:<ver>` (exactly one `version:` field), the source link, and the record of
 this channel, which must be the feed a prepare run writes for these facts: exactly the keys `version`, `notes` (a string),
 `pub_date` (an RFC 3339 date-time) and `platforms`; one platform; `url` and `signature` derived from the installer name and the
 `.sig`. A stable publish refuses while only a beta record exists for the version, and a beta publish while only a stable one
@@ -104,8 +106,8 @@ and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the shell the release runs from. Che
    (`curl -fsSL --max-time 10 https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`; a 404
    before the first stable release is expected). `gh release view v<ver> --repo Birkankader/ai-bridge-releases` must find no
    release: the prepare run refuses a `v<ver>` that exists, draft or published.
-4. This repository has **no untracked files** (`git ls-files --others --exclude-standard` prints nothing). `release-desktop`
-   refuses while there are any, because the source zip would pack them.
+4. This repository is **clean and pushed** (`git status --porcelain` prints nothing, and `HEAD` is on `origin/main`).
+   `release-desktop` refuses otherwise, because the release links to that commit as its source. Push only when the user says so.
 5. A release notes file exists, outside this repository: `--notes <file>`. Its text becomes `notes` in the feed and the body
    of the GitHub release; it must be non-empty and describe what a user sees.
 6. `desktop/src-tauri/tauri.updater.conf.json` exists with a real public key, and the signing variables above are set.
@@ -117,8 +119,8 @@ and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the shell the release runs from. Che
 bash ./scripts/build.sh release-desktop --notes <notes-file>            # a beta: add --beta
 ```
 
-This first makes its own checks (untracked files, the key, the updater configuration, the releases repository, an existing
-`v<ver>`), then builds the signed installer (`desktop-build`) and the source zip (`source-zip`), which
+This first makes its own checks (a clean, public commit, the key, the updater configuration, the releases repository, an existing
+`v<ver>`), then builds the signed installer (`desktop-build`, for no organization), which
 takes a while (Rust 1.88 and Python 3, see [build](../build/SKILL.md)), checks that the `.sig` signs `version:<ver>`, and
 writes the record (`dist/release-<ver>.feed.json`, a beta `dist/release-<ver>.beta.feed.json`). It uploads nothing.
 
@@ -133,7 +135,7 @@ Report the version and the channel, the three file names with their SHA-256, and
 will show (read the record; the signature is a long base64 line, say only that it is present). The `url` must be
 `https://github.com/Birkankader/ai-bridge-releases/releases/download/v<ver>/<setup>`. Ask: "Publish?"
 
-Between the two runs, change nothing: not `dist/` (do not run `clear-cache`, `desktop-build` or `source-zip`, and do not edit
+Between the two runs, change nothing: not `dist/` (do not run `clear-cache` or `desktop-build`, and do not edit
 the record), and not the version. The publish run checks `dist/` against the feed a prepare run writes for those files, and a
 mismatch refuses it. If the user wants the release changed (other notes, another build), prepare again: nothing has been
 uploaded yet.
