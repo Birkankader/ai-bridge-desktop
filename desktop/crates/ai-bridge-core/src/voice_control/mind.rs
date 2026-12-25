@@ -309,6 +309,7 @@ pub const REMEMBER: &str = "remember";
 pub const HAND_OFF: &str = "hand_off";
 pub const IGNORE: &str = "ignore_speech";
 pub const WATCH: &str = "watch";
+pub const CLOSE: &str = "close_voice_control";
 
 pub fn tools() -> Vec<Value> {
     let place = json!({ "type": "number" });
@@ -367,6 +368,12 @@ pub fn tools() -> Vec<Value> {
             "Look out for something on the screen while the user goes on with their own work, and tell them when it is there. For `tell me when …`; for something you must wait for within a task use a wait_for step.",
             json!({ "what": { "type": "string", "description": "What is to be seen, in full: this is all the one who looks out is told" } }),
             json!(["what"]),
+        ),
+        tool(
+            CLOSE,
+            "Close yourself, voice control: the user is done with you (`kendini kapat`, `you can go now`). Speech recognition may write it oddly, like `Canon kapat`. Never for closing a program, a window or a page: that is a `window` step.",
+            json!({}),
+            json!([]),
         ),
         tool(
             IGNORE,

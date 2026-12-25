@@ -66,12 +66,17 @@ const WORDS: &[(&str, &str)] = &[
     ("Visual Studio Code", "vijuıl stüdyo kod|vizual stüdyo kod"),
     ("VS Code", "vi es kod"),
     ("IntelliJ", "intelicey|inteliçey"),
+    (
+        "IntelliJ IDEA",
+        "intelicey aydia|intelicey idea|inteli j idea|intel gidi|intel gidi h|intel cidi",
+    ),
     ("PyCharm", "payçarm"),
     ("WebStorm", "vebstorm"),
     ("Android Studio", "endroyd stüdyo|android stüdyo"),
     ("Eclipse", "eklips|iklips"),
     ("Cursor", "körsır|kursır"),
     ("Notepad", "notped|noutped"),
+    ("Skydive", "skaydayv|skaydayf|skaydiv|spaydi|spidy"),
     ("PowerShell", "pavırşel|pauırşel"),
     ("Git Bash", "git beş"),
     ("GitHub", "githab"),
@@ -187,8 +192,9 @@ const ENDINGS: [&[&str]; 3] = [
     ],
 ];
 
-/// Turkish words that one of ours and an ending would make.
-const TURKISH: [&str; 1] = ["komite"];
+/// Turkish words that one of ours and an ending would make, or that one of ours begins like: `yeni test`
+/// is no `unit test`.
+const TURKISH: [&str; 3] = ["komite", "yeni", "bayt"];
 
 /// The most words a model makes of one name: `alt lukku`, `vi es kod`.
 const MOST_WORDS: usize = 4;
@@ -392,11 +398,14 @@ fn begins<'a>(pieces: &[Piece<'a>], known: &[&'a [Word]]) -> Option<Found<'a>> {
                 let better = best.as_ref().is_none_or(|best| {
                     (long, best.apart, best.ending.len()) > (best.sounds, apart, ending.len())
                 });
-                // `pull requests` is right as it is.
+                // `pull requests` is right as it is, `Intelli J IDEA` is not.
                 let right = || {
-                    let said: String = pieces[..=at].iter().map(|p| p.word).collect();
                     let plain = |text: &str| fold(text).replace([' ', '-'], "");
-                    plain(&said).starts_with(&plain(&word.written))
+                    let written = plain(&word.written);
+                    let said: String = pieces[..at].iter().map(|p| p.word).collect();
+                    let in_pieces = at + 1 > word.written.split(' ').count()
+                        && plain(&format!("{said}{stem}")) == written;
+                    !in_pieces && plain(&format!("{said}{}", last.word)).starts_with(&written)
                 };
                 if apart <= most && better && !right() {
                     best = Some(Found {
@@ -535,6 +544,12 @@ mod tests {
             ("Bu pul rikuesti aç", "Bu pull request'i aç"),
             ("Komit et ve puş et", "Commit et ve push et"),
             ("Vijual studyo kodu aç", "Visual Studio Code'u aç"),
+            ("İntelicey aydia'yı aç", "IntelliJ IDEA'yı aç"),
+            ("İntelicey idea'yı aç", "IntelliJ IDEA'yı aç"),
+            ("İntelli J İdea'yı aç", "IntelliJ IDEA'yı aç"),
+            ("Intel GIDI h", "IntelliJ IDEA"),
+            ("Spidy geldi sana öğreteyim", "Skydive geldi sana öğreteyim"),
+            ("Skaydayv'ı aç", "Skydive'ı aç"),
             // A program that is here and nobody wrote down the sound of.
             ("Fortiklaynt'ı aç", "FortiClient'ı aç"),
         ] {
@@ -555,10 +570,14 @@ mod tests {
             "Kitabı aç ve yanıtı oku",
             "Kurumun sayfasını aç",
             "Komitenin kararını oku",
+            "Yeni testler yaz",
+            "Son baytın değeri",
             "İşlek caddeyi ara",
             "Hava puslu, yer ıslak",
             "Bunu bildim, engeller kalktı",
             "Kule nerede",
+            "Intel gidiyor, spiker geldi",
+            "Photoshop o dosyayı açsın",
             "Eski eli göster",
             "C:/Projeler/dizayn/krom.txt",
             "",

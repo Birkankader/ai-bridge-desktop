@@ -2048,6 +2048,12 @@ impl Session {
         if reply.calls.iter().all(|(_, name, _)| name == mind::IGNORE) {
             return Some(End::Ignored);
         }
+        // Steps before it have run by now; when one of them did not, there is something left to say.
+        let closes = reply.calls.iter().any(|(_, name, _)| name == mind::CLOSE);
+        if closes && !ran.failed && ran.halt.is_none() {
+            self.outside.close();
+            return Some(End::Done(String::new()));
+        }
         messages.push(reply.message.clone());
         let (mut acts, mut finish) = (0, None);
         for (id, name, arguments) in &reply.calls {
@@ -2090,6 +2096,7 @@ impl Session {
                         "The app looks out for it from now on and tells the user. End with one sentence that says so.".into()
                     }
                 }
+                mind::CLOSE => "Not closed: a step before it did not run.".into(),
                 other => format!("There is no tool {other}."),
             };
             messages.push(json!({ "role": "tool", "tool_call_id": id, "content": result }));

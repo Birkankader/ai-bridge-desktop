@@ -639,6 +639,34 @@ pub fn ends_in_type(text: &str) -> bool {
     typed_before(&words).is_some_and(|text| !text.is_empty())
 }
 
+/// `Kendini kapat` and `sesle kontrolü kapat`. A speech model writes the first in many ways, `Canon
+/// kapat` and `kendine kabat` among them, and none of those is said of anything else.
+fn closes_us(said: &str) -> bool {
+    let Some((what, last)) = said.rsplit_once(' ') else {
+        return false;
+    };
+    let close = is("kapat|kapatabilirsin|kapativer", last);
+    let as_heard = || {
+        let near = ["kapa", "kaba"].iter().any(|start| last.starts_with(start));
+        // `Kendini kapatma` and `kendini kapattı` ask for nothing.
+        near && last.len() <= 7 && !last.starts_with("kapatm") && !last.starts_with("kapatt")
+    };
+    match what.replace(' ', "").as_str() {
+        "kendini" | "kendine" | "kendinin" | "kendinizi" => close || as_heard(),
+        "kendi" | "kendin" | "canon" | "kanon" | "asistani" => close,
+        ours => {
+            let after = |start: &&str| ours.strip_prefix(*start);
+            let ours = ["sesle", "sesli", "ses"].iter().find_map(after);
+            let ends = |rest: &str| is("|i|ini|u|unu|lari", rest);
+            close
+                && ours.is_some_and(|ours| {
+                    let of = |name: &&str| ours.strip_prefix(*name).is_some_and(ends);
+                    ["kontrol", "komut", "asistan"].iter().any(of)
+                })
+        }
+    }
+}
+
 fn control(words: &Words, moment: &Moment) -> Option<Command> {
     let said = bare(words).joined();
     let found = [
@@ -647,13 +675,15 @@ fn control(words: &Words, moment: &Moment) -> Option<Command> {
         ("devam|devam et|surdur|resume|continue|carry on|keep going", Command::Resume),
         ("evet|onay|onayla|onayliyorum|tamam|olur|yap|aynen|gonder gitsin|yes|yeah|yep|yup|ok|okay|confirm|confirmed|do it|go ahead|sure|approve", Command::Yes),
         ("hayir|yok|olmaz|istemiyorum|yapma|hayir yapma|no|nope|don't|do not|don't do it", Command::No),
-        ("sesli kontrolu kapat|kendini kapat|gorusuruz|close voice control|turn off voice control|goodbye", Command::Close),
+        ("kapan|kapan artik|artik kapan|sen kapan|kendin kapan|kapanabilirsin|kapat kendini|gorusuruz|gule gule|hosca kal|hoscakal|\
+          close voice control|turn off voice control|exit voice control|close yourself|turn yourself off|goodbye|good bye|bye|bye bye", Command::Close),
         ("yeni konusma|bastan basla|konusmayi temizle|unut hepsini|new conversation|start over|clear the conversation", Command::NewConversation),
         ("dikte|dikte baslat|dikteye basla|dikte et|yazmaya basla|start dictation|start dictating|dictation|take dictation", Command::Dictate),
     ]
     .into_iter()
     .find(|(phrases, _)| is(phrases, &said))
-    .map(|(_, command)| command);
+    .map(|(_, command)| command)
+    .or_else(|| closes_us(&said).then_some(Command::Close));
     if found.is_some() {
         return found;
     }
@@ -1495,10 +1525,34 @@ mod tests {
             ("Hayır.", Command::No),
             ("Dikte başlat", Command::Dictate),
             ("yeni konuşma", Command::NewConversation),
+            ("Kendini kapat.", Command::Close),
+            ("Kendini kapatır mısın?", Command::Close),
+            ("kendini kapatabilirsin", Command::Close),
+            ("Sesle kontrolü kapat", Command::Close),
+            ("Sesli komutu kapat", Command::Close),
+            ("Kapan artık", Command::Close),
+            ("close yourself", Command::Close),
+            // As a speech model wrote `kendini kapat`.
+            ("Canon kapat.", Command::Close),
+            ("Kendini kapar.", Command::Close),
+            ("Kendine kabat.", Command::Close),
+            ("Kendi ne kabahat.", Command::Close),
         ] {
             assert_eq!(said(text), Some(command), "{text}");
         }
         assert_eq!(said("müziği durdur ve dur"), None);
+        for other in [
+            "kendini kapatma",
+            "kendini kapattı",
+            "Canon'u kapat",
+            "kanalı kapat",
+            "sesi kapat",
+            "pencereyi kapat",
+            "Chrome'u kapat",
+            "kendini kontrol et",
+        ] {
+            assert_ne!(said(other), Some(Command::Close), "{other}");
+        }
     }
 
     #[test]

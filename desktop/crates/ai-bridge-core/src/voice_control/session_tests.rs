@@ -945,6 +945,22 @@ async fn the_model_can_look_out_too() {
 }
 
 #[tokio::test]
+async fn it_closes_itself_when_told_to() {
+    let closed = |rig: &Rig| rig.app.closed.load(Ordering::Relaxed);
+    for words in ["Kendini kapat.", "Canon kapat.", "Sesle kontrolü kapat"] {
+        let rig = rig(vec![]);
+        rig.say(words);
+        assert!(closed(&rig), "{words}");
+        assert!(rig.acts().is_empty(), "{words}");
+    }
+    // Words of any kind that the model takes for it.
+    let rig = rig(vec![json!({"tool":"close_voice_control","arguments":{}})]);
+    rig.say("Seninle işim bitti, gidebilirsin");
+    rig.until("closed", |_| closed(&rig)).await;
+    assert!(rig.acts().is_empty());
+}
+
+#[tokio::test]
 async fn it_keeps_to_one_window_until_it_may_leave() {
     let rig = rig(vec![]);
     rig.say("sadece bu pencereyi kullan");
