@@ -590,6 +590,9 @@ impl ToolExecutor {
 /// comes out is a call the model could have sent itself, and it meets every check and approval that
 /// call would. Nothing is guessed: a value that does not read exactly as its type stays as it is,
 /// and fails validation with its own message.
+///
+/// A `description` beside a command is dropped: other agents' shell tools ask for one, so a model
+/// adds it out of habit, and it says nothing about what runs. Refusing it cost a model request.
 pub(crate) fn repair_arguments(name: &str, args: &Value) -> Value {
     let mut repaired = match args {
         Value::String(text) => serde_json::from_str::<Value>(text)
@@ -609,6 +612,9 @@ pub(crate) fn repair_arguments(name: &str, args: &Value) -> Value {
     let Some(object) = repaired.as_object_mut() else {
         return repaired;
     };
+    if matches!(name, "run_command" | "start_process") {
+        object.remove("description");
+    }
     let keys = object.keys().cloned().collect::<Vec<_>>();
     for key in keys {
         let Some(kind) = parameters["properties"][&key]["type"].as_str() else {

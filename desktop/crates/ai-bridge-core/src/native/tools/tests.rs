@@ -1926,6 +1926,30 @@ async fn a_repair_never_widens_a_call_and_an_unknown_key_is_named() {
     );
 }
 
+/// Other agents' shell tools ask for a `description`, and a model that learned them sends one here.
+#[tokio::test]
+async fn a_description_beside_a_command_is_left_out_and_any_other_unknown_argument_is_still_named()
+{
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let executor = ToolExecutor::new();
+    for tool in ["run_command", "start_process"] {
+        let call = json!({"command":"echo hi","description":"Says hi"});
+        assert_eq!(repair_arguments(tool, &call), json!({"command":"echo hi"}));
+        assert!(executor.prepare(&ctx, tool, &call).await.is_ok(), "{tool}");
+        // `timeout` could mean seconds or milliseconds, so it is not guessed at.
+        let unknown = executor
+            .prepare(&ctx, tool, &json!({"command":"echo hi","timeout":5}))
+            .await
+            .err()
+            .unwrap();
+        assert!(unknown.contains("`timeout`"), "{unknown}");
+    }
+    let other = json!({"path":"file","description":"Reads it"});
+    assert_eq!(repair_arguments("read_file", &other), other);
+}
+
 #[test]
 fn secret_file_names_follow_the_fixed_list() {
     for name in [
