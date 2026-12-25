@@ -7,7 +7,7 @@ import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choos
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
-const keys = { serper: false, exa: false, tavily: false, searxng: false, firecrawl: false, jina: false, cohere: false };
+const keys = { serper: false, exa: false, parallel: false, tinyfish: false, tavily: false, searxng: false, firecrawl: false, jina: false, cohere: false };
 const view = {
   provider: 'exa', scraper: 'builtin', reranker: 'local', keys, hasKey: false, keyLocation: 'file_private',
 };
@@ -36,7 +36,7 @@ describe('web search settings', () => {
     expect(screen.getByLabelText('Ranking')).toHaveValue('local');
     // The fallback offers every provider but the chosen one.
     const fallback = screen.getByLabelText('Fallback provider');
-    expect(offeredOptions(fallback).map(option => option.value)).toEqual(['', 'serper', 'tavily', 'searxng']);
+    expect(offeredOptions(fallback).map(option => option.value)).toEqual(['', 'serper', 'parallel', 'tinyfish', 'firecrawl', 'tavily', 'searxng']);
 
     chooseValue(fallback, 'tavily');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { fallback: 'tavily' }));
@@ -44,15 +44,16 @@ describe('web search settings', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { fallback: null }));
     chooseValue(screen.getByLabelText('Page reading'), 'firecrawl');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { scraper: 'firecrawl' }));
-    // A reader with a key of its own gets its own key row, which says it does nothing without one.
+    // A reader with a key of its own gets its own key row, which says who reads without one.
     expect(await screen.findByLabelText('Firecrawl API key')).toBeInTheDocument();
-    expect(screen.getByText('Firecrawl needs a key; until it has one it is not used.')).toBeInTheDocument();
+    expect(screen.getByText('Reading pages with Firecrawl needs a key; until it has one, this computer reads them.')).toBeInTheDocument();
     chooseValue(screen.getByLabelText('Ranking'), 'cohere');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { reranker: 'cohere' }));
 
     expect(screen.queryByText(/results, 5 pages read/)).toBeNull();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Test search' })); });
-    expect(send).toHaveBeenCalledWith(MessageType.TEST_NATIVE_WEB_SEARCH);
+    // Longer than an ordinary request: every free service may be asked before one answers.
+    expect(send).toHaveBeenCalledWith(MessageType.TEST_NATIVE_WEB_SEARCH, {}, { timeout: 120_000 });
     expect(await screen.findByText('Tavily: 8 results, 5 pages read.')).toBeInTheDocument();
     expect(screen.getByText('Exa failed (HTTP 500). These results are from Tavily.')).toBeInTheDocument();
   });
@@ -96,6 +97,28 @@ describe('web search settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear key' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(
       MessageType.SET_NATIVE_WEB_SEARCH_KEY, { service: 'serper', apiKey: null }));
+  });
+
+  it('asks for no key on Automatic, and offers only what it does not ask as the fallback', async () => {
+    send.mockResolvedValue({ ...view, provider: 'auto' });
+    const client = createTestQueryClient();
+    render(<WebSearchPanel />, { wrapper: makeQueryWrapper(client) });
+    const fallback = await screen.findByLabelText('Fallback provider');
+    expect(offeredOptions(fallback).map(option => option.value)).toEqual(['', 'serper', 'searxng']);
+    expect(screen.getByText(/No key needed: asks the free tiers of Parallel, Exa, TinyFish, Firecrawl and Tavily/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Provider')).toHaveValue('auto');
+    expect(screen.queryByLabelText(/API key$/)).toBeNull();
+    // With no key to type there is nothing to say about where one is kept.
+    expect(screen.queryByText(/A key you add is stored|Key storage/)).toBeNull();
+  });
+
+  it.each([['firecrawl', 'Firecrawl'], ['tinyfish', 'TinyFish']])('says that %s picked alone needs no key', async (id, name) => {
+    send.mockResolvedValue({ ...view, provider: id });
+    const client = createTestQueryClient();
+    render(<WebSearchPanel />, { wrapper: makeQueryWrapper(client) });
+    expect(await screen.findByLabelText(`${name} API key`)).toBeInTheDocument();
+    expect(screen.getByText(`Without a key, searches use ${name}'s shared free tier, which has limits.`)).toBeInTheDocument();
+    expect(screen.getByText('Optional. The key is never shown again.')).toBeInTheDocument();
   });
 
   it('hides everything else while search is off and says why', async () => {

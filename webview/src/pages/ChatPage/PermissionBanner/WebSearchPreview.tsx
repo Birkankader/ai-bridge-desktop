@@ -3,7 +3,7 @@ import { VisibleText } from './HiddenChars';
 
 const SCRAPER_NAMES: Record<string, string> = { firecrawl: 'Firecrawl', tavily: 'Tavily Extract', serper: 'Serper Scrape' };
 const RERANKER_NAMES: Record<string, string> = { jina: 'Jina', cohere: 'Cohere' };
-const FREE_TIER = new Set(['exa', 'tavily']);
+const FREE_TIER = new Set(['parallel', 'exa', 'tinyfish', 'firecrawl', 'tavily']);
 const DATES = new Set(['h', 'd', 'w', 'm', 'y']);
 
 interface Service { id: string; name: string; hasKey: boolean }
@@ -32,9 +32,14 @@ export function WebSearchPreview({ proposal }: { proposal: Record<string, unknow
     ? services(proposal.services)
     : [{ id: String(proposal.providerId ?? ''), name: provider, hasKey: proposal.hasKey === true }];
   const keyed = used.filter(service => service.hasKey).map(service => service.name);
+  // The services that search, as opposed to the ones that read or rank the pages.
+  const searching: unknown[] = Array.isArray(proposal.providerIds)
+    ? proposal.providerIds
+    : [proposal.providerId, proposal.fallbackId];
   // A provider with a shared free tier and no key of the user's: say the free tier is used.
-  const keyless = used.filter(service => FREE_TIER.has(service.id) && !service.hasKey
-    && (service.id === proposal.providerId || service.id === proposal.fallbackId));
+  const keyless = used
+    .filter(service => FREE_TIER.has(service.id) && !service.hasKey && searching.includes(service.id))
+    .map(service => service.name);
   const scraper = String(proposal.scraper ?? '');
   const reranker = String(proposal.reranker ?? '');
   const date = typeof proposal.date === 'string' && DATES.has(proposal.date) ? proposal.date : '';
@@ -54,7 +59,8 @@ export function WebSearchPreview({ proposal }: { proposal: Record<string, unknow
       : t('native.webSearchReadsPages')}</p>}
     {RERANKER_NAMES[reranker] && <p>{t('native.webSearchRanksWith', { service: RERANKER_NAMES[reranker] })}</p>}
     {keyed.length > 0 && <p>{t('native.webSearchKeysUsed', { services: keyed.join(', ') })}</p>}
-    {keyless.map(service => <p key={service.id}>{t('native.webSearchKeyless', { provider: service.name })}</p>)}
+    {keyless.length === 1 && <p>{t('native.webSearchKeyless', { provider: keyless[0] })}</p>}
+    {keyless.length > 1 && <p>{t('native.webSearchKeylessSeveral', { providers: keyless.join(', ') })}</p>}
     <p className="text-state-warning-fg">{t('native.webSearchUntrusted')}</p>
   </>;
 }

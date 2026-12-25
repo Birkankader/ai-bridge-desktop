@@ -319,13 +319,14 @@ export interface NativeFormatterFile {
   notice?: string;
 }
 
-export type NativeWebSearchProvider = 'serper' | 'exa' | 'tavily' | 'searxng';
+export type NativeWebSearchProvider = 'serper' | 'exa' | 'parallel' | 'tinyfish' | 'firecrawl' | 'tavily' | 'searxng';
 export type NativeWebSearchScraper = 'builtin' | 'firecrawl' | 'tavily' | 'serper' | 'off';
 export type NativeWebSearchReranker = 'local' | 'jina' | 'cohere' | 'off';
-export type NativeWebSearchService = NativeWebSearchProvider | 'firecrawl' | 'jina' | 'cohere';
+export type NativeWebSearchService = NativeWebSearchProvider | 'jina' | 'cohere';
 
 export interface NativeWebSearchFile {
-  provider: NativeWebSearchProvider | 'off';
+  /** `auto` asks the free services in turn and needs no key. */
+  provider: NativeWebSearchProvider | 'auto' | 'off';
   /** Tried when the provider fails or finds nothing. */
   fallback?: NativeWebSearchProvider | null;
   scraper: NativeWebSearchScraper;

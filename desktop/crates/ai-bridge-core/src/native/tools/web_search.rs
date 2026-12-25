@@ -5,7 +5,8 @@
 //!
 //! Every phase has its own time limit and fails on its own: a page that cannot be read keeps the
 //! provider's snippet, a ranker that fails leaves the local ranking, and a provider that fails or
-//! finds nothing hands the query to the fallback the user chose, with a note saying so.
+//! finds nothing hands the query to the next one (on Automatic the next free service, otherwise the
+//! fallback the user chose), with a note saying so.
 //!
 //! What this refuses is the point of the tool:
 //!
@@ -42,6 +43,8 @@ const MAX_TEXT: usize = 1500;
 /// news was asked for.
 const PAGES: usize = 5;
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(15);
+/// A service this network cannot reach is given up sooner than one that is slow to answer.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const SEARCH_BODY: usize = 512 * 1024;
 
 /// The date ranges the model may ask for, as LibreChat names them.
@@ -86,6 +89,14 @@ impl DateRange {
         }
     }
 
+    /// The range in words, for a service that takes the wish as a sentence.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Hour => "hour",
+            other => other.range_name(),
+        }
+    }
+
     fn millis(self) -> i64 {
         const HOUR: i64 = 60 * 60 * 1000;
         match self {
@@ -122,6 +133,11 @@ impl PreparedSearch {
     pub(super) fn summary(&self) -> Value {
         let first = self.providers[0];
         let fallback = self.providers.get(1).copied();
+        // Everything asked after the first one, by name: on Automatic that is several services.
+        let after: Vec<&str> = self.providers[1..]
+            .iter()
+            .map(|provider| provider.name())
+            .collect();
         let has_key = self
             .services
             .iter()
@@ -134,7 +150,8 @@ impl PreparedSearch {
             "news":self.request.news,
             "provider":first.name(),
             "providerId":first.id(),
-            "fallback":fallback.map(Provider::name),
+            "providerIds":self.providers.iter().map(|provider| provider.id()).collect::<Vec<_>>(),
+            "fallback":(!after.is_empty()).then(|| after.join(", ")),
             "fallbackId":fallback.map(Provider::id),
             "hasKey":has_key,
             "scraper":self.scraper.id(),
@@ -148,6 +165,14 @@ impl PreparedSearch {
             "grantKey":self.grant_key,
         })
     }
+}
+
+/// Why there is no provider to ask: what the chosen one is missing.
+fn nothing_usable(config: &Search) -> String {
+    config
+        .provider
+        .and_then(|provider| config.unusable(provider))
+        .unwrap_or_else(|| OFF.to_owned())
 }
 
 /// Whether this query may leave the machine at all; checked before an approval is shown.
@@ -187,11 +212,9 @@ pub(super) fn prepare(args: &Value, context: &ToolContext) -> Result<PreparedSea
         return Err("Web search is not available in delegated tasks".into());
     }
     let config = context.web_search.as_ref().ok_or(OFF)?;
-    let providers = config.providers();
+    let providers = config.in_turn();
     if providers.is_empty() {
-        return Err(config
-            .unusable(config.provider)
-            .unwrap_or_else(|| OFF.to_owned()));
+        return Err(nothing_usable(config));
     }
     Ok(PreparedSearch {
         request: Request {
@@ -289,10 +312,15 @@ pub(super) struct Call<'a> {
     pub limit: usize,
 }
 
-pub(super) fn status_error(service: &str, status: u16) -> String {
+/// A refusal is about the key only when one went along: a service asked without one refuses for
+/// reasons of its own.
+pub(super) fn status_error(service: &str, status: u16, keyed: bool) -> String {
     match status {
         429 => format!("{service} is rate limited (HTTP 429)."),
-        401 | 403 => format!("{service} refused the request (HTTP {status}); check its key."),
+        401 | 403 if keyed => {
+            format!("{service} refused the request (HTTP {status}); check its key.")
+        }
+        401 | 403 => format!("{service} refused the request (HTTP {status})."),
         402 => format!("{service} has no credits left (HTTP 402)."),
         other => format!("{service} failed (HTTP {other})."),
     }
@@ -305,6 +333,7 @@ pub(super) async fn send(call: Call<'_>) -> Result<String, String> {
     let service = call.service;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
         .timeout(call.timeout)
         .build()
         .map_err(|error| format!("{service} could not be called: {error}"))?;
@@ -324,13 +353,16 @@ pub(super) async fn send(call: Call<'_>) -> Result<String, String> {
         request = request.header(*name, value);
     }
     let network = |error: reqwest::Error| {
-        if error.is_timeout() {
+        if error.is_timeout() && !error.is_connect() {
             format!(
                 "{service} did not answer in {} seconds.",
                 call.timeout.as_secs()
             )
         } else {
-            format!("{service} could not be reached: {error}")
+            match super::super::provider::transport_words(error) {
+                Some(words) => format!("{service} could not be reached: {words}."),
+                None => format!("{service} could not be reached."),
+            }
         }
     };
     let mut response = request.send().await.map_err(network)?;
@@ -341,7 +373,11 @@ pub(super) async fn send(call: Call<'_>) -> Result<String, String> {
         ));
     }
     if !(200..300).contains(&status) {
-        return Err(status_error(service, status));
+        let keyed = call
+            .headers
+            .iter()
+            .any(|(name, _)| matches!(*name, "authorization" | "x-api-key"));
+        return Err(status_error(service, status, keyed));
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(network)? {
@@ -377,37 +413,60 @@ pub(super) struct Outcome {
     pub pages_read: usize,
 }
 
-/// Search with the fallback, read the top pages, rank and widen their passages.
+/// Search with the next provider when one fails, read the top pages, rank and widen their passages.
 pub(super) async fn pipeline(
     config: &Search,
     request: &Request,
     reader: &PageReader,
 ) -> Result<Outcome, String> {
-    let providers = config.providers();
+    let free = config.free();
+    let providers = config.in_turn();
     if providers.is_empty() {
-        return Err(config
-            .unusable(config.provider)
-            .unwrap_or_else(|| OFF.to_owned()));
+        return Err(nothing_usable(config));
     }
     let mut failures = Vec::new();
     let mut found = None;
-    for (index, provider) in providers.iter().enumerate() {
-        let last = index + 1 == providers.len();
-        match providers::search(config, *provider, request).await {
-            Ok(sources) if sources.is_empty() && !last => {
-                failures.push(format!("{} found nothing.", provider.name()));
-            }
+    let mut empty = None;
+    for provider in providers {
+        match providers::search(config, provider, request).await {
             Ok(sources) => {
-                found = Some((*provider, sources));
-                break;
+                config.resting.answered(provider);
+                if !sources.is_empty() {
+                    found = Some((provider, sources));
+                    break;
+                }
+                failures.push(format!("{} found nothing.", provider.name()));
+                empty.get_or_insert((provider, sources));
             }
-            Err(error) => failures.push(error),
+            Err(error) => {
+                if free {
+                    config.resting.failed(provider);
+                }
+                failures.push(error);
+            }
         }
     }
-    let Some((provider, mut sources)) = found else {
-        return Err(failures.join(" "));
-    };
     let mut notes = Vec::new();
+    let (provider, mut sources) = match (found, empty) {
+        (Some(found), _) => found,
+        // One provider that looked and found nothing is an answer, whatever the others did.
+        (None, Some(empty)) => {
+            if failures.len() > 1 {
+                notes.push(failures.join(" "));
+            }
+            failures.clear();
+            empty
+        }
+        (None, None) => {
+            let mut error = failures.join(" ");
+            if config.limited_to_one_free_service() {
+                error.push_str(
+                    " Automatic in Settings › Tools › Web search asks other free services when one fails.",
+                );
+            }
+            return Err(error);
+        }
+    };
     if !failures.is_empty() {
         notes.push(format!(
             "{} These results are from {}.",

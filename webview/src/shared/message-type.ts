@@ -1251,7 +1251,7 @@ export enum MessageType {
   UPDATE_NATIVE_FORMATTER = 'UPDATE_NATIVE_FORMATTER',
   /** Inbound webview→core: read the global web search choices (provider, fallback, page reader, ranker, SearXNG address) and which services hold a key; never returns a key. */
   GET_NATIVE_WEB_SEARCH = 'GET_NATIVE_WEB_SEARCH',
-  /** Inbound webview→core: save any of the web search choices: `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`), `fallback` (a provider or null), `scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`), `reranker` (`local`, `jina`, `cohere` or `off`) and `searxngUrl`; global only. */
+  /** Inbound webview→core: save any of the web search choices: `provider` (`auto`: the free services in turn, `serper`, `exa`, `parallel`, `tinyfish`, `firecrawl`, `tavily`, `searxng` or `off`), `fallback` (a provider or null), `scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`), `reranker` (`local`, `jina`, `cohere` or `off`) and `searxngUrl`; global only. */
   UPDATE_NATIVE_WEB_SEARCH = 'UPDATE_NATIVE_WEB_SEARCH',
   /** Inbound webview→core: set one web search service's key (`service`, the chosen provider's when absent) from a typed string, or clear it with null. */
   SET_NATIVE_WEB_SEARCH_KEY = 'SET_NATIVE_WEB_SEARCH_KEY',

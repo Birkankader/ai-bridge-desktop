@@ -121,7 +121,7 @@
     },
     "web": {
       "title": "Let it look things up on the web",
-      "body": "The built-in agent can search the web and read pages, and its reply cites what it used. Search uses Exa until you choose another service or turn it off.",
+      "body": "The built-in agent can search the web and read pages, and its reply cites what it used. It needs no key: free services are asked in turn until you choose one yourself or turn search off.",
       "how": "Ask a question that needs current information. The search service, the page reader and their keys are in Settings › Tools › Web search.",
       "try": "Open Tools"
     },

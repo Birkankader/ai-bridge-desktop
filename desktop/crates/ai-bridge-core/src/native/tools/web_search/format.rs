@@ -25,6 +25,12 @@ pub(super) fn origin(config: &Search, provider: Provider) -> String {
         Provider::Serper => endpoints.serper_search.clone(),
         Provider::Exa if config.key(Service::Exa).is_some() => endpoints.exa_search.clone(),
         Provider::Exa => endpoints.exa_mcp.clone(),
+        Provider::Parallel => endpoints.parallel_mcp.clone(),
+        Provider::Tinyfish if config.key(Service::Tinyfish).is_some() => {
+            endpoints.tinyfish_search.clone()
+        }
+        Provider::Tinyfish => endpoints.tinyfish_mcp.clone(),
+        Provider::Firecrawl => endpoints.firecrawl_mcp.clone(),
         Provider::Tavily => endpoints.tavily_search.clone(),
         Provider::Searxng => config.searxng_url.clone().unwrap_or_default(),
     }

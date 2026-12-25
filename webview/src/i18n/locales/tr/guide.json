@@ -121,7 +121,7 @@
     },
     "web": {
       "title": "Web'de araştırsın",
-      "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Başka bir hizmet seçene ya da kapatana kadar arama Exa'yı kullanır.",
+      "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Anahtar gerekmez: siz bir hizmet seçene ya da aramayı kapatana kadar ücretsiz hizmetler sırayla denenir.",
       "how": "Güncel bilgi gerektiren bir soru sorun. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Araçlar › Web araması'ndadır.",
       "try": "Araçlar'ı aç"
     },

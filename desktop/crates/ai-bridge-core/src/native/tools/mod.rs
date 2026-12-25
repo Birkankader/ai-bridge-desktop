@@ -872,8 +872,10 @@ fn content_text(text: &str, rest: &mut serde_json::Map<String, Value>, parts: &m
         rest.remove("exitError");
         rest.remove("command");
     }
-    // A search's results are this same text again, for the webview's links.
+    // A search's results, its news included, are this same text again, for the webview's links;
+    // left here they would also stand outside the text's untrusted wrapper.
     rest.remove("results");
+    rest.remove("newsResults");
     parts.push(if no_matches {
         "No matches.".to_owned()
     } else if text.is_empty() {

@@ -394,13 +394,16 @@ export function PermissionBanner(props: Props) {
     || ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName)
     || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling')
     || (nativeProposal?.tool === 'atlassian' && nativeProposal.everyTime !== true));
+  // A lasting answer to a search covers every service the card names, not only the first one asked.
+  const severalSearchServices = Array.isArray(nativeProposal?.services) && nativeProposal.services.length > 1;
   const sessionGrantLabel = inChildChat ? t('native.allowForTask')
     : permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_patch' || permission.toolName === 'apply_task_result'
     ? t('native.allowSessionEdits')
     : permission.toolName === 'run_command' || permission.toolName === 'start_process' ? t('native.allowSessionCommand')
     : permission.toolName === 'read_mcp_resource' ? t('native.allowSessionResource')
     : permission.toolName === 'web_fetch' ? t('native.allowSessionDomain', { host: String(nativeProposal?.host ?? '') })
-    : permission.toolName === 'web_search' ? t('native.allowSessionWebSearch', { provider: String(nativeProposal?.provider ?? '') })
+    : permission.toolName === 'web_search' ? severalSearchServices ? t('native.allowSessionWebSearchSeveral')
+      : t('native.allowSessionWebSearch', { provider: String(nativeProposal?.provider ?? '') })
     : ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName) ? t('native.allowSessionGit')
     : nativeProposal?.tool === 'atlassian' ? t('native.atlassian.allowSession', { product: String(nativeProposal.product ?? '') })
     : t('native.allowSessionMcp');
@@ -422,7 +425,8 @@ export function PermissionBanner(props: Props) {
   const approvalMode: ApprovalMode | undefined = proposedMode === 'always' && !mayAllowEveryChat ? 'chat' : proposedMode;
   const everyChatLabel = permission.toolName === 'read_mcp_resource' ? t('native.allowEveryChatResource')
     : permission.toolName === 'web_fetch' ? t('native.allowEveryChatDomain', { host: String(nativeProposal?.host ?? '') })
-    : permission.toolName === 'web_search' ? t('native.allowEveryChatWebSearch', { provider: String(nativeProposal?.provider ?? '') })
+    : permission.toolName === 'web_search' ? severalSearchServices ? t('native.allowEveryChatWebSearchSeveral')
+      : t('native.allowEveryChatWebSearch', { provider: String(nativeProposal?.provider ?? '') })
     : t('native.allowEveryChatMcp');
   const modeHint = approvalMode === 'ask' ? t('native.modeHintAsk')
     : approvalMode === 'chat' ? t('native.modeHintChat')

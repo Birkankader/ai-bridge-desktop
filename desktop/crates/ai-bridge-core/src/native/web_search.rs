@@ -2,15 +2,21 @@
 //! with the optional keys each service needs.
 //!
 //! The choice is global and lives in `native-web-search.json`; it is never read from a project. A
-//! missing file means Exa with the built-in page reader and the local ranker, so search works on a
-//! clean install without a key. A file that cannot be read or names anything this version does not
-//! know means off and one notice, never a guess, and it is not rewritten until the user chooses.
+//! missing file means Automatic with the built-in page reader and the local ranker, so search works
+//! on a clean install without a key. A file that cannot be read or names anything this version does
+//! not know means off and one notice, never a guess, and it is not rewritten until the user chooses.
 //!
-//! The file holds `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`), an optional
-//! `fallback` provider tried when the first one fails or finds nothing, `scraper` (`builtin`,
-//! `firecrawl`, `tavily`, `serper` or `off`; absent means `builtin`), `reranker` (`local`, `jina`,
-//! `cohere` or `off`; absent means `local`) and `searxngUrl`, the user's own SearXNG address. An
-//! older file with only `provider` reads exactly as it did.
+//! Automatic asks the services that answer without a key ([`FREE`]) one after another until one has
+//! results. Each of them limits what one address may ask, so one that failed is asked last for a
+//! while ([`Resting`]). A provider the user picked is the only one asked, with the fallback they
+//! picked; only Serper with no key, which can do nothing by itself, leaves its place to the free ones.
+//!
+//! The file holds `provider` (`auto`, `serper`, `exa`, `parallel`, `tinyfish`, `firecrawl`,
+//! `tavily`, `searxng` or `off`), an optional `fallback` provider tried when the first one fails or
+//! finds nothing, `scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`; absent means
+//! `builtin`), `reranker` (`local`, `jina`, `cohere` or `off`; absent means `local`) and
+//! `searxngUrl`, the user's own SearXNG address. An older file with only `provider` reads exactly
+//! as it did.
 //!
 //! A key belongs to one service. It is written to the host's secret store when there is one, under
 //! `ai-bridge/web-search/<service>`, and otherwise to the `keys` object of the same file (mode 0600
@@ -22,23 +28,51 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// A closed list. The one user-supplied address is SearXNG's, which is the user's own instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     Serper,
     Exa,
+    Parallel,
+    Tinyfish,
+    Firecrawl,
     Tavily,
     Searxng,
 }
 
+/// The services that answer a search without a key, in the order Automatic asks them: the quick
+/// ones first.
+pub const FREE: [Provider; 5] = [
+    Provider::Parallel,
+    Provider::Exa,
+    Provider::Tinyfish,
+    Provider::Firecrawl,
+    Provider::Tavily,
+];
+
+/// What the file and the settings view call Automatic.
+const AUTO: &str = "auto";
+
 impl Provider {
-    pub const ALL: [Provider; 4] = [Self::Serper, Self::Exa, Self::Tavily, Self::Searxng];
+    pub const ALL: [Provider; 7] = [
+        Self::Serper,
+        Self::Exa,
+        Self::Parallel,
+        Self::Tinyfish,
+        Self::Firecrawl,
+        Self::Tavily,
+        Self::Searxng,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             Self::Serper => "serper",
             Self::Exa => "exa",
+            Self::Parallel => "parallel",
+            Self::Tinyfish => "tinyfish",
+            Self::Firecrawl => "firecrawl",
             Self::Tavily => "tavily",
             Self::Searxng => "searxng",
         }
@@ -49,6 +83,9 @@ impl Provider {
         match self {
             Self::Serper => "Serper",
             Self::Exa => "Exa",
+            Self::Parallel => "Parallel",
+            Self::Tinyfish => "TinyFish",
+            Self::Firecrawl => "Firecrawl",
             Self::Tavily => "Tavily",
             Self::Searxng => "SearXNG",
         }
@@ -64,6 +101,9 @@ impl Provider {
         match self {
             Self::Serper => Service::Serper,
             Self::Exa => Service::Exa,
+            Self::Parallel => Service::Parallel,
+            Self::Tinyfish => Service::Tinyfish,
+            Self::Firecrawl => Service::Firecrawl,
             Self::Tavily => Service::Tavily,
             Self::Searxng => Service::Searxng,
         }
@@ -156,6 +196,8 @@ impl Reranker {
 pub enum Service {
     Serper,
     Exa,
+    Parallel,
+    Tinyfish,
     Tavily,
     Searxng,
     Firecrawl,
@@ -164,9 +206,11 @@ pub enum Service {
 }
 
 impl Service {
-    pub const ALL: [Service; 7] = [
+    pub const ALL: [Service; 9] = [
         Self::Serper,
         Self::Exa,
+        Self::Parallel,
+        Self::Tinyfish,
         Self::Tavily,
         Self::Searxng,
         Self::Firecrawl,
@@ -178,6 +222,8 @@ impl Service {
         match self {
             Self::Serper => "serper",
             Self::Exa => "exa",
+            Self::Parallel => "parallel",
+            Self::Tinyfish => "tinyfish",
             Self::Tavily => "tavily",
             Self::Searxng => "searxng",
             Self::Firecrawl => "firecrawl",
@@ -190,6 +236,8 @@ impl Service {
         match self {
             Self::Serper => "Serper",
             Self::Exa => "Exa",
+            Self::Parallel => "Parallel",
+            Self::Tinyfish => "TinyFish",
             Self::Tavily => "Tavily",
             Self::Searxng => "SearXNG",
             Self::Firecrawl => "Firecrawl",
@@ -209,6 +257,10 @@ impl Service {
 pub struct Endpoints {
     pub exa_mcp: String,
     pub exa_search: String,
+    pub parallel_mcp: String,
+    pub tinyfish_mcp: String,
+    pub tinyfish_search: String,
+    pub firecrawl_mcp: String,
     pub tavily_search: String,
     pub tavily_extract: String,
     pub serper_search: String,
@@ -224,6 +276,10 @@ impl Default for Endpoints {
         Self {
             exa_mcp: "https://mcp.exa.ai/mcp".into(),
             exa_search: "https://api.exa.ai/search".into(),
+            parallel_mcp: "https://search.parallel.ai/mcp".into(),
+            tinyfish_mcp: "https://agent.tinyfish.ai/mcp".into(),
+            tinyfish_search: "https://api.search.tinyfish.ai/".into(),
+            firecrawl_mcp: "https://mcp.firecrawl.dev/v2/mcp".into(),
             tavily_search: "https://api.tavily.com/search".into(),
             tavily_extract: "https://api.tavily.com/extract".into(),
             serper_search: "https://google.serper.dev/search".into(),
@@ -236,17 +292,48 @@ impl Default for Endpoints {
     }
 }
 
+/// The free services that failed a moment ago, for as long as the app runs. A service that has
+/// reached its limit, or that this network cannot reach, is asked after the others for a while, so
+/// it does not hold up every search; it is still asked when nothing else answered.
+#[derive(Debug, Default)]
+pub struct Resting(Mutex<BTreeMap<Provider, Instant>>);
+
+impl Resting {
+    const TIME: Duration = Duration::from_secs(15 * 60);
+
+    pub fn failed(&self, provider: Provider) {
+        lock(&self.0).insert(provider, Instant::now());
+    }
+
+    pub fn answered(&self, provider: Provider) {
+        lock(&self.0).remove(&provider);
+    }
+
+    /// The same providers in the same order, with the resting ones after the rest.
+    pub fn last(&self, mut providers: Vec<Provider>) -> Vec<Provider> {
+        let resting = lock(&self.0);
+        providers.sort_by_key(|provider| {
+            resting
+                .get(provider)
+                .is_some_and(|since| since.elapsed() < Self::TIME)
+        });
+        providers
+    }
+}
+
 /// Everything one tool call uses: the providers in order, the page reader, the ranker, the keys of
 /// exactly those services and where each request goes.
 #[derive(Clone, Debug)]
 pub struct Search {
-    pub provider: Provider,
+    /// The provider the user picked; none is Automatic.
+    pub provider: Option<Provider>,
     pub fallback: Option<Provider>,
     pub scraper: Scraper,
     pub reranker: Reranker,
     pub searxng_url: Option<String>,
     pub keys: BTreeMap<Service, String>,
     pub endpoints: Endpoints,
+    pub resting: Arc<Resting>,
 }
 
 impl Search {
@@ -268,12 +355,55 @@ impl Search {
         }
     }
 
-    /// The providers this call may use, in order: the chosen one, then the fallback.
+    /// Whether the free services do this search: on Automatic, and in the place of Serper when it
+    /// has no key and no fallback of the user's can run, which would otherwise be no search at all.
+    pub fn free(&self) -> bool {
+        match self.provider {
+            None => true,
+            Some(Provider::Serper) => {
+                self.unusable(Provider::Serper).is_some()
+                    && self
+                        .fallback
+                        .is_none_or(|fallback| self.unusable(fallback).is_some())
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// Whether the user's choice is one free service without a key and nothing after it: its limit
+    /// then ends every search, which Automatic would not.
+    pub fn limited_to_one_free_service(&self) -> bool {
+        self.providers().len() == 1
+            && self.provider.is_some_and(|provider| {
+                FREE.contains(&provider) && self.key(provider.service()).is_none()
+            })
+    }
+
+    /// The providers this call may use, in order: the chosen one or the free ones, then the
+    /// fallback.
     pub fn providers(&self) -> Vec<Provider> {
-        std::iter::once(self.provider)
-            .chain(self.fallback.filter(|fallback| *fallback != self.provider))
-            .filter(|provider| self.unusable(*provider).is_none())
-            .collect()
+        let mut providers = if self.free() {
+            FREE.to_vec()
+        } else {
+            self.provider.into_iter().collect()
+        };
+        providers.extend(
+            self.fallback
+                .filter(|fallback| !providers.contains(fallback)),
+        );
+        providers.retain(|provider| self.unusable(*provider).is_none());
+        providers
+    }
+
+    /// The same providers in the order a search asks them now: a free one that failed a moment ago
+    /// comes last.
+    pub fn in_turn(&self) -> Vec<Provider> {
+        let providers = self.providers();
+        if self.free() {
+            self.resting.last(providers)
+        } else {
+            providers
+        }
     }
 
     /// The page reader that actually runs: a service without its key reads nothing remotely, so the
@@ -347,7 +477,26 @@ impl Search {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Off,
+    Auto,
     On(Provider),
+}
+
+impl Choice {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "off" => Some(Self::Off),
+            AUTO => Some(Self::Auto),
+            other => Provider::parse(other).map(Self::On),
+        }
+    }
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Auto => AUTO,
+            Self::On(provider) => provider.id(),
+        }
+    }
 }
 
 /// The settings as the file states them, after every value was checked.
@@ -391,6 +540,8 @@ pub struct WebSearch {
     store: Mutex<Option<Arc<dyn CredentialStore>>>,
     /// One writer at a time, so two settings actions cannot interleave their read and write.
     gate: Mutex<()>,
+    /// Shared by every search of this process.
+    resting: Arc<Resting>,
 }
 
 impl WebSearch {
@@ -403,6 +554,7 @@ impl WebSearch {
             path: path.to_path_buf(),
             store: Mutex::new(None),
             gate: Mutex::new(()),
+            resting: Arc::default(),
         }
     }
 
@@ -431,7 +583,7 @@ impl WebSearch {
         match std::fs::read(&self.path) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| NOTICE.to_string()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Ok(json!({"provider":"exa"}))
+                Ok(json!({"provider":AUTO}))
             }
             Err(_) => Err(NOTICE.to_string()),
         }
@@ -494,16 +646,12 @@ impl WebSearch {
                 }
             }
         }
-        let provider = match settings.choice {
-            Choice::Off => "off",
-            Choice::On(provider) => provider.id(),
-        };
         let has_key = match settings.choice {
-            Choice::Off => false,
+            Choice::Off | Choice::Auto => false,
             Choice::On(provider) => keys[provider.service().id()] == true,
         };
         json!({
-            "provider":provider,
+            "provider":settings.choice.id(),
             "fallback":settings.fallback.map(Provider::id),
             "scraper":settings.scraper.id(),
             "reranker":settings.reranker.id(),
@@ -519,12 +667,18 @@ impl WebSearch {
     /// service keyless instead of inventing a key.
     pub fn search(&self) -> Option<Search> {
         let settings = self.settings().ok()?;
-        let Choice::On(provider) = settings.choice else {
-            return None;
+        let provider = match settings.choice {
+            Choice::Off => return None,
+            Choice::Auto => None,
+            Choice::On(provider) => Some(provider),
         };
-        let fallback = settings.fallback.filter(|fallback| *fallback != provider);
-        // Only the services this call can reach are read from the store.
-        let mut used: Vec<Service> = vec![provider.service()];
+        let fallback = settings
+            .fallback
+            .filter(|fallback| Some(*fallback) != provider);
+        // Only the services the user's choices name are read from the store: these are the ones
+        // whose key the settings page shows. A free service Automatic asks gets a key only when it
+        // is also the page reader.
+        let mut used: Vec<Service> = provider.map(Provider::service).into_iter().collect();
         used.extend(fallback.map(Provider::service));
         used.extend(settings.scraper.service());
         used.extend(settings.reranker.service());
@@ -540,6 +694,7 @@ impl WebSearch {
             searxng_url: settings.searxng_url,
             keys,
             endpoints: Endpoints::default(),
+            resting: Arc::clone(&self.resting),
         })
     }
 
@@ -559,13 +714,8 @@ impl WebSearch {
             searxng_url: None,
         });
         if let Some(value) = changes.get("provider") {
-            settings.choice = match value.as_str() {
-                Some("off") => Choice::Off,
-                Some(other) => {
-                    Choice::On(Provider::parse(other).ok_or("Unknown web search provider.")?)
-                }
-                None => return Err("provider must be a string.".into()),
-            };
+            let value = value.as_str().ok_or("provider must be a string.")?;
+            settings.choice = Choice::parse(value).ok_or("Unknown web search provider.")?;
         }
         if let Some(value) = changes.get("fallback") {
             settings.fallback = match value {
@@ -599,15 +749,13 @@ impl WebSearch {
                 _ => return Err("searxngUrl must be a string or null.".into()),
             };
         }
-        // A fallback equal to the provider would only repeat the same request.
-        if let Choice::On(provider) = settings.choice {
-            if settings.fallback == Some(provider) {
-                settings.fallback = None;
-            }
-        }
-        let mut body = json!({
-            "provider":match settings.choice { Choice::Off => "off", Choice::On(provider) => provider.id() },
+        // A fallback that is asked already would only repeat the same request.
+        settings.fallback = settings.fallback.filter(|fallback| match settings.choice {
+            Choice::Off => true,
+            Choice::Auto => !FREE.contains(fallback),
+            Choice::On(provider) => *fallback != provider,
         });
+        let mut body = json!({"provider":settings.choice.id()});
         if let Some(fallback) = settings.fallback {
             body["fallback"] = json!(fallback.id());
         }
@@ -693,13 +841,13 @@ impl WebSearch {
         match self.read() {
             Ok(value) if value.is_object() && parse_settings(&value).is_ok() => value,
             Ok(value) if value.is_object() => {
-                let mut fresh = json!({"provider":"exa"});
+                let mut fresh = json!({"provider":AUTO});
                 if value["keys"].is_object() {
                     fresh["keys"] = value["keys"].clone();
                 }
                 fresh
             }
-            _ => json!({"provider":"exa"}),
+            _ => json!({"provider":AUTO}),
         }
     }
 
@@ -737,11 +885,11 @@ impl WebSearch {
 /// present with a value this version does not know is the notice.
 fn parse_settings(value: &Value) -> Result<Settings, String> {
     let object = value.as_object().ok_or_else(|| NOTICE.to_string())?;
-    let choice = match object.get("provider").and_then(Value::as_str) {
-        Some("off") => Choice::Off,
-        Some(other) => Choice::On(Provider::parse(other).ok_or_else(|| NOTICE.to_string())?),
-        None => return Err(NOTICE.into()),
-    };
+    let choice = object
+        .get("provider")
+        .and_then(Value::as_str)
+        .and_then(Choice::parse)
+        .ok_or_else(|| NOTICE.to_string())?;
     let fallback = match object.get("fallback") {
         None | Some(Value::Null) => None,
         Some(Value::String(text)) if text == "off" => None,
@@ -790,11 +938,14 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_file_means_exa_and_a_known_choice_round_trips() {
+    fn a_missing_file_means_automatic_and_a_known_choice_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let search = WebSearch::at(&dir.path().join(FILE_NAME));
-        assert_eq!(search.choose().unwrap(), Choice::On(Provider::Exa));
+        assert_eq!(search.choose().unwrap(), Choice::Auto);
+        assert_eq!(search.view()["provider"], "auto");
         let config = search.search().unwrap();
+        assert_eq!(config.providers(), FREE);
+        assert!(config.services().iter().all(|(_, keyed)| !keyed));
         assert_eq!(config.scraper, Scraper::Builtin);
         assert_eq!(config.reranker, Reranker::Local);
         assert_eq!(config.fallback, None);
@@ -803,7 +954,9 @@ mod tests {
         assert_eq!(view["keyLocation"], "file_private");
         assert_eq!(view["scraper"], "builtin");
         assert_eq!(view["reranker"], "local");
-        assert_eq!(search.search().unwrap().provider, Provider::Tavily);
+        assert_eq!(search.search().unwrap().provider, Some(Provider::Tavily));
+        update(&search, "auto");
+        assert_eq!(search.search().unwrap().provider, None);
         update(&search, "off");
         assert_eq!(search.choose().unwrap(), Choice::Off);
         assert!(search.search().is_none());
@@ -815,7 +968,7 @@ mod tests {
         let path = dir.path().join(FILE_NAME);
         std::fs::write(&path, r#"{"provider":"tavily","keys":{"tavily":"t"}}"#).unwrap();
         let config = WebSearch::at(&path).search().unwrap();
-        assert_eq!(config.provider, Provider::Tavily);
+        assert_eq!(config.provider, Some(Provider::Tavily));
         assert_eq!(config.fallback, None);
         assert_eq!(config.scraper, Scraper::Builtin);
         assert_eq!(config.reranker, Reranker::Local);
@@ -882,6 +1035,17 @@ mod tests {
         // A fallback equal to the provider is dropped.
         search.update(&json!({"provider":"exa"})).unwrap();
         assert_eq!(search.view()["fallback"], Value::Null);
+        // So is one Automatic asks anyway; one it does not ask stays, after the free services.
+        search
+            .update(&json!({"provider":"auto","fallback":"tavily"}))
+            .unwrap();
+        assert_eq!(search.view()["fallback"], Value::Null);
+        search.update(&json!({"fallback":"serper"})).unwrap();
+        assert_eq!(search.view()["fallback"], "serper");
+        search.set_key(Some("serper"), Some("s")).unwrap();
+        let providers = search.search().unwrap().providers();
+        assert_eq!(providers[..FREE.len()], FREE);
+        assert_eq!(providers[FREE.len()..], [Provider::Serper]);
         // Unknown values are refused and change nothing.
         for bad in [
             json!({"provider":"bing"}),
@@ -985,15 +1149,43 @@ mod tests {
     }
 
     #[test]
+    fn the_free_services_get_no_stored_key_unless_the_settings_name_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let search = WebSearch::at(&dir.path().join(FILE_NAME));
+        for provider in FREE {
+            search
+                .set_key(Some(provider.id()), Some("stored-secret"))
+                .unwrap();
+        }
+        // On Automatic, and when the free services stand in for Serper, the page shows no key.
+        for choice in ["auto", "serper"] {
+            update(&search, choice);
+            let config = search.search().unwrap();
+            assert!(config.free());
+            assert_eq!(config.services(), FREE.map(|free| (free.service(), false)));
+        }
+        // The page reader is one of them: its key is on the page, and goes along.
+        update(&search, "auto");
+        search.update(&json!({"scraper":"firecrawl"})).unwrap();
+        let config = search.search().unwrap();
+        assert_eq!(config.effective_scraper(), Scraper::Firecrawl);
+        assert_eq!(
+            config.keys.keys().collect::<Vec<_>>(),
+            [&Service::Firecrawl]
+        );
+    }
+
+    #[test]
     fn providers_readers_and_rankers_need_what_they_need() {
         let base = Search {
-            provider: Provider::Serper,
+            provider: Some(Provider::Serper),
             fallback: Some(Provider::Exa),
             scraper: Scraper::Firecrawl,
             reranker: Reranker::Cohere,
             searxng_url: None,
             keys: BTreeMap::new(),
             endpoints: Endpoints::default(),
+            resting: Arc::default(),
         };
         // Serper without a key is skipped; Exa runs keyless; the reader and ranker fall back.
         assert_eq!(base.providers(), vec![Provider::Exa]);
@@ -1025,12 +1217,87 @@ mod tests {
 
         // SearXNG needs its address, and the address is part of the grant.
         let mut searx = base.clone();
-        searx.provider = Provider::Searxng;
+        searx.provider = Some(Provider::Searxng);
         searx.fallback = None;
         assert!(searx.providers().is_empty());
         searx.searxng_url = Some("http://127.0.0.1:8888/".into());
         assert_eq!(searx.providers(), vec![Provider::Searxng]);
         assert!(searx.grant_key().ends_with("|http://127.0.0.1:8888/"));
+    }
+
+    #[test]
+    fn serper_without_a_key_leaves_its_place_to_the_free_services() {
+        let dir = tempfile::tempdir().unwrap();
+        let search = WebSearch::at(&dir.path().join(FILE_NAME));
+        update(&search, "serper");
+        let config = search.search().unwrap();
+        assert!(config.free());
+        assert_eq!(config.providers(), FREE);
+        assert_eq!(
+            config.grant_key(),
+            "parallel>exa>tinyfish>firecrawl>tavily|builtin|local||"
+        );
+        // With its key, only Serper is asked.
+        search.set_key(Some("serper"), Some("s")).unwrap();
+        let config = search.search().unwrap();
+        assert!(!config.free());
+        assert_eq!(config.providers(), [Provider::Serper]);
+        // A free service the user picked is the only one asked too, key or no key.
+        for provider in FREE {
+            update(&search, provider.id());
+            assert_eq!(search.search().unwrap().providers(), [provider]);
+        }
+    }
+
+    #[test]
+    fn a_free_service_that_failed_is_asked_last_until_it_answers() {
+        let resting = Resting::default();
+        assert_eq!(resting.last(FREE.to_vec()), FREE);
+        resting.failed(Provider::Parallel);
+        assert_eq!(
+            resting.last(FREE.to_vec()),
+            [
+                Provider::Exa,
+                Provider::Tinyfish,
+                Provider::Firecrawl,
+                Provider::Tavily,
+                Provider::Parallel
+            ]
+        );
+        resting.answered(Provider::Parallel);
+        assert_eq!(resting.last(FREE.to_vec()), FREE);
+        // The settings hand every search the same memory.
+        let dir = tempfile::tempdir().unwrap();
+        let search = WebSearch::at(&dir.path().join(FILE_NAME));
+        let first = search.search().unwrap();
+        assert_eq!(first.in_turn(), FREE);
+        first.resting.failed(Provider::Parallel);
+        let next = search.search().unwrap();
+        assert_eq!(next.in_turn().last(), Some(&Provider::Parallel));
+        // The approval stays the same: these are the same services, asked in another order.
+        assert_eq!(next.grant_key(), first.grant_key());
+        // A fallback is asked before it: it may well answer, and the other failed a moment ago.
+        search
+            .update(&json!({"fallback":"searxng","searxngUrl":"https://search.example.com/"}))
+            .unwrap();
+        assert_eq!(
+            search.search().unwrap().in_turn(),
+            [
+                Provider::Exa,
+                Provider::Tinyfish,
+                Provider::Firecrawl,
+                Provider::Tavily,
+                Provider::Searxng,
+                Provider::Parallel
+            ]
+        );
+        // A provider the user picked is asked first, however it did a moment ago.
+        update(&search, "parallel");
+        search.update(&json!({"fallback":"exa"})).unwrap();
+        assert_eq!(
+            search.search().unwrap().in_turn(),
+            [Provider::Parallel, Provider::Exa]
+        );
     }
 
     #[test]

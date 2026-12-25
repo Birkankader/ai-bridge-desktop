@@ -45,9 +45,62 @@ pub(super) async fn search(
     Ok(sources)
 }
 
-/// Exa without a key is its public MCP tool, which has no news category.
+/// The public MCP tools of Exa, Parallel and Firecrawl have no news search of their own, so the wish
+/// goes into the request ([`objective`]) where the tool takes one.
 fn has_news(config: &Search, provider: Provider) -> bool {
-    !(provider == Provider::Exa && config.key(Service::Exa).is_none())
+    match provider {
+        Provider::Exa => config.key(Service::Exa).is_some(),
+        Provider::Parallel | Provider::Firecrawl => false,
+        Provider::Serper | Provider::Tinyfish | Provider::Tavily | Provider::Searxng => true,
+    }
+}
+
+/// The query with the options of the call as sentences under it, for the tools that take an
+/// objective.
+fn objective(request: &Request) -> String {
+    let mut text = request.query.clone();
+    if let Some(date) = request.date {
+        text.push_str(&format!("\nOnly pages from the past {}.", date.words()));
+    }
+    if let Some(country) = &request.country {
+        text.push_str(&format!(
+            "\nPrefer results for the country {}.",
+            country.to_ascii_uppercase()
+        ));
+    }
+    if request.news {
+        text.push_str("\nPrefer news articles.");
+    }
+    text
+}
+
+/// One call of a tool on a service's public MCP address: a single request, no session.
+async fn call_tool(
+    service: &str,
+    url: &str,
+    headers: Vec<(&'static str, String)>,
+    tool: &str,
+    arguments: Value,
+) -> Result<String, String> {
+    let body = json!({
+        "jsonrpc":"2.0",
+        "id":1,
+        "method":"tools/call",
+        "params":{"name":tool,"arguments":arguments}
+    });
+    post(
+        service,
+        url,
+        headers,
+        body,
+        "application/json, text/event-stream",
+    )
+    .await
+}
+
+fn bearer(key: Option<String>) -> Vec<(&'static str, String)> {
+    key.map(|key| vec![("authorization", format!("Bearer {key}"))])
+        .unwrap_or_default()
 }
 
 async fn post(
@@ -133,26 +186,93 @@ async fn search_one(
                 parse_exa_search(&text)
             }
             None => {
-                let body = json!({
-                    "jsonrpc":"2.0",
-                    "id":1,
-                    "method":"tools/call",
-                    "params":{
-                        "name":"web_search_exa",
-                        "arguments":{"query":request.query,"numResults":MAX_RESULTS}
-                    }
+                let arguments = json!({
+                    "query":request.query,
+                    "objective":objective(request),
+                    "numResults":MAX_RESULTS
                 });
-                let text = post(
+                let text = call_tool(
                     name,
                     &endpoints.exa_mcp,
                     Vec::new(),
-                    body,
-                    "application/json, text/event-stream",
+                    "web_search_exa",
+                    arguments,
                 )
                 .await?;
                 parse_exa_mcp(&text)
             }
         },
+        Provider::Parallel => {
+            let arguments = json!({
+                "objective":objective(request),
+                "search_queries":[request.query]
+            });
+            let text = call_tool(
+                name,
+                &endpoints.parallel_mcp,
+                bearer(key),
+                "web_search",
+                arguments,
+            )
+            .await?;
+            parse_parallel(&text)
+        }
+        Provider::Tinyfish => {
+            // The same options for both: the arguments of its public tool, or the query string of
+            // its own search address, which is the one that takes a key.
+            let mut options = json!({"query":request.query});
+            if let Some(date) = request.date {
+                options["recency_minutes"] = json!(date.millis() / 60_000);
+            }
+            if let Some(country) = &request.country {
+                options["location"] = json!(country.to_ascii_uppercase());
+            }
+            if news {
+                options["domain_type"] = json!("news");
+            }
+            let text = match key {
+                Some(key) => {
+                    let url = with_query(&endpoints.tinyfish_search, &options)?;
+                    send(Call {
+                        service: name,
+                        url: url.as_str(),
+                        headers: vec![("x-api-key", key)],
+                        body: None,
+                        accept: "application/json",
+                        timeout: SEARCH_TIMEOUT,
+                        limit: SEARCH_BODY,
+                    })
+                    .await?
+                }
+                None => {
+                    let answer = call_tool(
+                        name,
+                        &endpoints.tinyfish_mcp,
+                        vec![("x-tinyfish-access-mode", "keyless".to_owned())],
+                        "search",
+                        options,
+                    )
+                    .await?;
+                    tool_text(name, &answer)?
+                }
+            };
+            parse_tinyfish(&text)
+        }
+        Provider::Firecrawl => {
+            let mut arguments = json!({"query":request.query,"limit":MAX_RESULTS});
+            if let Some(date) = request.date {
+                arguments["tbs"] = json!(format!("qdr:{}", date.id()));
+            }
+            let text = call_tool(
+                name,
+                &endpoints.firecrawl_mcp,
+                bearer(key),
+                "firecrawl_search",
+                arguments,
+            )
+            .await?;
+            parse_firecrawl(&text)
+        }
         Provider::Tavily => {
             let mut body = json!({
                 "query":request.query,
@@ -205,6 +325,18 @@ async fn search_one(
             parse_searxng(&text)
         }
     }
+}
+
+/// An address with one query parameter per option, encoded by the URL library.
+fn with_query(address: &str, options: &Value) -> Result<url::Url, String> {
+    let mut url = url::Url::parse(address).map_err(|_| "The address is not valid.".to_string())?;
+    for (name, value) in options.as_object().into_iter().flatten() {
+        let value = value
+            .as_str()
+            .map_or_else(|| value.to_string(), str::to_owned);
+        url.query_pairs_mut().append_pair(name, &value);
+    }
+    Ok(url)
 }
 
 /// `<instance>/search?q=…&format=json…`, built by the URL library so the query is encoded.
@@ -407,8 +539,10 @@ pub(super) fn parse_exa_search(body: &str) -> Result<Sources, String> {
     })
 }
 
-/// The Exa MCP answer, whether it is plain JSON or server-sent events with `data:` lines.
-fn exa_mcp_text(body: &str) -> Result<String, String> {
+/// The result of an MCP tool call, whether it is plain JSON or server-sent events with `data:`
+/// lines. A used-up free limit comes as an answer with `isError`, not as an HTTP status; the
+/// service's own words are left out, since they are written to steer the agent that reads them.
+fn tool_result(service: &str, body: &str) -> Result<Value, String> {
     let response = |payload: &str| -> Option<Value> {
         let payload = payload.trim();
         if !payload.starts_with('{') {
@@ -416,19 +550,28 @@ fn exa_mcp_text(body: &str) -> Result<String, String> {
         }
         serde_json::from_str::<Value>(payload)
             .ok()
-            .and_then(|value| value.get("result").cloned())
+            .filter(|value| value.get("result").is_some() || value.get("error").is_some())
     };
-    let result = response(body)
+    let answer = response(body)
         .or_else(|| {
             body.lines()
                 .filter_map(|line| line.trim_start().strip_prefix("data:"))
                 .find_map(response)
         })
-        .ok_or_else(|| unreadable("Exa"))?;
-    if result["isError"] == true {
-        return Err("Exa returned an error.".into());
+        .ok_or_else(|| unreadable(service))?;
+    let result = &answer["result"];
+    if result["_meta"]["ai.exa/rateLimited"] == true {
+        return Err(format!("{service} has reached its free limit."));
     }
-    result["content"]
+    if result["isError"] == true || !result.is_object() {
+        return Err(format!("{service} returned an error."));
+    }
+    Ok(result.clone())
+}
+
+/// The first text of an MCP tool's result.
+fn tool_text(service: &str, body: &str) -> Result<String, String> {
+    tool_result(service, body)?["content"]
         .as_array()
         .and_then(|content| {
             content
@@ -437,7 +580,7 @@ fn exa_mcp_text(body: &str) -> Result<String, String> {
                 .find(|text| !text.trim().is_empty())
                 .map(str::to_owned)
         })
-        .ok_or_else(|| unreadable("Exa"))
+        .ok_or_else(|| unreadable(service))
 }
 
 fn line_field(block: &str, prefix: &str) -> Option<String> {
@@ -489,7 +632,90 @@ pub(super) fn exa_blocks(text: &str) -> Vec<Source> {
 
 pub(super) fn parse_exa_mcp(body: &str) -> Result<Sources, String> {
     Ok(Sources {
-        organic: exa_blocks(&exa_mcp_text(body)?),
+        organic: exa_blocks(&tool_text("Exa", body)?),
+        ..Sources::default()
+    })
+}
+
+/// Parallel's answer: `structuredContent.results[]`, each with the excerpts that fit the query.
+pub(super) fn parse_parallel(body: &str) -> Result<Sources, String> {
+    let result = tool_result("Parallel", body)?;
+    let results = result["structuredContent"]["results"]
+        .as_array()
+        .ok_or_else(|| unreadable("Parallel"))?;
+    let organic = results
+        .iter()
+        .filter_map(|result| {
+            let excerpts: Vec<&str> = result["excerpts"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            source(
+                &result["title"],
+                &result["url"],
+                &json!(excerpts.join("\n\n")),
+                &result["publish_date"],
+                &Value::Null,
+            )
+        })
+        .take(MAX_RESULTS)
+        .collect();
+    Ok(Sources {
+        organic,
+        ..Sources::default()
+    })
+}
+
+/// TinyFish's results, the same JSON from its public tool's text and from its search address. The
+/// name of the publisher comes with a news story only.
+pub(super) fn parse_tinyfish(text: &str) -> Result<Sources, String> {
+    let value = json_body("TinyFish", text)?;
+    let organic = value["results"]
+        .as_array()
+        .ok_or_else(|| unreadable("TinyFish"))?
+        .iter()
+        .filter_map(|result| {
+            source(
+                &result["title"],
+                &result["url"],
+                &result["snippet"],
+                &result["date"],
+                &result["publisher"],
+            )
+        })
+        .take(MAX_RESULTS)
+        .collect();
+    Ok(Sources {
+        organic,
+        ..Sources::default()
+    })
+}
+
+/// Firecrawl's answer: JSON in the tool's text, with the results under `data.web[]`.
+pub(super) fn parse_firecrawl(body: &str) -> Result<Sources, String> {
+    let value = json_body("Firecrawl", &tool_text("Firecrawl", body)?)?;
+    if value["success"] == false {
+        return Err("Firecrawl returned an error.".into());
+    }
+    let organic = value["data"]["web"]
+        .as_array()
+        .ok_or_else(|| unreadable("Firecrawl"))?
+        .iter()
+        .filter_map(|result| {
+            source(
+                &result["title"],
+                &result["url"],
+                &result["description"],
+                &Value::Null,
+                &Value::Null,
+            )
+        })
+        .take(MAX_RESULTS)
+        .collect();
+    Ok(Sources {
+        organic,
         ..Sources::default()
     })
 }

@@ -232,7 +232,11 @@ pub(crate) fn label_for(tool: &str, preview: &Value) -> String {
     let text = |field: &str| preview[field].as_str().unwrap_or("").trim().to_owned();
     let label = match tool {
         "web_fetch" => text("host"),
-        "web_search" => text("provider"),
+        "web_search" => [text("provider"), text("fallback")]
+            .into_iter()
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
         "mcp_resource" | "read_mcp_resource" => {
             format!("{} · {}", text("serverName"), text("uri"))
         }
@@ -451,6 +455,13 @@ mod tests {
             "example.com"
         );
         assert_eq!(label_for("web_search", &json!({"provider":"Exa"})), "Exa");
+        assert_eq!(
+            label_for(
+                "web_search",
+                &json!({"provider":"Parallel","fallback":"Exa, Tavily"})
+            ),
+            "Parallel, Exa, Tavily"
+        );
         assert_eq!(label_for("web_fetch", &json!({})), "unnamed");
         let long = label_for("web_fetch", &json!({"host":"é".repeat(600)}));
         assert_eq!(long.chars().count(), MAX_LABEL_CHARS);

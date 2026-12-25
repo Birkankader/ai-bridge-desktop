@@ -3869,8 +3869,8 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
     assert!(error.contains("off in Settings"), "{error}");
 
     use crate::native::web_search::{Provider, Reranker, Scraper, Search, Service};
-    let search = |provider, fallback, keys: &[(Service, &str)]| Search {
-        provider,
+    let search = |provider: Provider, fallback, keys: &[(Service, &str)]| Search {
+        provider: Some(provider),
         fallback,
         scraper: Scraper::Builtin,
         reranker: Reranker::Local,
@@ -3880,6 +3880,7 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
             .map(|(service, key)| (*service, (*key).to_owned()))
             .collect(),
         endpoints: crate::native::web_search::Endpoints::default(),
+        resting: Default::default(),
     };
     ctx.web_search = Some(search(Provider::Exa, None, &[]));
     for query in ["", "   ", "line\nbreak", "tab\there"] {
@@ -3957,15 +3958,36 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
         json!({"id":"tavily","name":"Tavily","hasKey":false})
     );
 
-    // Serper with no key and no fallback cannot search, and says what is missing.
+    // Serper with no key and no fallback leaves its place to the free services, all of them named.
     ctx.web_search = Some(search(Provider::Serper, None, &[]));
+    let prepared = action(&ctx, "web_search", json!({"query":"rust"})).await;
+    let summary = prepared.summary();
+    assert_eq!(summary["provider"], "Parallel");
+    assert_eq!(summary["fallback"], "Exa, TinyFish, Firecrawl, Tavily");
+    assert_eq!(
+        summary["providerIds"],
+        json!(["parallel", "exa", "tinyfish", "firecrawl", "tavily"])
+    );
+    assert_eq!(summary["hasKey"], false);
+
+    // One that failed a moment ago is asked last, and the card says so.
+    let config = search(Provider::Serper, None, &[]);
+    config.resting.failed(Provider::Parallel);
+    ctx.web_search = Some(config);
+    let prepared = action(&ctx, "web_search", json!({"query":"rust"})).await;
+    let summary = prepared.summary();
+    assert_eq!(summary["provider"], "Exa");
+    assert_eq!(summary["fallback"], "TinyFish, Firecrawl, Tavily, Parallel");
+
+    // SearXNG with no address cannot search, and says what is missing.
+    ctx.web_search = Some(search(Provider::Searxng, None, &[]));
     let Err(error) = ToolExecutor::new()
         .prepare(&ctx, "web_search", &json!({"query":"rust"}))
         .await
     else {
-        panic!("Serper without a key must be refused");
+        panic!("SearXNG without an address must be refused");
     };
-    assert!(error.contains("Serper needs an API key"), "{error}");
+    assert!(error.contains("SearXNG needs its address"), "{error}");
     ctx.web_search = Some(search(Provider::Exa, None, &[]));
 
     // Research is what plan mode is for: the web readers may run after their approval, while a

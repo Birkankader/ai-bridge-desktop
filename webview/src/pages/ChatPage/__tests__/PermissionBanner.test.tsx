@@ -366,6 +366,27 @@ describe('native approval review', () => {
     // The fallback has no key, so its free tier is named too.
     expect(screen.getByText("No key: this search uses Exa's shared free tier, which has limits.")).toBeInTheDocument();
   });
+  it('names every free service an automatic search may reach, on one line', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',
+      input: { query: 'sum of primes' },
+      nativePreview: { tool: 'web_search', query: 'sum of primes', provider: 'Parallel', providerId: 'parallel',
+        providerIds: ['parallel', 'exa', 'tinyfish', 'firecrawl', 'tavily'], fallback: 'Exa, TinyFish, Firecrawl, Tavily', fallbackId: 'exa',
+        hasKey: false, scraper: 'builtin', reranker: 'local', readsPages: true,
+        services: [
+          { id: 'parallel', name: 'Parallel', hasKey: false }, { id: 'exa', name: 'Exa', hasKey: false },
+          { id: 'tinyfish', name: 'TinyFish', hasKey: false }, { id: 'firecrawl', name: 'Firecrawl', hasKey: false },
+          { id: 'tavily', name: 'Tavily', hasKey: false },
+        ] } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('heading', {
+      name: 'Search the web? This query will be sent to Parallel, and to Exa, TinyFish, Firecrawl, Tavily if needed.',
+    })).toBeInTheDocument();
+    expect(screen.getByText('No key: Parallel, Exa, TinyFish, Firecrawl, Tavily are used through their shared free tiers, which have limits.')).toBeInTheDocument();
+    // The lasting answer covers all of them, so it does not name the first one alone.
+    expect(screen.getByRole('button', { name: /Allow web search with these services for this chat/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Allow web search with Parallel/)).toBeNull();
+    expect(screen.queryByText(/Keys used/)).toBeNull();
+  });
   it('says the pages are read from this computer when the built-in reader is used', () => {
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',
       input: { query: 'tauri updater' },

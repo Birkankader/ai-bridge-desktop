@@ -294,7 +294,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'deferTools load_tools araç tool yükle load gerektiğinde when needed token kredi credit maliyet cost istek request küçük small mcp ekran screen' },
   { id: 'web-search', category: 'tools', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
-    keywords: 'web search arama internet serper google exa tavily searxng firecrawl jina cohere provider sağlayıcı fallback yedek scrape sayfa okuma page reading rerank ranking sıralama citation alıntı kaynak key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
+    keywords: 'web search arama internet automatic otomatik free ücretsiz keyless anahtarsız serper google exa parallel tinyfish tavily searxng firecrawl jina cohere provider sağlayıcı fallback yedek scrape sayfa okuma page reading rerank ranking sıralama citation alıntı kaynak key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
   { id: 'native-formatter', category: 'tools', kind: 'panel', component: FormatterPanel,
     label: 'formatter.title', description: 'formatter.description',
     keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },

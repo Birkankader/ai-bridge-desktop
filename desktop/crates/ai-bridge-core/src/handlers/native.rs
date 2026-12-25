@@ -1074,9 +1074,9 @@ pub(super) async fn get_web_search(ctx: Ctx, request: Envelope) -> HandlerResult
     answer(&ctx, &request, Ok(ctx.services.native.web_search.view()));
     Ok(())
 }
-/// Save any of the choices: `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`),
-/// `fallback`, `scraper`, `reranker` and `searxngUrl`. This is the one action that replaces a
-/// settings file this version could not read.
+/// Save any of the choices: `provider` (`auto`, `serper`, `exa`, `parallel`, `tinyfish`,
+/// `firecrawl`, `tavily`, `searxng` or `off`), `fallback`, `scraper`, `reranker` and `searxngUrl`.
+/// This is the one action that replaces a settings file this version could not read.
 pub(super) async fn update_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let changes = request

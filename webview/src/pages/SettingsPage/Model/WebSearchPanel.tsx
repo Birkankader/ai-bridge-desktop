@@ -15,13 +15,17 @@ import { SettingRow, SettingSection, TestConnectionButton } from '../common';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
 
-const PROVIDERS: NativeWebSearchProvider[] = ['serper', 'exa', 'tavily', 'searxng'];
+const PROVIDERS: NativeWebSearchProvider[] = ['serper', 'exa', 'parallel', 'tinyfish', 'firecrawl', 'tavily', 'searxng'];
+/** What Automatic asks in turn, without a key. */
+const FREE: NativeWebSearchProvider[] = ['parallel', 'exa', 'tinyfish', 'firecrawl', 'tavily'];
 const SCRAPERS: NativeWebSearchScraper[] = ['builtin', 'firecrawl', 'tavily', 'serper', 'off'];
 const RERANKERS: NativeWebSearchReranker[] = ['local', 'jina', 'cohere', 'off'];
 /** Brand names are not translated. */
 const SERVICE_NAMES: Record<NativeWebSearchService, string> = {
   serper: 'Serper',
   exa: 'Exa',
+  parallel: 'Parallel',
+  tinyfish: 'TinyFish',
   tavily: 'Tavily',
   searxng: 'SearXNG',
   firecrawl: 'Firecrawl',
@@ -38,6 +42,8 @@ const RERANKER_SERVICE: Partial<Record<NativeWebSearchReranker, NativeWebSearchS
   cohere: 'cohere',
 };
 const INPUT = 'min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
+/** A test may wait for every free service in turn, then for the pages and the ranking service. */
+const TEST_TIMEOUT_MS = 120_000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -49,23 +55,30 @@ function servicesInUse(view: NativeWebSearchFile): NativeWebSearchService[] {
   const add = (service: NativeWebSearchService | undefined | null) => {
     if (service && !services.includes(service)) services.push(service);
   };
-  if (view.provider !== 'off') add(view.provider);
+  if (view.provider !== 'off' && view.provider !== 'auto') add(view.provider);
   add(view.fallback);
   add(SCRAPER_SERVICE[view.scraper]);
   add(RERANKER_SERVICE[view.reranker]);
   return services;
 }
 
-/** A service that does nothing without its key. Exa, SearXNG and Tavily search work without one. */
+/** A service that does nothing without its key. The free services and SearXNG search without one. */
 function needsKey(service: NativeWebSearchService, view: NativeWebSearchFile): boolean {
-  if (service === 'tavily') return view.scraper === 'tavily';
-  return service === 'serper' || service === 'firecrawl' || service === 'jina' || service === 'cohere';
+  if (service === 'tavily' || service === 'firecrawl') return view.scraper === service;
+  return service === 'serper' || service === 'jina' || service === 'cohere';
+}
+
+/** What a key row says. Firecrawl and Tavily search without the key that they need to read pages. */
+function keyDescription(service: NativeWebSearchService, view: NativeWebSearchFile) {
+  if (!needsKey(service, view)) return 'webSearch.keyOptional';
+  if (view.keys?.[service]) return 'webSearch.keyRequired';
+  return service === 'tavily' || service === 'firecrawl' ? 'webSearch.keyNeededToRead' : 'webSearch.keyNeeded';
 }
 
 /**
- * The built-in agent's web search, as LibreChat builds it: a provider with an optional fallback,
+ * The built-in agent's web search: Automatic, or one provider, with an optional fallback,
  * a page reader and a ranker. Every choice is global; a key is per service, written to the host's
- * secret store and never rendered back. Every search still shows the user the exact query first.
+ * secret store and never rendered back. A chat that asks for permissions shows the exact query first.
  */
 export function WebSearchPanel() {
   const { t } = useTranslation('settings');
@@ -77,7 +90,7 @@ export function WebSearchPanel() {
     queryFn: () => send<NativeWebSearchFile>(MessageType.GET_NATIVE_WEB_SEARCH),
   });
   const data = query.data;
-  const provider = data?.provider ?? 'exa';
+  const provider = data?.provider ?? 'auto';
   const [drafts, setDrafts] = useState<Partial<Record<NativeWebSearchService, string>>>({});
   const [address, setAddress] = useState('');
   const [saving, setSaving] = useState(false);
@@ -110,7 +123,7 @@ export function WebSearchPanel() {
     setTesting(true);
     setTestMessage([]);
     try {
-      const result = await send<NativeWebSearchTest>(MessageType.TEST_NATIVE_WEB_SEARCH);
+      const result = await send<NativeWebSearchTest>(MessageType.TEST_NATIVE_WEB_SEARCH, {}, { timeout: TEST_TIMEOUT_MS });
       setTestMessage([
         t('webSearch.testOutcome', {
           provider: SERVICE_NAMES[result.provider] ?? result.provider,
@@ -130,11 +143,13 @@ export function WebSearchPanel() {
   const anyKey = data ? Object.values(data.keys ?? {}).some(Boolean) : false;
   const providerDescription = provider === 'off'
     ? t('webSearch.providerOffDescription')
-    : provider === 'serper'
-      ? t('webSearch.providerSerperDescription')
-      : provider === 'searxng'
-        ? t('webSearch.providerSearxngDescription')
-        : t('webSearch.providerDescription', { provider: SERVICE_NAMES[provider] });
+    : provider === 'auto'
+      ? t('webSearch.providerAutoDescription')
+      : provider === 'serper'
+        ? t('webSearch.providerSerperDescription')
+        : provider === 'searxng'
+          ? t('webSearch.providerSearxngDescription')
+          : t('webSearch.providerDescription', { provider: SERVICE_NAMES[provider] });
   const showAddress = provider === 'searxng' || data?.fallback === 'searxng';
 
   return (
@@ -148,6 +163,7 @@ export function WebSearchPanel() {
           disabled={saving}
           onChange={(value) => update({ provider: value })}
           options={[
+            { value: 'auto', label: t('webSearch.providers.auto') },
             ...PROVIDERS.map(id => ({ value: id, label: t(`webSearch.providers.${id}`) })),
             { value: 'off', label: t('webSearch.providers.off') },
           ]}
@@ -163,7 +179,7 @@ export function WebSearchPanel() {
             onChange={(value) => update({ fallback: value || null })}
             options={[
               { value: '', label: t('webSearch.fallbackNone') },
-              ...PROVIDERS.filter(id => id !== provider).map(id => ({ value: id, label: t(`webSearch.providers.${id}`) })),
+              ...PROVIDERS.filter(id => provider === 'auto' ? !FREE.includes(id) : id !== provider).map(id => ({ value: id, label: t(`webSearch.providers.${id}`) })),
             ]}
           />
         </SettingRow>
@@ -208,9 +224,7 @@ export function WebSearchPanel() {
             key={service}
             stacked
             label={label}
-            description={required
-              ? (stored ? t('webSearch.keyRequired') : t('webSearch.keyNeeded', { service: SERVICE_NAMES[service] }))
-              : t('webSearch.keyOptional')}
+            description={t(keyDescription(service, data), { service: SERVICE_NAMES[service] })}
           >
             <div className="flex w-full gap-2">
               <input
@@ -233,11 +247,11 @@ export function WebSearchPanel() {
             </div>
           </SettingRow>;
         })}
-        <p className="pb-2 text-xs text-text-tertiary">
+        {services.length > 0 && <p className="pb-2 text-xs text-text-tertiary">
           {anyKey
             ? t('webSearch.keyStoredIn', { location: t(`native.credentialLocation.${data.keyLocation}`) })
             : t(`webSearch.keyStoragePlanned.${data.keyLocation}`)}
-        </p>
+        </p>}
         <SettingRow label={t('webSearch.test')} description={t('webSearch.testDescription')}>
           <div>
             <TestConnectionButton

@@ -911,24 +911,36 @@ resolver and no network.
 `native/tools/web_search/` (`providers.rs`, `scrape.rs`, `rank.rs`, `format.rs`). The arguments are
 one query (1–400 characters, trimmed, control characters refused) and optional `date` (`h`, `d`, `w`,
 `m`, `y`), `country` (two ASCII letters) and `news`. `prepare` resolves the setup before the card:
-the usable providers in order (primary, then the fallback; Serper without a key and SearXNG without
-an address are left out, and when none is left the call fails with the reason), the effective
-reader and ranker (a service without its key becomes the built-in reader or the local ranker) and
-the services whose keys are used; the card shows all of it and `grantKey` binds a chat grant to it.
+the usable providers in order (on Automatic the free services, otherwise the chosen provider; then
+the fallback; on Automatic one that failed a moment ago goes behind all the others, the fallback
+included. Serper without a key and SearXNG without an address are left out; the free services take
+Serper's place when no fallback can run, and when none is left the call fails with the reason), the
+effective reader and ranker (a service without its key becomes the built-in reader or the local
+ranker) and the services whose keys are used; the card shows all of it and `grantKey` binds a chat
+grant to it.
 
 *Search.* **Serper** `POST https://google.serper.dev/search` (`x-api-key`, `{q, num:8, tbs:"qdr:<d>",
 gl}`; the answer box, knowledge graph and four related questions are kept as extras). **Exa without a
 key** calls its MCP endpoint (`POST https://mcp.exa.ai/mcp`, JSON-RPC `tools/call` for
-`web_search_exa`, `{query, numResults: 8}`) and accepts both plain JSON and SSE `data:` lines, read as
-OpenCode does; **Exa with a key** calls `POST https://api.exa.ai/search` (`x-api-key`, `type:"auto"`,
-one highlight per URL, `startPublishedDate`, `userLocation`, `category:"news"`). **Tavily** calls
+`web_search_exa`, `{query, objective, numResults: 8}`) and accepts both plain JSON and SSE `data:`
+lines; `objective` is the query with the date, country and news options as sentences under it, for a
+tool that has no such options. **Exa with a key** calls `POST https://api.exa.ai/search`
+(`x-api-key`, `type:"auto"`, one highlight per URL, `startPublishedDate`, `userLocation`,
+`category:"news"`). **Parallel** (`POST https://search.parallel.ai/mcp`, tool `web_search`,
+`{objective, search_queries}`) and **Firecrawl** (`POST https://mcp.firecrawl.dev/v2/mcp`, tool
+`firecrawl_search`, `{query, limit: 8, tbs}`) are called the same way, with a key as
+`Authorization: Bearer`. **TinyFish without a key** calls the tool `search` of
+`https://agent.tinyfish.ai/mcp` with `X-TinyFish-Access-Mode: keyless`, and **with a key** its search
+address, `GET https://api.search.tinyfish.ai/` (`X-API-Key`); both take `query`, `recency_minutes`,
+`location` and `domain_type: "news"` and answer the same JSON. **Tavily** calls
 `POST https://api.tavily.com/search` (`topic`, `time_range`, `X-Client-Name: ai-bridge`, and
 `X-Tavily-Access-Mode: keyless` or `Authorization: Bearer`). **SearXNG** is a `GET <address>/search`
 with `format=json`; its address is the one user-supplied URL (http or https, a host, no user info,
-query or fragment). With `news` a news search (Serper's `/news`, Tavily's and SearXNG's news topic,
-Exa's news category) runs beside it with `tokio::join!`; its failure is a note. A provider that fails
-or finds nothing hands the query to the next with a note naming why; each answer is bounded to 15
-seconds and 512 KiB, redirects refused, and HTTP 401/403, 402 and 429 are named.
+query or fragment). With `news` a news search (Serper's `/news`, TinyFish's `domain_type`, Tavily's
+and SearXNG's news topic, Exa's news category) runs beside it with `tokio::join!`; its failure is a
+note. A provider that fails or finds nothing hands the query to the next with a note naming why; each
+answer is bounded to 15 seconds (5 to connect) and 512 KiB, redirects refused, and HTTP 401/403, 402
+and 429 are named; a refusal speaks of the key only when one was sent.
 
 *Read.* The top five web results (and news results not among them) are read: by default directly
 through `web_fetch::read_page`, the same resolver, address checks, pinning and limits as `web_fetch`,
@@ -950,7 +962,11 @@ a fence that cannot be closed by the page, the extras, and a line counting the p
 keep the text under 28 KiB. T is the `intent_seq` of the call's `tool_intent` record, unique in the
 chat, and the result object carries `turn`, `results`, `newsResults`, `notes`, `pagesRead` and the
 provider used, so the webview turns an anchor in the reply into a chip from the chat's own search
-results. Notes stand before the `<untrusted_web_content>` wrapper and the provider text inside it.
+results. Notes stand before the `<untrusted_web_content>` wrapper and the provider text inside it;
+`tools::tool_text` leaves `results` and `newsResults` out of what the chat's own requests carry, so
+nothing of a provider's stands outside it there. A summary request that carries the older history as
+JSON (the side model's, or the fallback when the chat's own request cannot be summarized in place)
+holds the stored result whole, those two lists included, as data under its own instructions.
 No results is a plain answer, not an error; a call whose setup changed after approval is refused.
 Plan mode allows a search after the same approval, and a delegated child never gets the tool.
 
@@ -1164,27 +1180,52 @@ their own system prompts.
 
 ### Web search (W8)
 
-The choices live in `~/.ai-bridge/native-web-search.json`: `provider` (`serper`, `exa`, `tavily`,
-`searxng` or `off`), and only when they differ from the default `fallback` (another provider),
-`scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`), `reranker` (`local`, `jina`, `cohere`
-or `off`) and `searxngUrl`. A missing file means **Exa** with no fallback, the built-in reader and the
-local ranker, so search works on a clean install without a key, and a file an older release wrote
-(`{"provider":…}` and its keys) reads as before. A file that cannot be read, or names anything this
-version does not know, means **off** plus one notice in Settings and is never rewritten until the
-user chooses; a save from that state starts from off. `off` removes `web_search` from the request's
+The choices live in `~/.ai-bridge/native-web-search.json`: `provider` (`auto`, `serper`, `exa`,
+`parallel`, `tinyfish`, `firecrawl`, `tavily`, `searxng` or `off`), and only when they differ from the
+default `fallback` (another provider), `scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or
+`off`), `reranker` (`local`, `jina`, `cohere` or `off`) and `searxngUrl`. A missing file means
+**Automatic** (`auto`) with no fallback, the built-in reader and the local ranker, so search works on
+a clean install without a key, and a file an older release wrote (`{"provider":…}` and its keys) reads
+as before; an older install with no file moves from Exa to Automatic, also when an Exa key is in the
+credential store. A file that cannot be read, or names anything this version does not know, means
+**off** plus one notice in Settings and is never rewritten until the user chooses; a save from that
+state starts from off. `off` removes `web_search` from the request's
 tool set and from the prompt, and a turn that started with it on cannot run it once the setting
 changes (each call re-reads the setting and refuses). Files are written atomically.
 
+Automatic asks the services that answer without a key, `web_search::FREE`, in order (Parallel, Exa,
+TinyFish and Firecrawl on their public MCP addresses, one `tools/call` each with no session, then
+Tavily's keyless mode) until one has results; any failure and an empty answer pass the query on. They
+are the five that OpenCode 2.6 searches with, but the choice between them is ours: OpenCode asks the
+user once before the first search, picks one at random, keeps it for the session and leaves it only
+when it is at its limit. The order comes from three searches on each on 2026-12-25: Parallel and Exa
+answered within a second, TinyFish in about two, Firecrawl in three to five, and Tavily refused all
+three with HTTP 429. TinyFish's documentation describes its search for account holders only; the
+header that opens it to everyone is the one OpenCode sends, so it may stop working. That day it
+allowed one network 50 such searches a day, and answered HTTP 429 after them.
+
+Each service limits what one address may ask, and says so as HTTP 429 or as an MCP answer with
+`isError`; one that failed goes to the end of the line for 15 minutes (`Resting`, in memory, shared by
+every chat; `Search::in_turn` is the order asked now, and the one the approval card shows). What such
+an answer says is not passed on: Exa's tells the agent to send the user to a sign-up page. The grant
+names every service of the line in the fixed order, so a rest does not ask again. One provider chosen
+alone is asked alone, so a query never reaches a service the user did not choose; the exception is
+Serper with no key and no usable fallback, which cannot search at all and leaves its place to the free
+services.
+
 A key is per service and optional where the service has a keyless mode: `ai-bridge/web-search/<service>`
-(`serper`, `exa`, `tavily`, `searxng`, `firecrawl`, `jina`, `cohere`) in the host's credential store,
-or the `keys` object of the same file on a host with no store (mode 0600 on Unix). A search reads only
-the keys of the services it uses, and a key is sent only to its own service. The public view has
-`keys` (a boolean per service), `hasKey` and the location, a store failure is an error rather than a
-silent write to the file, `check_blob` applies, and clearing deletes the key. Settings › Agents &
-models › **Web search** offers the provider, the fallback, page reading, ranking, the SearXNG address
-when it is used, one key row per service in use with **Clear key** and where keys are stored, and
-**Test search**, which runs one fixed harmless query (`ai bridge test`) through the whole pipeline
-only when clicked and reports the provider used, the results, the pages read and the notes.
+(`serper`, `exa`, `parallel`, `tinyfish`, `tavily`, `searxng`, `firecrawl`, `jina`, `cohere`) in the
+host's credential store, or the `keys` object of the same file on a host with no store (mode 0600 on
+Unix). A search reads only the keys of the services the choices name (the provider, the fallback, the
+page reader and the ranker), which are the ones with a row in Settings: a free service Automatic asks
+gets no key, not even one stored earlier, unless it is also the chosen page reader (Firecrawl or
+Tavily); then its key goes with the search too. A key is sent only to its own service. The public view
+has `keys` (a boolean per service), `hasKey` and the location, a store failure is an error rather
+than a silent write to the file, `check_blob` applies, and clearing deletes the key. Settings › Tools ›
+**Web search** offers the provider, the fallback, page reading, ranking, the SearXNG address when it
+is used, one key row per service in use with **Clear key** and where keys are stored, and **Test
+search**, which runs one fixed harmless query (`ai bridge test`) through the whole pipeline only when
+clicked and reports the provider used, the results, the pages read and the notes.
 
 ### The app's own hooks, and its own plugins (2026-11-12)
 

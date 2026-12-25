@@ -435,12 +435,18 @@ fn transport_cause(error: reqwest::Error) -> Option<&'static str> {
         },
     )
 }
-fn connection_failed(cause: Option<&str>) -> String {
-    let words = CONNECTION_CAUSES
+fn cause_words(cause: Option<&str>) -> Option<&'static str> {
+    CONNECTION_CAUSES
         .iter()
         .find(|(code, _)| Some(*code) == cause)
-        .map(|(_, words)| *words);
-    match words {
+        .map(|(_, words)| *words)
+}
+/// Why another request of the app's did not reach its service, in the same words.
+pub(super) fn transport_words(error: reqwest::Error) -> Option<&'static str> {
+    cause_words(transport_cause(error))
+}
+fn connection_failed(cause: Option<&str>) -> String {
+    match cause_words(cause) {
         Some(words) => format!("{CONNECTION_FAILED}: {words}."),
         None => format!("{CONNECTION_FAILED}."),
     }
