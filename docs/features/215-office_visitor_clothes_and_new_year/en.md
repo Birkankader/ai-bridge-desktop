@@ -4,7 +4,7 @@ The office gets livelier. On the days its admin chooses a visitor walks the aisl
 people's chairs to look at their screens. The shop sells clothes, football kits included, that your
 figure wears for everyone to see. Things bought for the office no longer have to stand in the lounge:
 they can stand among the desks too. And from mid-December to early January the office celebrates New
-Year: snow falls in the room, a tree stands in the corner, everyone wears a Santa hat and the visitor
+Year: it snows outside, a tree stands in the corner, everyone wears a Santa hat and the visitor
 comes as Santa Claus.
 
 Last updated 2026-12-15. This needs a new office server and a new version of the app; an office server
@@ -67,9 +67,10 @@ the lounge: your figure walks to the nearest walkway beside it. A whiteboard is
 
 From 15 December to 6 January, on the office server's calendar, the office celebrates New Year:
 
-- Snow falls over the whole room, lounge included, and lies on the floor: roll it into
-  [snowmen and send the plough out](../227-office_walking/en.md#snow-a-plough-with-a-job-and-snowmen).
-- A tree with blinking lights, a star and presents stands in the front corner on the right.
+- It snows outside, and the office stands in a garden where you build
+  [snowmen](../232-office_kitchen_and_garden/en.md#new-year).
+- A tree with blinking lights, a star and a present for everyone stands in the front corner on the right, and
+  garlands and a sign that counts the days hang on the walls.
 - Everyone wears a Santa hat over whatever they wear. You can take yours off on the **Figure** tab.
 - The visitor comes as Santa Claus, in a red suit with a white beard.
 

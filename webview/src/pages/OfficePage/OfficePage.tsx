@@ -37,7 +37,7 @@ import {
   readTheme,
   readViewGifts,
   readViewMusic,
-  readViewBoard, readViewPlow, readViewSnowmen,
+  readViewBoard, readViewSnowmen,
   readVisitor,
   roomPeople,
   shownState,
@@ -239,8 +239,6 @@ export function OfficePage() {
   // The snowmen at New Year, a new list only when one was rolled, moved, stacked, dressed or melted.
   const snowmenKey = JSON.stringify(readViewSnowmen(view));
   const snowmen = useMemo(() => readViewSnowmen(view), [snowmenKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const plowKey = JSON.stringify(readViewPlow(view));
-  const plow = useMemo(() => readViewPlow(view), [plowKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // What is written on the whiteboards, a new object only when a note came or went.
   const boardKey = JSON.stringify(readViewBoard(view));
   const board = useMemo(() => readViewBoard(view), [boardKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -730,7 +728,6 @@ export function OfficePage() {
             foosball={matches}
             onVisitorTalk={onVisitorTalk}
             snowmen={snowmen}
-            plow={plow}
             board={board}
             onSnowman={blocked === null ? onSnowman : undefined}
             walkBar={roam.state ? <WalkBar roam={roam} off={nearOff} /> : null}
@@ -766,8 +763,6 @@ export function OfficePage() {
                 onCarry: target => walk(target, true),
                 board: canWrite,
                 onBoard: (id, side) => setOpenBoard({ id, side }),
-                plowBy: plow?.by ? nameOf(plow.by) : null,
-                onPlow: () => onSnowman({ action: 'plow' }),
               }}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}

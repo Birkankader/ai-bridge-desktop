@@ -44,6 +44,7 @@
   },
   "room": {
     "label": "The office room",
+    "kitchen": "Kitchen",
     "hint": "Drag to move, right-drag to turn, scroll to zoom. Click anything to see what you can do with it.",
     "hintMusic": "Drag to move, right-drag to turn, scroll to zoom. Click anything to see what you can do with it, the music box to pick a song.",
     "reset": "Reset view",
@@ -53,6 +54,15 @@
     "toNight": "Show the office at night",
     "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
     "alone": "Only you are here until the office server answers."
+  },
+  "countdown": {
+    "to": "To the new year",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "eve": "New Year's",
+    "tonight": "Tonight!",
+    "happy": "Happy New Year",
+    "year": "{{year}}!"
   },
   "acts": {
     "watch": "Look outside",
@@ -94,7 +104,6 @@
     "menus": {
       "jukebox": "Pick a song",
       "foosball": "Play foosball",
-      "snowman": "Dress it up",
       "person": "Say hello",
       "home": "Sit at your desk",
       "board": "Read and write on the board"
@@ -103,7 +112,7 @@
       "sit": "Sit down",
       "rock": "Rock in the chair",
       "piano": "Play the piano",
-      "stretch": "Stretch on the rug",
+      "stretch": "Stretch",
       "coffee": "Have a coffee",
       "write": "Write on the board",
       "read": "Read a book",
@@ -118,12 +127,10 @@
       "watch": "Look outside",
       "drink": "Drink water",
       "look": "Take a look",
-      "pat": "Pat the robot",
+      "pat": "Give it a pat",
       "cheer": "Cheer at the tree",
       "wave": "Wave",
-      "clap": "Clap",
-      "call": "Have the walkways cleared",
-      "roll": "Make a big snowball of it"
+      "clap": "Clap"
     },
     "refused": {
       "carried": "Someone else is carrying that now.",
@@ -131,16 +138,7 @@
       "noSwitch": "There is nothing to turn on or off there.",
       "tooFast": "That was a lot in a short time. Wait a little and try again.",
       "noRoaming": "This office server is older than that, so it cannot keep it."
-    },
-    "roll": "Snowball",
-    "rollTitle": "Roll a snowball before you: it grows on the snow (F)",
-    "ball": "Snowball",
-    "ballSize": "How big the snowball is",
-    "putBallDown": "Put it down",
-    "stackBall": "Put it on top",
-    "dropBall": "Let it fall apart",
-    "noSnowHere": "There is not enough snow here. Try along the walls or between the desks.",
-    "noStand": "A snowman cannot stand here. Push it off the walkway, away from the desks."
+    }
   },
   "menu": {
     "person": "{{name}}",
@@ -176,7 +174,7 @@
     }
   },
   "snow": {
-    "hint": "Hold on the snow for a snowball, or press F as you walk.",
+    "hint": "Hold on the snow outside for a snowball.",
     "menuLabel": "Snowman",
     "ball": "A snowball",
     "snowman": "A snowman",
@@ -188,17 +186,15 @@
       "scarf": "Scarf",
       "hat": "Hat"
     },
-    "stackHint": "Drag it onto another snowball, or push one up to it while you walk, to make it taller",
+    "stackHint": "Drag it onto another snowball to make it taller",
     "refused": {
-      "snowFull": "There is no room for another snowman in the office now.",
+      "snowFull": "There is no room for another snowman in the garden now.",
       "tooTall": "A snowman is three snowballs tall at most.",
       "unknownSnowman": "That snowman has melted.",
       "noSnow": "The snow is gone: the office is no longer dressed for New Year.",
       "tooFast": "That was a lot in a short time. Wait a little and try again.",
-      "noSnowmen": "This office server is older than snowmen, so none can be built.",
-      "plowBusy": "The snow plough is out already, or came back just now. Try again in a little while."
-    },
-    "plowBy": "Last sent out by {{name}}"
+      "noSnowmen": "This office server is older than snowmen, so none can be built."
+    }
   },
   "motion": {
     "stillWindows": "The room is still: animation effects are off in Windows.",
@@ -624,14 +620,21 @@
         "lava": "Lava lamp",
         "mushroom": "Mushroom lamp",
         "neon": "Neon sign",
-        "star": "Star lantern"
+        "star": "Star lantern",
+        "moon": "Moon lamp",
+        "heart": "Neon heart",
+        "candles": "Scented candles"
       },
       "plant": {
         "cactus": "Cactus",
         "succulents": "Succulents",
         "flowers": "Vase of flowers",
         "bonsai": "Bonsai",
-        "minitree": "Little New Year tree"
+        "minitree": "Little New Year tree",
+        "tulips": "Vase of tulips",
+        "orchid": "Orchid",
+        "lavender": "Pot of lavender",
+        "poinsettia": "Poinsettia"
       },
       "drink": {
         "coffee": "Coffee to go",
@@ -639,7 +642,10 @@
         "tea": "Teapot and cup",
         "cocoa": "Hot chocolate with marshmallows",
         "espresso": "Espresso machine",
-        "goblet": "Golden goblet"
+        "goblet": "Golden goblet",
+        "turkishcoffee": "Turkish coffee tray",
+        "teacookies": "Tea and cookies",
+        "latte": "Latte with a heart"
       },
       "audio": {
         "radio": "Radio",
@@ -658,20 +664,36 @@
         "snowglobe": "Snow globe",
         "nutcracker": "Nutcracker",
         "gingerhouse": "Gingerbread house",
-        "nameplate": "Admin name plate"
+        "nameplate": "Admin name plate",
+        "macarons": "Tower of macarons",
+        "strawberrycake": "Strawberry cake",
+        "vanitymirror": "Mirror with lights",
+        "jewelrytree": "Jewellery tree",
+        "perfumes": "Perfume bottles",
+        "bunny": "Plush bunny",
+        "musicbox": "Music box with a ballerina",
+        "books": "Books and glasses",
+        "fishbowl": "Fishbowl",
+        "evileye": "Evil eye charm",
+        "gifts": "Wrapped presents",
+        "pomegranates": "Bowl of pomegranates",
+        "tombala": "Tombala (bingo)"
       },
       "gadget": {
         "clock": "Desk clock",
         "phone": "Phone on a stand",
         "console": "Handheld console",
         "laptop": "Laptop",
-        "banhammer": "Ban hammer"
+        "banhammer": "Ban hammer",
+        "pencils": "Coloured pencils"
       },
       "seating": {
         "beanbag": "Bean bag",
         "armchair": "Armchair",
         "rocking": "Rocking chair",
-        "sofa": "Sofa"
+        "sofa": "Sofa",
+        "eggchair": "Hanging egg chair",
+        "teddy": "Giant teddy bear"
       },
       "greenery": {
         "monstera": "Monstera",
@@ -683,7 +705,14 @@
         "coffeetable": "Coffee table",
         "whiteboard": "Whiteboard",
         "bookcase": "Bookcase",
-        "fireplace": "Fireplace with stockings"
+        "fireplace": "Fireplace with stockings",
+        "roundrug": "Round rug",
+        "stripedrug": "Striped rug",
+        "cafetable": "Café table with chairs",
+        "floormirror": "Full-length mirror",
+        "vanity": "Vanity table",
+        "clothesrail": "Clothes rail",
+        "coffeecart": "Coffee cart"
       },
       "lighting": {
         "floorlamp": "Floor lamp",
@@ -696,7 +725,9 @@
         "foosball": "Foosball table",
         "arcade": "Arcade machine",
         "piano": "Piano",
-        "serverrack": "Server rack"
+        "serverrack": "Server rack",
+        "cattree": "Cat tree",
+        "yoga": "Yoga corner"
       },
       "top": {
         "dressshirt": "Dress shirt",

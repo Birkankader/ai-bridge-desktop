@@ -117,10 +117,10 @@ describe('the robot’s trip', () => {
     const way = robotWay(plan, home);
     const g = gift();
     const times = giftTimes(g, wayLength(way));
-    expect(robotAt(way, 0, times, times.depart - 0.1)).toBeNull();
+    expect(robotAt(way, 0, times, times.ordered - 0.1)).toBeNull();
     expect(robotAt(way, 0, times, times.docked + 0.1)).toBeNull();
     expect(robotAt(way, 0, times, times.fetch - 0.1)).toBeNull();
-    expect(robotAt(way, 0, times, times.back + 0.1)).toBeNull();
+    expect(robotAt(way, 0, times, times.cleared + 0.1)).toBeNull();
     const there = robotAt(way, 0, times, times.arrive + 0.5)!;
     expect(there.load).toBe('full');
     expect(there.x).toBeCloseTo(robotStand(home).x, 6);
@@ -139,15 +139,34 @@ describe('the robot’s trip', () => {
     }
   });
 
-  it('carries the gift on its tray, leaves it on the desk, and takes the empties back on the tray', () => {
+  it('takes the order off the kitchen’s counter and sets the empties down there', () => {
+    const { plan, homes } = room(6);
+    const way = robotWay(plan, homes[0]);
+    const times = giftTimes(gift(), wayLength(way));
+    // It waits at the end of the counter, on the floor beside it.
+    expect(way[0].x).toBeGreaterThan(plan.kitchen.maxX);
+    expect(way[0].x - plan.kitchen.maxX).toBeLessThan(0.6);
+    expect(way[0].z).toBeLessThan(plan.kitchen.maxZ + 0.1);
+    expect(times.loaded).toBeLessThan(times.depart);
+    const before = robotAt(way, 0, times, times.ordered + 0.1)!;
+    expect(before).toMatchObject({ kitchen: true, load: null, ...way[0] });
+    expect(robotAt(way, 0, times, times.loaded + 0.05)).toMatchObject({ kitchen: true, load: 'full' });
+    expect(robotAt(way, 0, times, times.arrive + 0.5)!.kitchen).toBe(false);
+    expect(robotAt(way, 0, times, times.back + 0.1)).toMatchObject({ kitchen: true, load: 'empty' });
+    expect(robotAt(way, 0, times, times.emptied + 0.1)).toMatchObject({ kitchen: true, load: null });
+  });
+
+  it('carries the gift from the counter on its tray, leaves it on the desk, and takes the empties back on the tray', () => {
     const { plan, homes } = room(2);
     const times = giftTimes(gift(), wayLength(robotWay(plan, homes[0])));
-    expect(giftWhere(times, times.depart - 1)).toBeNull();
+    expect(giftWhere(times, times.ordered - 1)).toBeNull();
+    expect(giftWhere(times, times.ordered + 0.1)).toBe('counter');
     expect(giftWhere(times, times.depart + 1)).toBe('tray');
     expect(giftWhere(times, times.served + 10)).toBe('desk');
     expect(giftWhere(times, times.finished + 1)).toBe('desk');
     expect(giftWhere(times, times.collected + 0.1)).toBe('tray');
-    expect(giftWhere(times, times.back + 0.1)).toBeNull();
+    expect(giftWhere(times, times.emptied + 0.1)).toBe('counter');
+    expect(giftWhere(times, times.cleared + 0.1)).toBeNull();
   });
 });
 

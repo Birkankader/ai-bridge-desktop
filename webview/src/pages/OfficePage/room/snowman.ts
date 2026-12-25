@@ -1,15 +1,26 @@
 import * as THREE from 'three';
 import type { Geometries, Materials } from './materials';
 import { mesh } from './props';
-import { BALL_MAX, BALL_MIN, MOST_BALLS } from './snowfall';
 
 /**
- * The snowmen of the office: balls of snow people rolled on the floor among the desks, stacked up to
- * three high, with coal eyes, a carrot nose, a scarf and a hat if someone gave them those. The office
- * server keeps them while the office is dressed for New Year; places are on the desks' floor (`x` from
- * its left wall, `z` from its back wall), as an office thing's. Built facing +z, standing on the
+ * The snowmen of the office's garden: balls of snow people rolled outside, stacked up to three high, with
+ * coal eyes, a carrot nose, a scarf and a hat if someone gave them those. The office server keeps them
+ * while the office is dressed for New Year; places count from the desks' floor's back left corner (`x`
+ * from its left wall, `z` from its back wall), as an office thing's. Built facing +z, standing on the
  * origin.
  */
+
+/** A ball's radius in metres: the smallest and the biggest the office server takes, and how fast one grows a second. */
+export const BALL_MIN = 0.06;
+export const BALL_MAX = 0.32;
+const BALL_GROW = 0.07;
+/** The most balls of one snowman. */
+export const MOST_BALLS = 3;
+
+/** How big a ball is after being rolled for `seconds`. */
+export function ballSize(seconds: number): number {
+  return Math.min(BALL_MAX, BALL_MIN + Math.max(0, seconds) * BALL_GROW);
+}
 
 export const SNOW_PARTS = ['eyes', 'nose', 'scarf', 'hat'] as const;
 export type SnowPart = typeof SNOW_PARTS[number];
@@ -17,14 +28,14 @@ export type SnowPart = typeof SNOW_PARTS[number];
 export interface SnowBall {
   /** Its radius, metres. */
   r: number;
-  /** Where it was rolled, on the desks' floor: the snow there is gone. */
+  /** Where it was rolled. */
   x: number;
   z: number;
 }
 
 export interface Snowman {
   id: number;
-  /** Where it stands on the desks' floor. */
+  /** Where it stands, from the desks' floor's back left corner. */
   x: number;
   z: number;
   /** One to three balls, the bottom first. */
@@ -34,52 +45,12 @@ export interface Snowman {
   by: string;
 }
 
-/** What the user does with the snow, as the office server is asked it: with `onto` a ball goes on top of that snowman, and `plow` sends the plough out. */
+/** What the user does with the snow, as the office server is asked it. */
 export type SnowAction =
-  | { action: 'roll'; x: number; z: number; r: number; onto?: number }
+  | { action: 'roll'; x: number; z: number; r: number }
   | { action: 'move'; id: number; x: number; z: number }
   | { action: 'stack'; id: number; onto: number }
-  | { action: 'decorate'; id: number; part: SnowPart; on: boolean }
-  | { action: 'plow' };
-
-/** A place a snowball was pushed over: the middle of the ball on the desks' floor and its radius in metres, and when in ms. */
-export interface TrailPlace {
-  x: number;
-  z: number;
-  r: number;
-  at: number;
-}
-
-/**
- * When the snow plough was last sent out, in ms on the office server's clock (null for not yet), and by
- * whom; when before that, and where snowballs were pushed along lately, so the snow lies the same for
- * everyone, whenever they opened the room.
- */
-export interface PlowCall {
-  start: number | null;
-  by: string | null;
-  before: number | null;
-  trail: TrailPlace[];
-}
-
-/** The view's plough, or null while nobody can send it out: no snow, or a server older than that. */
-export function readPlow(value: unknown): PlowCall | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { start, by, before, trail } = value as Record<string, unknown>;
-  return {
-    start: isNumber(start) ? start : null,
-    by: typeof by === 'string' ? by : null,
-    before: isNumber(before) ? before : null,
-    trail: Array.isArray(trail) ? trail.flatMap(readTrail) : [],
-  };
-}
-
-/** The server tells a place as `[x, z, radius]` in centimetres and the second it was pushed over. */
-function readTrail(place: unknown): TrailPlace[] {
-  if (!Array.isArray(place) || place.length < 4 || !place.slice(0, 4).every(isNumber)) return [];
-  const [x, z, r, at] = place as number[];
-  return [{ x: x / 100, z: z / 100, r: r / 100, at: at * 1000 }];
-}
+  | { action: 'decorate'; id: number; part: SnowPart; on: boolean };
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);

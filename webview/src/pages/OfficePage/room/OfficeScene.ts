@@ -34,7 +34,9 @@ import { buildBoards, buildPanelling, buildPendant, buildStringLights } from './
 import { playSpot } from './foosballSpot';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { dressed, hashId, lookKey, lookOf, type Look } from './look';
+import { gardenOf, groundAt, SNOW_LEVEL, WALL_THICKNESS, type Garden } from './garden';
 import { buildJukebox, type Jukebox } from './jukebox';
+import { buildKitchen, buildKitchenMat, buildKitchenWall, ORDER_SPOT } from './kitchen';
 import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
 import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleLounge, settleOffice, type OfficeFloor } from './officeFloor';
@@ -42,7 +44,7 @@ import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint }
 import { playingAt, type Play } from './music';
 import { buildDock, buildRobot, type Robot } from './robot';
 import { buildRoomItem, canSwitch, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
-import { isFree, type Box, type Roamer, type RoamFloor, type RoamPose } from './roam';
+import { type Box, type Roamer, type RoamFloor, type RoamPose } from './roam';
 import { Roaming, type RoamHost, type RoamRefusal, type RoamState } from './Roaming';
 import type { OutsideView } from './chase';
 import { ITEM_BASES, LIGHT_IT, ruleOf, WRITE_ON, WRITE_SIDES, type Emote, type UsePlace, type UseRule } from './uses';
@@ -65,10 +67,12 @@ import {
   type Clock,
   type Screens,
 } from './props';
-import { buildSnow, buildTree, type Season, type Snow, type Tree } from './season';
+import {
+  buildGarden, buildGarland, buildPresents, buildSign, buildSnow, buildTree, countdownAt, TREE_REACH, type Countdown, type CountdownSign, type Season, type Snow,
+} from './season';
 import { SeeThrough } from './seeThrough';
 import { SnowField } from './snowField';
-import type { PlowCall, SnowAction, Snowman } from './snowman';
+import type { SnowAction, Snowman } from './snowman';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
 import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, visitTalks, type VisitSpot } from './visitor';
 import {
@@ -76,6 +80,8 @@ import {
   createFollower,
   floorPlan,
   jukeboxSpot,
+  KITCHEN,
+  kitchenOf,
   follow,
   homeOf,
   JOIN_GRACE,
@@ -105,8 +111,8 @@ import { newYearWear, wearKey, type Wear } from './wear';
  * ({@link OfficeScene.setRoomThings}). The office server may dress the room for a season
  * ({@link OfficeScene.setSeason}) and send a visitor who walks the aisles ({@link OfficeScene.setVisitor}).
  * A click on a person is told to the page as well, for the gifts one can send them; the office's robot
- * brings each gift to its desk, the person drinks or eats it, and the robot takes the empties away
- * ({@link OfficeScene.setGifts}). In an office with a music box one stands by the left wall and shows
+ * takes each gift off the kitchen's counter and brings it to its desk, the person drinks or eats it, and
+ * the robot takes the empties back to the kitchen ({@link OfficeScene.setGifts}). In an office with a music box one stands by the left wall and shows
  * whether a song plays ({@link OfficeScene.setMusic}); the page plays the song. The user can also get up
  * and walk about freely, carry the office's things and use whatever stands there, seen from behind their
  * figure ({@link OfficeScene.startRoaming}, Roaming.ts), and sees everyone else who does.
@@ -116,6 +122,16 @@ export interface SceneOptions {
   night: boolean;
   /** Draw still frames only: reduced motion or low-resource mode. */
   still: boolean;
+  /** What is written in the room, in the app's language; a new object writes it again. */
+  words: RoomWords;
+}
+
+/** What is written in the room. */
+export interface RoomWords {
+  /** On the board over the kitchen. */
+  kitchen: string;
+  /** On the sign that counts the days to the new year: a small line and a big one under it. */
+  countdown: (left: Countdown) => readonly [string, string];
 }
 
 export interface PersonLabel {
@@ -139,7 +155,7 @@ export interface VisitorTalk {
 export interface RoomPick {
   /**
    * `window.<n>`, `cooler`, `jukebox`, `plant.back`, `plant.front`, `shelf`, `clock`, `poster`, `tree`,
-   * `dock`, `plow`, `heap`, `item.<id>`, `person.<id>` or `snowman.<id>`.
+   * `kitchen`, `dock`, `item.<id>`, `person.<id>` or `snowman.<id>`.
    */
   target: string;
   /** What a figure can do there; null for a thing in the lounge that is not a plant, and for the music box. */
@@ -345,7 +361,6 @@ interface Seated {
 }
 
 const WALL_HEIGHT = 2.6;
-const WALL_THICKNESS = 0.22;
 const MARGIN_SIDE = 1.6;
 const MARGIN_BACK = 1.7;
 const MARGIN_FRONT = 1.1;
@@ -386,7 +401,7 @@ const ARRANGE_RAISE = 0.04;
 /** A press that moves less than this many pixels and lets go within this many ms is a click. */
 const CLICK_SLOP = 6;
 const CLICK_MS = 700;
-/** Held still this long on deep snow, a press starts rolling a ball; on a snowman, it opens its menu. */
+/** Held still this long on the garden's snow, a press starts rolling a ball; on a snowman, it opens its menu. */
 const HOLD_ROLL_MS = 280;
 const HOLD_MENU_MS = 550;
 
@@ -394,7 +409,7 @@ const HOLD_MENU_MS = 550;
 interface SnowPress {
   kind: 'roll' | 'snowman';
   pointer: number;
-  /** Where it was pressed, in viewport pixels, and the floor under it in the room's coordinates. */
+  /** Where it was pressed, in viewport pixels, and the snow under it in the room's coordinates. */
   x: number;
   y: number;
   point: Point;
@@ -409,8 +424,14 @@ interface SnowPress {
 const WHEEL_NOTCH = 60;
 /** How high what belongs to the room reaches, for what is written over it. */
 const PROMPT_HEIGHTS: Readonly<Record<string, number>> = {
-  window: 1.75, clock: 1.8, poster: 1.7, shelf: 1.8, cooler: 1.2, plant: 1.5, tree: 1.8, dock: 0.55, plow: 0.65, heap: 0.4, jukebox: 1.55, snowman: 1.1, person: 1.45, home: 1.1,
+  window: 1.75, clock: 1.8, poster: 1.7, shelf: 1.8, cooler: 1.2, plant: 1.5, tree: 1.8, dock: 0.55, kitchen: 1.25, jukebox: 1.55, person: 1.45, home: 1.1,
 };
+/** How far the view goes past the walls at New Year, so the garden shows. */
+const GARDEN_SEEN = 1.4;
+/** Behind the room at New Year by day: a winter sky the snow shows against. */
+const WINTER_SKY = '#cddbee';
+/** Where the New Year tree stands, from the front corner on the right. */
+const TREE_OFF = 0.46;
 /** Seconds an act is kept after it was taken when its walk cannot be built. */
 const ACT_KEEP = 120;
 /** Seconds from the start of a foosball match to its players getting up, and the longest one stands there. */
@@ -514,13 +535,21 @@ export class OfficeScene {
   /** The season the room is dressed for (the office server's theme), and what it adds to the room. */
   private season: Season | null = null;
   private snow: Snow | null = null;
-  private tree: Tree | null = null;
+  /** The snow round the building the snowmen stand on. */
+  private garden: Garden | null = null;
+  /** Under the tree: a present for everyone in the room, in the colour of their shirt, and what they were wrapped for. */
+  private presents: { group: THREE.Group; materials: THREE.Material[]; key: string } | null = null;
+  /** The sign that counts the days, and what it says now. */
+  private sign: { sign: CountdownSign; key: string } | null = null;
+  private words: RoomWords;
+  /** What of the room itself moves by the server's clock: the windows, the kitchen's steam, the season's lights. */
+  private lively: { update(clock: number): void }[] = [];
+  /** The materials only the room as it stands uses. */
+  private roomMaterials: THREE.Material[] = [];
   /** The snowmen the server keeps, null from a server that keeps none: then nobody rolls a ball. */
   private snowmen: Snowman[] | null = null;
-  /** The snow on the floor, its plough and the snowmen, while the room is dressed for New Year. */
+  /** The snowmen in the garden, while the room is dressed for New Year. */
   private snowField: SnowField | null = null;
-  /** When the plough was last sent out, as the server says; null while nobody can send it. */
-  private plow: PlowCall | null = null;
   /** What is written on the whiteboards; null while nobody can write. */
   private board: Board | null = null;
   private snowPress: SnowPress | null = null;
@@ -574,6 +603,7 @@ export class OfficeScene {
     this.container = container;
     this.palette = options.night ? NIGHT : DAY;
     this.still = options.still;
+    this.words = options.words;
     this.bubbles = new Bubbles(() => this.schedule(true), this.still, () => this.showNames());
     this.roaming = new Roaming(this.roamHost());
     this.roaming.nowOf = () => this.now();
@@ -681,6 +711,7 @@ export class OfficeScene {
         this.applyPerson(seat, person, label(person));
       }
     }
+    this.layPresents();
     this.followArranging();
     this.dirty = true;
     this.schedule();
@@ -707,6 +738,9 @@ export class OfficeScene {
     this.bubbles.setStill(options.still);
     // Drawn still, everyone sits.
     if (options.still) this.clearRoaming();
+    const reworded = options.words !== this.words;
+    this.words = options.words;
+    if (reworded && palette === this.palette) this.buildRoom();
     if (palette !== this.palette) {
       this.palette = palette;
       // Every colour of the room changes, so build it again with the people in it.
@@ -1073,15 +1107,18 @@ export class OfficeScene {
   }
 
   /**
-   * The season the office server dresses the room for, null for none. At New Year snow falls, a tree
-   * stands in the front corner on the right, everyone wears a Santa hat (a crown stays a crown) and the
-   * visitor comes as Santa Claus.
+   * The season the office server dresses the room for, null for none. At New Year a snowy garden lies
+   * round the building and it snows there, a tree with presents stands in the front corner on the right,
+   * garlands and wreaths hang on the walls beside a sign that counts the days, everyone wears a Santa hat
+   * (a crown stays a crown) and the visitor comes as Santa Claus.
    */
   setSeason(season: Season | null): void {
     if (this.disposed || season === this.season) return;
     this.season = season;
     this.buildRoom();
     this.refreshSnow();
+    // The garden is seen with the room.
+    this.reframe();
     for (const seat of this.seated.values()) this.redress(seat, seat.person);
     if (this.visitor) this.buildVisitor(this.visitor.info);
     this.dirty = true;
@@ -1095,24 +1132,10 @@ export class OfficeScene {
   setSnowmen(snowmen: readonly Snowman[] | null): void {
     if (this.disposed) return;
     this.snowmen = snowmen ? [...snowmen] : null;
-    this.roamRoom = null;
     if (!snowmen) this.endSnowPress();
     this.snowField?.setSnowmen(this.snowmen ?? []);
     this.dirty = true;
     this.schedule(true);
-  }
-
-  /** When the snow plough was last sent out; null while nobody can send it. */
-  setPlow(plow: PlowCall | null): void {
-    if (this.disposed) return;
-    this.plow = plow;
-    this.tellPlow();
-    this.dirty = true;
-    this.schedule(true);
-  }
-
-  private tellPlow(): void {
-    this.snowField?.setPlow(this.plow);
   }
 
   /** What is written on the whiteboards; null while nobody can write on them. */
@@ -1141,14 +1164,11 @@ export class OfficeScene {
     this.schedule(true);
   }
 
-  /**
-   * At New Year the snow on the floor among the desks, its plough and the snowmen, laid for the room
-   * as it is now (its plan and what stands among the desks); none in any other season.
-   */
+  /** At New Year the snowmen in the garden round the room as it is now; none in any other season. */
   private refreshSnow(): void {
     if (this.disposed) return;
     this.roamRoom = null;
-    if (this.season !== 'newyear') {
+    if (!this.garden) {
       this.endSnowPress();
       this.snowField?.group.removeFromParent();
       this.snowField?.dispose();
@@ -1160,18 +1180,8 @@ export class OfficeScene {
       this.snowField.group.visible = !this.arranging;
       this.scene.add(this.snowField.group);
       this.snowField.setSnowmen(this.snowmen ?? []);
-      this.tellPlow();
     }
-    const floor = this.plan.floor;
-    const blocks = this.officeCovers().map(cover => ({
-      minX: cover.minX + floor.minX, maxX: cover.maxX + floor.minX, minZ: cover.minZ + floor.minZ, maxZ: cover.maxZ + floor.minZ,
-    }));
-    // The gift robot's pad, while the office has gifts.
-    if (this.gifts !== null) {
-      const dock = robotDock(this.plan);
-      blocks.push({ minX: dock.x - 0.34, maxX: dock.x + 0.34, minZ: dock.z - 0.34, maxZ: dock.z + 0.34 });
-    }
-    this.snowField.lay(this.plan, blocks);
+    this.snowField.lay(this.garden);
     this.dirty = true;
   }
 
@@ -1458,8 +1468,8 @@ export class OfficeScene {
   }
 
   /**
-   * Every gift where it is at `now`: its robot on the way or at the desk, the gift on the tray or the
-   * desk (in the hand while a sip has it), how much is left; and per person the gift their figure
+   * Every gift where it is at `now`: its robot in the kitchen, on the way or at the desk, the gift on the
+   * counter, the tray or the desk (in the hand while a sip has it), how much is left; and per person the gift their figure
    * drinks or eats, for the figures to be moved after.
    */
   private moveGifts(now: number, elapsed: number): void {
@@ -1478,6 +1488,7 @@ export class OfficeScene {
     }
     const dock = robotDock(this.plan);
     this.dock.pad.position.set(dock.x, 0, dock.z);
+    const order = { x: this.plan.kitchen.minX + ORDER_SPOT.x, z: this.plan.kitchen.minZ + ORDER_SPOT.z };
     let out = false;
     for (const gift of gifts) {
       const item = gift.item as GiftItem;
@@ -1497,9 +1508,11 @@ export class OfficeScene {
       robot.root.visible = pose !== null;
       if (pose) {
         out = true;
-        robot.root.position.set(pose.x, 0, pose.z);
+        // Up on its pad while it is at the counter.
+        const onPad = Math.max(0, 1 - Math.hypot(pose.x - dock.x, pose.z - dock.z) / 0.35);
+        robot.root.position.set(pose.x, 0.03 * onPad, pose.z);
         robot.root.rotation.y = pose.heading;
-        robot.update(elapsed, pose.moving, pose.reach, drawn.distance);
+        robot.update(elapsed, pose.moving, pose.reach, pose.kitchen ? dock.x - order.x : drawn.distance);
       }
       const where = giftWhere(times, now);
       const level = levelAt(drawn.sips, times, now);
@@ -1511,6 +1524,10 @@ export class OfficeScene {
         model.group.position.set(0, 0, 0);
         // Turned as it will stand on the desk, so it does not turn as it is set down.
         model.group.rotation.set(0, seat.group.rotation.y + GIFT_TURN - robot.root.rotation.y, 0);
+      } else if (where === 'counter') {
+        if (model.group.parent !== this.robots) this.robots.add(model.group);
+        model.group.position.set(order.x, KITCHEN.top + 0.006, order.z);
+        model.group.rotation.set(0, seat.group.rotation.y + GIFT_TURN, 0);
       } else if (where === 'desk') {
         if (model.group.parent !== seat.group) seat.group.add(model.group);
         model.group.position.set(GIFT_SPOT.x, DESK_HEIGHT, GIFT_SPOT.z);
@@ -1542,7 +1559,7 @@ export class OfficeScene {
         });
       }
     }
-    // The robot waits on its dock while none is out.
+    // The robot waits at the counter's end while none is out.
     const waiting = this.dock.robot;
     waiting.root.visible = !out;
     waiting.root.position.set(dock.x, 0.03, dock.z);
@@ -1949,7 +1966,7 @@ export class OfficeScene {
         return origin;
       },
       floor: () => this.walkable().floor,
-      places: () => [...this.walkable().places, ...this.snowPlaces(), ...this.peoplePlaces()],
+      places: () => [...this.walkable().places, ...this.peoplePlaces()],
       figure: id => {
         const seat = this.seated.get(id);
         return seat ? this.roamFigure(seat) : null;
@@ -1992,22 +2009,6 @@ export class OfficeScene {
       put: (id, place) => this.leave(id, { place }, this.roamListener?.put(id, place)),
       toggle: id => this.toggleThing(id),
       open: (target, side) => this.openTarget(target, side),
-      snowAt: at => this.snowField?.depthAt({ x: at.x + origin.x, z: at.z + origin.z }) ?? 0,
-      mayBuild: () => this.mayBuild(),
-      showBall: (id, ball) => {
-        if (!ball) this.snowField?.unpush(id);
-        else this.snowField?.push(id, { x: ball.x + origin.x, z: ball.z + origin.z }, ball.r, ball.heading, ball.rolled);
-      },
-      ballOnto: (at, r) => this.snowField?.ontoFor({ x: at.x + origin.x, z: at.z + origin.z }, r)?.id ?? null,
-      putBall: (at, r) => {
-        // Off the chairs and whatever else stands on the floor.
-        const { floor } = this.walkable();
-        const free = (to: Point) => isFree(floor, { x: to.x - origin.x, z: to.z - origin.z }, r);
-        const action = this.mayBuild() ? this.snowField?.putDown({ x: at.x + origin.x, z: at.z + origin.z }, r, free) ?? null : null;
-        if (action) this.onSnowman?.(action);
-        return action !== null;
-      },
-      callPlow: () => this.onSnowman?.({ action: 'plow' }),
       refuse: why => this.roamListener?.refuse(why),
       ended: () => {
         const listener = this.roamListener;
@@ -2075,7 +2076,7 @@ export class OfficeScene {
       minX: (bounds.minX - bounds.maxX) / 2, maxX: (bounds.maxX - bounds.minX) / 2,
       minZ: (bounds.minZ - bounds.maxZ) / 2, maxZ: (bounds.maxZ - bounds.minZ) / 2,
     });
-    const boxes = this.plan.desks.map(boxOf);
+    const boxes = [...this.plan.desks, this.plan.kitchen].map(boxOf);
     const rounds = this.plan.rounds.map(round => ({ x: round.x - b.minX, z: round.z - b.minZ, r: round.r - 0.04 }));
     for (const seat of this.seated.values()) rounds.push({ x: seat.home.chair.x - b.minX, z: seat.home.chair.z - b.minZ, r: 0.24 });
     const places: UsePlace[] = [];
@@ -2092,6 +2093,9 @@ export class OfficeScene {
     const shelfBox = onWall(0, (shelf.minZ + shelf.maxZ) / 2 - b.minZ, Math.PI / 2, shelf.maxZ - shelf.minZ, shelf.maxX - shelf.minX);
     boxes.push(shelfBox);
     add('shelf', shelfBox, ruleOf('shelf'));
+    // The counter without the fridge beside it.
+    const { kitchen } = this.plan;
+    add('kitchen', onWall((kitchen.minX + KITCHEN.fridge + kitchen.maxX) / 2 - b.minX, 0, 0, KITCHEN.wide - KITCHEN.fridge, KITCHEN.deep), ruleOf('kitchen'));
     for (const { object, target } of this.roomPickables) {
       const { x, z } = object.position;
       if (target === 'poster') add(target, onWall(x - b.minX, z - b.minZ, Math.PI / 2, 0.7, 0.03), ruleOf(target));
@@ -2099,8 +2103,8 @@ export class OfficeScene {
       else if (target === 'cooler') add(target, round(x - b.minX, z - b.minZ, 0.2), ruleOf(target));
       else if (target.startsWith('plant.')) add(target, round(x - b.minX, z - b.minZ, target === 'plant.back' ? 0.32 : 0.26), ruleOf(target));
       else if (target === 'tree') {
-        rounds.push({ x: x - b.minX, z: z - b.minZ, r: 0.36 });
-        add(target, round(x - b.minX, z - b.minZ, 0.33), ruleOf(target));
+        rounds.push({ x: x - b.minX, z: z - b.minZ, r: TREE_REACH });
+        add(target, round(x - b.minX, z - b.minZ, TREE_REACH - 0.03), ruleOf(target));
       }
     }
     if (this.gifts !== null) {
@@ -2118,32 +2122,10 @@ export class OfficeScene {
       const written = thing.item === WHITEBOARD && this.board ? (this.board.sides ? WRITE_SIDES : WRITE_ON) : null;
       add(`item.${thing.id}`, box, cold ? LIGHT_IT : written ?? ruleOf('item', thing.item), thing);
     }
-    for (const snowman of this.snowField && this.snowmen ? this.snowmen : []) {
-      const r = snowman.balls[0]?.r ?? 0.2;
-      rounds.push({ x: snowman.x, z: snowman.z, r });
-      add(`snowman.${snowman.id}`, round(snowman.x, snowman.z, r * 0.9), ruleOf('snowman'));
-    }
-    const pad = this.snowField?.padPoint;
-    if (pad) rounds.push({ x: pad.x - b.minX, z: pad.z - b.minZ, r: 0.28 });
     const home = this.me()?.home;
     if (home) add('home', round(home.chair.x - b.minX, home.chair.z - b.minZ, 0.22), ruleOf('home'));
     this.roamRoom = { floor: { rooms, boxes, rounds }, places };
     return this.roamRoom;
-  }
-
-  private mayBuild(): boolean {
-    return this.snowField !== null && this.snowmen !== null && this.onSnowman !== null;
-  }
-
-  /** The plough while it waits on its pad, and the snow it heaped there while there is enough for a ball. */
-  private snowPlaces(): UsePlace[] {
-    const field = this.snowField;
-    if (!field || !this.mayBuild()) return [];
-    const b = this.floorBounds(this.layout);
-    return ([['plow', field.waitingPlow(), 0.24], ['heap', field.readyHeap(), 0.3]] as const).flatMap(([target, found, r]) => {
-      const rule = ruleOf(target);
-      return found && rule ? [{ target, rule, box: { x: found.point.x - b.minX, z: found.point.z - b.minZ, turn: 0, minX: -r, maxX: r, minZ: -r, maxZ: r } }] : [];
-    });
   }
 
   /** Everyone else where they are now, for the gifts one can give them. */
@@ -2209,7 +2191,6 @@ export class OfficeScene {
     run: (on: boolean) => this.roaming.setRun(on),
     release: () => this.roaming.releaseKeys(),
     use: () => this.roaming.useNear(this.now()),
-    ball: () => this.roaming.rollBall(this.now()),
     useTarget: (target: string) => this.roaming.use(target, this.now()),
     pickUp: (id?: number) => this.roaming.pickUp(this.now(), id),
     putDown: () => this.roaming.putDown(),
@@ -2307,12 +2288,13 @@ export class OfficeScene {
   private roamClick(x: number, y: number): void {
     const now = this.now();
     const snowman = this.snowmanUnder(x, y);
-    const found: Pick<RoomPick, 'target' | 'side'> | null = snowman ? { target: `snowman.${snowman.id}` } : this.pickableAt(x, y);
-    // A ball is pushed to where one clicks, and on to a snowman; nothing else is used meanwhile.
-    if (snowman || !this.roaming.pushing) {
-      if (found && this.roaming.use(found.target, now, false, found.side)) return;
-      if (found && ruleOf(found.target) !== null) return;
+    // Nobody walks out into the garden: a snowman is dressed from here.
+    if (snowman) {
+      this.openSnowmanMenu(snowman.id, x, y);
+      return;
     }
+    const found = this.pickableAt(x, y);
+    if (found && (this.roaming.use(found.target, now, false, found.side) || ruleOf(found.target) !== null)) return;
     const point = this.floorAt(x, y);
     if (!point) return;
     const b = this.shownBounds();
@@ -2322,7 +2304,7 @@ export class OfficeScene {
 
   /** Tells the page of a target, or one face of it, as if it was clicked, where it shows on the page. */
   private openTarget(target: string, side?: BoardSide): void {
-    const place = [...this.walkable().places, ...this.snowPlaces(), ...this.peoplePlaces()].find(p => p.target === target);
+    const place = [...this.walkable().places, ...this.peoplePlaces()].find(p => p.target === target);
     if (!place) return;
     const b = this.floorBounds(this.layout);
     const camera = this.roaming.camera ?? this.camera;
@@ -2335,7 +2317,6 @@ export class OfficeScene {
     this.onPick?.({
       target, act: actOf(target), thing, x, y, walked: true, side,
       person: name === 'person' ? this.seated.get(id)?.person ?? null : null,
-      snowman: name === 'snowman' ? this.snowmen?.find(found => found.id === Number(id)) ?? null : null,
     });
   }
 
@@ -2362,12 +2343,7 @@ export class OfficeScene {
     const people = this.gifts === null ? [] : [...this.seated.values()]
       .filter(seat => !seat.person.you)
       .map((seat): Pickable => ({ object: seat.character.root, target: `person.${seat.person.id}` }));
-    // The plough and its heap of snow at New Year.
-    const snow = this.snowPlaces().flatMap(({ target }): Pickable[] => {
-      const object = (target === 'plow' ? this.snowField?.waitingPlow() : this.snowField?.readyHeap())?.object;
-      return object ? [{ object, target }] : [];
-    });
-    const shown = [...this.pickables, ...snow, ...people].filter(pickable => drawnInScene(pickable.object));
+    const shown = [...this.pickables, ...people].filter(pickable => drawnInScene(pickable.object));
     if (shown.length === 0) return null;
     this.aim(clientX, clientY);
     for (const hit of this.raycaster.intersectObjects(shown.map(pickable => pickable.object), true)) {
@@ -2406,17 +2382,38 @@ export class OfficeScene {
     return { x: hit.x - floor.maxX, z: hit.z - floor.minZ };
   }
 
+  /** Where a point of the page falls on the garden's snow, in the room's coordinates; null behind a wall. */
+  private snowPointAt(clientX: number, clientY: number): Point | null {
+    const garden = this.garden;
+    if (!garden) return null;
+    this.aim(clientX, clientY);
+    const { ray } = this.raycaster;
+    const at = (height: number) => ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -height), new THREE.Vector3());
+    // The snow lies in soft waves: from its height on average to its height there.
+    const first = at(SNOW_LEVEL);
+    const hit = first && at(groundAt(garden, first));
+    if (!hit || this.isWalledOff(ray.origin.distanceTo(hit))) return null;
+    return { x: hit.x, z: hit.z };
+  }
+
+  /** Whether a wall that is drawn stands nearer than `distance` where the raycaster points. */
+  private isWalledOff(distance: number): boolean {
+    const drawn = this.walls.filter(wall => wall.group.visible).map(wall => wall.group.children[0]);
+    return this.raycaster.intersectObjects(drawn, false).some(hit => hit.distance < distance);
+  }
+
   /** The snowman under a point of the page, while the server keeps snowmen. */
   private snowmanUnder(clientX: number, clientY: number): Snowman | null {
     if (!this.snowField || this.snowmen === null) return null;
     this.aim(clientX, clientY);
-    return this.snowField.snowmanAt(this.raycaster);
+    const found = this.snowField.snowmanAt(this.raycaster);
+    return found && !this.isWalledOff(found.distance) ? found.snowman : null;
   }
 
   /**
-   * A press that may be on a snowman or on deep snow, while the server keeps snowmen. On a snowman the
-   * room does not pan: dragged, the snowman moves (onto another, it goes on top); held, its menu opens.
-   * On deep snow it pans as ever, but held still a moment it starts rolling a ball there.
+   * A press that may be on a snowman or on the garden's snow, while the server keeps snowmen. On a
+   * snowman the room does not pan: dragged, the snowman moves (onto another, it goes on top); held, its
+   * menu opens. On the snow it pans as ever, but held still a moment it starts rolling a ball there.
    */
   private pressSnow(event: PointerEvent): void {
     this.endSnowPress();
@@ -2429,18 +2426,18 @@ export class OfficeScene {
       this.press = null;
       this.capture(event.pointerId);
       const timer = window.setTimeout(() => this.holdSnowman(), HOLD_MENU_MS);
-      const grab = this.floorAt(event.clientX, event.clientY) ?? { x: 0, z: 0 };
+      const grab = this.snowPointAt(event.clientX, event.clientY) ?? { x: 0, z: 0 };
       this.snowPress = { ...base, kind: 'snowman', id: snowman.id, point: grab, timer };
       return;
     }
     if (this.pickableAt(event.clientX, event.clientY)) return;
-    const point = this.floorAt(event.clientX, event.clientY);
+    const point = this.snowPointAt(event.clientX, event.clientY);
     if (!point || !field.canRoll(point)) return;
     const timer = window.setTimeout(() => this.beginRolling(), HOLD_ROLL_MS);
     this.snowPress = { ...base, kind: 'roll', id: 0, point, timer };
   }
 
-  /** Held still on deep snow: a ball starts there and grows while the button stays down. */
+  /** Held still on the snow: a ball starts there and grows while the button stays down. */
   private beginRolling(): void {
     const press = this.snowPress;
     const field = this.snowField;
@@ -2492,7 +2489,7 @@ export class OfficeScene {
       }
     }
     if (press.moved && !press.menu) {
-      const point = this.floorAt(event.clientX, event.clientY);
+      const point = this.snowPointAt(event.clientX, event.clientY);
       if (point) this.snowField?.dragTo(point);
       this.schedule(true);
     }
@@ -2850,7 +2847,10 @@ export class OfficeScene {
     this.clearGifts();
     this.snow?.dispose();
     this.snow = null;
-    this.tree = null;
+    this.presents = null;
+    this.sign = null;
+    this.lively = [];
+    this.roomMaterials = [];
     // Built again with the people (seatEveryone), on the materials made anew.
     this.endSnowPress();
     this.snowField?.group.removeFromParent();
@@ -2885,7 +2885,6 @@ export class OfficeScene {
 
   private buildLights(): void {
     const p = this.palette;
-    this.scene.background = new THREE.Color(p.background);
     const hemi = new THREE.HemisphereLight(p.hemiSky, p.hemiGround, p.hemiIntensity);
     this.lights.add(hemi);
     this.lights.add(new THREE.AmbientLight('#ffffff', p.ambient));
@@ -2912,16 +2911,27 @@ export class OfficeScene {
   }
 
   private buildRoom(): void {
+    this.dropPresents();
+    for (const material of this.roomMaterials) this.materials.release(material);
+    this.roomMaterials = this.materials.collect(() => this.raiseRoom());
+    this.layPresents();
+  }
+
+  private raiseRoom(): void {
     const p = this.palette;
     const m = this.materials;
     const g = this.geometries;
     const room = this.room;
     this.snow?.dispose();
     this.snow = null;
-    this.tree = null;
+    this.garden = null;
+    this.sign = null;
     this.jukebox = null;
+    this.lively = [];
     this.disposeOwnGeometries(room);
     room.clear();
+    const festive = this.season === 'newyear';
+    this.scene.background = new THREE.Color(festive && !p.night ? WINTER_SKY : p.background);
     const b = this.floorBounds(this.layout);
     const width = b.maxX - b.minX;
     const depth = b.maxZ - b.minZ;
@@ -2958,11 +2968,11 @@ export class OfficeScene {
 
     // Four walls; the ones between the camera and the room are left out (`updateWalls`), so the room
     // is always seen cut open toward the viewer, whichever way it is turned. What hangs on a wall
-    // goes with it.
+    // goes with it: at New Year a garland along each, with wreaths at `wreaths`.
     const wall = m.matte(p.wall);
     const trim = m.matte(p.wallTrim);
     this.walls = [];
-    const addWall = (out: THREE.Vector3, along: number, x: number, z: number, inner: number): THREE.Group => {
+    const addWall = (out: THREE.Vector3, along: number, x: number, z: number, inner: number, wreaths: readonly Point[] = []): THREE.Group => {
       const group = new THREE.Group();
       const alongX = out.z !== 0;
       const body = new THREE.Mesh(
@@ -2980,56 +2990,92 @@ export class OfficeScene {
       panelling.position.set(x, 0, z);
       panelling.rotation.y = Math.atan2(-out.x, -out.z);
       group.add(panelling);
+      if (festive) {
+        // Along the wall as it is seen from in the room.
+        const { cos, sin } = { cos: Math.cos(panelling.rotation.y), sin: Math.sin(panelling.rotation.y) };
+        const garland = buildGarland(inner - 0.1, wreaths.map(at => (at.x - x) * cos - (at.z - z) * sin), m, g);
+        garland.object.position.set(x, 0, z);
+        garland.object.rotation.y = panelling.rotation.y;
+        group.add(garland.object);
+        this.lively.push(garland);
+      }
       room.add(group);
       this.walls.push({ group, out, at: new THREE.Vector3(x, 0, z) });
       return group;
     };
-    const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ, width);
-    const leftWall = addWall(new THREE.Vector3(-1, 0, 0), depth, b.minX, cz, depth);
+    const deskWindows = windowsOf(b, false);
+    const windowCount = deskWindows.length;
+    const spacing = (width - 2.6) / windowCount;
+    /** Between two windows of the back wall: the clock, the sign that counts the days, then wreaths. */
+    const gap = (i: number): Point => ({ x: b.minX + 1.9 + spacing * i, z: b.minZ });
+    const shelfWidth = Math.min(2.2, depth * 0.35);
+    const coolerZ = Math.min(b.maxZ - 0.6, b.minZ + 0.35 + shelfWidth + 2.1);
+    const leftWreath = { x: b.minX, z: coolerZ + 1.1 };
+    const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ, width,
+      Array.from({ length: Math.max(0, windowCount - 3) }, (_, i) => gap(i + 3)));
+    const leftWall = addWall(new THREE.Vector3(-1, 0, 0), depth, b.minX, cz, depth, leftWreath.z < b.maxZ - 0.9 ? [leftWreath] : []);
+    const hangWindow = (group: THREE.Group, x: number, index: number) => {
+      const win = buildWindow(1.4, 1.1, p, m, g, { snowy: festive, index });
+      win.object.position.set(x, 1.45, b.minZ);
+      group.add(win.object);
+      this.roomPickables.push({ object: win.object, target: `window.${index}` });
+      if (festive) this.lively.push(win);
+    };
     if (this.loungeShown) {
       // Open into the lounge from the back wall as far as the lounge goes; the rest of the right wall
       // stands, and the lounge has walls of its own.
       const rest = b.maxZ - lounge.maxZ;
       if (rest > 0.05) addWall(new THREE.Vector3(1, 0, 0), rest, b.maxX, (lounge.maxZ + b.maxZ) / 2, rest);
-      const loungeBack = addWall(new THREE.Vector3(0, 0, -1), LOUNGE_WIDTH + WALL_THICKNESS, lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, lounge.minZ, LOUNGE_WIDTH);
-      addWall(new THREE.Vector3(1, 0, 0), LOUNGE_DEPTH, lounge.maxX, (lounge.minZ + lounge.maxZ) / 2, LOUNGE_DEPTH);
+      const loungeBack = addWall(new THREE.Vector3(0, 0, -1), LOUNGE_WIDTH + WALL_THICKNESS, lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, lounge.minZ, LOUNGE_WIDTH,
+        [-1, 1].map(side => ({ x: (lounge.minX + lounge.maxX) / 2 + side * 1.6, z: lounge.minZ })));
+      addWall(new THREE.Vector3(1, 0, 0), LOUNGE_DEPTH, lounge.maxX, (lounge.minZ + lounge.maxZ) / 2, LOUNGE_DEPTH, [{ x: lounge.maxX, z: (lounge.minZ + lounge.maxZ) / 2 }]);
       addWall(new THREE.Vector3(0, 0, 1), LOUNGE_WIDTH + WALL_THICKNESS, lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, lounge.maxZ, LOUNGE_WIDTH);
       const pane = windowsOf(b, true).find(w => w.lounge);
-      if (pane) {
-        const win = buildWindow(1.4, 1.1, p, m, g);
-        win.position.set(pane.x, 1.45, b.minZ);
-        loungeBack.add(win);
-        this.roomPickables.push({ object: win, target: `window.${windowsOf(b, false).length}` });
-      }
+      if (pane) hangWindow(loungeBack, pane.x, windowCount);
     } else {
-      addWall(new THREE.Vector3(1, 0, 0), depth, b.maxX, cz, depth);
+      addWall(new THREE.Vector3(1, 0, 0), depth, b.maxX, cz, depth, [{ x: b.maxX, z: cz }]);
     }
     addWall(new THREE.Vector3(0, 0, 1), width + WALL_THICKNESS * 2, cx, b.maxZ, width);
 
     // Windows along the back wall, a clock between two of them.
-    const deskWindows = windowsOf(b, false);
-    const windowCount = deskWindows.length;
-    const spacing = (width - 2.6) / windowCount;
-    deskWindows.forEach((pane, i) => {
-      const win = buildWindow(1.4, 1.1, p, m, g);
-      win.position.set(pane.x, 1.45, b.minZ);
-      backWall.add(win);
-      this.roomPickables.push({ object: win, target: `window.${i}` });
-    });
+    deskWindows.forEach((pane, i) => hangWindow(backWall, pane.x, i));
     const clock = buildClock(p, m, g);
     // Between the first two windows, or before the only one.
-    const clockX = windowCount > 1 ? b.minX + 1.9 + spacing : b.minX + 1.0;
+    const clockX = windowCount > 1 ? gap(1).x : b.minX + 0.85;
     clock.group.position.set(clockX, 2.05, b.minZ + 0.03);
     clock.update();
     backWall.add(clock.group);
     this.roomPickables.push({ object: clock.group, target: 'clock' });
     this.clock = clock;
-    const strings = buildStringLights(width - 0.5, p, m, g);
-    strings.position.set(cx, WALL_HEIGHT - 0.12, b.minZ + 0.05);
-    backWall.add(strings);
+    if (festive) {
+      const sign = buildSign(m, g);
+      sign.object.position.set(windowCount > 2 ? gap(2).x : deskWindows[windowCount - 1].x + 1.28, 1.66, b.minZ);
+      backWall.add(sign.object);
+      this.lively.push(sign);
+      this.sign = { sign, key: '' };
+      this.writeSign();
+    } else {
+      const strings = buildStringLights(width - 0.5, p, m, g);
+      strings.position.set(cx, WALL_HEIGHT - 0.12, b.minZ + 0.05);
+      backWall.add(strings);
+    }
+
+    // The kitchen in the back corner on the left, its name and its cups on the wall over it.
+    const kitchen = buildKitchen(p, m, g);
+    const corner = kitchenOf(b);
+    kitchen.object.position.set(corner.minX, 0, corner.minZ);
+    room.add(kitchen.object);
+    this.lively.push(kitchen);
+    this.roomPickables.push({ object: kitchen.object, target: 'kitchen' });
+    const overIt = buildKitchenWall(this.words.kitchen, m, g);
+    overIt.position.copy(kitchen.object.position);
+    backWall.add(overIt);
+    room.add(this.place(buildKitchenMat(p, m, g), (corner.minX + KITCHEN.fridge + corner.maxX) / 2, corner.maxZ + 0.52));
+    const under = buildBlob(this.blob, 1, 0.3, m);
+    under.scale.set(KITCHEN.wide + 0.5, KITCHEN.deep + 0.5, 1);
+    room.add(this.place(under, (corner.minX + corner.maxX) / 2, corner.minZ + KITCHEN.deep / 2));
 
     // On the left wall: a tall bookshelf, a picture and a cooler.
-    const shelfWidth = Math.min(2.2, depth * 0.35);
     const shelf = buildBookshelf(shelfWidth, p, m, g);
     shelf.rotation.y = Math.PI / 2;
     shelf.position.set(b.minX, 0, b.minZ + 0.35 + shelfWidth / 2);
@@ -3043,7 +3089,7 @@ export class OfficeScene {
       this.roomPickables.push({ object: poster, target: 'poster' });
     }
     const cooler = buildCooler(m, g);
-    cooler.position.set(b.minX + 0.4, 0, Math.min(b.maxZ - 0.6, b.minZ + 0.35 + shelfWidth + 2.1));
+    cooler.position.set(b.minX + 0.4, 0, coolerZ);
     if (cooler.position.z > b.minZ + shelfWidth + 1) {
       room.add(cooler);
       this.roomPickables.push({ object: cooler, target: 'cooler' });
@@ -3063,10 +3109,10 @@ export class OfficeScene {
     }
 
     // Big plants in two corners.
-    const corner = buildPlant(11, 3.2, m, g);
-    corner.position.set(b.maxX - 0.55, 0, b.minZ + 0.55);
-    room.add(corner);
-    this.roomPickables.push({ object: corner, target: 'plant.back' });
+    const back = buildPlant(11, 3.2, m, g);
+    back.position.set(b.maxX - 0.55, 0, b.minZ + 0.55);
+    room.add(back);
+    this.roomPickables.push({ object: back, target: 'plant.back' });
     room.add(this.place(buildBlob(this.blob, 1.1, 0.4, m), b.maxX - 0.55, b.minZ + 0.55));
     const front = buildPlant(23, 2.6, m, g);
     front.position.set(b.minX + 0.5, 0, b.maxZ - 0.5);
@@ -3115,17 +3161,23 @@ export class OfficeScene {
       }
     }
 
-    // At New Year a tree in the front corner on the right (kept free of things, officeFloor.ts), and
-    // snow over the room.
-    if (this.season === 'newyear') {
-      const tree = buildTree(m, g, p.night);
-      tree.object.position.set(b.maxX - 0.42, 0, b.maxZ - 0.42);
+    // At New Year a tree in the front corner on the right (kept free of things, officeFloor.ts) with a
+    // present for everyone, a snowy garden round the building, and snow that falls there.
+    if (festive) {
+      const at = { x: b.maxX - TREE_OFF, z: b.maxZ - TREE_OFF };
+      const tree = buildTree(m, g);
+      tree.object.position.set(at.x, 0, at.z);
       room.add(tree.object);
+      this.lively.push(tree);
       this.roomPickables.push({ object: tree.object, target: 'tree' });
-      room.add(this.place(buildBlob(this.blob, 0.9, 0.35, m), b.maxX - 0.42, b.maxZ - 0.42));
-      this.tree = tree;
-      const shown = this.shownBounds();
-      const snow = buildSnow({ minX: shown.minX - 0.6, maxX: shown.maxX + 0.6, minZ: shown.minZ - 0.6, maxZ: shown.maxZ + 0.6 }, WALL_HEIGHT + 1.4);
+      room.add(this.place(buildBlob(this.blob, 1.2, 0.35, m), at.x, at.z));
+      const glow = new THREE.PointLight('#ffcf8f', p.night ? 3.4 : 2.1, 3.4, 1.4);
+      glow.position.set(at.x - 0.55, 1, at.z - 0.55);
+      room.add(glow);
+      const floors = this.loungeShown ? [b, lounge] : [b];
+      this.garden = gardenOf(floors);
+      room.add(buildGarden(this.garden, m, g));
+      const snow = buildSnow(floors, WALL_HEIGHT + 1.4);
       room.add(snow.object);
       this.snow = snow;
     }
@@ -3151,6 +3203,40 @@ export class OfficeScene {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
+  }
+
+  /** Under the New Year tree a present for everyone in the room, in the colour of their shirt; wrapped again when that changes. */
+  private layPresents(): void {
+    const colors = this.season === 'newyear'
+      ? [...this.seated.values()].map(({ person }) => person).sort((a, b) => (a.id < b.id ? -1 : 1)).map(person => lookOf(person.id, person.look).shirt)
+      : [];
+    const key = colors.join(',');
+    if (this.presents?.key === key) return;
+    this.dropPresents();
+    if (colors.length === 0) return;
+    let group = new THREE.Group();
+    const materials = this.materials.collect(() => { group = buildPresents(colors, this.materials, this.geometries); });
+    const floor = this.floorBounds(this.layout);
+    group.position.set(floor.maxX - TREE_OFF, 0, floor.maxZ - TREE_OFF);
+    this.room.add(group);
+    this.presents = { group, materials, key };
+  }
+
+  private dropPresents(): void {
+    if (!this.presents) return;
+    this.presents.group.removeFromParent();
+    this.releaseParts(this.presents.group, this.presents.materials);
+    this.presents = null;
+  }
+
+  /** The days to the new year on the sign, by this computer's calendar; written again when they change. */
+  private writeSign(): void {
+    if (!this.sign) return;
+    const left = countdownAt(new Date());
+    const key = JSON.stringify(left);
+    if (key === this.sign.key) return;
+    this.sign.key = key;
+    this.sign.sign.write(this.words.countdown(left));
   }
 
   private place<T extends THREE.Object3D>(object: T, x: number, z: number): T {
@@ -3407,7 +3493,14 @@ export class OfficeScene {
    * floor and walls, with a little air around it, seen from these angles.
    */
   private roomFrame(azimuth: number, elevation: number): { target: THREE.Vector3; width: number; height: number } {
-    return this.frameOf(this.shownBounds(), azimuth, elevation);
+    return this.frameOf(this.seenBounds(), azimuth, elevation);
+  }
+
+  /** What the whole view shows: the floors, and at New Year some of the garden round them. */
+  private seenBounds(): Bounds {
+    const b = this.shownBounds();
+    const more = this.season === 'newyear' ? GARDEN_SEEN : 0;
+    return { minX: b.minX - more, maxX: b.maxX + more, minZ: b.minZ - more, maxZ: b.maxZ + more };
   }
 
   /** Where the camera looks, and how wide and high the view must be, to show this floor and its walls. */
@@ -3527,10 +3620,11 @@ export class OfficeScene {
       }
       for (const drawn of this.drawnThings.values()) drawn.part.update?.(elapsed);
       this.placing?.part.update?.(elapsed);
-      // The snow and the tree's lights by the server's clock; still, they stand as they are now.
-      this.snow?.update(now);
-      this.tree?.update(now);
-      this.snowField?.update(now, elapsed);
+      // The snow, the steam and the lights by the server's clock; still, they stand as they are now.
+      this.snow?.update(now, this.roaming.camera ?? this.camera);
+      for (const thing of this.lively) thing.update(now);
+      this.snowField?.update();
+      this.writeSign();
       this.moveVisitor(now, animate, elapsed, delta);
       this.clock?.update();
       this.jukebox?.update(elapsed, playingAt(this.music ?? [], now * 1000) !== null);

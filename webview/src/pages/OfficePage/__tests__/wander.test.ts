@@ -109,14 +109,14 @@ describe('floorPlan', () => {
     }
   });
 
-  it('knows the cooler and the bookshelf as places to walk to, facing them', () => {
+  it('knows the cooler, the bookshelf and the kitchen as places to walk to, facing them', () => {
     const { plan } = room(8);
-    expect(plan.sights.length).toBeGreaterThanOrEqual(2);
+    expect(plan.sights).toHaveLength(3);
+    // Two stand along the left wall, the kitchen along the back one.
+    expect(plan.sights.map(sight => sight.face)).toEqual([-Math.PI / 2, -Math.PI / 2, Math.PI]);
     for (const sight of plan.sights) {
       expect(sight.rung).toBeNull();
       expect(sight.x).toBe(plan.left);
-      // Facing the left wall.
-      expect(sight.face).toBeCloseTo(-Math.PI / 2);
       expect(isClear(plan, sight)).toBe(true);
     }
   });

@@ -44,6 +44,7 @@
   },
   "room": {
     "label": "Ofis odası",
+    "kitchen": "Mutfak",
     "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Neler yapabileceğinizi görmek için bir şeye tıklayın.",
     "hintMusic": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Neler yapabileceğinizi görmek için bir şeye, şarkı seçmek için müzik kutusuna tıklayın.",
     "reset": "Görünümü sıfırla",
@@ -53,6 +54,15 @@
     "toNight": "Ofisi gece göster",
     "noWebgl": "Bu bilgisayar odayı çizemedi. Herkes yandaki listede.",
     "alone": "Ofis sunucusu yanıt verene kadar burada yalnızca siz varsınız."
+  },
+  "countdown": {
+    "to": "Yeni yıla",
+    "days_one": "{{count}} gün",
+    "days_other": "{{count}} gün",
+    "eve": "Yeni yıl",
+    "tonight": "Bu gece!",
+    "happy": "Mutlu yıllar",
+    "year": "{{year}}!"
   },
   "acts": {
     "watch": "Dışarıyı izle",
@@ -94,7 +104,6 @@
     "menus": {
       "jukebox": "Şarkı seç",
       "foosball": "Langırt oyna",
-      "snowman": "Süsle",
       "person": "Selam ver",
       "home": "Masana otur",
       "board": "Tahtayı oku ve yaz"
@@ -103,7 +112,7 @@
       "sit": "Otur",
       "rock": "Sallanan koltuğa otur",
       "piano": "Piyano çal",
-      "stretch": "Halıda esne",
+      "stretch": "Esne",
       "coffee": "Kahve iç",
       "write": "Tahtaya yaz",
       "read": "Kitap oku",
@@ -118,12 +127,10 @@
       "watch": "Dışarıyı izle",
       "drink": "Su iç",
       "look": "Yakından bak",
-      "pat": "Robotu sev",
+      "pat": "Sev",
       "cheer": "Ağacın başında sevin",
       "wave": "El salla",
-      "clap": "Alkışla",
-      "call": "Yolları temizlet",
-      "roll": "Büyük bir kar topu yap"
+      "clap": "Alkışla"
     },
     "refused": {
       "carried": "Onu şu anda başka biri taşıyor.",
@@ -131,16 +138,7 @@
       "noSwitch": "Orada açılıp kapanan bir şey yok.",
       "tooFast": "Kısa sürede çok fazla işlem yapıldı. Biraz bekleyip yeniden deneyin.",
       "noRoaming": "Bu ofis sunucusu bunun için fazla eski, o yüzden saklayamıyor."
-    },
-    "roll": "Kar topu",
-    "rollTitle": "Önünüzde kar topu yuvarlayın: karda büyür (F)",
-    "ball": "Kar topu",
-    "ballSize": "Kar topunun büyüklüğü",
-    "putBallDown": "Yere bırak",
-    "stackBall": "Üstüne koy",
-    "dropBall": "Dağıt",
-    "noSnowHere": "Burada yeterince kar yok. Duvar kenarlarını ya da masaların arasını deneyin.",
-    "noStand": "Kardan adam burada duramaz. Topu yoldan çıkarıp masalardan uzağa götürün."
+    }
   },
   "menu": {
     "person": "{{name}}",
@@ -176,7 +174,7 @@
     }
   },
   "snow": {
-    "hint": "Kar topu için kara basılı tutun ya da gezerken F'ye basın.",
+    "hint": "Kar topu için dışarıdaki kara basılı tutun.",
     "menuLabel": "Kardan adam",
     "ball": "Kar topu",
     "snowman": "Kardan adam",
@@ -188,17 +186,15 @@
       "scarf": "Kaşkol",
       "hat": "Şapka"
     },
-    "stackHint": "Yükseltmek için başka bir kar topunun üstüne sürükleyin ya da gezinirken yanına bir top yuvarlayın",
+    "stackHint": "Yükseltmek için başka bir kar topunun üstüne sürükleyin",
     "refused": {
-      "snowFull": "Ofiste şu an yeni bir kardan adama yer yok.",
+      "snowFull": "Bahçede şu an yeni bir kardan adama yer yok.",
       "tooTall": "Bir kardan adam en çok üç kar topu yüksekliğinde olabilir.",
       "unknownSnowman": "Bu kardan adam erimiş.",
       "noSnow": "Kar kalktı: ofis artık yılbaşı için süslü değil.",
       "tooFast": "Kısa sürede çok fazla işlem yapıldı. Biraz bekleyip yeniden deneyin.",
-      "noSnowmen": "Bu ofis sunucusu kardan adamlardan eski, bu yüzden kardan adam yapılamıyor.",
-      "plowBusy": "Kar küreme robotu şu anda çalışıyor ya da yeni döndü. Biraz sonra yeniden deneyin."
-    },
-    "plowBy": "En son {{name}} gönderdi"
+      "noSnowmen": "Bu ofis sunucusu kardan adamlardan eski, bu yüzden kardan adam yapılamıyor."
+    }
   },
   "motion": {
     "stillWindows": "Oda hareketsiz: Windows'ta animasyon efektleri kapalı.",
@@ -624,14 +620,21 @@
         "lava": "Lav lambası",
         "mushroom": "Mantar lamba",
         "neon": "Neon tabela",
-        "star": "Yıldız fener"
+        "star": "Yıldız fener",
+        "moon": "Ay lambası",
+        "heart": "Neon kalp",
+        "candles": "Kokulu mumlar"
       },
       "plant": {
         "cactus": "Kaktüs",
         "succulents": "Sukulentler",
         "flowers": "Vazoda çiçekler",
         "bonsai": "Bonsai",
-        "minitree": "Mini yılbaşı ağacı"
+        "minitree": "Mini yılbaşı ağacı",
+        "tulips": "Lale vazosu",
+        "orchid": "Orkide",
+        "lavender": "Lavanta saksısı",
+        "poinsettia": "Atatürk çiçeği"
       },
       "drink": {
         "coffee": "Karton bardak kahve",
@@ -639,7 +642,10 @@
         "tea": "Demlik ve fincan",
         "cocoa": "Marşmelovlu sıcak çikolata",
         "espresso": "Espresso makinesi",
-        "goblet": "Altın kadeh"
+        "goblet": "Altın kadeh",
+        "turkishcoffee": "Türk kahvesi tepsisi",
+        "teacookies": "Çay ve kurabiye",
+        "latte": "Kalpli latte"
       },
       "audio": {
         "radio": "Radyo",
@@ -658,20 +664,36 @@
         "snowglobe": "Kar küresi",
         "nutcracker": "Fındıkkıran",
         "gingerhouse": "Zencefilli kurabiye ev",
-        "nameplate": "Yönetici isimliği"
+        "nameplate": "Yönetici isimliği",
+        "macarons": "Makaron kulesi",
+        "strawberrycake": "Çilekli pasta",
+        "vanitymirror": "Işıklı ayna",
+        "jewelrytree": "Takı ağacı",
+        "perfumes": "Parfüm şişeleri",
+        "bunny": "Peluş tavşan",
+        "musicbox": "Balerinli müzik kutusu",
+        "books": "Kitaplar ve gözlük",
+        "fishbowl": "Balık fanusu",
+        "evileye": "Nazar boncuğu",
+        "gifts": "Hediye paketleri",
+        "pomegranates": "Nar kâsesi",
+        "tombala": "Tombala"
       },
       "gadget": {
         "clock": "Masa saati",
         "phone": "Standda telefon",
         "console": "El konsolu",
         "laptop": "Dizüstü bilgisayar",
-        "banhammer": "Ban çekici"
+        "banhammer": "Ban çekici",
+        "pencils": "Renkli kalemler"
       },
       "seating": {
         "beanbag": "Armut koltuk",
         "armchair": "Berjer",
         "rocking": "Sallanan sandalye",
-        "sofa": "Kanepe"
+        "sofa": "Kanepe",
+        "eggchair": "Salıncak koltuk",
+        "teddy": "Dev ayıcık"
       },
       "greenery": {
         "monstera": "Deve tabanı",
@@ -683,7 +705,14 @@
         "coffeetable": "Sehpa",
         "whiteboard": "Beyaz tahta",
         "bookcase": "Kitaplık",
-        "fireplace": "Çoraplı şömine"
+        "fireplace": "Çoraplı şömine",
+        "roundrug": "Yuvarlak halı",
+        "stripedrug": "Çizgili kilim",
+        "cafetable": "Kafe masası ve sandalyeler",
+        "floormirror": "Boy aynası",
+        "vanity": "Makyaj masası",
+        "clothesrail": "Elbise askılığı",
+        "coffeecart": "Kahve arabası"
       },
       "lighting": {
         "floorlamp": "Lambader",
@@ -696,7 +725,9 @@
         "foosball": "Langırt",
         "arcade": "Atari makinesi",
         "piano": "Piyano",
-        "serverrack": "Sunucu kabini"
+        "serverrack": "Sunucu kabini",
+        "cattree": "Kedi ağacı",
+        "yoga": "Yoga köşesi"
       },
       "top": {
         "dressshirt": "Gömlek",

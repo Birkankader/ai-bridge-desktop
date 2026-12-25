@@ -206,7 +206,6 @@ impl FakeServer {
                             200,
                             json!({
                                 "protocol": 1,
-                                "plow": { "start": 7, "by": asked["user"] },
                                 "snowmen": [{
                                     "id": 4, "x": asked["x"], "z": asked["z"],
                                     "balls": [{ "r": asked["r"], "x": asked["x"], "z": asked["z"] }],
@@ -1099,7 +1098,6 @@ async fn snowmen_are_built_and_kept_as_the_server_answers() {
         built,
         "the server's list, unchanged"
     );
-    assert_eq!(office.view()["plow"], json!({ "start": 7, "by": me }));
     let seen = server.seen();
     assert_eq!(seen[1].0, "/v1/snowman");
     let mut keys: Vec<&str> = seen[1]

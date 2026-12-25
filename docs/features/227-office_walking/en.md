@@ -27,7 +27,7 @@ gets up and goes there.
 - **Sit down** on a sofa (three fit), an armchair or a bean bag, or **rock** in the rocking chair.
 - **Play** the piano or the arcade machine, **dance** at the jukebox, **feed** the fish.
 - **Write on the whiteboard** for everyone ([below](#the-whiteboard)), **read** a book at the bookcase or the shelf, **have a coffee** at the coffee table,
-  **stretch** on the rug.
+  **stretch** on a rug.
 - **Turn lamps on and off**, for everyone. So does the fireplace: light it when it is out, warm up when it burns.
 - **Look out** of a window, **drink** at the cooler, **water** the plants, look at the clock or the poster, pat the
   gift robots, cheer at the New Year tree.
@@ -54,23 +54,10 @@ So that it stays a nice place:
   office's admin has looked.
 - You can wipe off your own notes. So can the one who bought the whiteboard, for any note on it, and an admin.
 
-## Snow, a plough with a job, and snowmen
-
-During New Year the snow on the walkways is in your way: the deeper it lies, the slower you walk.
-
-- **Send the plough out.** The orange robot by the back wall no longer drives round by itself. Click it, or walk up and
-  press `E`, and it clears every walkway, for everyone, once in five minutes. What it brings lies as a heap beside its
-  pad.
-- **Roll a snowball.** Press `F` where snow lies, or take a big one from the plough's heap, and push it in front of you.
-  It grows with the snow you roll it through and leaves a trail. `F` again puts it down.
-- **Build a snowman.** Put a ball down beside another one, when the ring shows, and it goes on top: three make a
-  snowman. Then give it eyes, a carrot, a scarf and a hat. The mouse still works too: hold the left button on deep
-  snow, and drag one ball onto another.
-
 ## The same for everyone, at once
 
 What someone does in the office now reaches everyone else within a moment: who comes, goes, works or is away, what is
-bought, placed, worn, given or switched off, the snowmen, the plough, the trails in the snow and the whiteboard. Until
+bought, placed, worn, given or switched off, the snowmen and the whiteboard. Until
 now some of it took up to 15 seconds to arrive. Whoever opens the Office later sees the same room as those who were
 there.
 
@@ -98,8 +85,8 @@ thing can move it, as before. Lamps can still be turned on and off by everyone.
 
 ## Good to know
 
-- Walking for others to see, carrying other people's things, switching lamps, the whiteboard, the plough and pushed
-  snowballs need an office server of this version. With an older one you can still walk about, and the bar says that only you see it.
+- Walking for others to see, carrying other people's things, switching lamps and the whiteboard
+  need an office server of this version. With an older one you can still walk about, and the bar says that only you see it.
 - The back of the whiteboard needs an office server that knows it. With an older one only the front is written on, as
   before.
 - After ten minutes without a key or a click your figure goes back to its desk by itself. So it does when you open

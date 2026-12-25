@@ -5,7 +5,7 @@
  */
 
 export const GESTURES = [
-  'carry', 'read', 'write', 'warm', 'press', 'feed', 'piano', 'arcade', 'stretch', 'dance', 'think', 'pat', 'wave', 'clap', 'cheer', 'push',
+  'carry', 'read', 'write', 'warm', 'press', 'feed', 'piano', 'arcade', 'stretch', 'dance', 'think', 'pat', 'wave', 'clap', 'cheer',
 ] as const;
 export type Gesture = typeof GESTURES[number];
 
@@ -91,8 +91,6 @@ export function gesturePose(gesture: Gesture, t: number): GesturePose {
       const apart = Math.abs(Math.sin(t * 9)) * 0.4;
       return { ...REST, ...both(-1.15, 0.1, -0.95, 0.75 - apart), headX: -0.04 };
     }
-    case 'push':
-      return { ...REST, ...both(-1.12 + Math.sin(t * 5) * 0.05, 0.08, -0.2, 0.08), lean: 0.3, headX: -0.12 };
     case 'cheer':
       return { ...REST, ...both(-2.8 + Math.sin(t * 12) * 0.12, 0.35, -0.2), hop: Math.abs(Math.sin(t * 6)) * 0.09, headX: -0.14 };
   }

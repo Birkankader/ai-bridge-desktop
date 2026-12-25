@@ -98,7 +98,7 @@ Open the **Shop** tab beside the room and choose **Desk**. The tokens your built
 you ask at your computer go into your wallet
 ([which ones count](../214-office_fair_play_and_admin/en.md#which-tokens-count)), and you spend them on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
 keyboards, mice and mouse pads, lamps (a lava lamp, a neon sign), plants, drinks, speakers and
-headphones, a rubber duck, a cat, a trophy, a laptop and more, about fifty things in all. Everyone in the office
+headphones, a rubber duck, a cat, a trophy, a laptop and more, over seventy things in all. Everyone in the office
 sees your desk as you set it.
 
 - **Your wallet** shows the tokens you can spend, how many you earned and how many you spent. Tokens of
@@ -120,7 +120,7 @@ office server.
 ## Things for the office
 
 The **Office** side of the **Shop** tab sells things for everyone: a bean bag, an armchair, a sofa, a
-monstera, a ficus, a palm, a rug, a coffee table, a whiteboard, a bookcase, a floor lamp, an arc lamp, an
+hanging egg chair, a monstera, a ficus, a palm, rugs, a coffee table, a café table with chairs, a coffee cart, a whiteboard, a bookcase, a floor lamp, an arc lamp, an
 aquarium, a jukebox, a foosball table and an arcade machine. They stand among the desks or in the lounge,
 a carpeted corner beside the desks with a window of its own; the lounge appears once something stands in it.
 

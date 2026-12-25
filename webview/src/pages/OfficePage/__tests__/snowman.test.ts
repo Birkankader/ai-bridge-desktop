@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readGifts } from '../room/gifts';
 import { readViewSnowmen, readShop, type OfficeView } from '../officeTypes';
-import { BALL_MAX, BALL_MIN } from '../room/snowfall';
-import { ballHeights, readSnowmen, snowmanHeight, snowmanKey } from '../room/snowman';
+import { BALL_MAX, BALL_MIN, ballHeights, readSnowmen, snowmanHeight, snowmanKey } from '../room/snowman';
 
 describe('the snowmen the office server keeps', () => {
   it('are read as this version draws them, leaving out what it cannot read', () => {

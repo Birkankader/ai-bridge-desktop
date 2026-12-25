@@ -20,7 +20,7 @@ export function wordsFor(kind: UseKind | null, menu: UseMenu | null | undefined,
 /** The lines written over what is in reach: its key and what it does. */
 export function promptLines(state: RoamState | null, off: boolean, t: Translate): { key: string; text: string }[] {
   const near = state?.near;
-  if (!near || state.doing || state.carrying || state.ball) return [];
+  if (!near || state.doing || state.carrying) return [];
   const lines = [{ key: 'E', text: wordsFor(near.kind, near.menu, off, t) }];
   if (near.carry) lines.push({ key: 'G', text: t('walk.carry') });
   return lines;
@@ -39,7 +39,7 @@ const SEATED: ReadonlySet<string> = new Set(['sit', 'rock', 'piano']);
 
 /**
  * What the user can do while their figure walks about the office, over the foot of the room: use what is
- * in reach, carry it, turn and put down what is in hand, roll a snowball at New Year, wave or dance, and go back to the desk. Each
+ * in reach, carry it, turn and put down what is in hand, wave or dance, and go back to the desk. Each
  * button names its key; the keys work while it is shown (useRoam.ts).
  */
 export function WalkBar({ roam, off }: { roam: Roam; /** The thing in reach is a lamp or a fire that is out. */ off: boolean }) {
@@ -51,7 +51,7 @@ export function WalkBar({ roam, off }: { roam: Roam; /** The thing in reach is a
   }, []);
   const { state } = roam;
   if (!state) return null;
-  const { near, doing, carrying, ball } = state;
+  const { near, doing, carrying } = state;
   const item = carrying ? t(`shop.items.${carrying.item}`, { defaultValue: carrying.item }) : '';
   return (
     <div
@@ -75,22 +75,6 @@ export function WalkBar({ roam, off }: { roam: Roam; /** The thing in reach is a
           </button>
           <Button size="sm" variant="quiet" onClick={roam.back}><Key>Esc</Key>{t('walk.putBack')}</Button>
         </>
-      ) : ball ? (
-        <>
-          <span className="shrink-0 font-semibold text-text-primary">{t('walk.ball')}</span>
-          <span
-            role="meter"
-            aria-label={t('walk.ballSize')}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(ball.size * 100)}
-            className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-surface-sunken"
-          >
-            <span className="block h-full rounded-full bg-accent-primary" style={{ width: `${ball.size * 100}%` }} />
-          </span>
-          <Button size="sm" variant="primary" onClick={roam.ball}><Key>F</Key>{t(ball.onto ? 'walk.stackBall' : 'walk.putBallDown')}</Button>
-          <Button size="sm" variant="quiet" onClick={roam.back}><Key>Esc</Key>{t('walk.dropBall')}</Button>
-        </>
       ) : (
         <>
           {doing ? (
@@ -101,7 +85,6 @@ export function WalkBar({ roam, off }: { roam: Roam; /** The thing in reach is a
             <span className="line-clamp-2 min-w-0 px-1">{t('walk.hint')}</span>
           )}
           {!doing && near?.carry && <Button size="sm" onClick={roam.carry}><Key>G</Key>{t('walk.carry')}</Button>}
-          {!doing && state.snow && <Button size="sm" onClick={roam.ball} title={t('walk.rollTitle')}><Key>F</Key>{t('walk.roll')}</Button>}
           <span className="flex shrink-0 items-center" role="group" aria-label={t('walk.emotes.label')}>
             {EMOTES.map((kind, index) => (
               <button

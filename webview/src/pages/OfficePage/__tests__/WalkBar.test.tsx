@@ -18,12 +18,12 @@ import { promptLines, WalkBar } from '../WalkBar';
 
 const t = (key: string) => key;
 const NEAR: RoamState = {
-  near: { target: 'item.3', kind: 'sit', menu: null, item: 'seating.sofa', carry: true }, doing: null, carrying: null, ball: null, snow: false, running: false,
+  near: { target: 'item.3', kind: 'sit', menu: null, item: 'seating.sofa', carry: true }, doing: null, carrying: null, running: false,
 };
 
 function hands(state: RoamState | null, more: Partial<Roam> = {}): Roam {
   return {
-    state, shared: true, carryAll: true, start: vi.fn(() => true), stop: vi.fn(), use: vi.fn(), carry: vi.fn(), turn: vi.fn(), ball: vi.fn(), emote: vi.fn(), back: vi.fn(), ...more,
+    state, shared: true, carryAll: true, start: vi.fn(() => true), stop: vi.fn(), use: vi.fn(), carry: vi.fn(), turn: vi.fn(), emote: vi.fn(), back: vi.fn(), ...more,
   };
 }
 
@@ -41,7 +41,6 @@ describe('promptLines', () => {
   it('says nothing while the hands are full or something is being done', () => {
     expect(promptLines({ ...NEAR, doing: 'sit' }, false, t)).toEqual([]);
     expect(promptLines({ ...NEAR, carrying: { item: 'seating.sofa', fits: true } }, false, t)).toEqual([]);
-    expect(promptLines({ ...NEAR, ball: { size: 0.4, onto: false } }, false, t)).toEqual([]);
     expect(promptLines(null, false, t)).toEqual([]);
   });
 });
@@ -72,24 +71,6 @@ describe('WalkBar', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
   });
 
-  it('rolls a snowball where there is snow, and puts it down or on a snowman', () => {
-    const roam = hands({ ...NEAR, snow: true });
-    const { rerender } = render(<WalkBar roam={roam} off={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Snowball' }));
-    expect(roam.ball).toHaveBeenCalledTimes(1);
-    const pushing = hands({ ...NEAR, near: null, ball: { size: 0.4, onto: false } });
-    rerender(<WalkBar roam={pushing} off={false} />);
-    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '40');
-    fireEvent.click(screen.getByRole('button', { name: 'Put it down' }));
-    expect(pushing.ball).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Let it fall apart' }));
-    expect(pushing.back).toHaveBeenCalledTimes(1);
-    rerender(<WalkBar roam={hands({ ...NEAR, near: null, ball: { size: 1, onto: true } })} off={false} />);
-    expect(screen.getByRole('button', { name: 'Put it on top' })).toBeInTheDocument();
-    rerender(<WalkBar roam={hands(NEAR)} off={false} />);
-    expect(screen.queryByRole('button', { name: 'Snowball' })).toBeNull();
-  });
-
   it('puts down what is carried only where it has room', () => {
     const roam = hands({ ...NEAR, carrying: { item: 'seating.sofa', fits: false } });
     const { rerender } = render(<WalkBar roam={roam} off={false} />);
@@ -118,9 +99,9 @@ describe('the menu of a thing', () => {
     expect(walk.onCarry).toHaveBeenCalledWith('item.3');
   });
 
-  it('opens a whiteboard people can write on, and has the plough sent out, without getting up', () => {
+  it('opens a whiteboard people can write on without getting up', () => {
     const board = { x: 0, y: 0, act: null, target: 'item.12', thing: { id: 12, item: 'furniture.whiteboard', owner: 'can', place: { x: 1, z: 1, turn: 0 } } };
-    const walk: WalkMenu = { blocked: null, carryAll: false, onUse: vi.fn(), onCarry: vi.fn(), board: true, onBoard: vi.fn(), plowBy: 'Can', onPlow: vi.fn() };
+    const walk: WalkMenu = { blocked: null, carryAll: false, onUse: vi.fn(), onCarry: vi.fn(), board: true, onBoard: vi.fn() };
     const none = { onAct: vi.fn(), onMove: vi.fn(), onPutAway: vi.fn(), onDecorate: vi.fn() };
     const entries = roomMenuEntries(board, 'me', 'Can', null, t, none, null, null, null, walk);
     expect(entries.map(({ id }) => id)).toEqual(['thing', 'board']);
@@ -131,10 +112,6 @@ describe('the menu of a thing', () => {
     expect(walk.onBoard).toHaveBeenLastCalledWith(12, 'back');
     // With an older server one still walks up to it.
     expect(roomMenuEntries(board, 'me', 'Can', null, t, none, null, null, null, { ...walk, board: false }).map(({ id }) => id)).toEqual(['thing', 'use.write']);
-    const plow = roomMenuEntries({ x: 0, y: 0, act: null, target: 'plow', thing: null }, 'me', null, null, t, none, null, null, null, walk);
-    expect(plow.map(({ id }) => id)).toEqual(['plow.by', 'plow']);
-    (plow[1] as { onSelect: () => void }).onSelect();
-    expect(walk.onPlow).toHaveBeenCalledTimes(1);
   });
 
   it('leaves carrying to the buyer where the office says so, and says why nobody walks', () => {

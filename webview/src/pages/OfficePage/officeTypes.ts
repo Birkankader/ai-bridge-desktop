@@ -11,7 +11,7 @@ import { readRoomPlace, type RoomPlace } from './room/lounge';
 import { readMusic, type MusicBox } from './room/music';
 import type { DeskSpot } from './room/deskSpots';
 import { readArrangement, type DeskArrangement } from './room/places';
-import { readPlow, readSnowmen, type PlowCall, type Snowman } from './room/snowman';
+import { readSnowmen, type Snowman } from './room/snowman';
 import { isWearSlot, readWear, type Wear } from './room/wear';
 import { readBoard, type Board } from './room/whiteboard';
 
@@ -255,8 +255,6 @@ export interface OfficeView {
    * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
    */
   snowmen?: unknown;
-  /** The snow plough at New Year (`{ start, by }`: when it was last sent out and by whom); null or absent when nobody can send it. */
-  plow?: unknown;
   /** The whiteboards' notes and rules (`{ maxChars, maxNotes, maxEach, days, notes }`); null or absent when nobody can write. */
   board?: unknown;
   /**
@@ -419,11 +417,6 @@ export function readViewMusic(view: OfficeView | null): MusicBox | null {
 /** The view's snowmen as this version draws them; null while the office server keeps none. */
 export function readViewSnowmen(view: OfficeView | null): Snowman[] | null {
   return readSnowmen(view?.snowmen);
-}
-
-/** The view's snow plough; null while it cannot be sent out. */
-export function readViewPlow(view: OfficeView | null): PlowCall | null {
-  return readPlow(view?.plow);
 }
 
 /** What is written on the office's whiteboards; null while nobody can write on them. */

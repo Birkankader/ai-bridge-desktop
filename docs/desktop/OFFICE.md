@@ -50,6 +50,11 @@ office gets themes: at New Year snow falls, everyone wears a New Year hat and th
 Claus. (Halloween was given only as an example and is not made.) The visitor's name is not in the
 repository: it is set on the server's admin page, which starts with "Hoca".
 
+User decision, 2026-12-25 (Turkish, paraphrased): the office takes over the look of another office the
+user drew: its things go into the shop, its New Year tree, decorations and view from the windows into the
+room, and rugs like its own. The coffee corner becomes a kitchen, where the robots pick the orders up. Snow
+falls outside, and the snow plough goes.
+
 User decision, 2026-12-15 (Turkish, paraphrased): people can send each other gifts. A click on someone's
 figure opens a menu with, say, **Send tea**; a robot carries the tea to their desk and leaves it there; the
 person drinks it until it is finished, not all at once but a sip, then down, then another, as one would;
@@ -172,9 +177,8 @@ won against whom and when, for the week's winners.
 While the room is dressed for the New Year, when the user rolls a snowball, moves a snowman, stacks one
 on another or puts eyes, a nose, a scarf or a hat on one, what they did is sent the same way: the action,
 the snowman's number, and for a roll or a move where on the desks' floor (two numbers) and for a roll the
-ball's size. Everyone in the office sees the snowmen and who rolled each. When the user sends the snow plough
-out, that is sent too, and everyone sees who sent it. The server keeps all of it in memory only, never on
-disk: a restart melts it, and so does the end of the season.
+ball's size. Everyone in the office sees the snowmen and who rolled each. The server keeps all of it in
+memory only, never on disk: a restart melts it, and so does the end of the season.
 
 When the user writes on a whiteboard of the office, wipes a note off or reports one, the text, the pen and the
 whiteboard's number, or the note's number, are sent the same way. Everyone in the office reads the note with
@@ -353,8 +357,8 @@ Answer `200`:
   out (milliseconds on the server's clock), `by` who sent it, `before` when it had set out the time before
   that, and `trail` where snowballs were pushed along the floor in the last 15 minutes, oldest first, at most
   400 places: `[x, z, r, at]`, the middle of the ball and its radius in centimetres and when, in seconds
-  on the server's clock. From these every app, one opened later included, works out the same snow. In
-  memory only.
+  on the server's clock. In memory only. Only apps from before the garden show it: a later one reads
+  neither it nor `trail`, and sends no `plow`.
 - `board`: what is written on the office's whiteboards,
   `{ "maxChars": 80, "maxNotes": 8, "maxEach": 3, "days": 7, "notes": [ … ], "back": [ … ] }`, absent while the
   admin has writing turned off and from a server from before it. `notes` are the ones on the whiteboards'
@@ -787,7 +791,8 @@ dress anyone's. `action` is one of:
   `tooTall`; `id` equal to `onto` is `400`.
 - `decorate` with `id`, `part` (`eyes`, `nose`, `scarf` or `hat`) and `on`: puts the part on, or with
   `on` false takes it off.
-- `plow`: sends the snow plough out for everyone. `plowBusy` within five minutes of the last time.
+- `plow`: sends the snow plough out for everyone, in apps from before the garden. `plowBusy` within five
+  minutes of the last time.
 
 The answer has the presence answer's `plow` beside `snowmen`.
 
@@ -996,7 +1001,7 @@ other server, client or file knows them.
   credit.
 - **What it costs.** The items and their prices in tokens are compiled into the server
   (`ai-bridge-office-server/src/catalog.json`): ten slots (monitor, keyboard, mouse, mouse pad, lamp, plant,
-  drink, sound, ornament, gadget) and forty-nine items, from a 2-million-token coffee to a 150-million-token row
+  drink, sound, ornament, gadget) and seventy-three items, from a 2-million-token coffee to a 150-million-token row
   of three monitors, chosen for someone whose built-in agent uses about 10 million tokens on a busy day.
   `--price-percent` scales every price (100 means as listed; 50 halves them, 200 doubles them; 1 to 10000,
   never below one token). An item owned is the person's for good. A desk's thing may be owned more than
@@ -1293,12 +1298,12 @@ that has no `office-server-v<ver>` yet.
   code). The view's `board` is the presence answer's as it sent it, null while the server sends none. A
   paired device may send it.
 - Snowmen: `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }` checks only the shape of
-  each field (`action` one of `roll`, `move`, `stack`, `decorate`, `plow`; `x`, `z`, `r` finite numbers; `id`,
+  each field (`action` one of `roll`, `move`, `stack`, `decorate`; `x`, `z`, `r` finite numbers; `id`,
   `onto` positive whole numbers; `part` text; `on` true or false), passes the fields given on as they came
   (a null one as if absent) and answers the view with the server's `snowmen` kept at once, or with
   `refused` and `reason` (the codes of `/v1/snowman`, and `noSnowmen` when the server answered 404 with no
   code); it fails with an error for a field of the wrong shape and while the office is not connected. The
-  view's `snowmen` and `plow` are the presence answer's as it sent them, null while the server sends none (a
+  view's `snowmen` is the presence answer's as it sent it, null while the server sends none (a
   room not dressed for the New Year, or a server from before them). A paired device may send it.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
@@ -1347,7 +1352,14 @@ that has no `office-server-v<ver>` yet.
 Three.js with an orthographic camera at an isometric angle, low-poly and soft: pastel colours, rounded
 shapes, soft shadows. The floor is laid with wooden boards, the walls are panelled to the window sills, bordered rugs lie
 under the desks with pendant lamps over them, and a string of lights hangs along the back wall
-(`room/dressing.ts`; laid out from the room's size alone, so it is the same on every computer). Each person has a desk segment in their own colour, a chair, a monitor and a
+(`room/dressing.ts`; laid out from the room's size alone, so it is the same on every computer). The windows
+look out on hills with firs under the sky, green by day and dark by night (`room/outlook.ts`). In the back
+corner on the left is the **kitchen** (`room/kitchen.ts`; its place is `KITCHEN` in `room/wander.ts`, and
+walks and things for the office keep off it): a fridge, a counter as high as a desk with a sink and a
+coffee machine, a shelf of cups and a board with its name on the wall, and a striped mat before it. The
+softer things (the kitchen, the New Year decorations and what the shop sells from `room/goods/`) are made in
+one workshop, `room/kit.ts`: a builder puts coloured shapes into a kit, the shapes of one surface become one
+mesh with a colour per corner, and the same thing on many desks is made once. Each person has a desk segment in their own colour, a chair, a monitor and a
 character whose skin, hair, shirt and desk colour follow from their id, so everyone keeps their look on
 every computer, until they choose one: then their figure wears their `look` and the desk, chair and mug
 keep the colours of their id. A woman's figure is a little narrower, with lashes and lips; a man's a little
@@ -1388,7 +1400,7 @@ Everyone sits at their `seat` (`seatNumbers` in `room/layout.ts`): seats go two 
 six pairs to a desk, then the next row, and an empty seat is a bare desk top.
 
 A person who is around gets up now and then (`room/wander.ts`): the figure stands up beside its chair,
-walks the aisles to a spot (the water cooler, the bookshelf, the back walkway to look out of the windows,
+walks the aisles to a spot (the water cooler, the bookshelf, the kitchen, the back walkway to look out of the windows,
 or anywhere along the walkways), stays three to seven seconds with its mug and walks back the same way to
 sit down. The aisles are a ladder: a walkway past each end of the desks and one behind every row of
 chairs, so a walk never crosses a desk, a chair, the bookshelf, the cooler or a plant. A figure out
@@ -1532,15 +1544,17 @@ they type in the chat bar or a menu, a list or a dialog is open. The figure goes
 ten minutes without a key or a click, and when the user opens the Shop or the Figure tab, or the room stands still.
 
 What is in the way (`room/roam.ts`) is what the room draws: the walls, the desks with their chairs, the shelf, the
-cooler, the plants, the gift robots' pad, the tree, snowmen and every thing of the office but the rug; an arc lamp only
-by its foot. The figure is a circle of 24 cm that slides along them, and a click's way around them is found on a
+cooler, the plants, the kitchen, the gift robots' pad, the tree and every thing of the office but the rugs; an arc
+lamp only by its foot. Nobody walks out into the garden. The figure is a circle of 24 cm that slides along them, and a click's way around them is found on a
 grid. Someone sitting at their desk is in nobody's way, and two who walk pass through each other.
 
 Every thing has a use (`room/uses.ts`, and a test fails when the shop sells one without): seats are sat in, one
 person a seat, the rocking chair rocks, the piano is played, a book is read at a bookcase, one writes on the
-whiteboard, plays at the arcade machine, feeds the fish, dances at the jukebox, warms up at the fire, stretches on
-the rug, has a coffee at the coffee table, waters a plant and checks the server rack; lamps and the fire turn on
-and off. The room's own things have theirs: windows, the cooler, the corner plants, the bookshelf, the poster, the
+whiteboard, plays at the arcade machine, feeds the fish, pats the cat on its tree and the giant teddy bear, looks into
+the mirror, dances at the jukebox, warms up at the fire, stretches on
+a rug or the yoga mat, has a coffee at the coffee table or the coffee cart, waters a plant and checks the server rack; lamps and the fire turn on
+and off. A café table seats four, each from the side of their chair. The room's own things have theirs: windows, the
+kitchen, the cooler, the corner plants, the bookshelf, the poster, the
 clock, the tree and the gift robots. The music box, a foosball table, a snowman and a person open what a click from
 outside opens. What only looks like something (a book, a game, a coffee) is a gesture of the figure
 (`room/gestures.ts`) and costs, earns and stores nothing.
@@ -1634,11 +1648,13 @@ wallet line of the shop says how much came from gifts beside what was earned and
 be spent as any others but never count as usage: not on the leaderboard and not against fair play.
 
 Each gift has a robot of its own (`room/robot.ts`), white with a dark visor, glowing eyes and a tray on a
-boom over its head. Robots wait on a pad by the back wall, at the start of the left walkway, drawn only
-while the server has gifts on. Everything follows from the gift's `start` and the room (`room/gifts.ts`),
+boom over its head. Robots wait on a pad at the end of the kitchen's counter, drawn only while the server has
+gifts on. Everything follows from the gift's `start` and the room (`room/gifts.ts`),
 so every computer shows the same robot at the same moment:
 
-- The robot leaves the pad a second after `start` and rolls at 1.8 metres a second (a longer way faster,
+- The gift stands ready on the kitchen's counter at `start`. The robot turns to it, slides its boom over the
+  counter, takes it onto its tray and turns back into the room.
+- It leaves the pad soon after `start` and rolls at 1.8 metres a second (a longer way faster,
   so a trip takes at most 14 seconds) along the back walkway, down the side walkway and along the desks'
   aisle, and stops beside the chair on the person's right. Its boom slides out over the desk and down,
   sets the gift beside the keyboard and comes back, well within the 30 seconds the server allows it.
@@ -1650,8 +1666,8 @@ so every computer shows the same robot at the same moment:
   cake smaller, the baklava a piece at a time: six pieces, one for each bite, each leaving the plate as
   the hand lifts it and gone once it reaches the mouth, as the cake's forkful is. A sip is let pass while the person is away from the desk, walking or doing something in
   the room.
-- When `lasts` is over the same robot comes back, takes the empties onto its tray, and goes back to the
-  pad, before the server forgets the gift 60 seconds later.
+- When `lasts` is over the same robot comes back, takes the empties onto its tray, goes back to the
+  pad and sets them down on the counter, before the server forgets the gift 60 seconds later.
 
 A drink is held a little larger than it stands on the desk (`HELD_SCALE`), since a figure's hand would
 hide a tea glass at its own size.
@@ -1686,61 +1702,45 @@ then on.
 
 ### The season
 
-While the presence answer says `theme` `newyear` (`room/season.ts`), the room is dressed for New Year:
-snow falls over the whole room, the lounge included (at most 1,600 flakes, each falling and swaying by
-the server's clock, so the snow too is the same on every computer and stands still with the room); a
-slim tree with a glowing star, baubles, blinking lights and three presents stands in the front corner on
-the right, a corner the office's things keep free; everyone wears a Santa hat over what they wear (a
+While the presence answer says `theme` `newyear` (`room/season.ts`), the room is dressed for New Year. The
+building stands in a garden in the snow with firs at its corners, the windows look out on snowy hills, and
+it snows outside, round the building and never in it (at most 1,600 flakes, each falling and swaying by the
+server's clock, so the snow too is the same on every computer and stands still with the room; a flake that
+would be seen in front of the room is left out, since the walls on the viewer's side are not drawn and it
+would seem to fall inside). A fir with ornaments, blinking lights and a golden star stands in the front corner
+on the right, a corner the office's things keep free, and under it lies a present for everyone in the room,
+up to fourteen, each in the colour of that person's shirt. Garlands with lights and wreaths hang on the
+walls, and a sign on the back wall counts the days to the last evening of the year and greets the new one
+through January (`countdownAt`, by this computer's own calendar). Also everyone wears a Santa hat over what they wear (a
 crown stays a crown, and the shop's two New Year hats, the elf hat and the antlers, stay on: `newYearWear`),
 except whoever took it off on the Figure tab (`seasonHat` `off` in their look, which
 every computer honours and which lasts until they put it back on); and the visitor comes as Santa Claus, in a red suit with white fur and a belt, a
 Santa hat and a white beard. When the theme goes, all of it goes, on every computer at the same push.
 
-### Snow on the floor and snowmen
+### The garden and its snowmen
 
-At New Year snow also lies on the floor among the desks (`room/snowfall.ts`, drawn by `room/plow.ts` and
-`room/snowField.ts`), in cells of 20 centimetres: deep and white outside the walkways (along the walls,
-under the windows, in front of the last row; drifting a little deeper against the walls), a thin grey
-trodden layer among the desks inside them, and none under a desk, the bookshelf, the cooler, a plant, the
-gift robots' pad or a thing for the office. On the walkways it builds up, in the quarter of an hour after the
-plough went by, to three quarters of the depth of the deep snow, and there it is in the way: whoever walks
-about goes slower the deeper it lies.
+The snow of the garden (`room/garden.ts`) lies in soft waves a little under the office's floor, some two
+metres wide round the walls of the desks' floor and the lounge. It is for snowmen, which the office server
+keeps while the office is dressed for New Year (`snowmen` in the presence answer, read by `readSnowmen` in
+`room/snowman.ts`, drawn by `room/snowField.ts`; a server before snowmen sends none, and then the garden is
+only looked at). A snowman's place counts from the back left corner of the desks' floor and is never less
+than 0, so people build before the front wall and right of the building, not behind it or left of it. One
+whose place is indoors, built by an app from before the garden or before the office grew, stands at the
+nearest free spot before the front wall, the same one on every computer (`gardenSpot`).
 
-The plough is a small orange robot on tracks, with a wide blade, a lit visor and a turning beacon, that
-waits on a striped pad by the middle of the back wall until someone sends it out, with a click on it or
-**Have the walkways cleared** in its menu, or E beside it while they walk about (`BUILD_OFFICE_SNOWMAN` `plow`, once in five minutes for the whole
-office). It goes at half a metre a second (a long way faster, so a run takes at most four minutes): down the
-right walkway, across the front one, up the left one and along the back one, then across every walkway between
-the rows, and back to its pad, where it turns to face the room. Its blade clears a lane as wide as a walking
-figure needs, where people then walk at their full pace, and snow heaps up on the blade as it goes. What it
-brought lies as a heap beside its pad for an hour, and a big snowball can be taken from it. Each cell of a
-walkway knows when in a run the plough last passes it, so the depth of every cell, and where the plough is,
-follow from the two starts the server tells (`plow.start` and `plow.before`), from where snowballs were pushed
-(`plow.trail`) and from its clock: every computer shows the same snow and the plough at the same place.
-
-The snow the plough never clears is for snowmen, which the office server keeps while the office is
-dressed for New Year (`snowmen` in the presence answer, read by `readSnowmen` in `room/snowman.ts`; a
-server before snowmen sends none, and then the snow is only drawn):
-
-- **Rolling a ball.** Held still for a moment on deep snow, the left button starts a ball there instead of
+- **Rolling a ball.** Held still for a moment on the snow, the left button starts a ball there instead of
   moving the room; the ball turns and grows while the button stays down, from 6 to at most 32 centimetres
   across its radius, and stops growing where the snow around has no room for it. Letting go asks the server
-  for it (`BUILD_OFFICE_SNOWMAN` `roll`, the place on the desks' floor and the radius); Escape drops it. The
-  snow is gone where a ball was rolled.
-- **Pushing a ball.** Whoever walks about presses F where snow lies, or takes a ball from the plough's heap,
-  and pushes it along in front of them: it gathers the snow it rolls over, more of it where it is deep, up to
-  32 centimetres, and leaves a bare trail. Everyone sees the ball and its trail (the walk's `doing` `roll` with
-  the ball's size, which the server keeps as the trail). F again puts it down as a new snowman, or beside
-  another one, which has a ring then, on top of it (`roll` with `onto`); Escape drops it.
+  for it (`BUILD_OFFICE_SNOWMAN` `roll`, the place and the radius); Escape drops it.
 - **Stacking.** A ball or a snowman taken by the mouse moves with it, held where it was taken; let go on
   another one (a ring shows which), it goes on top of it (`stack`, the larger ball at the bottom), three
-  balls at most. Let go on free deep snow, it stands there (`move`); anywhere else, it goes back.
+  balls at most. Let go on free snow, it stands there (`move`); anywhere else, it goes back.
 - **Dressing.** A click on a snowman, or holding the button on it, opens its menu: who rolled it, and coal
   eyes, a carrot nose, a scarf and a top hat to put on or take off (`decorate`). A snowman of two or three
   balls has stick arms.
 
 What the user does shows at once and stays until the server's answer; a refusal (no room for another
-snowman, too tall, the plough was just out, melted, no longer New Year, too many at once, or a server older than snowmen) is a
+snowman, too tall, melted, no longer New Year, too many at once, or a server older than snowmen) is a
 toast, and the snowman goes back as the server has it. Anyone in the room may build, a muted person too.
 
 ### The whiteboard
@@ -1773,16 +1773,18 @@ filter for the things with that `season`, campaign or not.
 ### The lounge and the office's things
 
 The **Office** side of the Shop tab (`RoomShopPanel`) sells things for the office: seating (a bean bag,
-an armchair, a rocking chair, a sofa), plants (a monstera, a ficus, a palm), furniture (a rug, a coffee table, a whiteboard,
-a bookcase, a fireplace with stockings), lighting (a floor lamp, an arc lamp, a reindeer of lights) and fun
-(an aquarium, a jukebox, a foosball table, an arcade machine, a piano), drawn by `room/roomItems.ts`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
+an armchair, a rocking chair, a sofa, a hanging egg chair, a giant teddy bear), plants (a monstera, a ficus, a
+palm), furniture (three rugs, a coffee table, a café table with four chairs, a whiteboard, a bookcase, a
+full-length mirror, a vanity table, a clothes rail, a coffee cart, a fireplace with stockings), lighting (a
+floor lamp, an arc lamp, a reindeer of lights) and fun (an aquarium, a jukebox, a foosball table, an arcade
+machine, a piano, a cat tree, a yoga corner), drawn by `room/roomItems.ts` and `room/goods/`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
 metres beside the desks' floor, on its right, from the back wall forward, with walls of its own and a
 window of its own; the desks' right wall opens into it (`room/lounge.ts`). It is drawn only while something
 stands in it or the thing being placed is in it, so an office that bought nothing looks as before.
 
 They can stand **among the desks** too (`room/officeFloor.ts`): anywhere on the desks' floor that is not
 a desk with its chairs and the room to stand up beside them, a walkway (with a figure's width to spare),
-the bookshelf, the cooler, a corner plant, the strip on the right that leads into the lounge, or the front
+the bookshelf, the cooler, the kitchen, a corner plant, the strip on the right that leads into the lounge, or the front
 right corner kept for the New Year tree. Only while a thing among the desks stands in front of the last
 row, or the one being placed is there, does the room have 1.8 metres more floor there, for a sofa or a
 table where the walkways leave none. A place there is kept from the back wall and the left wall, so things stay put when rows of

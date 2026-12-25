@@ -38,8 +38,8 @@ does nothing: you cannot send yourself a gift.
 
 ## What you see
 
-- **The robot.** Robots wait on a glowing pad by the back wall, at the end of the left walkway. A robot
-  rolls along the walkways to the desk, stops beside the chair on your colleague's right, slides its tray
+- **The robot.** Robots wait on a glowing pad beside the [kitchen](../232-office_kitchen_and_garden/en.md#the-kitchen).
+  A robot takes the gift off the counter, rolls along the walkways to the desk, stops beside the chair on your colleague's right, slides its tray
   out over the desk and sets the gift down. Each gift has a robot of its own, so two gifts to two desks go
   out at the same time.
 - **The sips.** While the gift is on the desk your colleague stays in their chair, and one who was up and
@@ -47,7 +47,7 @@ does nothing: you cannot send yourself a gift.
   pause after each. The glass empties sip by sip, the simit gets smaller bite by bite, the slice of cake
   shrinks forkful by forkful. A drink is tipped toward the mouth; a forkful is not.
 - **The empties.** When the gift is finished the same robot comes back, takes the empty glass or plate
-  onto its tray and rolls back to the pad.
+  onto its tray, rolls back to the kitchen and puts it on the counter.
 
 A colleague who steps away, or is in the middle of something else in the room, skips their sips until they
 are back; the gift goes on as planned either way.

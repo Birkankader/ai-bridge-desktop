@@ -27,8 +27,6 @@ export interface Roam {
   /** Takes up what is in reach, or puts down what is carried. */
   carry: () => void;
   turn: (direction: 1 | -1) => void;
-  /** Starts rolling a snowball, or puts down the one it pushes. */
-  ball: () => void;
   emote: (kind: Emote) => void;
   back: () => void;
 }
@@ -47,7 +45,7 @@ interface Options {
 
 /** How long a thing just put down or switched stays as the user left it after the answer, until the room was told of it. */
 const SETTLE = 120;
-const NOTHING_NEAR: RoamState = { near: null, doing: null, carrying: null, ball: null, snow: false, running: false };
+const NOTHING_NEAR: RoamState = { near: null, doing: null, carrying: null, running: false };
 
 /** Whether something of the page's own has the keys: an open dialog, a menu or a list. */
 function keysTaken(event: KeyboardEvent): boolean {
@@ -154,7 +152,6 @@ export function useRoam({ scene, view, me, connected, still, place, toggle }: Op
     else walk.putDown();
   }, [scene]);
   const turn = useCallback((direction: 1 | -1) => scene.current?.walk.turnCarried(direction), [scene]);
-  const ball = useCallback(() => scene.current?.walk.ball(), [scene]);
   const emote = useCallback((kind: Emote) => scene.current?.walk.emote(kind), [scene]);
   const back = useCallback(() => scene.current?.walk.back(), [scene]);
 
@@ -180,8 +177,6 @@ export function useRoam({ scene, view, me, connected, still, place, toggle }: Op
         walk()?.use();
       } else if (code === 'KeyG') {
         carry();
-      } else if (code === 'KeyF') {
-        walk()?.ball();
       } else if (code === 'KeyQ' || code === 'KeyR') {
         walk()?.turnCarried(code === 'KeyQ' ? 1 : -1);
       } else if (code === 'Escape') {
@@ -215,5 +210,5 @@ export function useRoam({ scene, view, me, connected, still, place, toggle }: Op
     };
   }, [walking, scene, carry]);
 
-  return { state, shared, carryAll, start, stop, use, carry, turn, ball, emote, back };
+  return { state, shared, carryAll, start, stop, use, carry, turn, emote, back };
 }

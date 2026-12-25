@@ -58,6 +58,8 @@ export function officeFloorOf(plan: FloorPlan): OfficeFloor {
   for (const x of [plan.left, plan.right]) blocks.push(local({ minX: x - AISLE, maxX: x + AISLE, minZ: first - AISLE, maxZ: last + AISLE }));
   for (const z of plan.rungs) blocks.push(local({ minX: plan.left - AISLE, maxX: plan.right + AISLE, minZ: z - AISLE, maxZ: z + AISLE }));
   blocks.push(local({ minX: plan.shelf.minX, maxX: plan.shelf.maxX + 0.1, minZ: plan.shelf.minZ - 0.1, maxZ: plan.shelf.maxZ + 0.1 }));
+  // The kitchen, and the robot that waits at its end.
+  blocks.push(local({ minX: plan.kitchen.minX - 0.1, maxX: plan.dock.x + 0.4, minZ: plan.kitchen.minZ, maxZ: plan.kitchen.maxZ + 0.1 }));
   for (const round of plan.rounds) {
     const r = round.r + 0.1;
     blocks.push(local({ minX: round.x - r, maxX: round.x + r, minZ: round.z - r, maxZ: round.z + r }));

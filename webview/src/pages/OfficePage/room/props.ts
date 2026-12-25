@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SEAT_WIDTH, SIDE_DEPTH } from './layout';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { SEAT_HEIGHT } from './character';
+import { drawFlakes, drawOutlook } from './outlook';
 
 /** Height of a desk's top surface. */
 export const DESK_HEIGHT = 0.76;
@@ -253,41 +254,44 @@ export function buildBookshelf(width: number, palette: RoomPalette, materials: M
   return group;
 }
 
-/** A window in a wall, its glass at z = 0 facing +z: a frame, panes and the sky outside. */
-export function buildWindow(width: number, height: number, palette: RoomPalette, materials: Materials, geometries: Geometries): THREE.Group {
+/** A window in a wall; what moves behind it goes by the seconds of the room's clock. */
+export interface RoomWindow {
+  object: THREE.Group;
+  update(clock: number): void;
+}
+
+/**
+ * A window in a wall, its glass at z = 0 facing +z: a frame, panes and the hills outside (outlook.ts), at
+ * New Year in the snow that keeps falling. `index` is which window it is: each shows its own piece of them.
+ */
+export function buildWindow(
+  width: number, height: number, palette: RoomPalette, materials: Materials, geometries: Geometries, { snowy = false, index = 0 } = {},
+): RoomWindow {
   const group = new THREE.Group();
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 128;
-  const context = canvas.getContext('2d');
-  if (context) {
-    const gradient = context.createLinearGradient(0, 0, 0, 128);
-    gradient.addColorStop(0, palette.windowSky[0]);
-    gradient.addColorStop(1, palette.windowSky[1]);
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 64, 128);
-    if (palette.night) {
-      context.fillStyle = 'rgba(255,255,255,0.85)';
-      const random = seeded(9);
-      for (let i = 0; i < 18; i += 1) context.fillRect(random() * 64, random() * 90, 1.2, 1.2);
-      context.fillStyle = '#f6efd0';
-      context.beginPath();
-      context.arc(44, 24, 7, 0, Math.PI * 2);
-      context.fill();
-    } else {
-      context.fillStyle = 'rgba(255,255,255,0.9)';
-      for (const [cx, cy, r] of [[18, 30, 8], [28, 26, 10], [40, 31, 7]] as const) {
-        context.beginPath();
-        context.arc(cx, cy, r, 0, Math.PI * 2);
-        context.fill();
-      }
-    }
-  }
-  const sky = new THREE.CanvasTexture(canvas);
-  sky.colorSpace = THREE.SRGBColorSpace;
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width, height), materials.own(new THREE.MeshBasicMaterial({ map: sky })));
+  const drawn = (pixels: number, draw: (context: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = pixels;
+    canvas.height = Math.round((pixels * height) / width);
+    const context = canvas.getContext('2d');
+    if (context) draw(context, canvas.width, canvas.height);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  };
+  const view = drawn(320, (context, w, h) => drawOutlook(context, w, h, palette, snowy, index));
+  view.anisotropy = 4;
+  const glass = new THREE.Mesh(geometries.get(`pane:${width}:${height}`, () => new THREE.PlaneGeometry(width, height)), materials.own(new THREE.MeshBasicMaterial({ map: view })));
   glass.position.set(0, 0, 0.005);
   group.add(glass);
+  let fall: THREE.Texture | null = null;
+  if (snowy) {
+    fall = drawn(240, drawFlakes);
+    fall.wrapS = THREE.RepeatWrapping;
+    fall.wrapT = THREE.RepeatWrapping;
+    const flakes = new THREE.Mesh(glass.geometry, materials.own(new THREE.MeshBasicMaterial({ map: fall, transparent: true, depthWrite: false })));
+    flakes.position.set(0, 0, 0.012);
+    group.add(flakes);
+  }
   const frame = materials.matte(palette.night ? '#d8d2c6' : '#ffffff');
   const bar = 0.06;
   for (const [w, h, x, y] of [
@@ -305,7 +309,12 @@ export function buildWindow(width: number, height: number, palette: RoomPalette,
   const sill = mesh(geometries.box(width + 0.2, 0.05, 0.16), frame);
   sill.position.set(0, -height / 2 - 0.03, 0.08);
   group.add(sill);
-  return group;
+  return {
+    object: group,
+    update(clock) {
+      fall?.offset.set(Math.sin(clock * 0.4 + index) * 0.03, (clock * 0.07) % 1);
+    },
+  };
 }
 
 export interface Clock {
@@ -387,7 +396,7 @@ export function buildPoster(seed: number, materials: Materials, geometries: Geom
 
 /** A floor rug with round corners under a desk. */
 export function buildRug(width: number, depth: number, color: string, materials: Materials): THREE.Mesh {
-  const r = 0.5;
+  const r = 0.35;
   const shape = new THREE.Shape();
   const w = width / 2;
   const d = depth / 2;

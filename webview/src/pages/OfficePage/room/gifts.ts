@@ -3,9 +3,10 @@ import { STEP_ASIDE, walkSeed, type FloorPlan, type Home, type Point } from './w
 
 /**
  * Gifts: someone sends someone else a tea, a coffee or a simit from the office's shop, paid with their
- * tokens. The office's robot leaves its dock by the back wall, rolls along the walkways to the
- * recipient's chair and puts the gift on their desk; they drink or eat it a little at a time, picking it
- * up and putting it down again, until it is gone; then the robot comes back for the empties. The office
+ * tokens. The order stands on the kitchen's counter; the office's robot, which waits at the counter's end,
+ * takes it, rolls along the walkways to the recipient's chair and puts the gift on their desk; they drink
+ * or eat it a little at a time, picking it up and putting it down again, until it is gone; then the robot
+ * comes back for the empties and sets them down in the kitchen. The office
  * server keeps when each gift starts and how long it lasts, and everything else follows from that, the
  * room and the moment on the server's clock, so every computer shows the robot and every sip at the same
  * moment. Pure numbers, so it is tested without a renderer.
@@ -37,7 +38,7 @@ export interface OfficeGift {
   /** The person ids of who sent it and who it is for. */
   from: string;
   to: string;
-  /** When the robot sets out with it, in milliseconds on the server's clock. */
+  /** When it is ready in the kitchen and the robot takes it, in milliseconds on the server's clock. */
   start: number;
   /** Seconds it lasts on the desk while it is drunk or eaten. */
   lasts: number;
@@ -53,14 +54,17 @@ export interface OfficeGift {
  */
 export const GIFT_LEAD = 30;
 export const GIFT_TAIL = 60;
-/** Seconds after `start` the robot leaves its dock with the gift. */
-export const DEPART_AFTER = 1;
 /** The robot's pace along the walkways, metres a second; a longer way is rolled faster, in at most {@link MAX_TRAVEL} seconds. */
 export const ROBOT_SPEED = 1.8;
 export const MAX_TRAVEL = 14;
-/** Seconds at the desk: the arm reaches out, the gift changes hands at {@link HAND_OVER}, the arm comes back. */
+/**
+ * Seconds at the desk, and at the kitchen's counter: the arm reaches out, the gift changes hands at
+ * {@link HAND_OVER}, the arm comes back.
+ */
 export const REACH = 2.5;
 export const HAND_OVER = 1.2;
+/** Seconds after `start` the robot leaves the kitchen with the gift: as long as it takes to take it off the counter. */
+export const DEPART_AFTER = REACH;
 /** Seconds of one sip or bite: reach for it, lift it, drink or eat, put it down, hand back. */
 export const SIP_SECONDS = 4.5;
 /** Of a sip, the share from which the gift is in the hand and until which it is, and while it is at the mouth. */
@@ -68,8 +72,6 @@ export const HELD_FROM = 0.18;
 export const HELD_UNTIL = 0.84;
 export const MOUTH_FROM = 0.38;
 export const MOUTH_UNTIL = 0.66;
-/** How far in front of the back wall the robot's dock stands. */
-const DOCK_OFF_WALL = 0.35;
 /** One gift is drunk in about one sip this many seconds, at least {@link MIN_SIPS} and at most {@link MAX_SIPS}. */
 const SIP_EVERY = 24;
 const MIN_SIPS = 3;
@@ -127,10 +129,13 @@ export function giftsKey(gifts: readonly OfficeGift[]): string {
 
 // --- the robot's way ----------------------------------------------------------------------------
 
-/** Where the robot's dock stands: against the back wall, at the end of the left walkway. */
+/** Where the robot waits: at the end of the kitchen's counter, where the orders stand. */
 export function robotDock(plan: FloorPlan): Point {
-  return { x: plan.left, z: plan.floor.minZ + DOCK_OFF_WALL };
+  return plan.dock;
 }
+
+/** Which way the robot faces to take an order from the counter, on its left as it looks into the room. */
+export const COUNTER_FACE = -Math.PI / 2;
 
 /** The side of the person's right hand, as a direction on the floor, for someone facing `heading`. */
 function rightOf(heading: number): Point {
@@ -144,14 +149,18 @@ export function robotStand(home: Home): Point {
 }
 
 /**
- * The robot's way from its dock to beside the chair: out to the back walkway, down the left walkway to
- * the walkway behind the chair, along it, and in beside the chair.
+ * The robot's way from the kitchen to beside the chair: out to the back walkway, along it to the left
+ * walkway, down that to the walkway behind the chair, along it, and in beside the chair.
  */
 export function robotWay(plan: FloorPlan, home: Home): Point[] {
   const dock = robotDock(plan);
   const stand = robotStand(home);
   const behind = plan.rungs[home.rung] ?? plan.rungs[0];
-  const path: Point[] = [dock, { x: plan.left, z: plan.rungs[0] }, { x: plan.left, z: behind }, { x: stand.x, z: behind }, stand];
+  const out = { x: dock.x, z: plan.rungs[0] };
+  // Behind the first row it stays on the back walkway.
+  const path: Point[] = behind === plan.rungs[0]
+    ? [dock, out, { x: stand.x, z: behind }, stand]
+    : [dock, out, { x: plan.left, z: plan.rungs[0] }, { x: plan.left, z: behind }, { x: stand.x, z: behind }, stand];
   return path.filter((point, i) => i === 0 || Math.hypot(point.x - path[i - 1].x, point.z - path[i - 1].z) > 1e-6);
 }
 
@@ -164,7 +173,9 @@ export function wayLength(way: readonly Point[]): number {
 
 /** The moments of one gift, in seconds on the server's clock. */
 export interface GiftTimes {
-  /** The robot leaves its dock with the gift, reaches the desk, puts it down, and is back. */
+  /** The robot turns to the counter, has the gift on its tray, leaves with it, reaches the desk, puts it down, and is back. */
+  ordered: number;
+  loaded: number;
   depart: number;
   arrive: number;
   placed: number;
@@ -173,12 +184,14 @@ export interface GiftTimes {
   /** On the desk, from {@link served} until it is gone at {@link finished}. */
   served: number;
   finished: number;
-  /** The robot leaves for the empties, reaches the desk, takes them, and is back. */
+  /** The robot leaves for the empties, reaches the desk, takes them, is back, sets them on the counter, and waits again. */
   fetch: number;
   fetchArrive: number;
   collected: number;
   fetchLeave: number;
   back: number;
+  emptied: number;
+  cleared: number;
   /** Seconds one way takes. */
   travel: number;
 }
@@ -187,14 +200,17 @@ export interface GiftTimes {
 export function giftTimes(gift: OfficeGift, length: number): GiftTimes {
   const start = gift.start / 1000;
   const travel = Math.min(MAX_TRAVEL, length / ROBOT_SPEED);
-  // The robot sets out as soon as the gift is sent and the gift is on the desk as soon as it is there,
+  // The robot takes the gift as soon as it is sent and the gift is on the desk as soon as it is there,
   // at the same moments on every computer; the whole trip fits in the office server's GIFT_LEAD.
   const depart = start + DEPART_AFTER;
   const arrive = depart + travel;
   const served = arrive + SERVE_AFTER;
   const finished = served + gift.lasts;
   const fetchArrive = finished + travel;
+  const back = fetchArrive + REACH + travel;
   return {
+    ordered: start,
+    loaded: start + HAND_OVER,
     depart,
     arrive,
     placed: arrive + HAND_OVER,
@@ -206,7 +222,9 @@ export function giftTimes(gift: OfficeGift, length: number): GiftTimes {
     fetchArrive,
     collected: fetchArrive + HAND_OVER,
     fetchLeave: fetchArrive + REACH,
-    back: fetchArrive + REACH + travel,
+    back,
+    emptied: back + HAND_OVER,
+    cleared: back + REACH,
     travel,
   };
 }
@@ -220,11 +238,13 @@ export interface RobotPose extends Point {
   heading: number;
   /** 0 standing still, 1 rolling. */
   moving: number;
-  /** 0 the arm in, 1 stretched out over the desk. */
+  /** 0 the arm in, 1 stretched out over the desk or the counter. */
   reach: number;
   load: RobotLoad;
-  /** Going back to the dock: the same way reversed. */
+  /** Going back to the kitchen: the same way reversed. */
   returning: boolean;
+  /** In the kitchen, taking the gift off the counter or setting the empties down on it. */
+  kitchen: boolean;
 }
 
 function smooth(x: number): number {
@@ -254,8 +274,19 @@ function along(way: readonly Point[], distance: number): { point: Point; heading
   return { point: { ...last }, heading: 0 };
 }
 
+/** How far the arm is out, `into` seconds after it began to turn to where a gift changes hands. */
+function reachAt(into: number): number {
+  return smooth((into - 0.2) / 0.8) * (1 - smooth((into - HAND_OVER - 0.15) / 0.9));
+}
+
+/** The robot at its dock, `into` seconds into taking a gift off the counter or setting empties down on it. */
+function atCounter(dock: Point, into: number): Omit<RobotPose, 'load'> {
+  const turned = smooth(into / 0.45) * (1 - smooth((into - REACH + 0.45) / 0.45));
+  return { ...dock, heading: COUNTER_FACE * turned, moving: 0, reach: reachAt(into), returning: false, kitchen: true };
+}
+
 /** The robot on one trip: out along `way`, a while at the desk facing `face`, and back. */
-function trip(way: readonly Point[], face: number, times: { depart: number; arrive: number; leave: number; docked: number }, t: number): Omit<RobotPose, 'load'> {
+function trip(way: readonly Point[], face: number, times: { depart: number; arrive: number; leave: number; docked: number }, t: number): Omit<RobotPose, 'load' | 'kitchen'> {
   const length = wayLength(way);
   const travel = times.arrive - times.depart;
   const speed = travel > 0 ? length / travel : 0;
@@ -271,7 +302,7 @@ function trip(way: readonly Point[], face: number, times: { depart: number; arri
     const into = t - times.arrive;
     const stand = way[way.length - 1];
     // Turns to the desk, stretches the arm out over it, and draws it back as the gift changes hands.
-    const reach = smooth((into - 0.2) / 0.8) * (1 - smooth((into - HAND_OVER - 0.15) / 0.9));
+    const reach = reachAt(into);
     return { x: stand.x, z: stand.z, heading: last + turn * smooth(into / 0.45), moving: 0, reach, returning: false };
   }
   const back = way.slice().reverse();
@@ -282,17 +313,19 @@ function trip(way: readonly Point[], face: number, times: { depart: number; arri
 
 /**
  * Where the robot of a gift is at `t` (seconds on the server's clock), and what it carries; null while
- * it stands at its dock. `face` is which way the person at the desk faces: the robot faces the desk too.
+ * it waits in the kitchen. `face` is which way the person at the desk faces: the robot faces the desk too.
  */
 export function robotAt(way: readonly Point[], face: number, times: GiftTimes, t: number): RobotPose | null {
   if (way.length === 0) return null;
+  if (t >= times.ordered && t < times.depart) return { ...atCounter(way[0], t - times.ordered), load: t >= times.loaded ? 'full' : null };
+  if (t >= times.back && t < times.cleared) return { ...atCounter(way[0], t - times.back), load: t < times.emptied ? 'empty' : null };
   if (t >= times.depart && t < times.docked) {
     const pose = trip(way, face, { depart: times.depart, arrive: times.arrive, leave: times.leave, docked: times.docked }, t);
-    return { ...pose, load: t < times.placed ? 'full' : null };
+    return { ...pose, kitchen: false, load: t < times.placed ? 'full' : null };
   }
   if (t >= times.fetch && t < times.back) {
     const pose = trip(way, face, { depart: times.fetch, arrive: times.fetchArrive, leave: times.fetchLeave, docked: times.back }, t);
-    return { ...pose, load: t >= times.collected ? 'empty' : null };
+    return { ...pose, kitchen: false, load: t >= times.collected ? 'empty' : null };
   }
   return null;
 }
@@ -350,10 +383,13 @@ export function takenAt(sips: readonly number[], times: Pick<GiftTimes, 'finishe
   return sips.filter(sip => t >= sip + HELD_FROM * SIP_SECONDS).length;
 }
 
-/** Where the gift is at `t`: on the robot's tray, on the desk (in the hand while a sip has it), or nowhere. */
-export function giftWhere(times: GiftTimes, t: number): 'tray' | 'desk' | null {
-  if (t >= times.depart && t < times.placed) return 'tray';
+/** Where the gift is at `t`: on the kitchen's counter, the robot's tray, the desk (in the hand while a sip has it), or nowhere. */
+export function giftWhere(times: GiftTimes, t: number): 'counter' | 'tray' | 'desk' | null {
+  if (t >= times.ordered && t < times.loaded) return 'counter';
+  if (t >= times.loaded && t < times.placed) return 'tray';
   if (t >= times.placed && t < times.collected) return 'desk';
-  if (t >= times.collected && t < times.back) return 'tray';
+  if (t >= times.collected && t < times.emptied) return 'tray';
+  // The empties stand there until the robot has turned away.
+  if (t >= times.emptied && t < times.cleared) return 'counter';
   return null;
 }

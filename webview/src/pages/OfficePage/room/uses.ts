@@ -1,7 +1,7 @@
 import { boxDistance, fromBox, isFree, ROAM_RADIUS, toBox, type Box, type RoamFloor } from './roam';
 import type { Footprint } from './places';
+import { CAFE } from './goods/lounge';
 import { roomItemSlot } from './roomItems';
-import { BALL_MAX, BALL_MIN } from './snowfall';
 import type { Point } from './wander';
 import type { BoardSide } from './whiteboard';
 
@@ -14,7 +14,7 @@ import type { BoardSide } from './whiteboard';
 
 export const USE_KINDS = [
   'sit', 'rock', 'piano', 'stretch', 'coffee', 'write', 'read', 'warm', 'switch', 'feed', 'dance', 'arcade', 'check',
-  'water', 'watch', 'drink', 'look', 'pat', 'wave', 'clap', 'cheer', 'call', 'roll',
+  'water', 'watch', 'drink', 'look', 'pat', 'wave', 'clap', 'cheer',
 ] as const;
 export type UseKind = typeof USE_KINDS[number];
 
@@ -25,11 +25,10 @@ export type Emote = typeof EMOTES[number];
 export const SELF = 'self';
 
 /**
- * Something of the page's own that opens there instead: the music box's songs, a match, a snowman's
- * parts, the gifts for a person, what is written on a whiteboard; at the user's own chair their figure
+ * Something of the page's own that opens there instead: the music box's songs, a match, the gifts for a person, what is written on a whiteboard; at the user's own chair their figure
  * sits down again.
  */
-export type UseMenu = 'jukebox' | 'foosball' | 'snowman' | 'person' | 'board' | 'home';
+export type UseMenu = 'jukebox' | 'foosball' | 'person' | 'board' | 'home';
 
 /** Where one sits on a thing, in its own space: `y` is the height of the seat. */
 export interface SeatSpot extends Point {
@@ -77,10 +76,24 @@ export const ITEM_USES: Readonly<Record<string, UseRule>> = {
   'seating.armchair': { kind: 'sit', from: 'front', seats: [{ x: 0, z: 0.05, y: 0.43, face: FRONT }] },
   'seating.rocking': { kind: 'rock', from: 'front', seats: [{ x: 0, z: 0.03, y: 0.515, face: FRONT }] },
   'seating.sofa': { kind: 'sit', from: 'front', seats: [0, -SOFA_SEAT, SOFA_SEAT].map(x => ({ x, z: 0.05, y: 0.43, face: FRONT })) },
+  'seating.eggchair': { kind: 'sit', from: 'front', seats: [{ x: 0, z: 0.1, y: 0.56, face: FRONT }] },
+  'seating.teddy': { kind: 'pat', seconds: 3, from: 'front', off: 0 },
   'greenery.monstera': PLANT,
   'greenery.ficus': PLANT,
   'greenery.palm': PLANT,
   'furniture.rug': { kind: 'stretch', from: 'on' },
+  'furniture.roundrug': { kind: 'stretch', from: 'on' },
+  'furniture.stripedrug': { kind: 'stretch', from: 'on' },
+  'furniture.cafetable': {
+    kind: 'sit', from: 'around',
+    seats: [0, 1, 2, 3].map(i => i * (Math.PI / 2)).map(angle => ({
+      x: Math.sin(angle) * CAFE.reach, z: Math.cos(angle) * CAFE.reach, y: CAFE.seat, face: angle + Math.PI,
+    })),
+  },
+  'furniture.floormirror': { kind: 'look', from: 'front', off: 0.35 },
+  'furniture.vanity': { kind: 'sit', from: 'front', seats: [{ x: 0, z: 0.24, y: 0.5, face: BACK }] },
+  'furniture.clothesrail': { kind: 'look', from: 'front', off: 0.12 },
+  'furniture.coffeecart': { kind: 'coffee', seconds: 8, from: 'front', off: 0.06 },
   'furniture.coffeetable': { kind: 'coffee', seconds: 8, from: 'around', off: 0.06 },
   'furniture.whiteboard': { kind: 'write', from: 'front', off: 0.02 },
   'furniture.bookcase': { kind: 'read', from: 'front', off: 0.1 },
@@ -93,6 +106,8 @@ export const ITEM_USES: Readonly<Record<string, UseRule>> = {
   'fun.foosball': { kind: null, menu: 'foosball', from: 'around', off: 0.05 },
   'fun.arcade': { kind: 'arcade', from: 'front', off: 0 },
   'fun.piano': { kind: 'piano', from: 'front', off: 0.05, seats: [{ x: 0, z: 0.42, y: 0.52, face: BACK }] },
+  'fun.cattree': { kind: 'pat', seconds: 3, from: 'front', off: 0 },
+  'fun.yoga': { kind: 'stretch', from: 'front', off: 0.1 },
   'fun.serverrack': { kind: 'check', seconds: 7, from: 'front', off: 0.12 },
 };
 
@@ -106,11 +121,9 @@ export const ROOM_USES: Readonly<Record<string, UseRule>> = {
   plant: PLANT,
   tree: { kind: 'cheer', seconds: 4, from: 'around', off: 0.35 },
   dock: { kind: 'pat', seconds: 3, from: 'around', off: 0.05 },
-  /** The snow plough on its pad, sent out to clear the walkways, and the snow it heaped beside it. */
-  plow: { kind: 'call', seconds: 1.1, from: 'around', off: 0.02 },
-  heap: { kind: 'roll', from: 'around', off: 0 },
+  /** A coffee from the kitchen's machine. */
+  kitchen: { kind: 'coffee', seconds: 8, from: 'front', off: 0.1 },
   jukebox: { kind: null, menu: 'jukebox', from: 'front', off: 0.1 },
-  snowman: { kind: null, menu: 'snowman', from: 'around', off: 0.1 },
   person: { kind: null, menu: 'person', from: 'around', off: 0.3 },
   home: { kind: null, menu: 'home', from: 'around' },
 };
@@ -131,16 +144,6 @@ export function isUseKind(kind: string): kind is UseKind {
 export function secondsOf(kind: UseKind, rule: UseRule | null): number | null {
   if ((EMOTES as readonly string[]).includes(kind) && rule?.kind !== kind) return kind === 'dance' ? null : 2.6;
   return rule?.seconds ?? null;
-}
-
-/** The target of someone who pushes a snowball along, with its radius in millimetres, and the radius back from it. */
-export function ballTarget(r: number): string {
-  return `ball.${Math.round(r * 1000)}`;
-}
-
-export function ballOf(target: string): number | null {
-  const size = Number(/^ball\.(\d{1,4})$/.exec(target)?.[1] ?? NaN);
-  return Number.isFinite(size) ? Math.min(BALL_MAX, Math.max(BALL_MIN, size / 1000)) : null;
 }
 
 /** Something in the room to do something with: where it is, how big, and what one does there. */
@@ -200,10 +203,12 @@ export function spotOf(place: UsePlace, from: Point, floor: RoamFloor, others: r
       return others.every(other => Math.hypot(other.x - at.x, other.z - at.z) > TAKEN);
     }).sort((a, b) => Math.hypot(a.x - near.x, a.z - near.z) - Math.hypot(b.x - near.x, b.z - near.z));
     for (const seat of free) {
-      // Straight before the seat, else beside the thing, else behind it.
-      for (const at of [
+      // Straight before the seat, else beside the thing, else behind it; of a table with chairs all around, the side the chair is on.
+      const sides = [
         { x: seat.x, z: box.maxZ + off }, { x: box.maxX + off, z: seat.z }, { x: box.minX - off, z: seat.z }, { x: seat.x, z: box.minZ - off },
-      ]) {
+      ];
+      if (rule.from === 'around') sides.sort((a, b) => Math.hypot(a.x - seat.x, a.z - seat.z) - Math.hypot(b.x - seat.x, b.z - seat.z));
+      for (const at of sides) {
         const spot = fromBox(box, at);
         if (isFree(floor, spot)) return { ...spot, heading: box.turn + seat.face, seat: seatIn(box, seat) };
       }

@@ -3,6 +3,7 @@ import en from '@/i18n/locales/en/office.json';
 import tr from '@/i18n/locales/tr/office.json';
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 import { wordsFor } from '../WalkBar';
+import { CAFE } from '../room/goods/lounge';
 import { canSwitch } from '../room/roomItems';
 import { isFree, type Box, type RoamFloor } from '../room/roam';
 import { EMOTES, ITEM_USES, nearestUse, ROOM_USES, ruleOf, seatNear, spotOf, USE_KINDS, type UsePlace } from '../room/uses';
@@ -82,6 +83,23 @@ describe('spotOf', () => {
       expect(seatNear(sofa, seat)).toMatchObject({ x: seat.x, z: seat.z });
     }
     expect(spotOf(sofa, { x: 4, z: 5 }, floor(sofa.box), taken)).toBeNull();
+  });
+
+  it('seats four people round a café table, each facing the middle and coming from the side of their chair', () => {
+    const table = place('item.1', { ...box(4, 3), minX: -1, maxX: 1, minZ: -1, maxZ: 1 }, 'furniture.cafetable');
+    const taken: { x: number; z: number }[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const spot = spotOf(table, { x: 4, z: 5 }, floor(table.box), taken);
+      const seat = spot?.seat;
+      expect(seat).toBeDefined();
+      if (!spot || !seat) return;
+      expect(Math.hypot(seat.x - 4, seat.z - 3)).toBeCloseTo(CAFE.reach, 5);
+      expect(seat.x + Math.sin(seat.heading) * CAFE.reach).toBeCloseTo(4, 5);
+      expect(seat.z + Math.cos(seat.heading) * CAFE.reach).toBeCloseTo(3, 5);
+      expect(Math.hypot(spot.x - seat.x, spot.z - seat.z)).toBeLessThan(0.7);
+      taken.push(seat);
+    }
+    expect(spotOf(table, { x: 4, z: 5 }, floor(table.box), taken)).toBeNull();
   });
 });
 

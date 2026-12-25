@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { RODS, type Game } from '../foosball/sim';
+import { ROOM_GOODS } from './goods';
+import { make } from './kit';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
 import { buildBookshelf, buildRug, mesh, seeded } from './props';
@@ -776,6 +778,13 @@ export const ROOM_ITEMS: Readonly<Record<string, Builder>> = {
   'fun.arcade': arcade,
   'fun.piano': piano,
   'fun.serverrack': serverRack,
+  ...Object.fromEntries(Object.entries(ROOM_GOODS).map(([id, { make: maker, scale }]): [string, Builder] => [
+    id, ({ materials, geometries }) => {
+      const thing = make(maker, materials, geometries, id);
+      thing.object.scale.setScalar(scale);
+      return { object: new THREE.Group().add(thing.object), update: thing.update };
+    },
+  ])),
 };
 
 /** The kind of an office thing's id, or null for an id this app does not know. */
@@ -800,7 +809,9 @@ export function canWater(id: string): boolean {
   return roomItemSlot(id) === 'greenery';
 }
 
-/** The rug lies flat: other things may stand on it. */
+const RUGS: readonly string[] = ['furniture.rug', 'furniture.roundrug', 'furniture.stripedrug'];
+
+/** A rug lies flat: other things may stand on it. */
 export function liesFlat(id: string): boolean {
-  return id === 'furniture.rug';
+  return RUGS.includes(id);
 }

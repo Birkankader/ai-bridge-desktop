@@ -5,21 +5,19 @@ import { SEAT_HEIGHT, type Character } from './character';
 import type { Gesture } from './gestures';
 import type { RoomPlace } from './lounge';
 import { TURN_STEP, turnedFootprint, type Footprint } from './places';
-import { BALL_MAX, gather, HEAP_BALL, paceIn, SNOW_DEEP } from './snowfall';
 import {
-  addPlace, createBody, DRAWN_LATE, findWay, holdIn, placeOn, pushOut, ROAM_RADIUS, ROAM_SPEED, RUN_SPEED, stepBody, stride,
+  addPlace, createBody, DRAWN_LATE, findWay, placeOn, pushOut, ROAM_RADIUS, ROAM_SPEED, RUN_SPEED, stepBody, stride,
   type Body, type Doing, type Roamer, type RoamFloor, type RoamPose, type Track,
 } from './roam';
 import {
-  ballOf, ballTarget, EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, sideAt, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
+  EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, sideAt, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
 } from './uses';
 import type { BoardSide } from './whiteboard';
 import { angleTo, poseAt, walkHome, type Follower, type Home, type Point, type Pose, type Walk } from './wander';
 
 /**
  * Everyone who walks freely in the room (roam.ts), as this computer shows it. The user's own figure goes
- * where the keys or a click say, uses what stands there (uses.ts), carries the office's things about and
- * at New Year pushes a snowball through the snow, which grows as it goes, and puts it down or on a snowman;
+ * where the keys or a click say, uses what stands there (uses.ts) and carries the office's things about;
  * everyone else's glides along the places the office server passed on. Whoever stops walking goes back to
  * their chair by themselves. The scene owns the room and asks this class, figure by figure and frame by
  * frame, where someone is; this class asks the scene ({@link RoamHost}) what stands where. Everything here
@@ -42,7 +40,7 @@ export interface HeldThing {
 }
 
 /** Why something the user walks for did not work out. */
-export type RoamRefusal = 'blocked' | 'taken' | 'noPlace' | 'noSnowHere' | 'noStand';
+export type RoamRefusal = 'blocked' | 'taken' | 'noPlace';
 
 /** What walking freely needs of the room. */
 export interface RoamHost {
@@ -74,18 +72,6 @@ export interface RoamHost {
   toggle(id: number): void;
   /** Opens what the page has for a target: the songs, a match, the gifts for a person, one face of a whiteboard. */
   open(target: string, side?: BoardSide): void;
-  /** How deep the snow lies at a point, metres; 0 for none. */
-  snowAt(at: Point): number;
-  /** Whether the user can build with the snow now. */
-  mayBuild(): boolean;
-  /** Draws the ball someone pushes, turned `rolled` radians, and clears the snow under it; null takes it away. */
-  showBall(id: string, ball: (Point & { r: number; heading: number; rolled: number }) | null): void;
-  /** Whether a ball there is beside a snowman it would go on: that snowman's id. */
-  ballOnto(at: Point, r: number): number | null;
-  /** Puts a ball down for everyone; false where it cannot stand. */
-  putBall(at: Point, r: number): boolean;
-  /** Sends the snow plough out. */
-  callPlow(): void;
   /** Something the user walks for did not work out. */
   refuse(why: RoamRefusal): void;
   /** The user's figure stopped walking freely. */
@@ -110,10 +96,6 @@ export interface RoamState {
   doing: UseKind | null;
   /** The catalog's id of what it carries, and whether that can be put down here. */
   carrying: { item: string; fits: boolean } | null;
-  /** The snowball it pushes: how big of the biggest, in tenths, and whether it would go on the snowman beside it. */
-  ball: { size: number; onto: boolean } | null;
-  /** Whether a snowball can be rolled where it stands. */
-  snow: boolean;
   running: boolean;
 }
 
@@ -121,7 +103,6 @@ export interface RoamState {
 const GESTURE_OF: Readonly<Partial<Record<UseKind, Gesture>>> = {
   piano: 'piano', stretch: 'stretch', write: 'write', read: 'read', warm: 'warm', switch: 'press', feed: 'feed',
   dance: 'dance', arcade: 'arcade', check: 'think', look: 'think', pat: 'pat', wave: 'wave', clap: 'clap', cheer: 'cheer',
-  call: 'press', roll: 'push',
 };
 /** Seconds to sit down in a seat and to get up from it, and to glide into where someone is first seen. */
 const SEAT_SECONDS = 0.65;
@@ -131,11 +112,6 @@ const CARRY_HEIGHT = 0.34;
 const CARRY_OFF = 0.3;
 /** A thing is put down at most this far from where it hangs. */
 const PUT_REACH = 1.4;
-/** A ball starts this big, and its near edge is this far from the middle of whoever pushes it. */
-const BALL_START = 0.1;
-const PUSH_OFF = 0.17;
-/** Snow thinner than this makes no ball. */
-const SNOW_LEAST = SNOW_DEEP * 0.15;
 /** Seconds between two looks for where it would stand and for what is in reach. */
 const LOOK_EVERY = 0.1;
 /** Seconds a thing stays where someone put it down until the server says its new place. */
@@ -208,9 +184,6 @@ interface Mine {
   seat: (Point & { y: number; heading: number }) | null;
   sitting: number;
   carry: { id: number; item: string; turn: number; footprint: Footprint; to: { place: RoomPlace; at: Point } | null } | null;
-  push: { r: number; at: Point; rolled: number; onto: number | null } | null;
-  /** Whether there is snow to roll a ball of where it stands, as last looked. */
-  snow: boolean;
   mix: Mix | null;
   lastInput: number;
   lastLook: number;
@@ -228,8 +201,6 @@ interface Other {
   lift: number;
   doing: Doing | null;
   carry: number | null;
-  /** The ball it pushes, where that was last drawn and how far it has turned. */
-  ball: { r: number; at: Point; rolled: number } | null;
   mix: Mix | null;
 }
 
@@ -350,7 +321,7 @@ export class Roaming {
     const at = pushOut(this.host.floor(), { x: from.x - origin.x, z: from.z - origin.z });
     const body = createBody(at, pose.heading);
     this.me = {
-      body, keys: new Set(), run: false, way: [], then: null, aligning: 0, using: null, seat: null, sitting: 0, carry: null, push: null, snow: false,
+      body, keys: new Set(), run: false, way: [], then: null, aligning: 0, using: null, seat: null, sitting: 0, carry: null,
       mix: { from: { ...pose }, t: 0 }, lastInput: now, lastLook: 0, stuck: { x: at.x, z: at.z, at: now, tries: 0 },
     };
     Object.assign(this.origin, origin);
@@ -364,7 +335,6 @@ export class Roaming {
     const me = this.me;
     if (!me) return;
     this.cancelCarry();
-    this.letBallGo();
     this.me = null;
     this.markGroup.visible = false;
     const id = this.host.mine();
@@ -379,13 +349,11 @@ export class Roaming {
   clear(): void {
     if (this.me) {
       this.cancelCarry();
-      this.letBallGo();
       this.me = null;
       this.host.ended();
     }
     this.markGroup.visible = false;
     this.chase = null;
-    for (const [id, other] of this.others) if (other.ball) this.host.showBall(id, null);
     this.others.clear();
     this.homing.clear();
     this.lingering.clear();
@@ -452,20 +420,18 @@ export class Roaming {
       this.stop();
       return true;
     }
-    // A ball is pushed on to a snowman; anything else takes both hands.
-    if (me.push && place.rule.menu !== 'snowman') this.letBallGo();
     this.standUp();
     const floor = this.host.floor();
     const spot = spotOf(place, me.body, floor, this.seatsTaken(), side);
     const face = place.rule.from === 'sides' ? side ?? sideAt(place.box, spot ?? me.body) : undefined;
     // What the page opens needs nobody to stand there: a whiteboard in a full corner is still read and written on.
-    const opens = place.rule.menu !== undefined && !carry && !me.push;
+    const opens = place.rule.menu !== undefined && !carry;
     if (!spot) {
       if (opens) this.open(target, face);
       else this.host.refuse(place.rule.seats ? 'taken' : 'blocked');
       return opens;
     }
-    if (place.rule.menu && !place.rule.kind && !carry && !me.push && Math.hypot(spot.x - me.body.x, spot.z - me.body.z) < 1) {
+    if (place.rule.menu && !place.rule.kind && !carry && Math.hypot(spot.x - me.body.x, spot.z - me.body.z) < 1) {
       this.open(target, face);
       return true;
     }
@@ -493,10 +459,6 @@ export class Roaming {
       this.putDown();
       return;
     }
-    if (me.push) {
-      this.putBall();
-      return;
-    }
     if (me.using) {
       this.standUp();
       return;
@@ -508,7 +470,7 @@ export class Roaming {
   /** Waves, dances, claps or cheers where the figure stands. */
   emote(kind: Emote, now: number): void {
     const me = this.me;
-    if (!me || me.carry || me.push || !EMOTES.includes(kind)) return;
+    if (!me || me.carry || !EMOTES.includes(kind)) return;
     me.lastInput = now;
     const again = me.using?.kind === kind && me.using.target === SELF;
     this.standUp();
@@ -520,7 +482,7 @@ export class Roaming {
   /** Takes up the thing in reach, or `id`; true when it is in the figure's hands. */
   pickUp(now: number, id?: number): boolean {
     const me = this.me;
-    if (!me || me.carry || me.push) return false;
+    if (!me || me.carry) return false;
     me.lastInput = now;
     const wanted = id ?? this.near(me)?.thing;
     if (wanted === undefined || !this.host.mayCarry(wanted) || this.carried().has(wanted)) return false;
@@ -572,69 +534,12 @@ export class Roaming {
     return true;
   }
 
-  /** Whether the user pushes a snowball. */
-  get pushing(): boolean {
-    return this.me?.push != null;
-  }
-
-  /** Starts a snowball before the figure, `r` big, or puts down the one it pushes. */
-  rollBall(now: number, r = BALL_START): void {
-    const me = this.me;
-    if (!me || me.carry || !this.host.mayBuild()) return;
-    me.lastInput = now;
-    if (me.push) {
-      this.putBall();
-      return;
-    }
-    if (r === BALL_START && !this.snowBefore(me)) {
-      this.host.refuse('noSnowHere');
-      return;
-    }
-    this.standUp();
-    me.way = [];
-    me.then = null;
-    me.push = { r, at: this.ballPoint(me, r), rolled: 0, onto: null };
-  }
-
-  /** Puts the ball pushed down where it is, or on the snowman beside it; false where it cannot stand. */
-  putBall(): boolean {
-    const push = this.me?.push;
-    if (!push) return false;
-    if (!this.host.putBall(push.at, push.r)) {
-      this.host.refuse('noStand');
-      return false;
-    }
-    this.letBallGo();
-    return true;
-  }
-
-  /** The ball pushed falls apart. */
-  private letBallGo(): boolean {
-    const me = this.me;
-    if (!me?.push) return false;
-    me.push = null;
-    const id = this.host.mine();
-    if (id !== null) this.host.showBall(id, null);
-    return true;
-  }
-
-  /** Where a ball of radius `r` is before the figure, off whatever is in its way. */
-  private ballPoint(me: Mine, r: number): Point {
-    const { body } = me;
-    const off = PUSH_OFF + r;
-    return ballSpot(this.host.floor(), { x: body.x + Math.sin(body.heading) * off, z: body.z + Math.cos(body.heading) * off }, r);
-  }
-
-  private snowBefore(me: Mine): boolean {
-    return this.host.snowAt(this.ballPoint(me, BALL_START)) >= SNOW_LEAST || this.host.snowAt(me.body) >= SNOW_LEAST;
-  }
-
-  /** Escape: lets go of what is carried or pushed, else gets up, else goes back to the desk. */
+  /** Escape: lets go of what is carried, else gets up, else goes back to the desk. */
   back(now: number): void {
     const me = this.me;
     if (!me) return;
     me.lastInput = now;
-    if (this.cancelCarry() || this.letBallGo()) return;
+    if (this.cancelCarry()) return;
     if (me.using || me.then || me.way.length > 0) {
       this.standUp();
       me.way = [];
@@ -648,13 +553,13 @@ export class Roaming {
   sent(): RoamPose | null {
     const me = this.me;
     if (!me) return null;
-    const { body, using, seat, push } = me;
+    const { body, using, seat } = me;
     const round = (value: number) => Math.round(value * 1000) / 1000 || 0;
     const at = using && seat ? seat : body;
     const heading = using && seat ? seat.heading : body.heading;
     return {
       x: round(at.x), z: round(at.z), heading: round(Math.atan2(Math.sin(heading), Math.cos(heading))),
-      doing: push ? { kind: 'roll', target: ballTarget(push.r) } : using ? { kind: using.kind, target: using.target } : undefined,
+      doing: using ? { kind: using.kind, target: using.target } : undefined,
       carry: me.carry?.id,
     };
   }
@@ -689,7 +594,7 @@ export class Roaming {
       if (!other) {
         const pose = this.host.figure(roamer.id)?.follower;
         other = {
-          track: { places: [] }, legs: { walk: 0, step: 0 }, last: null, sitting: 0, lift: 0, doing: null, carry: null, ball: null,
+          track: { places: [] }, legs: { walk: 0, step: 0 }, last: null, sitting: 0, lift: 0, doing: null, carry: null,
           mix: pose?.joined ? { from: { ...pose.pose }, t: 0 } : null,
         };
         this.others.set(roamer.id, other);
@@ -704,7 +609,6 @@ export class Roaming {
         this.lingering.delete(other.carry);
         redraw = true;
       }
-      if (other.ball) this.host.showBall(id, null);
       const figure = this.host.figure(id);
       if (figure) this.goHome(figure);
     }
@@ -778,7 +682,7 @@ export class Roaming {
       Object.assign(pose, mine, { x: mine.x + origin.x, z: mine.z + origin.z });
       me.mix = mixInto(pose, me.mix, dt);
       motion.lift = me.seat ? me.seat.y - SEAT_HEIGHT : 0;
-      this.perform(character, me.push ? PUSHING : me.using, me.carry !== null, me.sitting > 0.7, now);
+      this.perform(character, me.using, me.carry !== null, me.sitting > 0.7, now);
       this.settled(follower);
       return true;
     }
@@ -918,8 +822,7 @@ export class Roaming {
     if (!down && me.sitting === 0) me.seat = null;
     const floor = this.host.floor();
     let want: Point = { x: 0, z: 0 };
-    // Snow is heavy going, and so is a big ball of it.
-    const slow = (me.carry ? carriedSpeed(me.carry.footprint) : me.push ? 1 - me.push.r * 0.8 : 1) * paceIn(this.host.snowAt(body));
+    const slow = me.carry ? carriedSpeed(me.carry.footprint) : 1;
     if (me.sitting < 0.1 && !me.using) {
       if (steered && chase) {
         const length = Math.hypot(right, ahead);
@@ -941,8 +844,6 @@ export class Roaming {
     }
     this.stepUse(me, now);
     this.stepCarry(me, now, dt);
-    this.stepBall(me, now);
-    if (now - me.lastLook >= LOOK_EVERY) me.snow = !me.push && this.host.mayBuild() && this.snowBefore(me);
     if (now - me.lastLook >= LOOK_EVERY) me.lastLook = now;
     this.tell(me);
   }
@@ -1012,15 +913,7 @@ export class Roaming {
       this.pickUp(now, place.thing);
       return;
     }
-    if (me.push) {
-      this.putBall();
-      return;
-    }
     const { rule } = place;
-    if (rule.kind === 'roll') {
-      this.rollBall(now, HEAP_BALL);
-      return;
-    }
     if (rule.menu) this.open(place.target, then.side);
     if (!rule.kind) return;
     me.seat = then.spot.seat ?? null;
@@ -1040,7 +933,6 @@ export class Roaming {
       using.fired = true;
       const id = Number(/^item\.(\d+)$/.exec(using.target)?.[1] ?? NaN);
       if (using.kind === 'switch' && Number.isFinite(id)) this.host.toggle(id);
-      else if (using.kind === 'call') this.host.callPlow();
     }
     if (using.seconds !== null && now - using.started >= using.seconds) this.standUp();
     else me.lastInput = Math.max(me.lastInput, Math.min(now, using.started + 1));
@@ -1074,35 +966,6 @@ export class Roaming {
     this.markMaterial.color.set(shown ? '#58c26a' : '#e0564a');
   }
 
-  /**
-   * The ball before the figure: it grows by the snow it goes over and slides along what is in its way,
-   * and what stops it stops whoever pushes it.
-   */
-  private stepBall(me: Mine, now: number): void {
-    const { push, body } = me;
-    if (!push) return;
-    const at = this.ballPoint(me, push.r);
-    const off = PUSH_OFF + push.r;
-    const gap = Math.hypot(body.x - at.x, body.z - at.z);
-    if (gap < off - 0.01) {
-      const dir = gap > 0.01 ? { x: (body.x - at.x) / gap, z: (body.z - at.z) / gap } : { x: -Math.sin(body.heading), z: -Math.cos(body.heading) };
-      Object.assign(body, holdIn(this.host.floor(), pushOut(this.host.floor(), { x: at.x + dir.x * off, z: at.z + dir.z * off })));
-    }
-    const moved = Math.min(0.5, Math.hypot(at.x - push.at.x, at.z - push.at.z));
-    push.r = gather(push.r, moved, this.host.snowAt(at));
-    push.rolled += moved / push.r;
-    push.at = at;
-    const id = this.host.mine();
-    if (id !== null) this.host.showBall(id, { ...at, r: push.r, heading: body.heading, rolled: push.rolled });
-    if (now - me.lastLook >= LOOK_EVERY) push.onto = this.host.ballOnto(at, push.r);
-    // Sent to a snowman, it goes on it as soon as it is there.
-    if (push.onto !== null && me.then?.target === `snowman.${push.onto}`) {
-      me.way = [];
-      me.then = null;
-      this.putBall();
-    }
-  }
-
   /** What is in reach of the user's figure. */
   private near(me: Mine): UsePlace | null {
     return nearestUse(this.host.places(), me.body, me.body.heading);
@@ -1111,7 +974,7 @@ export class Roaming {
   /** The place in reach now, for the mark over it. */
   nearPlace(): UsePlace | null {
     const me = this.me;
-    return me && !me.carry && !me.push && !me.using && !me.then && me.sitting === 0 ? this.near(me) : null;
+    return me && !me.carry && !me.using && !me.then && me.sitting === 0 ? this.near(me) : null;
   }
 
   private tell(me: Mine): void {
@@ -1124,8 +987,6 @@ export class Roaming {
       } : null,
       doing: me.using?.kind ?? null,
       carrying: me.carry ? { item: me.carry.item, fits: me.carry.to !== null } : null,
-      ball: me.push ? { size: Math.round((me.push.r / BALL_MAX) * 10) / 10, onto: me.push.onto !== null } : null,
-      snow: me.snow && !me.carry && !me.using,
       running: me.run,
     };
     const key = JSON.stringify(state);
@@ -1138,7 +999,7 @@ export class Roaming {
 
   private placeOther(other: Other, figure: RoamFigure, now: number, dt: number): void {
     const origin = this.host.origin();
-    const { id, character, follower } = figure;
+    const { character, follower } = figure;
     const { motion } = character;
     const at = placeOn(other.track, this.serverNow() - DRAWN_LATE);
     if (!at) return;
@@ -1170,35 +1031,10 @@ export class Roaming {
       const held = heldAt(at, at.heading, 0, thing.footprint);
       this.host.moveThing(carry, { ...held.at, y: CARRY_HEIGHT + Math.abs(Math.sin(other.legs.step)) * 0.03 * other.legs.walk, turn: held.turn });
     }
-    this.placeBall(other, id, at, doing);
     this.perform(character, doing, thing !== null, other.sitting > 0.7, now);
   }
 
-  /** The ball someone else pushes, before them, as big as they say. */
-  private placeBall(other: Other, id: string, at: Point & { heading: number }, doing: Doing | null): void {
-    const r = doing?.kind === 'roll' ? ballOf(doing.target) : null;
-    if (r === null) {
-      if (other.ball) this.host.showBall(id, null);
-      other.ball = null;
-      return;
-    }
-    const size = other.ball ? other.ball.r + (r - other.ball.r) * 0.2 : r;
-    const off = PUSH_OFF + size;
-    const point = ballSpot(this.host.floor(), { x: at.x + Math.sin(at.heading) * off, z: at.z + Math.cos(at.heading) * off }, size);
-    const moved = other.ball ? Math.hypot(point.x - other.ball.at.x, point.z - other.ball.at.z) : 0;
-    other.ball = { r: size, at: point, rolled: (other.ball?.rolled ?? 0) + moved / size };
-    this.host.showBall(id, { ...point, r: size, heading: at.heading, rolled: other.ball.rolled });
-  }
 }
-
-/** Where a ball of radius `r` meant for `point` is: off the walls and whatever stands there. */
-function ballSpot(floor: RoamFloor, point: Point, r: number): Point {
-  const inside = holdIn(floor, pushOut(floor, point, r), r);
-  return holdIn(floor, pushOut(floor, inside, r), r);
-}
-
-/** What whoever pushes a snowball is seen doing. */
-const PUSHING: Doing = { kind: 'roll', target: SELF };
 
 /** Where a thing hangs before a figure at `at` that faces `heading`, turned `turn` from the way it faces. */
 function heldAt(at: Point, heading: number, turn: number, footprint: Footprint): { at: Point; turn: number } {

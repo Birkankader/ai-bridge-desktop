@@ -49,6 +49,10 @@ export interface FloorPlan {
   desks: Bounds[];
   /** The bookshelf against the left wall. */
   shelf: Bounds;
+  /** The kitchen against the back wall, in its left corner. */
+  kitchen: Bounds;
+  /** Where the gift robot waits: at the end of the kitchen's counter. */
+  dock: Point;
   /** The plants in the corners and the cooler. */
   rounds: Round[];
   /** x of the walkway along the left and the right side of the room. */
@@ -56,7 +60,7 @@ export interface FloorPlan {
   right: number;
   /** z of each walkway across the room, back to front. */
   rungs: number[];
-  /** Spots worth a walk: the cooler and the bookshelf. */
+  /** Spots worth a walk: the cooler, the bookshelf and the kitchen. */
   sights: Spot[];
 }
 
@@ -132,6 +136,12 @@ const SIDE_AISLE = 0.6;
 /** From the first desk's middle back to the rung behind it, and from the last one's to the front rung. */
 const BACK_AISLE = 2.5;
 const FRONT_AISLE = 2.1;
+/**
+ * The office's kitchen (kitchen.ts), its back to the back wall: how far its left end is from the left
+ * wall, how wide and deep it is, how much of that the fridge at its left end takes, and how high its
+ * counter is: as a desk, so the robot reaches it. In metres; it stays left of the first window.
+ */
+export const KITCHEN = { off: 0.45, wide: 2.1, deep: 0.56, fridge: 0.6, top: 0.76 } as const;
 /** How far beside the chair a person stands up. */
 export const STEP_ASIDE = 0.55;
 /** Room a walking figure needs around its middle, arms included. */
@@ -178,6 +188,12 @@ const TOWARD_VIEWER = Math.atan2(1, 1.25);
 
 // --- the floor ----------------------------------------------------------------------------------
 
+/** Where the kitchen stands on a floor: in the back corner on the left. */
+export function kitchenOf(floor: Bounds): Bounds {
+  const minX = floor.minX + KITCHEN.off;
+  return { minX, maxX: minX + KITCHEN.wide, minZ: floor.minZ, maxZ: floor.minZ + KITCHEN.deep };
+}
+
 /** Where the office's music box stands: its back to the left wall, between the bookshelf and the cooler. */
 export function jukeboxSpot(floor: Bounds): Point {
   const shelfWidth = Math.min(2.2, (floor.maxZ - floor.minZ) * 0.35);
@@ -218,7 +234,10 @@ export function floorPlan(layout: Layout, floor: Bounds, jukebox = false): Floor
   if (jukebox) rounds.push({ ...jukeboxSpot(floor), r: 0.4 });
   const shelfZ = (shelf.minZ + shelf.maxZ) / 2;
   if (onRail(shelfZ)) sights.push({ x: left, z: shelfZ, rung: null, face: -Math.PI / 2 });
-  return { floor, desks, shelf, rounds, left, right, rungs, sights };
+  const kitchen = kitchenOf(floor);
+  const dock = { x: kitchen.maxX + 0.36, z: floor.minZ + 0.36 };
+  sights.push({ x: left, z: rungs[0], rung: null, face: Math.PI });
+  return { floor, desks, shelf, kitchen, dock, rounds, left, right, rungs, sights };
 }
 
 /** The chair of `seat`, at `chairZ`, and the way out of it. */
@@ -251,7 +270,7 @@ export function isClear(plan: FloorPlan, point: Point, radius = FIGURE_RADIUS): 
   if (point.z < floor.minZ + radius || point.z > floor.maxZ - radius) return false;
   const inside = (b: Bounds) => point.x > b.minX - radius && point.x < b.maxX + radius
     && point.z > b.minZ - radius && point.z < b.maxZ + radius;
-  if (plan.desks.some(inside) || inside(plan.shelf)) return false;
+  if (plan.desks.some(inside) || inside(plan.shelf) || inside(plan.kitchen)) return false;
   return plan.rounds.every(round => Math.hypot(point.x - round.x, point.z - round.z) >= round.r + radius);
 }
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DESK_GOODS } from './goods';
+import { make } from './kit';
 import type { Look } from './look';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
@@ -1240,6 +1242,9 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   'gadget.console': handheldConsole,
   'gadget.laptop': laptop,
   'gadget.banhammer': banHammer,
+  ...Object.fromEntries(Object.entries(DESK_GOODS).map(([id, maker]): [string, Builder] => [
+    id, ({ materials, geometries }) => make(maker, materials, geometries, id),
+  ])),
 };
 
 /** The slot an item id goes in, or null for an id this app does not know. */

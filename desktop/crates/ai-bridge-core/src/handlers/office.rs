@@ -407,19 +407,15 @@ pub(super) async fn use_office_board(ctx: Ctx, request: Envelope) -> HandlerResu
 }
 
 /// `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }`: roll a snowball, move a
-/// snowman, stack one on another, dress one, or send the snow plough out (`plow`), while the office is
-/// dressed for the New Year. Only
-/// the shape of each field is checked here (`action` one of `roll`, `move`, `stack`, `decorate`, `plow`;
+/// snowman, stack one on another or dress one, while the office is dressed for the New Year. Only
+/// the shape of each field is checked here (`action` one of `roll`, `move`, `stack`, `decorate`;
 /// `x`, `z`, `r` numbers; `id`, `onto` positive whole numbers; `part` text; `on` true or false); the
 /// office server checks the rest. The fields given go on as they came (a null one as if absent) and
 /// the answer is the view, its `snowmen` as the server now has them, or with `refused` and `reason`.
 pub(super) async fn build_office_snowman(ctx: Ctx, request: Envelope) -> HandlerResult {
     let action = request.payload_str("action");
     let Some(action) = action.filter(|action| SNOWMAN_ACTIONS.contains(action)) else {
-        ctx.error(
-            &request,
-            "action must be roll, move, stack, decorate or plow",
-        );
+        ctx.error(&request, "action must be roll, move, stack or decorate");
         return Ok(());
     };
     let mut fields = Map::new();
@@ -455,7 +451,7 @@ pub(super) async fn build_office_snowman(ctx: Ctx, request: Envelope) -> Handler
 }
 
 /// What `BUILD_OFFICE_SNOWMAN` may ask for.
-const SNOWMAN_ACTIONS: [&str; 5] = ["roll", "move", "stack", "decorate", "plow"];
+const SNOWMAN_ACTIONS: [&str; 4] = ["roll", "move", "stack", "decorate"];
 
 async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
     let result = ctx.services.office.shop(ask).await;

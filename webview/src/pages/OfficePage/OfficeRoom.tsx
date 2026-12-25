@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
@@ -7,9 +7,9 @@ import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './offi
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
 import type { Play } from './room/music';
-import type { PlowCall, SnowAction, Snowman } from './room/snowman';
+import type { SnowAction, Snowman } from './room/snowman';
 import type { Board } from './room/whiteboard';
-import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type VisitorTalk } from './room/OfficeScene';
+import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type RoomWords, type VisitorTalk } from './room/OfficeScene';
 import './office.css';
 
 /** Arrange one person's desk in the room: the camera comes close and its things can be moved. */
@@ -65,8 +65,6 @@ interface Props {
   music?: readonly Play[] | null;
   /** The matches at the office's foosball tables: whoever plays stands there. */
   foosball?: readonly FoosballMatch[];
-  /** The snow plough at New Year, null while nobody can send it out. */
-  plow?: PlowCall | null;
   /** What is written on the whiteboards, null while nobody can write on them. */
   board?: Board | null;
   /** Told what the user does with the snow; without it nobody rolls a ball here. */
@@ -87,21 +85,28 @@ const NO_MATCHES: readonly FoosballMatch[] = [];
  */
 export function OfficeRoom({
   people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, plow = null, board = null, foosball = NO_MATCHES, onSnowman,
+  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, board = null, foosball = NO_MATCHES, onSnowman,
   walkBar = null, walkButton = null,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
   const [failed, setFailed] = useState(false);
+  // What the room's own boards say: the kitchen's name, and the days left to the new year.
+  const words = useMemo((): RoomWords => ({
+    kitchen: t('room.kitchen'),
+    countdown: left => (left.kind === 'days' ? [t('countdown.to'), t('countdown.days', { count: left.days })]
+      : left.kind === 'tonight' ? [t('countdown.eve'), t('countdown.tonight')]
+        : [t('countdown.happy'), t('countdown.year', { year: left.year })]),
+  }), [t]);
   // The scene is made once, with the options of the moment it is made.
-  const optionsRef = useRef({ night, still });
+  const optionsRef = useRef({ night, still, words });
   const onSceneRef = useRef(onScene);
   const onPickRef = useRef(onPick);
   const onTalkRef = useRef(onVisitorTalk);
   const onSnowmanRef = useRef(onSnowman);
   useEffect(() => {
-    optionsRef.current = { night, still };
+    optionsRef.current = { night, still, words };
     onSceneRef.current = onScene;
     onPickRef.current = onPick;
     onTalkRef.current = onVisitorTalk;
@@ -130,8 +135,8 @@ export function OfficeRoom({
   }, []);
 
   useEffect(() => {
-    scene.current?.setOptions({ night, still });
-  }, [night, still]);
+    scene.current?.setOptions({ night, still, words });
+  }, [night, still, words]);
 
   // The clock first, so the people are placed at the server's moment.
   useEffect(() => {
@@ -169,9 +174,6 @@ export function OfficeRoom({
   useEffect(() => {
     scene.current?.setSnowmen(snowmen);
   }, [snowmen]);
-  useEffect(() => {
-    scene.current?.setPlow(plow);
-  }, [plow]);
   useEffect(() => {
     scene.current?.setBoard(board);
   }, [board]);

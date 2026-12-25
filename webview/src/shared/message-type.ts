@@ -1590,12 +1590,10 @@ export enum MessageType {
    * thing placed with `floor: 'office'`), or with `onto` puts the ball on that snowman, `{ action: 'move', id, x, z }` moves one, `{ action:
    * 'stack', id, onto }` puts the balls of `id` on `onto` (three balls at most), `{ action:
    * 'decorate', id, part, on }` puts `part` (`eyes`, `nose`, `scarf`, `hat`) on or takes it off.
-   * `{ action: 'plow' }` sends the office's snow plough out to clear the walkways (the view's `plow` is
-   * `{ start?, by? }`, when it last set off, in milliseconds on the server's clock).
    * Anyone may move, stack or dress anyone's; the server keeps them in memory only. ACK is the view
    * of GET_OFFICE with `snowmen` (`[{ id, x, z, balls: [{ r, x, z }], parts, by, at }]`) as the server
    * answered, or with `refused` and `reason` when the server said no (`noSnow`, `unknownSnowman`,
-   * `tooTall`, `snowFull`, `plowBusy`, `tooFast`, `unknownInstall`, `banned`, `noSnowmen` for a server older than
+   * `tooTall`, `snowFull`, `tooFast`, `unknownInstall`, `banned`, `noSnowmen` for a server older than
    * snowmen); ERROR when a field has the wrong shape, the office is not connected or the server cannot
    * be reached.
    */

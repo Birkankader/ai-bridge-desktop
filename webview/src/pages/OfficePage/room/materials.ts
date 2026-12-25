@@ -38,8 +38,8 @@ export const DAY: RoomPalette = {
   background: '#efe5d6',
   floor: '#c2a884',
   boards: ['#e8d3b1', '#e1c9a3', '#ecdabb', '#dcc198'],
-  rug: '#d5dcdb',
-  rugEdge: '#a9bcbc',
+  rug: '#d2c5ec',
+  rugEdge: '#b19ddb',
   carpet: '#c7d2cc',
   wall: '#f4ecdf',
   wallTrim: '#e3d6c2',
@@ -63,8 +63,8 @@ export const NIGHT: RoomPalette = {
   background: '#171a24',
   floor: '#2f2834',
   boards: ['#54454c', '#4c3f48', '#5b4a50', '#483b44'],
-  rug: '#4b4a68',
-  rugEdge: '#6a678c',
+  rug: '#5d4b86',
+  rugEdge: '#7d67ad',
   carpet: '#444560',
   wall: '#4b4560',
   wallTrim: '#393349',
@@ -149,6 +149,13 @@ export class Materials {
     return material;
   }
 
+  /** The materials made with {@link own} while `build` ran, to {@link release} when that is built again. */
+  collect(build: () => void): THREE.Material[] {
+    const before = this.owned.length;
+    build();
+    return this.owned.slice(before);
+  }
+
   /** Disposes one material made with {@link own} before the rest: a desk built again. */
   release(material: THREE.Material): void {
     const index = this.owned.indexOf(material);
@@ -184,6 +191,11 @@ export class Geometries {
       this.cache.set(key, geometry);
     }
     return geometry;
+  }
+
+  /** Whether a geometry of this name is made already. */
+  keeps(key: string): boolean {
+    return this.cache.has(key);
   }
 
   /** Whether this geometry is one of the shared ones. */

@@ -35,12 +35,8 @@ function room() {
     return [id, { id, home, character, follower: { shown: null, last: null, slot: null, joined: true, pose: { ...home.chair, heading: home.heading, stand: 0, walk: 0, step: 0 } } }];
   }));
   const told = {
-    put: vi.fn(), toggle: vi.fn(), open: vi.fn(), refuse: vi.fn(), ended: vi.fn(), moved: vi.fn(), ball: vi.fn(), rolled: vi.fn(), plow: vi.fn(),
+    put: vi.fn(), toggle: vi.fn(), open: vi.fn(), refuse: vi.fn(), ended: vi.fn(), moved: vi.fn(),
   };
-  let snow = 0.06;
-  let building = true;
-  let stands = true;
-  let snowman: { x: number; z: number } | null = null;
   let carryAll = true;
   const extra: UsePlace[] = [];
   let roaming: Roaming;
@@ -74,15 +70,6 @@ function room() {
     toggle: told.toggle,
     open: told.open,
     refuse: told.refuse,
-    snowAt: () => snow,
-    mayBuild: () => building,
-    showBall: told.ball,
-    ballOnto: at => (snowman && Math.hypot(at.x - snowman.x, at.z - snowman.z) < 0.7 ? 5 : null),
-    putBall: (at, r) => {
-      if (stands) told.rolled(at, r);
-      return stands;
-    },
-    callPlow: told.plow,
     ended: told.ended,
   };
   roaming = new Roaming(host);
@@ -105,9 +92,6 @@ function room() {
     get now() { return now; },
     get state() { return state; },
     forbid: () => { carryAll = false; },
-    snow: (depth: number, may = true) => { snow = depth; building = may; },
-    stand: (may: boolean) => { stands = may; },
-    build: (at: { x: number; z: number }) => { snowman = at; },
   };
 }
 
@@ -186,103 +170,6 @@ describe('the walk of the user', () => {
     expect(r.run(20, () => !r.roaming.holds('me'))).toBe(true);
   });
 
-  it('pushes a snowball that grows as it goes, and puts it down', () => {
-    r.run(0.5);
-    expect(r.state).toMatchObject({ snow: true, ball: null });
-    r.roaming.rollBall(r.now);
-    expect(r.roaming.pushing).toBe(true);
-    const first = r.roaming.sent()?.doing;
-    expect(first).toEqual({ kind: 'roll', target: 'ball.100' });
-    r.roaming.walkTo({ x: 6.5, z: 4.8 }, r.now);
-    r.run(5);
-    const size = Number(r.roaming.sent()?.doing?.target.slice('ball.'.length));
-    expect(size).toBeGreaterThan(200);
-    // It rolls before the figure, at arm's length.
-    const [id, ball] = r.told.ball.mock.calls[r.told.ball.mock.calls.length - 1];
-    const body = r.roaming.sent();
-    expect(id).toBe('me');
-    expect(Math.hypot(ball.x - (body?.x ?? 0), ball.z - (body?.z ?? 0))).toBeCloseTo(0.17 + ball.r, 1);
-    expect(ball.rolled).toBeGreaterThan(3);
-    expect(r.state?.ball).toMatchObject({ onto: false });
-    r.roaming.rollBall(r.now);
-    expect(r.told.rolled).toHaveBeenCalledTimes(1);
-    expect(r.told.rolled.mock.calls[0][1]).toBeCloseTo(size / 1000, 2);
-    expect(r.told.ball).toHaveBeenLastCalledWith('me', null);
-    expect(r.roaming.sent()?.doing).toBeUndefined();
-  });
-
-  it('keeps a ball off the walls and what stands there', () => {
-    r.roaming.rollBall(r.now, 0.3);
-    r.roaming.key('KeyD', true, r.now);
-    r.run(6);
-    for (const [, ball] of r.told.ball.mock.calls) {
-      if (!ball) continue;
-      expect(ball.x).toBeGreaterThan(ball.r - 0.02);
-      expect(ball.x).toBeLessThan(8 - ball.r + 0.02);
-      expect(ball.z).toBeGreaterThan(ball.r - 0.02);
-      expect(ball.z).toBeLessThan(6 - ball.r + 0.02);
-    }
-  });
-
-  it('puts a ball on a snowman beside it', () => {
-    r.build({ x: 5, z: 4.8 });
-    r.roaming.rollBall(r.now);
-    r.roaming.walkTo({ x: 5, z: 4.8 }, r.now);
-    expect(r.run(6, () => r.state?.ball?.onto === true)).toBe(true);
-    r.roaming.useNear(r.now);
-    expect(r.told.rolled).toHaveBeenCalledTimes(1);
-  });
-
-  it('rolls none without snow, and keeps the ball where it cannot stand', () => {
-    r.snow(0);
-    r.roaming.rollBall(r.now);
-    expect(r.roaming.pushing).toBe(false);
-    expect(r.told.refuse).toHaveBeenCalledWith('noSnowHere');
-    r.snow(0.06, false);
-    r.roaming.rollBall(r.now);
-    expect(r.roaming.pushing).toBe(false);
-    r.snow(0.06);
-    r.stand(false);
-    r.roaming.rollBall(r.now);
-    r.run(0.2);
-    r.roaming.rollBall(r.now);
-    expect(r.told.refuse).toHaveBeenLastCalledWith('noStand');
-    expect(r.roaming.pushing).toBe(true);
-    // Escape lets it fall apart, and the figure stays.
-    r.roaming.back(r.now);
-    expect(r.roaming.pushing).toBe(false);
-    expect(r.told.ended).not.toHaveBeenCalled();
-  });
-
-  it('is slower through snow than on a ploughed floor', () => {
-    const gone = (depth: number) => {
-      const other = room();
-      other.snow(depth);
-      other.roaming.start(other.now);
-      other.run(1);
-      other.roaming.key('KeyW', true, other.now);
-      const from = other.roaming.sent();
-      other.run(1);
-      const to = other.roaming.sent();
-      return Math.hypot((to?.x ?? 0) - (from?.x ?? 0), (to?.z ?? 0) - (from?.z ?? 0));
-    };
-    expect(gone(0.045)).toBeLessThan(gone(0) * 0.85);
-  });
-
-  it('sends the plough out once, and takes a ball from its heap', () => {
-    r.extra.push(
-      { target: 'plow', rule: ruleOf('plow')!, box: { x: 4, z: 4.5, turn: 0, minX: -0.2, maxX: 0.2, minZ: -0.2, maxZ: 0.2 } },
-      { target: 'heap', rule: ruleOf('heap')!, box: { x: 6, z: 4.5, turn: 0, minX: -0.2, maxX: 0.2, minZ: -0.2, maxZ: 0.2 } },
-    );
-    expect(r.roaming.use('plow', r.now)).toBe(true);
-    expect(r.run(8, () => r.told.plow.mock.calls.length > 0)).toBe(true);
-    r.run(3);
-    expect(r.told.plow).toHaveBeenCalledTimes(1);
-    expect(r.roaming.use('heap', r.now)).toBe(true);
-    expect(r.run(8, () => r.roaming.pushing)).toBe(true);
-    expect(r.roaming.sent()?.doing?.target).toBe('ball.200');
-  });
-
   it('opens a whiteboard nobody can get to, and says so of anything else', () => {
     // Shut in by the walls of a corner on three sides and by a shelf on the fourth.
     const box = { x: 40, z: 40, turn: 0, minX: -0.7, maxX: 0.7, minZ: -0.2, maxZ: 0.2 };
@@ -346,30 +233,6 @@ describe('the walk of the user', () => {
 });
 
 describe('the walks of the others', () => {
-  it('push their snowballs before them, as big as they say, until they put them down', () => {
-    const r = room();
-    const began = Date.now();
-    vi.useFakeTimers({ now: began, toFake: ['Date'] });
-    try {
-      for (let i = 0; i < 40; i += 1) {
-        const doing = i < 30 ? { doing: { kind: 'roll', target: 'ball.250', since: began } } : {};
-        r.roaming.setRoamers([{ id: 'can', x: 2 + Math.min(i, 30) * 0.08, z: 4, heading: Math.PI / 2, at: Date.now(), ...doing }], Date.now());
-        vi.setSystemTime(Date.now() + 100);
-        r.run(0.1);
-        if (i !== 25) continue;
-        const [id, ball] = r.told.ball.mock.calls[r.told.ball.mock.calls.length - 1];
-        const { pose } = (r.figures.get('can') as RoamFigure).follower;
-        expect(id).toBe('can');
-        expect(ball.r).toBeCloseTo(0.25);
-        expect(ball.x - (pose.x - r.origin.x)).toBeCloseTo(0.42, 1);
-        expect(ball.rolled).toBeGreaterThan(1);
-      }
-      expect(r.told.ball).toHaveBeenLastCalledWith('can', null);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('follow what the server passes on, things in hand included, and end at their desks', () => {
     const r = room();
     const at = (x: number, ms: number, more = {}) => ({ id: 'can', x, z: 4, heading: Math.PI / 2, at: ms, ...more });

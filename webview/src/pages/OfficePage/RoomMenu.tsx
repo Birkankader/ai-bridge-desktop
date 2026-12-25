@@ -1,6 +1,6 @@
 import {
   ArchiveBoxArrowDownIcon, ArrowsPointingOutIcon, BeakerIcon, CakeIcon, CircleStackIcon, CursorArrowRaysIcon, EyeIcon,
-  HandRaisedIcon, MusicalNoteIcon, PencilSquareIcon, SparklesIcon, TrophyIcon, TruckIcon,
+  HandRaisedIcon, MusicalNoteIcon, PencilSquareIcon, SparklesIcon, TrophyIcon,
 } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
@@ -9,8 +9,7 @@ import { FOOSBALL_ITEM, type FoosballMatch, type InviteBlock } from './foosball/
 import type { ActKind } from './room/acts';
 import type { OfficeGift } from './room/gifts';
 import type { RoomPick } from './room/OfficeScene';
-import { MOST_BALLS } from './room/snowfall';
-import { SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
+import { MOST_BALLS, SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
 import { ruleOf } from './room/uses';
 import { WHITEBOARD, type BoardSide } from './room/whiteboard';
 import { wordsFor } from './WalkBar';
@@ -63,7 +62,7 @@ export interface FoosballMenu {
   onResume: () => void;
 }
 
-/** What a click on a thing offers by walking up to it, and what can be done with a whiteboard and the plough from here. */
+/** What a click on a thing offers by walking up to it, and what can be done with a whiteboard from here. */
 export interface WalkMenu {
   /** Why the user cannot walk about now, or null when they can. */
   blocked: string | null;
@@ -75,9 +74,6 @@ export interface WalkMenu {
   /** Whether a whiteboard can be written on, and opening the one with that id at the face clicked. */
   board?: boolean;
   onBoard?: (id: number, side: BoardSide) => void;
-  /** Who last sent the snow plough out, and sending it. */
-  plowBy?: string | null;
-  onPlow?: () => void;
 }
 
 interface Props {
@@ -275,8 +271,8 @@ function walkEntries(pick: RoomPick, me: string | null, walk: WalkMenu, t: (key:
   const add = (id: string, label: string, icon: JSX.Element, onSelect: () => void) => entries.push({
     id, label, icon, disabled: walk.blocked !== null, title: walk.blocked ?? undefined, onSelect,
   });
-  // The plough is called and a whiteboard opened from here, without getting up.
-  if (rule?.kind && !pick.act && target !== 'plow' && !(walk.board && thing?.item === WHITEBOARD)) {
+  // A whiteboard is opened from here, without getting up.
+  if (rule?.kind && !pick.act && !(walk.board && thing?.item === WHITEBOARD)) {
     // A fire that is out is lit first.
     const kind = off ? 'switch' : rule.kind;
     add(`use.${kind}`, wordsFor(kind, null, off, t), <CursorArrowRaysIcon className="h-4 w-4" />, () => walk.onUse(target));
@@ -324,17 +320,6 @@ export function roomMenuEntries(
       label: t('whiteboard.open'),
       icon: <PencilSquareIcon className="h-4 w-4" />,
       onSelect: () => onBoard?.(thing.id, pick.side ?? 'front'),
-    });
-  }
-  if (pick.target === 'plow') {
-    if (walk?.plowBy) entries.push({ id: 'plow.by', caption: t('snow.plowBy', { name: walk.plowBy }) });
-    entries.push({
-      id: 'plow',
-      label: t('walk.uses.call'),
-      icon: <TruckIcon className="h-4 w-4" />,
-      disabled: blocked !== null || !walk?.onPlow,
-      title: blocked ?? undefined,
-      onSelect: () => walk?.onPlow?.(),
     });
   }
   if (thing?.item === FOOSBALL_ITEM) entries.push(...tableEntries(foosball, blocked, t));

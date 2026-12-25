@@ -262,9 +262,6 @@ struct Inner {
     /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
     /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
     snowmen: Value,
-    /// When the snow plough was last sent out (`{ start?, by? }`) as the server sent it; null when it
-    /// sends none: no snow, or a server from before one could send it.
-    plow: Value,
     /// The notes on the whiteboards (`{ maxChars, maxNotes, maxEach, days, notes }`) as the server sent
     /// them; null from a server without them, or one whose admin turned writing off.
     board: Value,
@@ -343,7 +340,6 @@ struct PresenceAnswer {
     music: Value,
     foosball: Value,
     snowmen: Value,
-    plow: Value,
     board: Value,
     roam: Value,
     now: Option<u64>,
@@ -434,7 +430,6 @@ impl Office {
                 music: Value::Null,
                 foosball: Value::Null,
                 snowmen: Value::Null,
-                plow: Value::Null,
                 board: Value::Null,
                 roam: Value::Null,
                 server_now: None,
@@ -600,7 +595,6 @@ impl Office {
         view.insert("music".into(), inner.music.clone());
         view.insert("foosball".into(), inner.foosball.clone());
         view.insert("snowmen".into(), inner.snowmen.clone());
-        view.insert("plow".into(), inner.plow.clone());
         view.insert("board".into(), inner.board.clone());
         view.insert("roam".into(), inner.roam.clone());
         view.insert(
@@ -675,7 +669,6 @@ impl Office {
             inner.music = Value::Null;
             inner.foosball = Value::Null;
             inner.snowmen = Value::Null;
-            inner.plow = Value::Null;
             inner.board = Value::Null;
             inner.roam = Value::Null;
             inner.server_now = None;
@@ -822,7 +815,6 @@ impl Office {
                 inner.music = answer.music;
                 inner.foosball = answer.foosball;
                 inner.snowmen = answer.snowmen;
-                inner.plow = answer.plow;
                 inner.board = answer.board;
                 inner.roam = answer.roam;
                 inner.server_now = answer.now;
@@ -1063,7 +1055,6 @@ impl Office {
         let mut inner = self.lock();
         if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
             inner.snowmen = snowmen.clone();
-            inner.plow = foosball::object(&answer, "plow");
         }
         Ok(Ok(()))
     }
@@ -1173,7 +1164,6 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.music = Value::Null;
     inner.foosball = Value::Null;
     inner.snowmen = Value::Null;
-    inner.plow = Value::Null;
     inner.board = Value::Null;
     inner.roam = Value::Null;
     inner.server_now = None;
@@ -1361,9 +1351,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(snowmen @ Value::Array(_)) => snowmen.clone(),
         _ => Value::Null,
     };
-    // One from before the plough could be sent out sends no `plow`, and one without notes, or whose
-    // admin turned writing off, no `board`.
-    let plow = foosball::object(&answer, "plow");
+    // One without notes, or whose admin turned writing off, sends no `board`.
     let board = foosball::object(&answer, "board");
     // A server from before walking about sends no `roam`.
     let roam = foosball::object(&answer, "roam");
@@ -1384,7 +1372,6 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         music,
         foosball,
         snowmen,
-        plow,
         board,
         roam,
         now: answer["now"].as_u64(),
