@@ -496,6 +496,13 @@ impl Services {
         // changes come with `SETTINGS_CHANGED`.
         let settings = Value::Object(self.settings.read_file().await);
         self.tasks.keep_awake().set_from_settings(Some(&settings));
+        // What the plugins' servers offer, before the first message to the built-in agent waits for
+        // it. Only where that agent is set up and new chats use it.
+        if matches!(settings["harness"].as_str(), None | Some("native"))
+            && self.native.config.load().is_ok()
+        {
+            self.native.warm_app_servers();
+        }
         self.watcher.start_global_watchers().await;
         // CLIs a crashed run left behind (the registry), before any chat can start.
         self.cli.start().await;

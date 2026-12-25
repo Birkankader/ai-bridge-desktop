@@ -879,10 +879,44 @@ fn context_modes_hooks_leave_the_apps_own_reads_searches_and_command_output_alon
         serde_json::from_str(include_str!("../bundled/plugins/context-mode/hooks.json")).unwrap();
     assert_eq!(
         hooks["hooks"]["PreToolUse"][0]["matcher"],
-        "^(Bash|PowerShell|WebFetch|Write|Edit|NotebookEdit|mcp__plugin_context-mode_context-mode__ctx_.*)$"
+        "^(Bash|PowerShell|WebFetch|mcp__plugin_context-mode_context-mode__ctx_.*)$"
     );
     assert_eq!(
         hooks["hooks"]["PostToolUse"][0]["matcher"],
-        "^(WebFetch|Write|Edit|NotebookEdit|mcp__plugin_context-mode_context-mode__ctx_.*|mcp__.*)$"
+        "^(WebFetch|mcp__plugin_context-mode_context-mode__ctx_.*|mcp__.*)$"
     );
+}
+
+/// A message, a file edit and the start of a chat are only recorded, so the turn does not wait for
+/// them: each wait was a program start in front of the model's answer. What a hook can refuse,
+/// replace or give back (a command, a page, a result, the state after a summary) is still waited for.
+#[test]
+fn context_modes_hooks_hold_a_turn_only_where_they_can_say_something() {
+    let parsed = crate::native::hooks::config::parse(include_bytes!(
+        "../bundled/plugins/context-mode/hooks.json"
+    ))
+    .unwrap();
+    let background = |event: &str, subject: Option<&str>| {
+        parsed
+            .event(event)
+            .into_iter()
+            .filter(|group| group.matches(subject, None))
+            .flat_map(|group| group.hooks.iter().map(|entry| entry.hook.background))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(background("UserPromptSubmit", None), [true]);
+    for source in ["startup", "resume"] {
+        assert_eq!(background("SessionStart", Some(source)), [true], "{source}");
+    }
+    assert_eq!(background("SessionStart", Some("compact")), [false]);
+    for tool in ["Write", "Edit", "NotebookEdit"] {
+        assert_eq!(background("PostToolUse", Some(tool)), [true], "{tool}");
+        assert!(background("PreToolUse", Some(tool)).is_empty(), "{tool}");
+    }
+    for tool in ["Bash", "PowerShell", "WebFetch"] {
+        assert_eq!(background("PreToolUse", Some(tool)), [false], "{tool}");
+    }
+    for tool in ["WebFetch", "mcp__other__tool"] {
+        assert_eq!(background("PostToolUse", Some(tool)), [false], "{tool}");
+    }
 }

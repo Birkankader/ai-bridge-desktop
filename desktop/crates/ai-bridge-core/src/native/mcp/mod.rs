@@ -1,7 +1,7 @@
 //! A turn owns its native MCP clients while it runs and binds its authority when it starts. Between
 //! turns a chat's connections wait in [`pool`], and the next turn checks them again before it takes
-//! them. Each turn lists a catalogue again; only what the app plugins' online servers offer is kept
-//! for a while ([`online`]).
+//! them. Each turn lists a catalogue again; only what the app plugins' servers offer every chat alike
+//! is kept ([`online`]).
 mod app_servers;
 pub mod code_mode;
 pub mod computer_use;
@@ -420,7 +420,7 @@ pub struct NativeMcp {
     cache_budget: usize,
     pub operations: GatedRuns,
     pool: Arc<pool::Pool>,
-    /// What the online servers of the app's plugins offered, for every chat.
+    /// What the app plugins' servers that are the same for every chat offered.
     online: online::Online,
 }
 pub struct Registration<'a> {
@@ -1348,7 +1348,6 @@ impl NativeMcp {
             } = match installed {
                 Ok(discovered) => discovered,
                 Err(error) => {
-                    self.remember_silence(&s, &error);
                     if let Err(error) = self.skip_server(&s, &error, &mut recording) {
                         for (_, rest) in connected {
                             if let Ok(rest) = rest {
@@ -1438,11 +1437,36 @@ impl NativeMcp {
                 return Err(error);
             }
         };
-        let kept = match self.recall(s, &resolved, kept) {
+        let mut kept = match self.recall(s, &resolved, kept) {
             online::Recalled::Offers(discovered) => return Ok(discovered),
             online::Recalled::Silent(error) => return Err(error),
             online::Recalled::Ask(kept) => kept,
         };
+        // Another chat, or the app itself, may be asking such a server right now: its answer does.
+        let mut asking = None;
+        if self.shared(s, &resolved) {
+            let turn = self.online.asking(&s.id).lock_owned();
+            let waited = tokio::select! {
+                _ = provider::cancelled(cancel) => Err("Native MCP operation cancelled"),
+                turn = tokio::time::timeout_at(deadline, turn) => {
+                    turn.map_err(|_| "Native MCP discovery total deadline exceeded")
+                }
+            };
+            asking = match waited {
+                Ok(turn) => Some(turn),
+                Err(error) => {
+                    if let Some(connection) = kept {
+                        pool::retire(connection);
+                    }
+                    return Err(error.into());
+                }
+            };
+            kept = match self.recall(s, &resolved, kept) {
+                online::Recalled::Offers(discovered) => return Ok(discovered),
+                online::Recalled::Silent(error) => return Err(error),
+                online::Recalled::Ask(kept) => kept,
+            };
+        }
         let sign_in = authorization.as_deref().map(|v| digest(v.as_bytes()));
         let mut restarted = false;
         if let Some(mut connection) = kept {
@@ -1465,10 +1489,16 @@ impl NativeMcp {
                 }
             }
         }
-        let connection = self.open(s, resolved, authorization.as_deref());
+        let connection = self.open(s, resolved.clone(), authorization.as_deref());
         let discovered = self
             .discover_on(connection, true, s, roots, cancel, deadline, emit)
-            .await?;
+            .await
+            .inspect_err(|error| {
+                if !cancel.load(Ordering::SeqCst) {
+                    self.remember_silence(s, &resolved, error);
+                }
+            })?;
+        drop(asking);
         if restarted {
             emit(json!({"type":"mcp_reconnected","serverId":s.id,"serverName":s.name}))?;
         }

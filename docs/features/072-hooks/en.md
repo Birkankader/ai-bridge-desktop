@@ -165,6 +165,10 @@ press Stop, the hook's **whole process tree** is killed, the cancelled turn runs
 bounded to 256 KiB per stream (the rest is still read and discarded, so a chatty hook cannot block),
 and the transcript says when it was cut.
 
+A hook that only records something need not hold the chat at all: with `"async": true`, as in Claude
+Code, it is started and the turn goes on at once. Such a hook cannot block, ask or add context, whatever
+it prints, and Stop does not end it. Leave `async` out of a hook that guards something.
+
 ## In the transcript
 
 A hook that succeeded and had nothing to say leaves no row. A block, a denial, an `ask`, a warning or

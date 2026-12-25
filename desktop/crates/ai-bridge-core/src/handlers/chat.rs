@@ -801,8 +801,10 @@ pub(super) async fn prewarm_session(ctx: Ctx, request: Envelope) -> HandlerResul
     }
     if crate::engine::resolve_session(&ctx.services, working_dir, session_id).await == "native" {
         // The built-in agent has no process to start; its `search_code` index is brought up to
-        // date while the user types, so the first search finds it there.
+        // date while the user types, so the first search finds it there, and its plugins' servers
+        // say what they offer, so the message does not wait for them.
         ctx.services.native.warm_code_index(working_dir);
+        ctx.services.native.warm_app_servers();
         return Ok(());
     }
     let input_mode = request.payload_str("inputMode");

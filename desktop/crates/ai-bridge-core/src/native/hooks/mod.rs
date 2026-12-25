@@ -16,6 +16,7 @@ use std::{
 };
 
 pub(crate) mod apply;
+pub(crate) mod background;
 pub(crate) mod builtin;
 pub(crate) mod claude;
 pub mod codec;

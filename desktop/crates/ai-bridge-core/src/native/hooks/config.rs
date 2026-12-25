@@ -28,6 +28,9 @@ pub struct CommandHook {
     /// `args` in the file: `command` is then a program started with these arguments, with no
     /// shell in between (a hook that runs at every tool call should not start PowerShell first).
     pub args: Option<Vec<String>>,
+    /// `async` in the file, as in Claude Code: the turn starts the hook and goes on. It can record
+    /// what happened; it decides nothing, and nothing it prints is read.
+    pub background: bool,
     /// Variables the app adds for its own plugins' hooks (their data folder, their root).
     pub env: Vec<(String, String)>,
     /// The hook was written for Claude Code: it sees Claude Code's tool names, inputs and results
@@ -257,6 +260,12 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
                     ),
                     Some(_) => return Err(format!("{event} has args that are not a list.")),
                 };
+                let background = match handler.get("async") {
+                    None | Some(serde_json::Value::Null) => false,
+                    Some(value) => value.as_bool().ok_or_else(|| {
+                        format!("{event} has an `async` that is not true or false.")
+                    })?,
+                };
                 entries.push(Entry {
                     id: format!("{event}:{group_index}:{hook_index}"),
                     matcher: pattern.map(str::to_owned),
@@ -265,6 +274,7 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
                         timeout_secs,
                         shell,
                         args,
+                        background,
                         ..CommandHook::default()
                     },
                 });

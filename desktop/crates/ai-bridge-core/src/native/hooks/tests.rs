@@ -214,6 +214,23 @@ fn an_invalid_matcher_regex_refuses_the_whole_file() {
 }
 
 #[test]
+fn an_async_hook_is_read_as_one_the_turn_does_not_wait_for() {
+    let hook = |document: &str| {
+        config::parse(document.as_bytes())
+            .map(|parsed| parsed.event("Stop")[0].hooks[0].hook.background)
+    };
+    let with = |value: &str| {
+        format!(r#"{{"Stop":[{{"hooks":[{{"type":"command","command":"x"{value}}}]}}]}}"#)
+    };
+    assert_eq!(hook(&with("")), Ok(false));
+    assert_eq!(hook(&with(r#","async":false"#)), Ok(false));
+    assert_eq!(hook(&with(r#","async":true"#)), Ok(true));
+    assert!(hook(&with(r#","async":"yes""#))
+        .unwrap_err()
+        .contains("async"));
+}
+
+#[test]
 fn unknown_events_and_non_command_handlers_are_skipped_not_errors() {
     let parsed = config::parse(
         json!({"hooks":{

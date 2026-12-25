@@ -177,27 +177,27 @@ pub async fn run(
     let mut exit: Option<i32> = None;
     let mut finished = false;
     let mut timed_out = false;
+    // The end of the process wakes this at once, so a tool call never waits out a poll; only Stop
+    // and the timeout are looked at in steps.
+    let mut look = tokio::time::interval(Duration::from_millis(25));
     loop {
-        match child.child.try_wait() {
-            Ok(Some(status)) => {
-                exit = status.code();
+        tokio::select! {
+            biased;
+            status = child.child.wait() => {
+                exit = status.ok().and_then(|status| status.code());
                 finished = true;
                 break;
             }
-            Ok(None) => {}
-            Err(_) => {
-                finished = true;
-                break;
+            _ = look.tick() => {
+                if env.cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                if tokio::time::Instant::now() >= deadline {
+                    timed_out = true;
+                    break;
+                }
             }
         }
-        if env.cancel.load(Ordering::SeqCst) {
-            break;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            timed_out = true;
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
     }
     if !finished {
         // A timeout or the user's Stop ends the whole tree; the hook cannot outlive the turn.

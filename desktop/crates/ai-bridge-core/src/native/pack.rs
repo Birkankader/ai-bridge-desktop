@@ -136,9 +136,62 @@ pub fn root() -> Option<PathBuf> {
 }
 
 /// Whether something answers on `127.0.0.1:port` (an IDE's MCP server), in at most 300 ms.
+///
+/// Every message of a chat asks this. Windows does not refuse a connection to a closed local port at
+/// once, it tries for two seconds, so there the system's list of listening ports is read first and a
+/// port nobody listens on costs nothing.
 pub fn listening(port: u16) -> bool {
+    #[cfg(windows)]
+    if listed(port) == Some(false) {
+        return false;
+    }
     let address = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     std::net::TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
+}
+
+/// Whether the system lists a program listening on this IPv4 port, on any address; `None` when it
+/// gave no list.
+#[cfg(windows)]
+fn listed(port: u16) -> Option<bool> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, MIB_TCPROW_LH, TCP_TABLE_BASIC_LISTENER,
+    };
+    const AF_INET: u32 = 2;
+    // The table is a count, then the rows. `u32` keeps the buffer aligned for both.
+    let mut table = vec![0u32; 2048];
+    // The list can grow between two calls, so the size it asked for is tried a few times.
+    for _ in 0..4 {
+        let mut bytes = u32::try_from(table.len() * 4).ok()?;
+        // SAFETY: the buffer is `bytes` long, and the call writes no more than that and says in
+        // `bytes` how much it needs.
+        let status = unsafe {
+            GetExtendedTcpTable(
+                table.as_mut_ptr().cast(),
+                &mut bytes,
+                0,
+                AF_INET,
+                TCP_TABLE_BASIC_LISTENER,
+                0,
+            )
+        };
+        match status {
+            0 => {
+                let row = std::mem::size_of::<MIB_TCPROW_LH>() / 4;
+                let count = table[0] as usize;
+                // The third field, after the state and the address, in network byte order.
+                return Some(
+                    table[1..]
+                        .chunks_exact(row)
+                        .take(count)
+                        .any(|row| u16::from_be(row[2] as u16) == port),
+                );
+            }
+            // ERROR_INSUFFICIENT_BUFFER
+            122 => table = vec![0; bytes as usize / 4 + 512],
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// The pack's `bin`, which the built-in agent's commands have first on PATH.
@@ -1099,6 +1152,17 @@ mod tests {
         assert!(!at_least("v22.12.0", "24.15.0"));
         assert!(at_least("v100.0.0", "24.15.0"));
         assert!(!at_least("garbage", "1.0.0"));
+    }
+
+    #[test]
+    fn a_port_nobody_listens_on_is_known_without_waiting_for_windows_to_refuse_it() {
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        assert!(listening(port));
+        drop(server);
+        assert!(!listening(port));
+        #[cfg(windows)]
+        assert_eq!(listed(port), Some(false));
     }
 
     #[test]

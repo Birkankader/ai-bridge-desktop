@@ -100,6 +100,15 @@ impl NativeRuntime {
             }
             shaped
         });
+        // The hooks that open a chat may read what the ones nobody waits for recorded, as the state
+        // a plugin gives back after a summary.
+        if event == "SessionStart"
+            && groups
+                .iter()
+                .any(|group| group.hooks.iter().any(|entry| !entry.hook.background))
+        {
+            self.background_hooks.settled(context.session_id).await;
+        }
         let mut outputs = Vec::new();
         for group in groups {
             let payload = match (&claude, group.claude_shape) {
@@ -110,6 +119,10 @@ impl NativeRuntime {
                 // A cancelled turn runs no further hook.
                 if run.cancel.load(std::sync::atomic::Ordering::SeqCst) {
                     break;
+                }
+                if entry.hook.background {
+                    self.start_background_hook(context, event, entry, payload, &extra);
+                    continue;
                 }
                 let outcome = runner::run(
                     event,
@@ -204,6 +217,57 @@ impl NativeRuntime {
             }
         }
         merged
+    }
+
+    /// Start a hook the turn does not wait for, and journal that it started. Its end is not in the
+    /// journal, which the turn may have closed by then; a failure is in the app's log.
+    fn start_background_hook(
+        &self,
+        context: &HookContext<'_>,
+        event: &str,
+        entry: &super::config::Entry,
+        payload: &Value,
+        extra: &Value,
+    ) {
+        let record = json!({
+            "type": "hook_run",
+            "hookEvent": event,
+            "command": bounded(&entry.hook.display(), MAX_COMMAND),
+            "matcher": entry.matcher,
+            "decision": Decision::None.label(),
+            "background": true,
+            "durationMs": 0,
+            "timedOut": false,
+            "context": false,
+            "toolCallId": extra["tool_use_id"].as_str(),
+        });
+        if let Err(error) = self.emit(context.journal, &context.run.id, record, None) {
+            tracing::warn!(%error, "a hook run could not be journaled");
+        }
+        let hook = entry.hook.clone();
+        let payload = payload.clone();
+        let event = event.to_owned();
+        let workspace = context.workspace.to_path_buf();
+        let credential_env = context.credential_env.map(str::to_owned);
+        let command_env = context.command_env.to_vec();
+        self.background_hooks.queue(context.session_id, async move {
+            let outcome = runner::run(
+                &event,
+                &hook,
+                &payload,
+                &RunEnv {
+                    cwd: &workspace,
+                    project_dir: &workspace,
+                    credential_env: credential_env.as_deref(),
+                    command_env: &command_env,
+                    cancel: &Arc::default(),
+                },
+            )
+            .await;
+            if let Some(error) = outcome.error {
+                tracing::warn!(%event, hook = %hook.display(), %error, "a background hook failed");
+            }
+        });
     }
 
     /// Context a hook adds, as one journal event the provider view projects. It is labelled as

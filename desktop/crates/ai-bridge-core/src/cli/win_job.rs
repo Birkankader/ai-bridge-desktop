@@ -12,10 +12,11 @@
 //! billing). A job keeps every descendant regardless of reparenting. Closing the last handle to it
 //! (this value dropped, or the app dying) makes the kernel end every process in it.
 //!
-//! The CLI is created suspended, put in its job, and only then resumed ([`resume_main_thread`]),
+//! The CLI is created suspended, put in its job, and only then resumed ([`resume_process`]),
 //! exactly as the helper did, so not even its first child can escape the job. `tokio::process`
-//! does not hand back the primary thread, so it is found through a Toolhelp thread snapshot of the
-//! (single-threaded, suspended) new process.
+//! does not hand back the primary thread, so the new process is resumed whole through its handle
+//! (`NtResumeProcess`). Only when that fails is its thread looked for in a Toolhelp snapshot, which
+//! lists every thread of the computer: about 80 ms on a busy one, once for every process started.
 
 use std::io;
 use std::os::windows::ffi::OsStrExt;
@@ -181,11 +182,33 @@ impl Drop for Job {
     }
 }
 
+#[link(name = "ntdll")]
+extern "system" {
+    /// Resumes every thread of a process. Exported since Windows XP, in no SDK header.
+    fn NtResumeProcess(process: HANDLE) -> i32;
+}
+
+/// Resume a process created with [`CREATE_SUSPENDED`], whose id is `pid`.
+pub fn resume_process(process: BorrowedHandle<'_>, pid: u32) -> io::Result<()> {
+    // SAFETY: the handle is borrowed, so it is open for the whole call.
+    let status = unsafe { NtResumeProcess(process.as_raw_handle() as HANDLE) };
+    // An NTSTATUS below zero is a failure.
+    if status >= 0 {
+        return Ok(());
+    }
+    tracing::debug!(
+        pid,
+        status,
+        "NtResumeProcess failed; looking for the thread instead"
+    );
+    resume_main_thread(pid)
+}
+
 /// Resume the primary thread of a process created with [`CREATE_SUSPENDED`].
 ///
 /// A new suspended process has exactly one thread. Its id is found in a thread snapshot, retried
 /// briefly in case the snapshot predates the process.
-pub fn resume_main_thread(pid: u32) -> io::Result<()> {
+fn resume_main_thread(pid: u32) -> io::Result<()> {
     for attempt in 0..20 {
         if resume_threads_of(pid)? > 0 {
             return Ok(());
@@ -246,6 +269,7 @@ mod tests {
         drop(job);
     }
 
+    /// The way back when the process cannot be resumed through its handle.
     #[test]
     fn a_suspended_process_runs_only_after_its_thread_is_resumed() {
         // `ping` with a count of 1 exits by itself; suspended it cannot.
@@ -274,8 +298,8 @@ mod tests {
         {
             use std::os::windows::io::AsHandle;
             job.assign(child.as_handle()).unwrap();
+            resume_process(child.as_handle(), child.id()).unwrap();
         }
-        resume_main_thread(child.id()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(child.try_wait().unwrap().is_none(), "running");
         drop(job);
@@ -309,8 +333,8 @@ mod tests {
         {
             use std::os::windows::io::AsHandle;
             job.assign(child.as_handle()).unwrap();
+            resume_process(child.as_handle(), child.id()).unwrap();
         }
-        resume_main_thread(child.id()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if job.active_processes().unwrap() >= 2 {

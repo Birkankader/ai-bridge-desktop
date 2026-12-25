@@ -1256,6 +1256,8 @@ pub struct NativeRuntime {
     idle: idle_compaction::IdleTimers,
     /// The chats whose `SessionStart` hooks already ran in this app run.
     hook_sessions: Mutex<HashSet<String>>,
+    /// The hooks no turn waits for (`"async": true`), per chat.
+    background_hooks: hooks::background::Background,
     data_dir: PathBuf,
     toolchain_home: Option<PathBuf>,
     chat_dir: PathBuf,
@@ -1380,6 +1382,7 @@ impl NativeRuntime {
             budgets: Mutex::default(),
             idle: Default::default(),
             hook_sessions: Mutex::default(),
+            background_hooks: hooks::background::Background::default(),
             data_dir: paths.data_dir().to_path_buf(),
             toolchain_home: Some(paths.home().to_path_buf()),
             chat_dir: paths.chat_dir(),
@@ -1422,6 +1425,12 @@ impl NativeRuntime {
     }
     pub fn active(&self, id: &str) -> bool {
         lock(&self.runs).contains_key(id)
+    }
+    /// Ask the servers of the app's own plugins what they offer, before a message needs it: when the
+    /// app starts, when the user begins to type, and again after a while beside a turn. Never waits.
+    pub fn warm_app_servers(self: &Arc<Self>) {
+        let runtime = Arc::clone(self);
+        tokio::spawn(async move { runtime.mcp.warm().await });
     }
     /// Bring the `search_code` index of a chat's folder up to date before the chat's next message,
     /// as a turn's start does, when the active provider profile names an embedding model. Never
@@ -2757,6 +2766,9 @@ impl NativeRuntime {
         // and several run at once.
         let code_mode = mcp::code_mode::for_chat(&lock(journal).records, self.mcp.code_mode_on());
         let mut record = |event| emit(event, None);
+        if self.mcp.warm_due() {
+            self.warm_app_servers();
+        }
         let connecting = self.mcp.connect_chat(
             run.child.is_none().then_some(mcp::TurnChat {
                 id: &turn.session_id,

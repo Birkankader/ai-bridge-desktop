@@ -90,6 +90,8 @@ export type EngineEvent =
       reason?: string | null; exitCode?: number | null; durationMs: number
       timedOut: boolean; context?: boolean; warning?: string | null; toolCallId?: string | null
       systemMessage?: string | null; stderrSummary?: string | null; stdoutSummary?: string | null
+      /** The turn started this hook and did not wait for it (`"async": true`): it decides nothing. */
+      background?: boolean
       /** One of the app's own hooks found this, by its id; `command` is then `ai-bridge:<id>`. */
       appHook?: string | null }
   | { type: 'hook_notice'; message: string }

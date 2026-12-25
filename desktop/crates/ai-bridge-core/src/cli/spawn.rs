@@ -9,7 +9,7 @@
 //! # Windows: the job before the first instruction
 //!
 //! The process is created suspended, assigned to its job, and only then resumed
-//! ([`super::win_job::resume_main_thread`]). Nothing the CLI starts can therefore escape the job:
+//! ([`super::win_job::resume_process`]). Nothing the CLI starts can therefore escape the job:
 //! the window the Node wrapper had (it assigned the CLI after `Process.Start`) does not exist
 //! here. Should the job be unavailable (the API refused, or the app itself runs in a job that
 //! forbids nesting) the process is started without it, a warning is logged, and killing falls
@@ -154,7 +154,7 @@ fn die_with_parent_on_linux(command: &mut tokio::process::Command) {
 
 #[cfg(windows)]
 fn start_platform(mut command: tokio::process::Command) -> io::Result<Started> {
-    use super::win_job::{resume_main_thread, Job, CREATE_NO_WINDOW, CREATE_SUSPENDED};
+    use super::win_job::{resume_process, Job, CREATE_NO_WINDOW, CREATE_SUSPENDED};
     use std::os::windows::io::BorrowedHandle;
 
     command.creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW);
@@ -163,17 +163,18 @@ fn start_platform(mut command: tokio::process::Command) -> io::Result<Started> {
         .id()
         .ok_or_else(|| io::Error::other("the process ended before it could be supervised"))?;
 
+    let handle = child
+        .raw_handle()
+        .ok_or_else(|| io::Error::other("the process ended before it could be supervised"))?;
+    // SAFETY: the handle belongs to `child`, which outlives this borrow.
+    let handle = unsafe { BorrowedHandle::borrow_raw(handle) };
     let job = match Job::create_kill_on_close() {
-        Ok(job) => match child.raw_handle() {
-            // SAFETY: the handle belongs to `child`, which outlives this call.
-            Some(handle) => match job.assign(unsafe { BorrowedHandle::borrow_raw(handle) }) {
-                Ok(()) => Some(job),
-                Err(error) => {
-                    tracing::warn!(pid, %error, "could not put the CLI in a job object; running without the orphan guard");
-                    None
-                }
-            },
-            None => None,
+        Ok(job) => match job.assign(handle) {
+            Ok(()) => Some(job),
+            Err(error) => {
+                tracing::warn!(pid, %error, "could not put the CLI in a job object; running without the orphan guard");
+                None
+            }
         },
         Err(error) => {
             tracing::warn!(pid, %error, "job objects are unavailable; running without the orphan guard");
@@ -182,7 +183,7 @@ fn start_platform(mut command: tokio::process::Command) -> io::Result<Started> {
     };
     let kill = KillHandle::new(pid, job);
 
-    if let Err(error) = resume_main_thread(pid) {
+    if let Err(error) = resume_process(handle, pid) {
         kill.kill_tree_force();
         let _ = child.start_kill();
         return Err(io::Error::other(format!(

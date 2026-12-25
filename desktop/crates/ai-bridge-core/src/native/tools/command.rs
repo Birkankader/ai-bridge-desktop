@@ -1273,6 +1273,8 @@ async fn poll_ended(child: &mut impl CommandChild, limit: Duration) -> Option<Op
 #[cfg(windows)]
 async fn wait_job_empty(kill: &KillHandle, cleanup: &mut Vec<String>) {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    // A job is nearly always empty within a few milliseconds of its end, so the first looks are close.
+    let mut pause = Duration::from_millis(1);
     loop {
         match kill.is_empty() {
             Ok(true) => {
@@ -1280,7 +1282,8 @@ async fn wait_job_empty(kill: &KillHandle, cleanup: &mut Vec<String>) {
                 return;
             }
             Ok(false) if tokio::time::Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(25)).await;
+                tokio::time::sleep(pause).await;
+                pause = (pause * 2).min(Duration::from_millis(25));
             }
             Ok(false) => {
                 cleanup.push(

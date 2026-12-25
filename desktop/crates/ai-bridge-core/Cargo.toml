@@ -123,6 +123,8 @@ windows-sys = { version = "0.61", features = [
     # CredReadW/CredWriteW/CredDeleteW: the native provider credential (src/credential_store).
     "Win32_Security_Credentials",
     "Win32_Security_Isolation",
+    # GetExtendedTcpTable: whether an IDE listens on its MCP port (src/native/pack).
+    "Win32_NetworkManagement_IpHelper",
     # DeviceIoControlW: the sandbox regression that turns a granted directory into a junction.
     "Win32_System_IO",
     "Win32_System_Pipes",

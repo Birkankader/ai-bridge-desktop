@@ -31,6 +31,8 @@ pub(super) struct AppMeta {
     pub headers: Vec<(String, String)>,
     /// Its tools the model is not offered.
     pub exclude: Vec<String>,
+    /// It is started for a project of its own kind (Serena), so what it offers may depend on it.
+    pub project: bool,
 }
 
 /// `mcp_` and the tool's own name, `prefix` in front unless it is already there, every character a
@@ -217,6 +219,7 @@ impl NativeMcp {
                 credential: app.spec.credential.clone(),
                 headers,
                 exclude: app.spec.exclude.clone(),
+                project: !app.spec.when.is_empty(),
             },
         );
         Ok(Server {

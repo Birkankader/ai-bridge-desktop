@@ -1609,6 +1609,7 @@ fn app_online_server(service: &NativeMcp, url: &str) -> config::Server {
             credential: None,
             headers: vec![],
             exclude: vec![],
+            project: false,
         },
     );
     config::Server {
@@ -1702,11 +1703,63 @@ async fn an_app_plugins_online_server_is_asked_once_for_every_chat_and_started_b
     assert_eq!(started.reconnects, 0);
     assert!(!told.contains(&json!("mcp_reconnected")), "{told:?}");
 
-    // After a while it is asked again.
-    service.online.age(Duration::from_secs(31 * 60));
+    // Fresh, it is not asked again; after a while it is, and no turn waits for that.
     let before = asked(&mock, "tools/list");
-    connect_app(service, "three", &s).await.unwrap();
-    assert!(asked(&mock, "tools/list") > before);
+    service.learn(&s).await;
+    assert!(!service.warm_due());
+    assert_eq!(asked(&mock, "tools/list"), before);
+    service.online.age(Duration::from_secs(31 * 60));
+    let stale = connect_app(service, "three", &s).await.unwrap();
+    assert!(stale.connection.waiting);
+    assert_eq!(asked(&mock, "tools/list"), before);
+    assert!(service.warm_due());
+    service.learn(&s).await;
+    // This server's list has two pages.
+    assert_eq!(asked(&mock, "tools/list"), before + 2);
+    assert!(!service.warm_due());
+}
+
+/// The app asks when it starts, and a message sent meanwhile waits for that answer instead of asking
+/// too.
+#[tokio::test]
+async fn a_turn_takes_the_answer_the_app_is_already_waiting_for() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let mock = Mock::new("resources").await;
+    let s = app_online_server(service, &mock.url);
+    let (_, one, two) = tokio::join!(
+        service.learn(&s),
+        connect_app(service, "one", &s),
+        connect_app(service, "two", &s)
+    );
+    assert_eq!(asked(&mock, "initialize"), 1);
+    // This server's list has two pages.
+    assert_eq!(asked(&mock, "tools/list"), 2);
+    let (one, two) = (one.unwrap(), two.unwrap());
+    assert!(one.connection.waiting && two.connection.waiting);
+    assert_eq!(one.routes.len(), two.routes.len());
+    assert!(!one.routes.is_empty());
+}
+
+/// A program of the plugin pack is the same for every chat, whatever chat id and folder it is started
+/// with; one that is started for a project is not.
+#[tokio::test]
+async fn a_program_of_the_plugin_pack_is_known_for_every_chat_unless_it_depends_on_the_project() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let s = app_online_server(service, "http://127.0.0.1:1/mcp");
+    let program = |chat: &str| Resolved::Stdio {
+        command: "node".into(),
+        args: vec!["server.mjs".into()],
+        cwd: PathBuf::from("."),
+        env: crate::cli::Env::new().with("CLAUDE_CODE_SESSION_ID", chat),
+    };
+    assert!(service.shared(&s, &program("one")));
+    lock(&service.app).get_mut(&s.id).unwrap().project = true;
+    assert!(!service.shared(&s, &program("one")));
+    let mut own = s.clone();
+    own.id = "11111111-1111-4111-8111-111111111111".into();
+    assert!(!service.shared(&own, &program("one")));
 }
 
 #[tokio::test]
@@ -1718,7 +1771,6 @@ async fn an_app_plugins_online_server_that_does_not_answer_is_left_alone_for_a_w
     let Err(error) = connect_app(service, "one", &s).await else {
         panic!("a server that answers 500 connected");
     };
-    service.remember_silence(&s, &error);
     let tries = lock(&mock.requests).len();
     assert!(tries > 0);
     service.online.age(Duration::from_secs(5 * 60));
@@ -1726,19 +1778,36 @@ async fn an_app_plugins_online_server_that_does_not_answer_is_left_alone_for_a_w
         panic!("a silent server connected");
     };
     assert_eq!(again, error, "with the reason it gave");
-    // Being left alone does not make the wait longer.
-    service.remember_silence(&s, &again);
-    assert_eq!(lock(&mock.requests).len(), tries);
+    service.learn(&s).await;
+    assert_eq!(lock(&mock.requests).len(), tries, "left alone");
+    // Being left alone does not make the wait longer, and the turn after it does not wait either.
     service.online.age(Duration::from_secs(6 * 60));
     assert!(connect_app(service, "two", &s).await.is_err());
-    assert!(lock(&mock.requests).len() > tries, "asked again");
+    assert_eq!(lock(&mock.requests).len(), tries);
+    service.learn(&s).await;
+    assert!(
+        lock(&mock.requests).len() > tries,
+        "asked again, beside the turns"
+    );
+}
 
-    // A refused key is not silence: the user may put it right at once.
-    service.online.age(Duration::from_secs(11 * 60));
-    service.remember_silence(&s, "HTTP 401 Unauthorized");
-    let tries = lock(&mock.requests).len();
-    assert!(connect_app(service, "two", &s).await.is_err());
-    assert!(lock(&mock.requests).len() > tries);
+/// A refused key is not silence: the user may put it right at once.
+#[tokio::test]
+async fn an_app_plugins_online_server_that_refuses_the_key_is_asked_at_every_turn() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let s = app_online_server(service, "http://127.0.0.1:1/mcp");
+    let resolved = service.app_resolved(&s).unwrap();
+    service.remember_silence(&s, &resolved, "HTTP 401 Unauthorized");
+    assert!(matches!(
+        service.recall(&s, &resolved, None),
+        online::Recalled::Ask(None)
+    ));
+    service.remember_silence(&s, &resolved, "timed out");
+    assert!(matches!(
+        service.recall(&s, &resolved, None),
+        online::Recalled::Silent(_)
+    ));
 }
 
 /// A turn waits for its slowest server, not for each after the other, and the order of its tools does

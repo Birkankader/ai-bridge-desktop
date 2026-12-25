@@ -709,6 +709,49 @@ async fn a_hook_that_times_out_is_stopped_and_the_turn_continues() {
     assert!(!std::path::Path::new(&cwd).join("hook-never.txt").exists());
 }
 
+/// `"async": true`: the turn starts the hook and goes on. It cannot refuse anything, its text is not
+/// read, and it runs to its end after the turn that started it.
+#[tokio::test]
+async fn a_background_hook_neither_holds_nor_decides_a_turn_and_still_runs_to_its_end() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("hook-background");
+    let session = "hook-background";
+    let command = if cfg!(windows) {
+        "Start-Sleep -Seconds 3; New-Item -ItemType File 'recorded.txt' | Out-Null; Write-Output 'NEVER READ'; exit 2"
+    } else {
+        "sleep 3; : > recorded.txt; echo 'NEVER READ'; exit 2"
+    };
+    install(
+        &rig,
+        json!({"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":command,"async":true}]}]}}),
+    );
+    let gateway = Gateway::new(vec![Reply::final_text("ok")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "work"), "background")
+        .await
+        .unwrap();
+    let recorded = std::path::Path::new(&cwd).join("recorded.txt");
+    assert!(!recorded.exists(), "the turn waited for the hook");
+    let records = records(&rig, &cwd, session);
+    let rows = hook_rows(&records, "UserPromptSubmit");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["event"]["background"], true);
+    assert_eq!(rows[0]["event"]["decision"], "pass");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+    assert!(!gateway.requests.lock().unwrap()[0]
+        .to_string()
+        .contains("NEVER READ"));
+    for _ in 0..800 {
+        if recorded.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert!(recorded.exists(), "the hook ended with the turn");
+}
+
 #[tokio::test]
 async fn a_cancelled_turn_stops_its_running_hook() {
     let rig = TestRig::new();
