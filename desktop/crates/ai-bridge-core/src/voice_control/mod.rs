@@ -11,10 +11,13 @@
 //! * [`session`] ties them together while voice control is open; [`service`] opens and closes it.
 //! * [`speech`] turns speech into words on this computer when no provider does; [`turkish`] is its model
 //!   for Turkish.
+//! * [`lexicon`] knows how the English words of people who make software sound in Turkish, and writes
+//!   them as they are spelled.
 //! * [`store`] keeps the user's choices, memories and routines.
 
 pub mod grammar;
 pub mod hands;
+mod lexicon;
 pub mod live;
 pub mod mind;
 pub mod policy;

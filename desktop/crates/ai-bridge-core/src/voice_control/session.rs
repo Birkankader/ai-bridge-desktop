@@ -8,6 +8,7 @@
 
 use super::grammar::{self, fold, Command, Local, Moment};
 use super::hands::{Hands, Seen};
+use super::lexicon;
 use super::live::VOICE;
 use super::mind::{self, Mind, Reply, Used};
 use super::policy::{self, Judged, Risk};
@@ -207,6 +208,9 @@ enum LocalEnd {
     Failed(String),
 }
 
+/// Words that were not said to the app.
+struct NotForUs;
+
 /// Which of two readings of the same sound to take.
 #[async_trait]
 impl Reader for Session {
@@ -218,23 +222,34 @@ impl Reader for Session {
         self.programs().clone()
     }
 
+    fn spell(&self, words: String) -> String {
+        match self.dictating() {
+            true => words,
+            false => lexicon::spell(&words, &self.programs()),
+        }
+    }
+
     async fn fit(&self, words: &str) -> Fit {
         let whole = self.whole(words).filter(Command::holds_no_text);
-        let Some(command) = whole else {
-            return match self.makes_sense(words) {
-                None => Fit::Stranger,
-                Some(false) if programs::named(words, &self.programs()) => Fit::Named,
-                Some(false) => Fit::Text,
-                Some(true) => Fit::Open,
-            };
+        let fit = if whole.is_some() {
+            Fit::Command
+        } else {
+            Fit::Open
         };
+        let command = match whole.map_or_else(|| self.command_in(words), |whole| Ok(Some(whole))) {
+            Ok(Some(command)) => command,
+            Ok(None) if programs::named(words, &self.programs()) => return Fit::Named,
+            Ok(None) => return Fit::Text,
+            Err(NotForUs) => return Fit::Stranger,
+        };
+        // Also one that holds text: `Metirmost'u aç ve merhaba yaz` names a program that is not here.
         for names in command.programs() {
             let look = self.hands.call("has_app", json!({ "name": names })).await;
             if look.is_ok_and(|seen| seen.data.get("found") == Some(&Value::Null)) {
                 return Fit::Stranger;
             }
         }
-        Fit::Command
+        fit
     }
 }
 
@@ -579,14 +594,14 @@ impl Session {
         })
     }
 
-    /// Whether the grammar makes anything of these words; `None` when they were not said to the app.
-    fn makes_sense(&self, text: &str) -> Option<bool> {
+    /// What the grammar makes of these words.
+    fn command_in(&self, text: &str) -> Result<Option<Command>, NotForUs> {
         let config = self.store.config();
         if self.state().dictating {
-            return Some(false);
+            return Ok(None);
         }
-        let text = self.addressed(text.trim(), true, &config)?;
-        Some(grammar::read(&text, &self.moment(&config)).is_some())
+        let text = self.addressed(text.trim(), true, &config).ok_or(NotForUs)?;
+        Ok(grammar::read(&text, &self.moment(&config)))
     }
 
     /// The words without the wake word; `None` when one is set and was not said.

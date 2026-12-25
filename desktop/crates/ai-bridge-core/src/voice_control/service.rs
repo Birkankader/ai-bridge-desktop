@@ -230,10 +230,13 @@ impl VoiceControl {
         let transcriber = crate::native::transcription::Transcriber::for_profile(&profile)?;
         let spoken = self.spoken(language);
         let language = told(&spoken, transcriber.language(), audio);
-        transcriber
-            .transcribe(audio, mime, language)
-            .await
-            .map(|text| super::speech::clean(&text))
+        let text = transcriber.transcribe(audio, mime, language).await?;
+        let text = super::speech::clean(&text);
+        let turkish = spoken.first().is_some_and(|own| own == "tr");
+        Ok(match self.session().filter(|_| turkish) {
+            Some(session) => session.spell(text),
+            None => text,
+        })
     }
 
     pub fn view(&self) -> Value {

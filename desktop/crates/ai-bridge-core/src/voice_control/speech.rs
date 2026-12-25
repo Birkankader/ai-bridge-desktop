@@ -227,6 +227,10 @@ pub trait Reader: Send + Sync {
     fn names(&self) -> Vec<String> {
         Vec::new()
     }
+    /// Turkish words with the English ones among them spelled right.
+    fn spell(&self, words: String) -> String {
+        words
+    }
     async fn fit(&self, _words: &str) -> Fit {
         Fit::Text
     }
@@ -255,6 +259,19 @@ struct Reading {
     words: String,
     /// `None` when it was not told which language to expect, and does not say.
     language: Option<String>,
+}
+
+impl Reading {
+    fn is_turkish(&self) -> bool {
+        self.language.as_deref() == Some("tr")
+    }
+
+    fn spelled(self, reader: &dyn Reader) -> String {
+        match self.is_turkish() {
+            true => reader.spell(self.words),
+            false => self.words,
+        }
+    }
 }
 
 struct Server {
@@ -664,8 +681,8 @@ impl Speech {
     /// The words of a 16 kHz mono WAV recording, in one of the `languages`, or in whichever it is
     /// when there are none, by the model `name`.
     ///
-    /// The Turkish model reads first and is believed when it is sure, or when its words are a whole
-    /// command for something that is here. Otherwise a Whisper model reads the same sound: its words
+    /// The Turkish model reads first and is believed when it is sure, or when its words, with the
+    /// English ones among them spelled right, are a whole command for something that is here. Otherwise a Whisper model reads the same sound: its words
     /// are taken when the speech was in another language, or when they fit better.
     pub async fn transcribe(
         self: &Arc<Self>,
@@ -676,16 +693,17 @@ impl Speech {
     ) -> Result<String, String> {
         if name != TURKISH {
             let read = self.whisper(name, audio, languages, reader).await?;
-            return Ok(read.words);
+            return Ok(read.spelled(reader));
         }
         let company = self.company();
         let may_be_turkish = languages.is_empty() || languages.iter().any(|l| l == "tr");
         let Some(samples) = turkish::samples(audio).filter(|_| may_be_turkish) else {
             let name = company.ok_or(MISSING)?;
             let read = self.whisper(name, audio, languages, reader).await?;
-            return Ok(read.words);
+            return Ok(read.spelled(reader));
         };
-        let own = self.hear_turkish(samples).await?;
+        let mut own = self.hear_turkish(samples).await?;
+        own.words = reader.spell(own.words);
         if own.words.is_empty() {
             return Ok(own.words);
         }
@@ -700,10 +718,11 @@ impl Speech {
         let Ok(other) = self.whisper(company, audio, languages, reader).await else {
             return Ok(own.words);
         };
-        let turkish = other.language.as_deref() == Some("tr");
-        let taken = !other.words.is_empty()
-            && (!turkish || better(fit, own.sure, reader.fit(&other.words).await));
-        Ok(if taken { other.words } else { own.words })
+        let turkish = other.is_turkish();
+        let words = other.spelled(reader);
+        let taken =
+            !words.is_empty() && (!turkish || better(fit, own.sure, reader.fit(&words).await));
+        Ok(if taken { words } else { own.words })
     }
 
     /// The words by a Whisper model. One told the wrong language does not mishear, it translates; so
@@ -1265,6 +1284,24 @@ mod tests {
         assert!(!better(Text, false, Text) && !better(Open, false, Open));
         assert!(!better(Open, false, Text) && !better(Stranger, true, Stranger));
         assert!(better(Stranger, false, Stranger));
+    }
+
+    #[test]
+    fn only_turkish_words_are_spelled_again() {
+        struct Loud;
+        #[async_trait]
+        impl Reader for Loud {
+            fn spell(&self, words: String) -> String {
+                words.to_uppercase()
+            }
+        }
+        for (language, words) in [(Some("tr"), "KROM"), (Some("en"), "krom"), (None, "krom")] {
+            let read = Reading {
+                words: "krom".into(),
+                language: language.map(str::to_owned),
+            };
+            assert_eq!(read.spelled(&Loud), words);
+        }
     }
 
     /// Answers one request a connection: `/right` with the file, `/wrong` with as many other bytes,

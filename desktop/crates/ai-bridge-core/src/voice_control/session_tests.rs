@@ -1312,6 +1312,12 @@ async fn a_reading_is_worth_what_can_be_done_with_it() {
     assert_eq!(fit("Aşağı kaydır").await, Fit::Command);
     assert_eq!(fit("Merhaba dünya yaz").await, Fit::Open);
     assert_eq!(fit("Bugün hava çok güzel").await, Fit::Text);
+    // A command that holds text may name a program that is not here just as well.
+    assert_eq!(fit("Outlook'u aç ve merhaba yaz").await, Fit::Open);
+    assert_eq!(fit("Autluk'u aç ve merhaba yaz").await, Fit::Stranger);
+    // So what was heard is spelled right first.
+    let spell = |words: &str| rig.session.spell(words.to_owned());
+    assert_eq!(spell("Autluk'u aç ve meyl yaz"), "Outlook'u aç ve mail yaz");
     // A page has an address, whatever is installed; asking changed nothing on the screen.
     assert_eq!(fit("YouTube'u aç").await, Fit::Command);
 
@@ -1330,6 +1336,9 @@ async fn a_reading_is_worth_what_can_be_done_with_it() {
     rig.until("dictating", |_| rig.session.dictating()).await;
     assert!(!rig.session.commands());
     assert_eq!(fit("Aşağı kaydır").await, Fit::Text);
+    // What is dictated is written as it was heard.
+    let heard = "Autluk nedir".to_owned();
+    assert_eq!(rig.session.spell(heard.clone()), heard);
 }
 
 #[tokio::test]
