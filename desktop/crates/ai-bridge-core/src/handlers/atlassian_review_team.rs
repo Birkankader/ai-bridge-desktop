@@ -23,9 +23,10 @@
 //! review (the diff is read whole instead).
 //!
 //! No auditor runs when the reports leave it nothing to check ([`nothing_to_audit`]): every
-//! reviewer answered from all of its part and none found a `bug`, a `risk` or unused code. The
-//! reports are then merged as they are, and the review does not wait for a turn that could only
-//! tidy small things.
+//! reviewer answered from all of its part, none found a `bug`, a `risk` or unused code, and each
+//! bug and risk of the last review is in code that changed since and was said to be settled by one
+//! of them. The reports are then merged as they are, and the review does not wait for a turn that
+//! could only tidy small things.
 //!
 //! A reviewer that stopped because the gateway asked for a long wait ([`gateway_rest`]) stops the
 //! team: no auditor runs, and the review ends with the gateway's words, to be made again once the
@@ -44,7 +45,7 @@ use super::atlassian_review_reading::{
     TURN_LIMIT,
 };
 use crate::atlassian::bitbucket::{self, ChangedFile};
-use crate::atlassian::reviews::Stage;
+use crate::atlassian::reviews::{weight as rank, Stage, ToAnswer};
 use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -254,14 +255,20 @@ fn report_text(
     }
 }
 
-/// What the team answered: the one review, how many reviewers read the pull request, and whether
-/// the auditor checked their reports (`Some(false)`: it could not, and they were merged unchecked;
+/// What the team answered: the one review, how many reviewers gave a report, and whether the
+/// auditor checked their reports (`Some(false)`: it could not, and they were merged unchecked;
 /// `None`: no auditor ran, because no report had anything for one to check).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct TeamAnswer {
     pub reply: String,
     pub reviewers: u64,
+    /// The parts, by their place in the list, whose reviewer gave no report or was stopped before
+    /// the end of it. The auditor was told to look there itself, and nobody knows how far it got.
+    pub unfinished: Vec<usize>,
     pub audited: Option<bool>,
+    /// The auditor was stopped before it was done and answered from what it had checked by then:
+    /// some of the findings may not have been checked against the code.
+    pub audit_cut_short: bool,
     /// The gateway's words, when the auditor stopped because it asked for a long wait: the
     /// reports were merged unchecked, and the reviews the app starts by itself wait that long.
     pub rest: Option<String>,
@@ -269,8 +276,9 @@ pub(super) struct TeamAnswer {
 
 /// One chat of the agent in the checkout: its first turn, and when that gave no review, one more
 /// in the same chat that asks for it, unless the gateway asked for a long wait. The chat's id goes
-/// into `sessions`, so it can be deleted. The answer says whether it came from that second turn
-/// (`true`): the agent was stopped before it had read all it meant to.
+/// into `sessions`, so it can be deleted. The answer says whether the first turn was stopped
+/// (`true`): the agent had not read all it meant to. One that ended by itself, in words or in
+/// broken JSON, had.
 async fn ask(
     turn: &Turn<'_>,
     checkout: &str,
@@ -312,26 +320,16 @@ async fn ask(
             )
             .await?;
             answered(&again)
-                .map(|answer| (answer, true))
+                .map(|answer| (answer, first["isError"] == true))
                 .ok_or_else(|| failure(&again))
         }
         (None, None) => Err(failure(&first)),
     }
 }
 
-/// What a reviewer was asked gave: its answer and whether it came from a turn that was cut short
-/// (its part may be only partly read), or why there is none.
+/// What asking a reviewer gave: its answer and whether it was cut short before that (its part may
+/// be only partly read), or why there is none.
 type Asked = Result<(String, bool), String>;
-
-/// How heavy a comment is, the heaviest first: `bug`, `risk`, a small thing, `unused`.
-fn rank(comment: &Value) -> u8 {
-    match comment["severity"].as_str() {
-        Some("bug") => 0,
-        Some("risk") => 1,
-        Some("unused") => 3,
-        _ => 2,
-    }
-}
 
 /// The reviews in the reviewers' answers, in their order.
 fn reviews_in(answers: &[Result<String, String>]) -> Vec<Value> {
@@ -349,10 +347,11 @@ fn reviewed(answers: &[Result<String, String>]) -> usize {
 
 /// The reviewers' reports merged as they are, with no auditor: every `bug` and `risk` once, then
 /// small things, then unused code, up to [`MERGED_COMMENTS`] comments in all. Two comments on the
-/// same line of the same file are taken as one finding said twice (reviewers who read the same
-/// files find the same things, each in its own words), and the heavier one is kept, so a finding
-/// is not counted once per reviewer. The summaries follow one another; with `one_summary` (every
-/// reviewer read the whole pull request, so each summary is of all of it) only the first is kept.
+/// same line of the same file, or that both keep the same finding of the last review, are taken as
+/// one finding said twice (reviewers who read the same files find the same things, each in its own
+/// words), and the heavier one is kept, so a finding is not counted once per reviewer. The
+/// summaries follow one another; with `one_summary` (every reviewer read the whole pull request, so
+/// each summary is of all of it) only the first is kept.
 /// The number is worked out from those comments when the review is saved, as for every review.
 fn merged(answers: &[Result<String, String>], one_summary: bool) -> String {
     let reviews = reviews_in(answers);
@@ -365,7 +364,7 @@ fn merged(answers: &[Result<String, String>], one_summary: bool) -> String {
         .collect::<Vec<_>>()
         .join("\n\n");
     // Each comment with the report it is from.
-    let mut comments: Vec<(usize, Value)> = reviews
+    let mut reported: Vec<(usize, Value)> = reviews
         .iter()
         .enumerate()
         .flat_map(|(report, review)| {
@@ -377,48 +376,137 @@ fn merged(answers: &[Result<String, String>], one_summary: bool) -> String {
                 .map(move |comment| (report, comment))
         })
         .collect();
-    // Among comments of one weight, one that names its `cause` comes first, so of two that say the
-    // same thing it is the one kept: without it a review after a fix may leave the finding out
-    // (`reviews::hold_back`). Stable: otherwise the order of the reports stays.
-    comments.sort_by_key(|(_, comment)| {
+    // Among comments of one weight, one that names the earlier finding it is (`earlier`) or its
+    // `cause` comes first, so of two that say the same thing it is the one kept: without them a
+    // review after a fix may leave the finding out (`reviews::hold_back`). Stable: otherwise the
+    // order of the reports stays.
+    reported.sort_by_key(|(_, comment)| {
         let caused = comment["cause"]
             .as_str()
             .is_some_and(|cause| !cause.trim().is_empty());
-        (rank(comment), !caused)
+        (rank(comment), comment["earlier"].is_null(), !caused)
     });
+    // The first comment on each line, by its place among the kept ones, and the report it is from.
     let mut lines = std::collections::HashMap::new();
+    let mut numbers = std::collections::HashMap::new();
     let mut said = std::collections::HashSet::new();
-    comments.retain(|(report, comment)| {
+    let mut comments: Vec<Value> = Vec::new();
+    for (report, comment) in reported {
         let path = comment["path"].as_str().unwrap_or("").trim().to_owned();
         let text = comment["text"].as_str().unwrap_or("").trim().to_owned();
         if !said.insert((path.clone(), text)) {
-            return false;
+            continue;
+        }
+        let number = bitbucket::finding_number(&comment["earlier"]);
+        if let Some(number) = number {
+            if *numbers.entry(number).or_insert(report) != report {
+                continue;
+            }
         }
         // The same line in another reviewer's report: the same finding, which the heavier comment
-        // (it came first) already says. One reviewer's two comments on a line are two findings.
-        match comment["line"].as_u64().filter(|_| !path.is_empty()) {
-            Some(line) => *lines.entry((path, line)).or_insert(*report) == *report,
-            None => true,
+        // (it came first) already says. One reviewer's two comments on a line are two findings, and
+        // so are two that carry on different findings of the last review. When only the lighter one
+        // says which finding of the last review it is, the one that stays is that finding.
+        if let Some(line) = comment["line"].as_u64().filter(|_| !path.is_empty()) {
+            let (first, by) = *lines
+                .entry((path, line))
+                .or_insert((comments.len(), report));
+            if by != report {
+                match (number, comments[first]["earlier"].is_null()) {
+                    (None, _) => continue,
+                    (Some(number), true) => {
+                        comments[first]["earlier"] = json!(number);
+                        continue;
+                    }
+                    (Some(_), false) => {}
+                }
+            }
         }
-    });
-    let mut comments: Vec<Value> = comments.into_iter().map(|(_, comment)| comment).collect();
+        comments.push(comment);
+    }
     let important = comments.iter().filter(|comment| rank(comment) < 2).count();
     comments.truncate(important.max(MERGED_COMMENTS));
-    json!({"summary": summary, "comments": comments}).to_string()
+    let settled = settled_by_all(&reviews);
+    json!({"summary": summary, "comments": comments, "settled": settled}).to_string()
 }
 
 /// Whether the reports leave an auditor nothing to do: every reviewer answered, none of them from
-/// a part it had only partly read, and no report has a `bug`, a `risk` or an `unused` comment,
-/// which are the ones an auditor checks against the code. What is left is small things at most,
-/// and the review is `ready` whatever an auditor would have made of them.
-fn nothing_to_audit(answers: &[Result<String, String>], cut_short: &[bool]) -> bool {
+/// a part it had only partly read, no report has a `bug`, a `risk` or an `unused` comment, which
+/// are the ones an auditor checks against the code, and every bug and risk of the last review
+/// (`open`) is settled: one of the reports says so, no other keeps it (as a small thing, here), and
+/// its code did change since. That one is settled in code that is as it was is for the auditor to
+/// say. What is left is small things at most, and the review is `ready` whatever an auditor would
+/// have made of them.
+fn nothing_to_audit(
+    answers: &[Result<String, String>],
+    cut_short: &[bool],
+    open: &ToAnswer,
+) -> bool {
     let reviews = reviews_in(answers);
+    let settled = settled_by_all(&reviews);
     reviews.len() == answers.len()
         && !cut_short.contains(&true)
+        && open.untouched.is_empty()
+        && open.all.iter().all(|number| settled.contains(number))
         && reviews
             .iter()
             .flat_map(|review| review["comments"].as_array().into_iter().flatten())
             .all(|comment| rank(comment) == 2)
+}
+
+/// The findings of the last review that one of the reports says are settled and none still has.
+fn settled_by_all(reports: &[Value]) -> Vec<u64> {
+    let kept: Vec<u64> = reports.iter().flat_map(bitbucket::kept).collect();
+    let mut settled: Vec<u64> = reports.iter().flat_map(bitbucket::settled).collect();
+    settled.sort_unstable();
+    settled.dedup();
+    settled.retain(|number| !kept.contains(number));
+    settled
+}
+
+/// The auditor's reply with what the reports settled in code that changed since, which it was told
+/// to repeat and may have left out: a reviewer said it, no other said otherwise, and the auditor
+/// read it. One it keeps in a comment stays, and so does one in code that is as it was unless it
+/// says itself that it is settled (`reviews::left_open`).
+fn with_settled(reply: String, answers: &[Result<String, String>], open: &ToAnswer) -> String {
+    let mut more = settled_by_all(&reviews_in(answers));
+    more.retain(|number| !open.untouched.contains(number));
+    let Some(mut review) = bitbucket::review_json(&reply).filter(|_| !more.is_empty()) else {
+        return reply;
+    };
+    let kept = bitbucket::kept(&review);
+    let mut settled = bitbucket::settled(&review);
+    for number in more {
+        if !kept.contains(&number) && !settled.contains(&number) {
+            settled.push(number);
+        }
+    }
+    review["settled"] = json!(settled);
+    review.to_string()
+}
+
+/// The files of the parts whose reviewer did not finish (`unfinished`), which may not have been
+/// read in full. None when another reviewer read the whole pull request to the end.
+pub(super) fn stopped_files(parts: &[Part], unfinished: &[usize], diff: &Value) -> Vec<String> {
+    let all_read = parts
+        .iter()
+        .enumerate()
+        .any(|(at, part)| part.files.is_empty() && !unfinished.contains(&at));
+    if all_read {
+        return Vec::new();
+    }
+    let mut files = Vec::new();
+    for part in unfinished.iter().filter_map(|at| parts.get(*at)) {
+        if part.files.is_empty() {
+            return bitbucket::changed_files(diff)
+                .into_iter()
+                .filter(|file| file.read)
+                .map(|file| file.path)
+                .collect();
+        }
+        files.extend(part.files.iter().cloned());
+    }
+    files
 }
 
 /// The reviewers of `parts` in `checkout` (where the review notes already are), at most `at_once`
@@ -426,13 +514,15 @@ fn nothing_to_audit(answers: &[Result<String, String>], cut_short: &[bool]) -> b
 /// own instructions on its own model; the others, and the auditor, follow `instructions` on
 /// `model`. `turn` runs one turn of the agent with the given command line and gives its result
 /// object; `stage` is told when the reviewers start and when the auditor does, `progress` how many
-/// of the reviewers are done of how many. Every chat the agent made is in `sessions` afterwards,
-/// whatever the outcome.
+/// of the reviewers are done of how many. `open` are the last review's findings that need an answer
+/// ([`nothing_to_audit`]). Every chat the agent made is in `sessions` afterwards, whatever the
+/// outcome.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn review_as_team(
     turn: &Turn<'_>,
     checkout: &Path,
     parts: &[Part],
+    open: &ToAnswer,
     at_once: usize,
     instructions: Option<&str>,
     model: Option<&str>,
@@ -544,12 +634,24 @@ pub(super) async fn review_as_team(
     }
     // Every reviewer of a team, and the two of a small pull request, read all of it.
     let whole = parts.iter().all(|part| part.files.is_empty());
+    let reviewers = reviewed(&answers) as u64;
+    let unfinished: Vec<usize> = answers
+        .iter()
+        .zip(&cut_short)
+        .enumerate()
+        .filter(|(_, (answer, cut_short))| {
+            **cut_short || reviewed(std::slice::from_ref(*answer)) == 0
+        })
+        .map(|(at, _)| at)
+        .collect();
     // Nothing an auditor checks: the reports are the review, and its turn is not waited for.
-    if nothing_to_audit(&answers, &cut_short) {
+    if nothing_to_audit(&answers, &cut_short, open) {
         return Ok(TeamAnswer {
             reply: merged(&answers, whole),
-            reviewers: total,
+            reviewers,
+            unfinished,
             audited: None,
+            audit_cut_short: false,
             rest: None,
         });
     }
@@ -575,11 +677,14 @@ pub(super) async fn review_as_team(
     .await
     {
         // An auditor stopped before it was done still answered from the reports and what it
-        // checked of them, which is more than the reports merged unchecked.
-        Ok((reply, _)) => Ok(TeamAnswer {
-            reply,
-            reviewers: total,
+        // checked of them, which is more than the reports merged unchecked, and the review says
+        // that it stopped early.
+        Ok((reply, cut_short)) => Ok(TeamAnswer {
+            reply: with_settled(reply, &answers, open),
+            reviewers,
+            unfinished,
             audited: Some(true),
+            audit_cut_short: cut_short,
             rest: None,
         }),
         // A part whose reviewer gave no report was the auditor's to read. With no auditor nobody
@@ -599,8 +704,10 @@ pub(super) async fn review_as_team(
             tracing::info!(%error, "the auditor of a pull request's review did not finish; the reports are merged unchecked");
             Ok(TeamAnswer {
                 reply: merged(&answers, whole),
-                reviewers: reviewed(&answers) as u64,
+                reviewers,
+                unfinished,
                 audited: Some(false),
+                audit_cut_short: false,
                 rest: gateway_rest(&error).is_some().then_some(error),
             })
         }
@@ -824,6 +931,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts,
+            &ToAnswer::default(),
             2,
             Some("Be strict."),
             Some("acme-review"),
@@ -899,6 +1007,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts,
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -932,6 +1041,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts,
+            &ToAnswer::default(),
             1,
             None,
             None,
@@ -968,6 +1078,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(3),
+            &ToAnswer::default(),
             3,
             Some("Be strict."),
             Some("GLM-5.3-Flash"),
@@ -1048,6 +1159,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(1),
+            &ToAnswer::default(),
             1,
             None,
             None,
@@ -1079,6 +1191,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_auditor_stopped_before_it_was_done_says_so_with_its_answer() {
+        let fake = Fake::new();
+        // The auditor reached its limit (`stopped`): its first turn gives no review, and asked again
+        // it gives what it had by then. One that ended by itself, only not with the JSON asked for,
+        // had read all it meant to.
+        for stopped in [true, false] {
+            let turn = fake.turn(move |prompt, resumed| {
+                if prompt == AUDIT_PROMPT {
+                    let mut first = result("audit", "I have checked the comments.")?;
+                    first["isError"] = json!(stopped);
+                    return Ok(first);
+                }
+                if resumed {
+                    assert_eq!(prompt, ANSWER_NOW);
+                    return result("audit", RISKY);
+                }
+                result("r1", RISKY)
+            });
+            let checkout = tempfile::tempdir().unwrap();
+            notes_in(checkout.path());
+            let answer = review_as_team(
+                &turn,
+                checkout.path(),
+                &parts(1),
+                &ToAnswer::default(),
+                1,
+                None,
+                None,
+                &|_| {},
+                &|_, _| {},
+                &Mutex::new(Vec::new()),
+            )
+            .await
+            .unwrap();
+            assert_eq!(answer.audited, Some(true));
+            assert_eq!(answer.audit_cut_short, stopped);
+            assert!(answer.reply.contains("comments"), "{}", answer.reply);
+        }
+    }
+
+    #[tokio::test]
     async fn a_reviewer_that_fails_leaves_its_part_to_the_auditor() {
         let checkout = tempfile::tempdir().unwrap();
         notes_in(checkout.path());
@@ -1102,6 +1255,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1161,6 +1315,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1194,6 +1349,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1222,6 +1378,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1257,6 +1414,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1277,23 +1435,124 @@ mod tests {
 
         // One `unused` is enough to need the auditor: it searches for the name's users.
         let ok = |text: &str| Ok::<_, String>(text.to_owned());
+        let none = ToAnswer::default();
         let clean = ok(r#"{"summary":"S","comments":[{"severity":"nit","text":"n"}]}"#);
         let unused = ok(r#"{"summary":"S","comments":[{"severity":"unused","text":"u"}]}"#);
         assert!(nothing_to_audit(
             &[clean.clone(), clean.clone()],
-            &[false, false]
+            &[false, false],
+            &none
         ));
-        assert!(!nothing_to_audit(&[clean.clone(), unused], &[false, false]));
+        assert!(!nothing_to_audit(
+            &[clean.clone(), unused],
+            &[false, false],
+            &none
+        ));
         // So is a part nobody reported on, an answer that is no review, and a part read in part.
         assert!(!nothing_to_audit(
             &[clean.clone(), Err("failed".to_owned())],
-            &[false, false]
+            &[false, false],
+            &none
         ));
         assert!(!nothing_to_audit(
             &[clean.clone(), ok("I read it.")],
-            &[false, false]
+            &[false, false],
+            &none
         ));
-        assert!(!nothing_to_audit(&[clean.clone(), clean], &[false, true]));
+        assert!(!nothing_to_audit(
+            &[clean.clone(), clean.clone()],
+            &[false, true],
+            &none
+        ));
+        // A bug of the last review that no report answers for needs the auditor too, and one that a
+        // report settled in code that changed does not.
+        let open = |all: &[u64], untouched: &[u64]| ToAnswer {
+            all: all.to_vec(),
+            untouched: untouched.to_vec(),
+        };
+        let quiet = |report: &str, open: &ToAnswer| {
+            nothing_to_audit(&[clean.clone(), ok(report)], &[false, false], open)
+        };
+        let settles = r#"{"summary":"S","comments":[],"settled":[4]}"#;
+        assert!(!quiet(r#"{"summary":"S","comments":[]}"#, &open(&[4], &[])));
+        assert!(quiet(settles, &open(&[4], &[])));
+        assert!(!quiet(settles, &open(&[4, 5], &[])));
+        // Nothing can have fixed one in code that is as it was: the auditor looks at who says so.
+        assert!(!quiet(settles, &open(&[4], &[4])));
+        // Nor is a bug answered by calling it a small thing, whatever another report says.
+        let lowers = r#"{"summary":"S","comments":[{"severity":"nit","text":"n","earlier":4}]}"#;
+        assert!(!quiet(lowers, &open(&[4], &[])));
+        assert!(!nothing_to_audit(
+            &[ok(settles), ok(lowers)],
+            &[false, false],
+            &open(&[4], &[])
+        ));
+    }
+
+    /// The auditor is told to repeat what it agrees is settled. What it forgets is not lost when a
+    /// report said it of code that changed, and is not taken from a report otherwise.
+    #[tokio::test]
+    async fn what_a_report_settles_in_code_that_changed_stays_settled_when_the_auditor_forgets_it()
+    {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return result(
+                    "audit",
+                    r#"{"summary":"S","comments":[{"severity":"bug","text":"b","earlier":3}],"settled":[6]}"#,
+                );
+            }
+            result(
+                "r1",
+                r#"{"summary":"S","comments":[{"severity":"nit","text":"n","earlier":5}],"settled":[1,2,3,5]}"#,
+            )
+        });
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(1),
+            &ToAnswer {
+                all: vec![1, 2, 3, 5, 6],
+                untouched: vec![2],
+            },
+            1,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.audited, Some(true));
+        let review: Value = serde_json::from_str(&answer.reply).unwrap();
+        // 2 is in code that did not change, 3 is kept by the auditor, and 5 the report itself keeps.
+        assert_eq!(bitbucket::settled(&review), [6, 1]);
+    }
+
+    #[test]
+    fn the_files_of_a_reviewer_that_did_not_finish_may_be_unread() {
+        let entry = |path: &str| {
+            json!({"destination": {"toString": path}, "hunks": [{"segments": [
+                {"type": "ADDED", "lines": [{"destination": 1, "line": "x"}]}]}]})
+        };
+        let diff = json!({"diffs": [entry("a.rs"), entry("b.rs"), entry("Cargo.lock")]});
+        let part = |files: &[&str]| Part {
+            files: files.iter().map(|path| (*path).to_owned()).collect(),
+            look_for: None,
+            member: None,
+        };
+        // Each has files of its own: those of the one that stopped.
+        let split = [part(&["a.rs"]), part(&["b.rs"])];
+        assert!(stopped_files(&split, &[], &diff).is_empty());
+        assert_eq!(stopped_files(&split, &[1], &diff), ["b.rs"]);
+        // Both read everything: one that finished is enough, and none leaves every file a reviewer
+        // reads.
+        let whole = [part(&[]), part(&[])];
+        assert!(stopped_files(&whole, &[0], &diff).is_empty());
+        assert_eq!(stopped_files(&whole, &[0, 1], &diff), ["a.rs", "b.rs"]);
     }
 
     #[tokio::test]
@@ -1317,6 +1576,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1344,6 +1604,7 @@ mod tests {
             &turn,
             checkout.path(),
             &whole,
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1367,6 +1628,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(3),
+            &ToAnswer::default(),
             3,
             None,
             None,
@@ -1399,6 +1661,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            &ToAnswer::default(),
             2,
             None,
             None,
@@ -1441,6 +1704,56 @@ mod tests {
         let few: Value =
             serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)], false)).unwrap();
         assert_eq!(few["comments"].as_array().unwrap().len(), MERGED_COMMENTS);
+    }
+
+    /// Both keep the same finding of the last review, a line apart and in their own words.
+    #[test]
+    fn a_merge_keeps_one_comment_of_two_reports_that_name_the_same_earlier_finding() {
+        let report = |line: u64, severity: &str| {
+            Ok::<_, String>(
+                json!({"summary": "S", "comments": [
+                    {"path": "a.rs", "line": line, "severity": severity, "text": format!("t{line}"), "earlier": 3}]})
+                .to_string(),
+            )
+        };
+        let kept: Value =
+            serde_json::from_str(&merged(&[report(14, "risk"), report(15, "bug")], true)).unwrap();
+        assert_eq!(kept["comments"].as_array().unwrap().len(), 1, "{kept}");
+        assert_eq!(kept["comments"][0]["severity"], "bug");
+    }
+
+    /// Two reports on one line: the heavier is kept, and which finding of the last review it is
+    /// goes with it when only the other one said so.
+    #[test]
+    fn a_merge_keeps_which_earlier_finding_a_line_is_about() {
+        let report = |severity: &str, earlier: Option<u64>| {
+            let mut comment =
+                json!({"path": "a.rs", "line": 4, "severity": severity, "text": severity});
+            if let Some(number) = earlier {
+                comment["earlier"] = json!(number);
+            }
+            Ok::<_, String>(json!({"summary": "S", "comments": [comment]}).to_string())
+        };
+        let kept = |answers: &[Result<String, String>]| -> Vec<Value> {
+            let merged: Value = serde_json::from_str(&merged(answers, true)).unwrap();
+            let comments = merged["comments"].as_array().unwrap().iter();
+            comments
+                .map(|comment| json!([comment["severity"], comment["earlier"]]))
+                .collect()
+        };
+        assert_eq!(
+            kept(&[report("bug", None), report("risk", Some(3))]),
+            [json!(["bug", 3])]
+        );
+        assert_eq!(
+            kept(&[report("bug", Some(3)), report("risk", None)]),
+            [json!(["bug", 3])]
+        );
+        // Two findings of the last review on one line are two still.
+        assert_eq!(
+            kept(&[report("bug", Some(3)), report("risk", Some(5))]),
+            [json!(["bug", 3]), json!(["risk", 5])]
+        );
     }
 
     #[test]

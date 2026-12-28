@@ -516,6 +516,27 @@ export interface BitbucketBuildStatus {
   [field: string]: unknown;
 }
 
+/**
+ * How the builds of one commit went, in numbers, as Bitbucket counts them for several commits at
+ * once. A server that knows more kinds counts those too.
+ */
+export interface BitbucketBuildCounts {
+  successful?: number;
+  inProgress?: number;
+  failed?: number;
+  [kind: string]: number | undefined;
+}
+
+/** GET_BITBUCKET_PULL_REQUESTS's answer. */
+export interface BitbucketPullRequestsAnswer {
+  pullRequests: BitbucketPage<BitbucketPullRequest>;
+  /**
+   * The builds of the pull requests' latest commits, by commit; a commit no build server reported
+   * for is not in it. Null when the server did not say.
+   */
+  builds?: Record<string, BitbucketBuildCounts> | null;
+}
+
 export interface BitbucketPullRequestAnswer {
   pullRequest: BitbucketPullRequest;
   diff: BitbucketDiff;
@@ -546,11 +567,25 @@ export interface BitbucketReviewDraft {
    * named one. It is why a new finding in a file that did not change is kept.
    */
   cause?: string;
+  /**
+   * The number this finding had in the review this one replaced (the one `previous.reviewedAt`
+   * names), when it is the same finding, in any words. Absent on a new finding.
+   */
+  earlier?: number;
   anchor?: BitbucketAnchor;
   /**
-   * Where the reviewer said the draft is, when the diff has no such file and so no anchor can
-   * carry it: the draft is posted on the pull request with this place at the start of its text,
-   * and listed under the file. Absent on a draft with an anchor and on one about the whole change.
+   * What the anchor's line said at the reviewed commit, so a draft posted after the branch moved
+   * on goes to that line and not to another with its number. Absent without a line, and from an
+   * older record.
+   */
+  code?: string;
+  /** Another line of the file in the diff said the same as `code` then, so the words alone do not find the line again. */
+  codeRepeated?: boolean;
+  /**
+   * Where the reviewer said the draft is, when no anchor can say it: the diff has no such file, and
+   * the draft is posted on the pull request, or it does not show that line, and the draft is posted
+   * on the file. Its text starts with this place, and it is listed under the file. Absent on a draft
+   * whose anchor says it all and on one about the whole change.
    */
   place?: BitbucketDraftPlace;
   /** The user posted it as a comment. */
@@ -562,7 +597,35 @@ export interface BitbucketReviewDraft {
    * still a finding, but it is never posted again.
    */
   said?: BitbucketDraftSaid;
+  /**
+   * The review before this one found it (`earlier`), and this one did not check it again: it read
+   * the diff alone, or its reviewers said nothing of it. It stays until a review does.
+   */
+  carriedOver?: boolean;
+  /**
+   * On a review of the diff alone: the last commit at which a review that read the branch had this
+   * finding. Such a one goes only when a review says that it is settled.
+   */
+  branchCommit?: string;
+  /** The finding's file changed since a review last had the finding on the branch: it may be fixed. */
+  branchChanged?: boolean;
+  /**
+   * The finding was made on a file outside the diff, which has the file by now. A draft on a file
+   * the diff does not have says so by its `place`.
+   */
+  outside?: boolean;
 }
+
+/**
+ * CREATE_BITBUCKET_PULL_REQUEST_COMMENT's answer. `ok`: posted, on `anchor` (null: on the pull
+ * request), which has another line number than was asked when the draft's line moved since. `moved`:
+ * nothing was posted, because the draft's line cannot be told for certain in the diff now; what is left for it is
+ * the file (`anchor`) or, for a file the diff no longer has, the pull request, with the `place`
+ * said at the start of the `text`.
+ */
+export type BitbucketCommentAnswer =
+  | { status: 'ok'; comment?: unknown; anchor?: BitbucketAnchor | null }
+  | { status: 'moved'; anchor?: BitbucketAnchor; place?: BitbucketDraftPlace; text?: string };
 
 /** The comment on a pull request that already says what a draft says. */
 export interface BitbucketDraftSaid {
@@ -611,8 +674,23 @@ export interface BitbucketReviewPrevious {
   verdict?: BitbucketReviewVerdict | null;
   reviewedAt?: string | null;
   kept: number;
+  /** How many of its findings are in this review without having been checked again (`carriedOver`). Absent when none. */
+  carried?: number;
   gone: number;
   new: number;
+}
+
+/** What a review may not have read in full, of the lines a reviewer reads. */
+export interface BitbucketReviewUnread {
+  /** The files, by path: at most 100 of them. */
+  files: string[];
+  /** How many files they are. Absent when it is not known which part of the change is missing. */
+  count?: number;
+  /**
+   * Why: the server cut its diff short (`server`), it was longer than the reviewer is given
+   * (`length`), or a reviewer was stopped before it was done (`stopped`).
+   */
+  why?: string[];
 }
 
 /**
@@ -649,10 +727,17 @@ export interface BitbucketReviewRecord {
    */
   audited?: boolean;
   /**
+   * With `audited`: true when a limit stopped the auditor before it was done and what it had
+   * written so far is the review, so some findings may not have been checked. Absent otherwise.
+   */
+  auditCutShort?: boolean;
+  /** The models that were asked, each once. Absent from an older record. */
+  models?: string[];
+  /**
    * What became of the review this one replaced: the commit that one was of, its number and
-   * verdict, and how many of its findings are still found (`kept`, in the same words on the same
-   * file), no longer found (`gone`), and how many of this one's it did not have (`new`). Absent on
-   * the first review of a pull request and on an older record.
+   * verdict, and how many of its findings are still found (`kept`, in any words: see `earlier` of
+   * a draft), no longer found (`gone`), and how many of this one's it did not have (`new`). Absent
+   * on the first review of a pull request and on an older record.
    */
   previous?: BitbucketReviewPrevious | null;
   /**
@@ -671,6 +756,17 @@ export interface BitbucketReviewRecord {
   commit?: string | null;
   /** Bitbucket's merge check as it answered when the review ended. */
   merge?: BitbucketMergeCheck | null;
+  /**
+   * The builds of the reviewed commit as they were when the review ended. Null when Bitbucket did
+   * not say; absent from an older record.
+   */
+  builds?: BitbucketPage<BitbucketBuildStatus> | null;
+  /** How many reviewers asked for changes on Bitbucket when the review ended. Absent when none did. */
+  needsWork?: number;
+  /** The branch's commit when the review ended, when it was not the one that was reviewed any more. */
+  newerCommit?: string;
+  /** What the review may not have read in full. Absent when it read all of the change. */
+  unread?: BitbucketReviewUnread | null;
   reviewedAt?: string;
   /** How long the review took, from its start to its saving, in milliseconds. */
   durationMs?: number;

@@ -107,12 +107,13 @@ pub(super) fn spoken(activities: &Value) -> Vec<Spoken> {
     out
 }
 
-/// The place a draft is about: its anchor's, or the one the reviewer named outside the diff.
+/// The place a draft is about: the one the reviewer named when the diff does not show it, or its
+/// anchor's.
 fn draft_place(draft: &Value) -> String {
-    let place = if draft["anchor"].is_object() {
-        &draft["anchor"]
-    } else {
+    let place = if draft["place"].is_object() {
         &draft["place"]
+    } else {
+        &draft["anchor"]
     };
     match (place["path"].as_str(), place["line"].as_u64()) {
         (Some(path), Some(line)) => format!("{path}:{line}"),

@@ -26,11 +26,11 @@ import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness, scoreOf, scoreTone } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
-import { reviewKey } from './readiness';
+import { buildsOf, reviewKey } from './readiness';
 import { Avatar, BranchPair, ScoreRing, ago, readDiffAlone, useReviewerName } from './ReviewMarks';
 import { usualDurations } from './ReviewProgress';
 import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
-import { currentReview, seedReview, setReview, takeDiscarded, takeMarks, takeUnposted, updateDraft, useReview, type GoneDrafts } from './reviewDrafts';
+import { currentReview, moveDraft, seedReview, setReview, takeDiscarded, takeMarks, takeUnposted, updateDraft, useReview, type GoneDrafts } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { useReviews } from './useReviews';
@@ -231,7 +231,8 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     [data, kept, reviewer],
   );
   // The fix in a chat also offers each failed build of the branch's latest commit, first.
-  const fixEntries = useMemo(() => [...buildEntries(data?.builds?.values), ...entries], [data, entries]);
+  const builds = useMemo(() => (data ? buildsOf(data.builds?.values, data.pullRequest, live) : null), [data, live]);
+  const fixEntries = useMemo(() => [...buildEntries(builds), ...entries], [builds, entries]);
   // What the fix dialog ticks at first, so the button and its Start chat say the same number.
   const fixCount = useMemo(() => fixDefaults(fixEntries).size, [fixEntries]);
   const mine = myVerdict(data?.pullRequest, data?.me);
@@ -279,7 +280,8 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   };
   // First the core looks at what people said since and marks the drafts already said, which are
   // then not posted; a look that fails posts what was chosen. Then one at a time, in order: a draft
-  // Bitbucket refuses keeps its error and stays a draft.
+  // Bitbucket refuses keeps its error and stays a draft, and so does one whose line is not there any
+  // more since the branch moved on: its row says where posting it again puts it.
   const postChosen = async () => {
     setPosting(true);
     let skipped = 0;
@@ -293,10 +295,22 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     const now = choosableDrafts(chosen?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
     if (skipped > 0) toast(t('review.saidSkipped', { count: skipped }));
     let posted = 0;
+    let moved = 0;
     for (const draft of now) {
       try {
-        await actions.comment(pullRequest, draft.text.trim(), draft.anchor as BitbucketAnchor | undefined, draft.draftId, chosen?.reviewedAt);
-        updateDraft(pullRequest, draft.id, { posted: true, selected: false, error: undefined });
+        const answer = await actions.comment(pullRequest, draft.text.trim(), draft.anchor as BitbucketAnchor | undefined, {
+          draftId: draft.draftId,
+          reviewedAt: chosen?.reviewedAt,
+          commit: draft.commit ?? chosen?.commit ?? undefined,
+          code: draft.code,
+          codeRepeated: draft.codeRepeated,
+        });
+        if (answer?.status === 'moved') {
+          moved += 1;
+          moveDraft(pullRequest, draft, chosen?.reviewedAt, answer);
+          continue;
+        }
+        updateDraft(pullRequest, draft.id, { posted: true, selected: false, moved: undefined, error: undefined });
         posted += 1;
       } catch (caught) {
         updateDraft(pullRequest, draft.id, { error: messageOf(caught) });
@@ -304,6 +318,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     }
     setPosting(false);
     if (posted > 0) toast.success(t('review.postedCount', { posted }));
+    if (moved > 0) toast(t('review.movedCount', { count: moved }));
   };
   // Bitbucket's merge check decides; the button only says up front what it already answered.
   const open = data?.pullRequest.state === 'OPEN';
@@ -508,7 +523,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
                 pullRequest={data.pullRequest}
                 merge={data.merge}
                 mergeError={data.mergeError}
-                builds={data.builds?.values ?? null}
+                builds={builds}
                 buildsError={data.buildsError}
                 review={live}
                 language={i18n.language}
@@ -558,6 +573,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
           {data && tab === 'review' && (
             <ReviewDraftsTab
               pullRequest={pullRequest}
+              head={data.pullRequest.fromRef?.latestCommit}
               diff={data.diff}
               me={data.me}
               review={review}
@@ -587,7 +603,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
           {data && tab !== 'review' && (
             <div className="space-y-3 px-5 py-3">
               {tab === 'changes' && (
-                <DiffView diff={data.diff} focus={focus} onComment={(anchor, text) => actions.comment(pullRequest, text, anchor)} />
+                <DiffView diff={data.diff} focus={focus} onComment={async (anchor, text) => { await actions.comment(pullRequest, text, anchor); }} />
               )}
               {tab === 'activity' && (
                 <>

@@ -53,7 +53,7 @@ const diff: BitbucketDiff = { diffs: [{
 const done: BitbucketReviewView = {
   key: 'PRJ/app/7', state: 'done',
   review: {
-    source: 'model', agent: 'code-reviewer', summary: 'Small and safe.', score: 91, verdict: 'ready', commit: 'abc',
+    source: 'agent', agent: 'code-reviewer', summary: 'Small and safe.', score: 91, verdict: 'ready', commit: 'abc',
     counts: { bug: 0, risk: 0, nit: 1 }, reviewedAt: '2026-11-13T09:00:00Z',
     merge: { canMerge: true, conflicted: false, vetoes: [] },
     drafts: [
@@ -74,6 +74,10 @@ interface State {
   /** The builds page of the branch's latest commit; one build that passed when left out. */
   builds?: unknown;
   buildsError?: string | null;
+  /** Whether Bitbucket cut the pull request's diff short. */
+  diffCut?: boolean;
+  /** The numbers of the builds of the listed commits; no build at all when left out. */
+  counts?: unknown;
   /** The pull requests waiting for the user's review; the one above when left out. */
   pullRequests?: BitbucketPullRequest[];
   /** The pull requests the user opened; none when left out. */
@@ -84,13 +88,16 @@ function answers(state: State, extra: (type: string, payload?: Record<string, un
   send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
     switch (type) {
       case MessageType.GET_BITBUCKET_PULL_REQUESTS:
-        return { pullRequests: { values: payload?.role === 'REVIEWER' ? state.pullRequests ?? [pullRequest] : state.mine ?? [] } };
+        return {
+          pullRequests: { values: payload?.role === 'REVIEWER' ? state.pullRequests ?? [pullRequest] : state.mine ?? [] },
+          builds: state.counts === undefined ? {} : state.counts,
+        };
       case MessageType.GET_BITBUCKET_REVIEWS:
         return { reviews: state.reviews ?? {}, autoReview: state.autoReview ?? true, ...(state.atOnce === undefined ? {} : { atOnce: state.atOnce }) };
       case MessageType.QUEUE_BITBUCKET_REVIEWS: return { status: 'ok', autoReview: true, queued: ['PRJ/app/7'] };
       case MessageType.GET_BITBUCKET_PULL_REQUEST:
         return {
-          pullRequest, diff, activities: { values: [] },
+          pullRequest, diff: { ...diff, truncated: state.diffCut ?? false }, activities: { values: [] },
           merge: state.merge === undefined ? { canMerge: true, conflicted: false, vetoes: [] } : state.merge,
           mergeError: state.mergeError ?? null,
           builds: state.builds === undefined ? { values: [{ state: 'SUCCESSFUL', key: 'ci', name: 'CI #40' }] } : state.builds,
@@ -116,6 +123,7 @@ beforeEach(() => {
   listeners.clear();
   toasts.mockReset();
   toasts.error.mockReset();
+  toasts.success.mockReset();
   openUrl.mockClear();
   resetReviews();
 });
@@ -173,7 +181,7 @@ describe('a pull request with a saved review', () => {
     const panel = await screen.findByRole('region', { name: 'Merge readiness' });
     expect(panel.getAttribute('data-merge-readiness')).toBe('ready');
     expect(within(panel).getByRole('heading', { name: 'Ready to merge' })).toBeTruthy();
-    expect(within(panel).getByRole('img', { name: 'code-reviewer scores this 91 out of 100 (from the diff alone)' })).toBeTruthy();
+    expect(within(panel).getByRole('img', { name: 'code-reviewer scores this 91 out of 100' })).toBeTruthy();
     const gates = within(panel).getAllByRole('listitem');
     expect(gates.map(gate => `${gate.getAttribute('data-gate')}:${gate.getAttribute('data-tone')}`))
       .toEqual(['conflicts:ready', 'checks:ready', 'builds:ready', 'reviewers:ready', 'agent:ready']);
@@ -181,6 +189,140 @@ describe('a pull request with a saved review', () => {
     expect(gates.every(gate => gate.hasAttribute('data-lit'))).toBe(true);
     expect(within(panel).getByText('91%, nothing that must change')).toBeTruthy();
     expect(within(panel).getByText('Approved: 1 of 1')).toBeTruthy();
+  }, 10_000);
+
+  it('says the risks beside Ready to merge, on the row and in the panel', async () => {
+    const risky: BitbucketReviewView = {
+      ...done,
+      review: { ...done.review!, audited: true, score: 88, counts: { bug: 0, risk: 1, nit: 0 }, drafts: [{ id: 1, text: 'may be slow', severity: 'risk' }] },
+    };
+    answers({ reviews: { 'PRJ/app/7': risky }, builds: null });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    await waitFor(() => expect(row.querySelector('[data-readiness]')?.textContent).toBe('Ready to merge · 1 risk'));
+    fireEvent.click(row);
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    expect(within(panel).getByRole('heading', { name: 'Ready to merge' })).toBeTruthy();
+    // The builds are not known here: said, and holding nothing up.
+    expect(within(panel).getByText(
+      'Bitbucket allows the merge. The review found no bug, but 1 risk to look at. Bitbucket did not say how the builds went.',
+    )).toBeTruthy();
+  }, 10_000);
+
+  it('looks at the builds of every listed pull request, reviewed or not', async () => {
+    const tagOf = async (counts: unknown, review: Partial<BitbucketReviewView['review']> = {}) => {
+      answers({ reviews: { 'PRJ/app/7': { ...done, review: { ...done.review!, ...review } } }, counts });
+      const { unmount } = renderTab();
+      const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+      await waitFor(() => expect(row.querySelector('[data-score="91"]')).toBeTruthy());
+      const text = row.querySelector('[data-readiness]')?.textContent;
+      unmount();
+      return text;
+    };
+    expect(await tagOf({ abc: { successful: 1, inProgress: 0, failed: 1 } })).toBe('Not ready · builds');
+    expect(await tagOf({ abc: { successful: 1, inProgress: 1, failed: 0 } })).toBe('Waiting');
+    expect(await tagOf({ abc: { successful: 1, inProgress: 0, failed: 0 } })).toBe('Ready to merge');
+    // Another commit's numbers say nothing of this one, which has no build.
+    expect(await tagOf({ other: { failed: 1 } })).toBe('Ready to merge');
+    // Not counted: the builds saved with the review of this commit stand in, else they are unknown.
+    expect(await tagOf(null, { builds: { values: [{ state: 'FAILED', key: 'ci' }] } })).toBe('Not ready · builds');
+    expect(await tagOf(null)).toBe('Ready to merge · builds unknown');
+    // That none was reported when the review ended does not say that none is now.
+    expect(await tagOf(null, { builds: { values: [] } })).toBe('Ready to merge · builds unknown');
+  }, 20_000);
+
+  it('never draws a review that did not look at everything as a plain yes', async () => {
+    const partly: BitbucketReviewView = {
+      ...done,
+      review: {
+        ...done.review!, source: 'model', unread: { files: ['src/far.rs'], count: 1, why: ['server'] },
+        previous: { commit: 'old', score: 60, verdict: 'blocked', kept: 0, carried: 1, gone: 1, new: 0 },
+        drafts: [{ id: 1, text: 'may be empty', severity: 'risk', earlier: 3, carriedOver: true }],
+      },
+    };
+    answers({ reviews: { 'PRJ/app/7': partly } });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    await waitFor(() => expect(row.querySelector('[data-readiness]')?.textContent).toBe('Look before merging · agent review'));
+    const lane = screen.getByRole('region', { name: 'Automatic review' });
+    expect(lane.querySelector('[data-lane-count="ready"] dd')?.textContent).toBe('0');
+    expect(lane.querySelector('[data-lane-count="caution"] dd')?.textContent).toBe('1');
+    fireEvent.click(row);
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    expect(panel.getAttribute('data-merge-readiness')).toBe('caution');
+    expect(within(panel).getByText('91%, not a full review')).toBeTruthy();
+    expect(within(panel).getByText('code-reviewer found no bug, but this is not a full review.')).toBeTruthy();
+    // Its gate is open and names everything that was left out, the files with it.
+    expect([...panel.querySelectorAll('[data-detail-caveat]')].map(each => each.getAttribute('data-detail-caveat')))
+      .toEqual(['partial', 'unread', 'carried']);
+    expect(within(panel).getByText('1 changed file may not have been read in full.').closest('p')?.getAttribute('title')).toBe('src/far.rs');
+    fireEvent.click(screen.getByRole('tab', { name: 'Review drafts (1)' }));
+    expect(await screen.findByRole('heading', { name: 'No bug found, but this is not a full review' })).toBeTruthy();
+    expect([...document.querySelectorAll('[data-review-caveat]')].map(each => each.getAttribute('data-review-caveat'))).toEqual(['unread', 'carried']);
+    expect(document.querySelector('[data-review-caveat="carried"]')?.textContent).toBe('1 finding of the review before it was not checked again.');
+    expect(document.querySelector('[data-draft] [data-carried]')?.textContent).toBe('not checked again');
+  }, 10_000);
+
+  it('says what was not checked in place of Ready to merge', async () => {
+    const risky: BitbucketReviewView = {
+      ...done,
+      review: {
+        ...done.review!, source: 'agent', reviewers: 2, audited: true, auditCutShort: true, models: ['model-a', 'model-b'],
+        score: 88, counts: { bug: 0, risk: 1, nit: 0 }, drafts: [{ id: 1, text: 'may be slow', severity: 'risk' }],
+      },
+    };
+    answers({ reviews: { 'PRJ/app/7': risky } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    expect(within(panel).queryByRole('heading', { name: 'Ready to merge' })).toBeNull();
+    expect(within(panel).getByText('88%, not a full review')).toBeTruthy();
+    // Said once, in the line that says who read it.
+    expect(panel.textContent!.split('The auditor was stopped before it was done, so some findings may be unchecked.')).toHaveLength(2);
+    expect(within(panel).queryByText(/nothing/i)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Review drafts (1)' }));
+    expect(await screen.findByRole('heading', { name: 'No bug found, 1 risk to look at' })).toBeTruthy();
+    expect(screen.getByText('2 reviewers, partly checked')).toBeTruthy();
+    expect(document.querySelector('.board-findings-source')?.getAttribute('title')).toContain('Models: model-a, model-b.');
+  }, 10_000);
+
+  it('goes by the builds the review of this commit ended with when Bitbucket does not answer now, and says that it did not', async () => {
+    const failed: BitbucketReviewView = { ...done, review: { ...done.review!, builds: { values: [{ state: 'FAILED', key: 'ci', name: 'CI #40' }] } } };
+    const open = async (view: BitbucketReviewView) => {
+      answers({ reviews: { 'PRJ/app/7': view }, builds: null, buildsError: 'The build status did not come.' });
+      renderTab();
+      fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+      return screen.findByRole('region', { name: 'Merge readiness' });
+    };
+    const panel = await open(failed);
+    expect(panel.getAttribute('data-merge-readiness')).toBe('blocked');
+    expect(within(panel).getByText('CI #40')).toBeTruthy();
+    expect(panel.textContent).toContain('The build status did not come.');
+    cleanup();
+    // The builds of another commit say nothing of this one.
+    const other = await open({ ...failed, review: { ...failed.review!, commit: 'older' } });
+    expect(within(other).queryByText('CI #40')).toBeNull();
+  }, 10_000);
+
+  it('opens nothing for a finding in a file Bitbucket left out of its diff, and says why', async () => {
+    const far = { id: 1, text: 'src/far.rs:812: leaks the handle', severity: 'bug', anchor: { path: 'src/far.rs' }, place: { path: 'src/far.rs', line: 812 } };
+    const near = { id: 2, text: 'src/a.rs:90: races', severity: 'bug', anchor: { path: 'src/a.rs' }, place: { path: 'src/a.rs', line: 90 } };
+    const open = async (diffCut: boolean) => {
+      answers({ diffCut, reviews: { 'PRJ/app/7': { ...done, review: { ...done.review!, drafts: [far, near] } } } });
+      renderTab();
+      fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+      fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+      return waitFor(() => document.querySelector<HTMLElement>('[data-file="src/far.rs"]')!);
+    };
+    // Of a whole diff the file left it since the review.
+    expect(within(await open(false)).getAllByTitle(/src\/far\.rs(:812)? is not in the pull request's diff any more/)).toHaveLength(2);
+    cleanup();
+    const group = await open(true);
+    expect(within(group).queryByRole('button', { name: /Open in Changes|line 812/i })).toBeNull();
+    expect(within(group).getAllByTitle(/left src\/far\.rs(:812)? out of it/)).toHaveLength(2);
+    // Of a file the diff has, the file opens, though the diff does not show the line.
+    const other = document.querySelector<HTMLElement>('[data-file="src/a.rs"]')!;
+    expect(within(other).getAllByRole('button', { name: /Open in Changes|line 90/i })).toHaveLength(2);
   }, 10_000);
 
   it('says what Bitbucket refuses in its own words, and the light stops at that gate', async () => {
@@ -362,7 +504,7 @@ describe('a review that visibly works', () => {
   });
 
   it('shows the running review in the panel and on the Review drafts tab, with what such a review usually takes', async () => {
-    const took = (id: number, durationMs: number): BitbucketReviewView => ({ ...done, key: `PRJ/app/${id}`, review: { ...done.review!, durationMs } });
+    const took = (id: number, durationMs: number): BitbucketReviewView => ({ ...done, key: `PRJ/app/${id}`, review: { ...done.review!, source: 'model', durationMs } });
     answers({ reviews: {
       'PRJ/app/1': took(1, 30_000), 'PRJ/app/2': took(2, 41_000), 'PRJ/app/3': took(3, 90_000),
       'PRJ/app/7': reviewingAt(7, { stage: 'model', diffStats: { files: 3, added: 10, removed: 2 } }),
@@ -792,16 +934,110 @@ describe('a review that moves on while its page is open', () => {
     expect(discards()).toEqual([{ ...at, draftIds: [3], remember: true }, { ...at, draftIds: [1], remember: true }]);
   });
 
-  it('asks for the pull request again when a review of another commit is saved, not while one runs', async () => {
+  it('leaves an open editor and what the user edited alone when a newer review arrives', async () => {
     answers({ reviews: { 'PRJ/app/7': done } });
     renderTab();
     await openDraftsTab();
-    const asked = () => send.mock.calls.filter(call => call[0] === MessageType.GET_BITBUCKET_PULL_REQUEST).length;
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Draft comment' }), { target: { value: 'worth it after all' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(within(rowOf('rename this')).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Draft comment' }), { target: { value: 'rename this to' } });
+    push({
+      ...done,
+      review: {
+        ...done.review!, reviewedAt: '2026-11-13T10:00:00Z', previous: { reviewedAt: '2026-11-13T09:00:00Z', kept: 1, gone: 1, new: 1 },
+        drafts: [{ id: 1, text: 'a new finding', severity: 'nit' }, { id: 2, text: 'the name says too little', severity: 'nit', earlier: 1 }],
+      },
+    });
+    expect(await screen.findByText('a new finding')).toBeTruthy();
+    // The sentence the user is in the middle of is still in its editor.
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draft comment' }).value).toBe('rename this to');
+    // The edited draft the new review does not have says why it is still here.
+    const left = rowOf('worth it after all');
+    expect(within(left).getByText('from an earlier review')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('the name says too little')).toBeTruthy();
+  });
+
+  it('does not post a draft on another line when the branch moved on, and says where it can go', async () => {
+    const anchor = { path: 'src/a.rs', line: 1, lineType: 'ADDED' as const, fileType: 'TO' as const };
+    const onLine = { ...done, review: { ...done.review!, drafts: [{ id: 1, text: 'can fail', severity: 'bug', anchor, code: 'old_call();' }, { id: 2, text: 'overall' }] } };
+    let asked = 0;
+    answers({ reviews: { 'PRJ/app/7': onLine } }, type => {
+      if (type === MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS) return { status: 'ok', marked: false, review: onLine };
+      if (type !== MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT) return undefined;
+      asked += 1;
+      return asked === 1 ? { status: 'moved', anchor: { path: 'src/a.rs' } } : { status: 'ok', comment: { id: 2 }, anchor: { path: 'src/a.rs' } };
+    });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    const row = await waitFor(() => rowOf('can fail'));
+    // Another line has the draft's number now: its code is not shown as the draft's.
+    expect(within(row).queryByRole('button', { name: /code/i })).toBeNull();
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Choose this draft' }));
+    const posts = () => send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT).map(call => call[1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
+    expect(await within(row).findByText(/it is not certain where this line is now/)).toBeTruthy();
+    expect(posts()).toEqual([{ projectKey: 'PRJ', slug: 'app', id: 7, text: 'can fail', anchor, draftId: 1, reviewedAt: '2026-11-13T09:00:00Z', commit: 'abc', code: 'old_call();' }]);
+    expect(toasts.success).not.toHaveBeenCalled();
+    // The user posts it again, knowing where it goes: on the file.
+    fireEvent.click(await screen.findByRole('button', { name: 'Post to Bitbucket (1)' }));
+    await waitFor(() => expect(posts()[1]).toMatchObject({ anchor: { path: 'src/a.rs' }, draftId: 1 }));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Comments posted: 1'));
+  });
+
+  it('takes the old line number out of a draft whose file changed before it is posted on the file', async () => {
+    const drafts = [{ id: 1, text: 'src/a.rs:90: can fail', severity: 'bug', anchor: { path: 'src/a.rs' }, place: { path: 'src/a.rs', line: 90 } }];
+    const view = { ...done, review: { ...done.review!, drafts } };
+    let asked = 0;
+    answers({ reviews: { 'PRJ/app/7': view } }, type => {
+      if (type === MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS) return { status: 'ok', marked: false, review: view };
+      if (type !== MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT) return undefined;
+      asked += 1;
+      return asked === 1 ? { status: 'moved', anchor: { path: 'src/a.rs' }, text: 'can fail' } : { status: 'ok', comment: { id: 2 }, anchor: { path: 'src/a.rs' } };
+    });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (1)' }));
+    const row = await waitFor(() => rowOf('can fail'));
+    expect(within(row).getByRole('button', { name: 'line 90' })).toBeTruthy();
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Choose this draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
+    expect(await within(row).findByText(/it is not certain where this line is now/)).toBeTruthy();
+    expect(within(row).queryByRole('button', { name: 'line 90' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Post to Bitbucket (1)' }));
+    const posts = () => send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT).map(call => call[1]);
+    await waitFor(() => expect(posts()[1]).toMatchObject({ text: 'can fail', anchor: { path: 'src/a.rs' } }));
+  });
+
+  it('asks for the pull request and the lists again when a newer review is saved, not while one runs', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    await openDraftsTab();
+    const asked = (type: MessageType) => send.mock.calls.filter(call => call[0] === type).length;
+    const lists = asked(MessageType.GET_BITBUCKET_PULL_REQUESTS);
     push(reviewingAt(7, { review: { ...done.review!, commit: 'older' } }));
+    // The same review saved again, with a draft of it posted.
     push(done);
-    expect(asked()).toBe(1);
-    push({ ...newer, review: { ...newer.review!, commit: 'def' } });
-    await waitFor(() => expect(asked()).toBe(2));
+    expect(asked(MessageType.GET_BITBUCKET_PULL_REQUEST)).toBe(1);
+    expect(asked(MessageType.GET_BITBUCKET_PULL_REQUESTS)).toBe(lists);
+    // Of the same commit too: a build may have failed, or the target moved, while it was read.
+    push(newer);
+    await waitFor(() => expect(asked(MessageType.GET_BITBUCKET_PULL_REQUEST)).toBe(2));
+    await waitFor(() => expect(asked(MessageType.GET_BITBUCKET_PULL_REQUESTS)).toBeGreaterThan(lists));
+  });
+
+  it('draws the score of a review of an older commit in no colour of a verdict', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    await openDraftsTab();
+    const tone = () => document.querySelector('[data-review-summary] .board-ring')?.getAttribute('data-tone');
+    expect(tone()).toBe('ready');
+    expect(screen.getByRole('heading', { name: 'Nothing found that blocks the merge' })).toBeTruthy();
+    push({ ...newer, review: { ...newer.review!, commit: 'older' } });
+    await waitFor(() => expect(tone()).toBe('pending'));
   });
 
   it('asks for a pull request again each time it is opened', async () => {

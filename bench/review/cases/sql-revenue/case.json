@@ -1,0 +1,36 @@
+{
+  "title": "Balances and referrals in the monthly mail",
+  "description": "The monthly mail now lists what each customer ordered and paid in the month, and how many customers have not brought anyone yet. The job that sends the mail passes the first and last day of the month; it is changed in the jobs repository.",
+  "language": "sql",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "lines-times-payments",
+      "severity": "bug",
+      "why": "Joining lines and payments of an order pairs each with each: with two lines and two payments both sums are doubled.",
+      "places": [{"path": "reports/customers.py", "at": ["SELECT c.name, SUM(l.cents) AS ordered, COALESCE(SUM(p.cents), 0) AS paid", "LEFT JOIN payments p ON p.order_id = o.id"]}],
+      "about": ["carp", "katla", "cogal", "iki kat", "tekrar say", "join", "kartezyen", "fan"],
+      "sample": "Satırlarla ödemeler aynı sorguda birleşince çarpılıyor: iki satır, iki ödeme olan siparişte toplamlar ikiye katlanır."
+    },
+    {
+      "id": "last-day-cut-off",
+      "severity": "bug",
+      "why": "placed_at has a time of day, so `2026-03-31 14:05:00` is greater than `2026-03-31`: every order of the last day is left out.",
+      "places": [{"path": "reports/customers.py", "at": ["WHERE o.placed_at BETWEEN ? AND ?"]}],
+      "about": ["son gun", "saat", "between", "date\\("],
+      "sample": "`placed_at` saat de içeriyor; `BETWEEN` son günün siparişlerini dışarıda bırakır."
+    },
+    {
+      "id": "not-in-with-null",
+      "severity": "bug",
+      "why": "referred_by is NULL for most customers, and NOT IN over a list with a NULL is never true: the answer is always empty.",
+      "places": [{"path": "reports/customers.py", "at": ["WHERE id NOT IN (SELECT referred_by FROM customers)"]}],
+      "about": ["null", "not in", "not exists"],
+      "sample": "`referred_by` `NULL` olabildiği için `NOT IN` hiç satır döndürmez; `NOT EXISTS` kullanın."
+    }
+  ],
+  "allowed": [
+    {"about": ["\\btest"], "why": "The change has no test."},
+    {"path": "reports/mail.py", "about": ["imza", "cagiran", "parametre", "first_day"], "why": "The caller of text() is in another repository."}
+  ]
+}

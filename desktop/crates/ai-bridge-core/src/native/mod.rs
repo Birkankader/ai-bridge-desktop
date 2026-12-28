@@ -3087,11 +3087,15 @@ impl NativeRuntime {
                 dirs.sort();
                 dirs
             };
+            let project_rules = !self
+                .headless_policy()
+                .is_some_and(|policy| policy.no_project_rules);
             let mut prepared_prompt = prompt::build_with_skills(
                 &turn.roots,
                 profile.public["model"].as_str().unwrap_or(""),
                 &touched,
                 &skills,
+                project_rules,
                 command_sandbox,
                 &response_language,
             );
@@ -5012,7 +5016,7 @@ impl NativeRuntime {
                                 continue;
                             }
                         }
-                        if !rules_truncated {
+                        if project_rules && !rules_truncated {
                             let mut targets = tools::patch::targets(&preview);
                             targets.extend(preview["path"].as_str().or_else(|| preview["cwd"].as_str()));
                             let missing = targets.iter().find_map(|target| {

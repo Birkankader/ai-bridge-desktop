@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BitbucketDiff } from '@/shared';
-import { KINDS, anchorSide, codeAround, draftPath, groupByFile, kindCounts, kindOf, openDrafts, shownText } from '../draftList';
+import { KINDS, anchorSide, codeAround, draftLine, draftPath, groupByFile, kindCounts, kindOf, openDrafts, shownText } from '../draftList';
 import type { Draft } from '../reviewDrafts';
 
 const draft = (id: number, severity: string | undefined, path?: string, line?: number, extra: Partial<Draft> = {}): Draft => ({
@@ -50,9 +50,13 @@ describe('grouping the findings by file', () => {
     const place = { path: 'src/b.rs', line: 9 };
     expect(shownText({ text: 'src/b.rs:9: races', place })).toBe('races');
     expect(shownText({ text: 'src/b.rs: races', place: { path: 'src/b.rs' } })).toBe('races');
-    // Edited away, or anchored: the text as it is.
+    // On a line of a file of the diff that the diff does not show: anchored at the file.
+    const hidden = { text: 'src/b.rs:9: races', place, anchor: { path: 'src/b.rs' } };
+    expect(shownText(hidden)).toBe('races');
+    expect(draftLine(hidden)).toBe(9);
+    // Edited away, or with no place written: the text as it is.
     expect(shownText({ text: 'races, src/b.rs:9', place })).toBe('races, src/b.rs:9');
-    expect(shownText({ text: 'src/b.rs:9: races', place, anchor: { path: 'src/b.rs' } })).toBe('src/b.rs:9: races');
+    expect(shownText({ text: 'src/b.rs:9: races', anchor: { path: 'src/b.rs', line: 9 } })).toBe('src/b.rs:9: races');
     expect(shownText({ text: 'plain' })).toBe('plain');
   });
 
@@ -85,6 +89,9 @@ describe('the code of a finding', () => {
       .toEqual(['CONTEXT:line 3', 'CONTEXT:line 4', 'REMOVED:old();', 'ADDED:new();*', 'CONTEXT:end']);
     expect(added.find(line => line.hit)).toMatchObject({ destination: 5, source: undefined });
 
+    // The line says what it said when the draft was written; another one with its number is not it.
+    expect(codeAround(diff, { path: 'src/a.rs', line: 5, lineType: 'ADDED', fileType: 'TO' }, 3, added.find(line => line.hit)!.text.trim())).toEqual(added);
+    expect(codeAround(diff, { path: 'src/a.rs', line: 5, lineType: 'ADDED', fileType: 'TO' }, 3, 'something else')).toBeNull();
     const removed = codeAround(diff, { path: 'src/a.rs', line: 5, lineType: 'REMOVED', fileType: 'FROM' }, 1)!;
     expect(removed.map(line => `${line.text}${line.hit ? '*' : ''}`)).toEqual(['line 4', 'old();*', 'new();']);
     // An unchanged line named on the old side is found by its old number.

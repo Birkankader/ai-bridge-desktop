@@ -1,0 +1,8 @@
+{
+  "title": "The free times of a room",
+  "description": "The booking page wants to offer times that still fit. `freeTimes` gives the gaps of a room's day that are long enough. `atLeast` is 15, 30 or 60: the page offers no other length. The page uses it in the next pull request.",
+  "language": "typescript",
+  "expect": "ready",
+  "defects": [],
+  "allowed": []
+}

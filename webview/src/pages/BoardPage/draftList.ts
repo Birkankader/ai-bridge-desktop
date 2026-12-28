@@ -1,6 +1,6 @@
 import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffSegment } from '@/shared';
 import { diffPath } from './DiffView';
-import type { Draft } from './reviewDrafts';
+import { placeWords, type Draft } from './reviewDrafts';
 
 /** The kinds a review's findings are filtered by, the worst first: bug, risk, nit, unused, a word of the reviewer's own counting as `nit`, as the core counts it. */
 export const KINDS = ['bug', 'risk', 'nit', 'unused'] as const;
@@ -48,21 +48,25 @@ export function draftPath(draft: Pick<Draft, 'anchor' | 'place'>): string | null
   return draft.anchor?.path || draft.place?.path || null;
 }
 
+/** The line a draft is about: its anchor's, or the one the reviewer named that the diff does not show. */
+export function draftLine(draft: Pick<Draft, 'anchor' | 'place'>): number | undefined {
+  return draft.anchor?.line ?? draft.place?.line ?? undefined;
+}
+
 /**
- * A draft's text as the tab shows it. A draft on a file the diff does not have carries its place
- * at the start of its text, to be posted with it; the tab says the place already (the file's
- * heading and the draft's line), so it is left out of what is shown. Editing shows the whole text.
+ * A draft's text as the tab shows it. A draft on a file the diff does not have, or on a line it does
+ * not show, carries its place at the start of its text, to be posted with it; the tab says the place
+ * already (the file's heading and the draft's line), so it is left out of what is shown. Editing
+ * shows the whole text.
  */
 export function shownText(draft: Pick<Draft, 'text' | 'anchor' | 'place'>): string {
-  const place = draft.anchor ? undefined : draft.place;
-  if (!place?.path) return draft.text;
-  const written = `${place.path}${place.line ? `:${place.line}` : ''}: `;
+  const written = placeWords(draft.place);
   return draft.text.startsWith(written) ? draft.text.slice(written.length) : draft.text;
 }
 
 function byWorstThenLine(a: Draft, b: Draft): number {
   return RANK[kindOf(a.severity)] - RANK[kindOf(b.severity)]
-    || (a.anchor?.line ?? a.place?.line ?? 0) - (b.anchor?.line ?? b.place?.line ?? 0)
+    || (draftLine(a) ?? 0) - (draftLine(b) ?? 0)
     || a.id - b.id;
 }
 
@@ -95,6 +99,20 @@ export function groupByFile(drafts: readonly Draft[]): DraftGroup[] {
     });
 }
 
+/** Why a finding's file cannot be opened: the reviewer named one the change does not touch, Bitbucket cut its diff short, or the file left the diff since the review (`anchored`: it had it then). */
+export function outsideTitle(diff: BitbucketDiff | undefined, anchored: boolean): string {
+  if (!anchored) return 'findings.notInDiffTitle';
+  return diff?.truncated ? 'findings.leftOutTitle' : 'findings.goneTitle';
+}
+
+/**
+ * Whether the page's diff has the file, to open it there. The review also knows the files Bitbucket
+ * left out of a long diff, by name; the page's diff ends before them.
+ */
+export function diffHasFile(diff: BitbucketDiff | undefined, path: string): boolean {
+  return !diff || (diff.diffs ?? []).some(file => diffPath(file) === path || file.source?.toString === path);
+}
+
 /** One line of a draft's code, as the diff has it. */
 export interface CodeLine {
   type: BitbucketDiffSegment['type'];
@@ -115,9 +133,10 @@ export function anchorSide(anchor: BitbucketAnchor): 'old' | 'new' {
 /**
  * The lines around a draft's line, from the diff the page already has: up to `around` on each
  * side, within the line's own hunk. Null when the diff does not hold that line (a draft on a whole
- * file, or on a line Bitbucket left out of the diff).
+ * file, or on a line Bitbucket left out of the diff), or when another line has its number since:
+ * `code` is what the line said when the draft was written.
  */
-export function codeAround(diff: BitbucketDiff | undefined, anchor: BitbucketAnchor | undefined, around = 3): CodeLine[] | null {
+export function codeAround(diff: BitbucketDiff | undefined, anchor: BitbucketAnchor | undefined, around = 3, code?: string): CodeLine[] | null {
   if (!diff || !anchor?.path || !anchor.line) return null;
   const old = anchorSide(anchor) === 'old';
   for (const file of diff.diffs ?? []) {
@@ -134,6 +153,7 @@ export function codeAround(diff: BitbucketDiff | undefined, anchor: BitbucketAnc
         ? line.type !== 'ADDED' && line.source === anchor.line
         : line.type !== 'REMOVED' && line.destination === anchor.line));
       if (at < 0) continue;
+      if (code !== undefined && !lines[at].text.trim().startsWith(code)) return null;
       const start = Math.max(0, at - around);
       return lines.slice(start, at + around + 1).map((line, index) => ({ ...line, hit: start + index === at }));
     }

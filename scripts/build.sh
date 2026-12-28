@@ -220,10 +220,18 @@ Benchmark (bench/harness/README.md; the built-in agent against OpenCode on the s
                  Needs AIB_BENCH_API_KEY. --self-test checks the checks without a model; -h lists
                  the options (--tasks, --reps, --harness, --model, --profile, ...)
 
+Benchmark (bench/review/README.md; the app's review of pull requests on changes with known defects):
+  review-bench [options]
+                 Build the helper program (release), have it review each change of bench/review/cases
+                 the way the app reviews a pull request, count what it found, missed and made up,
+                 and write report.md under ignore/review-bench/. Needs AIB_BENCH_API_KEY.
+                 --self-test checks the cases and the grading without a model; -h lists the options
+                 (--cases, --reps, --jobs, --against <results folder>, --model, --profile, ...)
+
 Scripts:
   script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
-                   office-server-release and its installer, source-zip and the secret key scan of the
-                   precheck skill
+                   office-server-release and its installer, source-zip, the cases of the review
+                   benchmark and the secret key scan of the precheck skill
 
 Maintenance:
   clear-cache    Delete build outputs: desktop/target, webview/dist, webview/node_modules/.vite, dist/
@@ -714,6 +722,22 @@ PY
   harness-bench)
     resolve_python
     "${PYTHON[@]}" "$ROOT/bench/harness/run.py" "${@:2}"
+    ;;
+  review-bench)
+    resolve_python
+    review_bench_builds=true
+    for review_bench_arg in "${@:2}"; do
+      case "$review_bench_arg" in
+        # What only reads the cases or earlier results, and a program that is already built.
+        -h|--help|--list|--self-test|--report|--report=*|--regrade|--regrade=*|--program|--program=*)
+          review_bench_builds=false ;;
+      esac
+    done
+    if [ "$review_bench_builds" = true ]; then
+      # In release, as the app ships it: a turn of the agent needs more stack than a debug build has.
+      desktop_cargo build --release -p ai-bridge-agent-tools
+    fi
+    "${PYTHON[@]}" "$ROOT/bench/review/run.py" "${@:2}"
     ;;
 
   # --- Maintenance ---

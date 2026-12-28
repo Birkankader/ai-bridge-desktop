@@ -28,10 +28,11 @@
 //!
 //! A review that replaces a saved one says what became of that one (`previous`: its `commit`,
 //! `score`, `verdict` and `reviewedAt`, and how many of its findings are `kept`, `gone` and how
-//! many of this one's are `new`), and the marks of that one's drafts go to the drafts in the same
-//! words on the same file, at a later commit too. A review after one of an earlier commit that
-//! read the branch leaves out a new finding that is not a bug in a file that has not changed since,
-//! unless a file that did change is its `cause` ([`hold_back`]); `heldBack` is how many it left out.
+//! many of this one's are `new`), and the marks of that one's drafts go to the drafts that are the
+//! same findings, at a later commit too: each names the finding it is by its number in that review
+//! (`earlier`, [`recognise`]). A review after one of an earlier commit that read the branch leaves
+//! out a new finding that is not a bug in a file that has not changed since, unless a file that did
+//! change is its `cause` ([`hold_back`]); `heldBack` is how many it left out.
 //!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
@@ -44,7 +45,7 @@
 //! line rests ([`Reviews::rest`]: the gateway asked a review for a long wait) none of them starts,
 //! and each waiting one says until when (`restUntil`).
 
-use super::bitbucket::{DiffStats, Repo};
+use super::bitbucket::{self, DiffStats, Landing, Repo};
 use crate::paths::Paths;
 use crate::settings::atomic_json::atomic_write_bytes;
 use serde_json::{json, Map, Value};
@@ -813,8 +814,14 @@ impl Reviews {
                         review["agentTries"] = json!(old["agentTries"].as_u64().unwrap_or(1) + 1);
                     }
                 }
+                // The numbers are held against the review as it is saved now: the user may have
+                // discarded drafts of it while this one ran.
+                recognise_in(&mut review, &numbered_findings(old));
+                leave_discarded(&mut review);
                 carry_marks(old, &mut review);
                 review["previous"] = previous(old, &review);
+            } else {
+                recognise_in(&mut review, &[]);
             }
             // What the user dismissed of the earlier reviews stays dismissed.
             let earlier = read
@@ -849,8 +856,9 @@ impl Reviews {
     /// The user posted one draft as a comment: it is marked, with the number Bitbucket gave the
     /// comment when it said one, so it is not offered again and the comment is not taken for
     /// somebody else's. `reviewed_at` names the review the draft's number is of, when the caller
-    /// knows it: numbers start at 1 again in every review, so a review saved since is left alone
-    /// rather than have another finding marked.
+    /// knows it: numbers start at 1 again in every review. When a new review was saved meanwhile
+    /// (several drafts are posted one after another), the draft that carries this finding on is
+    /// marked, and when none does, nothing is.
     pub fn mark_posted(
         &self,
         key: &str,
@@ -863,15 +871,15 @@ impl Reviews {
         let Some(review) = read.reviews.get_mut(key) else {
             return Ok(());
         };
-        if !is_review_of(review, reviewed_at) {
+        let Some(number) = number_of(review, reviewed_at) else {
             return Ok(());
-        }
+        };
         let mut changed = false;
         for each in review["drafts"]
             .as_array_mut()
             .into_iter()
             .flatten()
-            .filter(|each| each["id"] == draft)
+            .filter(|each| each[number] == draft)
         {
             each["posted"] = json!(true);
             if let Some(comment) = comment {
@@ -890,7 +898,9 @@ impl Reviews {
     /// number is always the comments', so a finding the user threw away no longer lowers it). The
     /// summary stays. With `remember` (discarded one by one, as not worth raising) they are kept in
     /// `dismissed`, and the next reviews of the pull request are told so. `reviewed_at` names the
-    /// review the numbers are of, when the caller knows it: a review saved since is left alone.
+    /// review the numbers are of, when the caller knows it. When a new review was saved meanwhile,
+    /// the drafts that carry those findings on go ([`Self::mark_posted`] finds them the same way):
+    /// the user threw the finding away, not that review's words for it.
     pub fn discard(
         &self,
         key: &str,
@@ -903,15 +913,18 @@ impl Reviews {
         let Some(review) = read.reviews.get_mut(key) else {
             return Ok(());
         };
-        if !is_review_of(review, reviewed_at) {
+        let Some(number) = number_of(review, reviewed_at) else {
             return Ok(());
-        }
+        };
         let Some(drafts) = review["drafts"].as_array_mut() else {
             return Ok(());
         };
-        let (gone, kept): (Vec<Value>, Vec<Value>) = std::mem::take(drafts)
-            .into_iter()
-            .partition(|each| each["id"].as_u64().is_some_and(|id| which.contains(&id)));
+        let (gone, kept): (Vec<Value>, Vec<Value>) =
+            std::mem::take(drafts).into_iter().partition(|each| {
+                each[number]
+                    .as_u64()
+                    .is_some_and(|number| which.contains(&number))
+            });
         *drafts = kept;
         if gone.is_empty() {
             return Ok(());
@@ -933,36 +946,35 @@ impl Reviews {
     }
 
     /// The saved review of this pull request, as a new review of `commit` is told it: the commit
-    /// it was of, and its findings, each with its text, kind and place, in its order (its drafts as
-    /// they are now: the ones the user discarded are gone from them, posted ones stay). A new
-    /// review checks them, so it does not find the same things in other words or other kinds: at
+    /// it was of, and its findings, each with its number, text, kind and place, in its order (its
+    /// drafts as they are now: the ones the user discarded are gone from them, posted ones stay). A
+    /// new review checks them, so it does not find the same things in other words or other kinds: at
     /// the same commit the same code is read again, and at a later one the author has usually
-    /// acted on them. None when nothing is saved, or no commit is named.
+    /// acted on them. It names the ones it keeps by number, so a finding said in other words is
+    /// still known ([`recognise`]). None when nothing is saved, or no commit is named.
     ///
-    /// A draft whose words the user dismissed in an earlier review is left out: the review is told
-    /// not to raise those, and must not be told to keep one at the same time.
+    /// A draft the user dismissed in an earlier review, by its words and its file, is left out: the
+    /// review is told not to raise those, and must not be told to keep one at the same time.
     pub fn earlier(&self, key: &str, commit: Option<&str>) -> Option<Earlier> {
         let commit = commit?;
         let review = self.stored(key)?;
         let reviewed = review["commit"].as_str()?.to_owned();
-        let dismissed: std::collections::HashSet<String> = review["dismissed"]
+        let dismissed: std::collections::HashSet<(String, Option<String>)> = review["dismissed"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(finding_words)
+            .map(finding_spot)
             .collect();
-        let findings = review["drafts"]
-            .as_array()
+        let findings = numbered_findings(&review)
             .into_iter()
-            .flatten()
-            .map(dismissed_finding)
-            .filter(|finding| !dismissed.contains(&finding_words(finding)))
+            .filter(|finding| !dismissed.contains(&finding_spot(finding)))
             .collect();
         Some(Earlier {
             same_commit: reviewed == commit,
             commit: reviewed,
             read_branch: review["source"] == "agent",
             team: review["team"]["id"].as_str().map(str::to_owned),
+            unread: Unread::of(&review),
             findings,
         })
     }
@@ -1022,26 +1034,409 @@ pub struct Earlier {
     pub read_branch: bool,
     /// The team of the user's it was asked of, by its id, when it was.
     pub team: Option<String>,
-    /// Its findings, as [`dismissed_finding`] writes one.
+    /// What it may not have read in full.
+    pub unread: Unread,
+    /// Its findings, as [`numbered_findings`] writes them.
     pub findings: Vec<Value>,
+}
+
+/// The files of a pull request a review may not have read in full: the server cut its diff, the
+/// diff was longer than one request takes, or a reviewer stopped before the end of its part. A
+/// record keeps it as `unread`: `{ files, count?, why }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unread {
+    /// Their paths, at most [`MAX_UNREAD`].
+    pub files: Vec<String>,
+    /// How many there are; none when the server cut the diff and did not say what is missing.
+    pub count: Option<u64>,
+    /// `server`, `length` and `stopped`, each at most once.
+    pub why: Vec<&'static str>,
+}
+
+/// The most paths a record names of what was not read in full.
+pub const MAX_UNREAD: usize = 100;
+
+/// All of it was read.
+impl Default for Unread {
+    fn default() -> Self {
+        Self {
+            files: Vec::new(),
+            count: Some(0),
+            why: Vec::new(),
+        }
+    }
+}
+
+impl Unread {
+    /// What a saved review says it did not read; `why` is for the user and is not read back.
+    fn of(review: &Value) -> Self {
+        let unread = &review["unread"];
+        if unread.is_null() {
+            return Self::default();
+        }
+        Self {
+            files: unread["files"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|path| path.as_str().map(str::to_owned))
+                .collect(),
+            count: unread["count"].as_u64(),
+            why: Vec::new(),
+        }
+    }
+
+    /// Whether every file that may not have been read in full is named.
+    pub fn all_named(&self) -> bool {
+        self.count == Some(self.files.len() as u64)
+    }
+
+    /// As a record keeps it; none when all of the change was read.
+    pub fn json(&self) -> Option<Value> {
+        if self.count == Some(0) {
+            return None;
+        }
+        let named = &self.files[..self.files.len().min(MAX_UNREAD)];
+        let mut unread = json!({"files": named, "why": self.why});
+        if let Some(count) = self.count {
+            unread["count"] = json!(count);
+        }
+        Some(unread)
+    }
 }
 
 impl Earlier {
     /// Whether a review now, asked of `team` (a team of the user's, by its id, or none), only
     /// follows this one up: it was of an earlier commit, it read the branch, and the same readers
     /// read now. Such a review adds a finding in code that has not changed since only for a bug or
-    /// for what the changes since bring about there ([`hold_back`]). Other readers (a team after the app's own reviewers, or the other way
-    /// round) read for the first time with their own eyes, and so does a review after one that
-    /// read the diff alone: all of the pull request is theirs to review.
+    /// for what the changes since bring about there ([`hold_back`]). Other readers (a team after
+    /// the app's own reviewers, or the other way round) read for the first time with their own
+    /// eyes, and so does a review after one that read the diff alone, or that left files unread
+    /// and could not name them all: all of the pull request is theirs to review.
     pub fn followed_up_by(&self, team: Option<&str>) -> bool {
-        !self.same_commit && self.read_branch && self.team.as_deref() == team
+        !self.same_commit
+            && self.read_branch
+            && self.unread.all_named()
+            && self.team.as_deref() == team
     }
+
+    /// The last commit at which a review that read the branch had this finding: this one's, or, when
+    /// it read the diff alone, the one it wrote down (`branchCommit`) of a finding it kept or carried
+    /// over from a review that did. None for a finding of the diff alone.
+    pub fn branch_commit<'a>(&'a self, finding: &'a Value) -> Option<&'a str> {
+        if self.read_branch {
+            Some(&self.commit)
+        } else {
+            finding["branchCommit"].as_str()
+        }
+    }
+
+    /// The findings of it that a review which reads the branch now has to answer for.
+    pub fn to_answer(&self, since: Since<'_>) -> ToAnswer {
+        let mut all = Vec::new();
+        let mut untouched = Vec::new();
+        for finding in &self.findings {
+            let Some(number) = finding["id"].as_u64() else {
+                continue;
+            };
+            if weight(finding) > 1
+                || self.branch_commit(finding).is_none()
+                || since.taken_back(finding)
+            {
+                continue;
+            }
+            all.push(number);
+            if self.untouched(finding, since) {
+                untouched.push(number);
+            }
+        }
+        ToAnswer { all, untouched }
+    }
+
+    /// Whether the code a finding is about is as it was, so that no change can have fixed it: its
+    /// file did not change since or, for one on the whole change, no file did. What is not known
+    /// counts as changed, and one whose code changed between the branch showing it and this review,
+    /// which read the diff alone, was changed then (`branchChanged`).
+    fn untouched(&self, finding: &Value, since: Since<'_>) -> bool {
+        if finding["branchChanged"] == true {
+            return false;
+        }
+        self.same_commit
+            || since
+                .changed
+                .is_some_and(|changed| match finding["path"].as_str() {
+                    Some(path) => !changed.iter().any(|each| each == path),
+                    None => changed.is_empty(),
+                })
+    }
+
+    /// Put each finding where its code is in the pull request's `diff` now, once, before anything
+    /// names it to a reviewer or compares it with what one says: the finding of a file that got
+    /// another name goes under that name, and one in a file that changed goes to the line that says
+    /// the same now. When that is not one clear line it keeps its old number, which then says
+    /// nothing any more about what is near it (`lineLost`).
+    pub fn bring_forward(&mut self, diff: &Value, since: Since<'_>) {
+        for finding in &mut self.findings {
+            let Some(path) = finding["path"].as_str().map(str::to_owned) else {
+                continue;
+            };
+            let path = match since.moved_to(&path) {
+                Some(new) => {
+                    finding["path"] = json!(new);
+                    new.to_owned()
+                }
+                None => path,
+            };
+            let as_it_was = self.same_commit
+                || since
+                    .changed
+                    .is_some_and(|changed| !changed.contains(&path));
+            let Some(line) = finding["line"].as_u64().filter(|_| !as_it_was) else {
+                continue;
+            };
+            match bitbucket::line_now(finding, diff, &path, line) {
+                Landing::Line(there) => {
+                    finding["line"] = json!(there.line);
+                    finding["lineType"] = json!(there.line_type);
+                }
+                _ => finding["lineLost"] = json!(true),
+            }
+        }
+    }
+}
+
+/// The findings of the last review, by number, that a review which reads the branch has to answer
+/// for ([`Earlier::to_answer`]): every bug and risk that a review of the branch had. Nobody may lose
+/// one by saying nothing of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToAnswer {
+    pub all: Vec<u64>,
+    /// The ones among them in code that is as it was: nothing can have fixed them, so a reviewer
+    /// that says one is settled is checked.
+    pub untouched: Vec<u64>,
+}
+
+/// What became of the pull request's files since the earlier review, and in its diff now.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Since<'a> {
+    /// Every path that changed since the earlier review, when that is known.
+    pub changed: Option<&'a [String]>,
+    /// The files that got another path since: the old one and the new one.
+    pub renamed: &'a [(String, String)],
+    /// Every path the diff names, before and after the change; none when the diff was cut short,
+    /// so that a file it does not have may still be part of the pull request.
+    pub in_diff: Option<&'a [String]>,
+}
+
+impl Since<'_> {
+    /// The path the diff has now for a file that was renamed since.
+    fn moved_to(&self, path: &str) -> Option<&str> {
+        let (_, to) = self.renamed.iter().find(|(from, _)| from == path)?;
+        self.in_diff
+            .is_some_and(|paths| paths.contains(to))
+            .then_some(to)
+    }
+
+    /// Whether the pull request no longer has the change a finding is about: its file was in the
+    /// diff and is not in it now, under no other name either, because the author took the change
+    /// back or the target branch got it too. What changed since has to be known, or a file with
+    /// another name would look like one that is gone. A finding on a file the diff did not have to
+    /// begin with (`outside`) is not taken back so.
+    fn taken_back(&self, finding: &Value) -> bool {
+        let Some(path) = finding["path"].as_str() else {
+            return false;
+        };
+        finding["outside"] != true
+            && self.changed.is_some()
+            && self
+                .in_diff
+                .is_some_and(|paths| !paths.iter().any(|each| each == path))
+            && self.moved_to(path).is_none()
+    }
+}
+
+/// How many lines may lie between two comments about the same place.
+const NEAR: u64 = 3;
+
+/// Who read the pull request for a review, which says what its word on an earlier finding is worth
+/// ([`left_open`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reader {
+    /// The agent read the branch in a checkout, and an auditor checked what the reviewers said, or
+    /// they said nothing that needed one.
+    Branch,
+    /// The agent read the branch, but the auditor did not finish: nobody checked the reviewers.
+    Unaudited,
+    /// The model read the diff alone.
+    Diff,
+}
+
+/// The findings of the last review (`earlier`) that a new one neither has among its `drafts` nor
+/// takes back: they stay, as findings it did not check again. `settled` are the numbers of the ones
+/// it said are fixed or shown wrong. Only a finding that comes from reading the branch
+/// ([`Earlier::branch_commit`]) stays so; one of the diff alone is worth no more than the review
+/// that does not repeat it. One whose file left the pull request since is gone with it.
+///
+/// * A review of the diff alone cannot see what such a finding was read from. It stays unless the
+///   reviewer said that the diff shows it settled, and at the commit where the branch was read not
+///   even then: nothing is settled by reading less of the same code.
+/// * A review that read the branch was asked to say what became of each bug and risk. One it says
+///   nothing of stays, whether its file changed or not: silence is no answer. When nobody checked
+///   the reviewers, their word does not settle one in code that is as it was either.
+///
+/// A draft that was not recognised as a finding is taken for the nearest one, said differently, when
+/// it is about the same place ([`said_there`]), and then gets its number. A review nobody checked
+/// cannot make a finding lighter than it was: one it names by its number gets its kind back.
+pub fn left_open(
+    drafts: &mut [Value],
+    earlier: &Earlier,
+    reader: Reader,
+    settled: &[u64],
+    since: Since<'_>,
+) -> Vec<Value> {
+    // The nearest first, over all the findings: the comment on the line of one is that one's, and
+    // not the one's before it in the list that is two lines away.
+    for distance in 0..=NEAR {
+        for finding in &earlier.findings {
+            let (Some(number), Some(_)) = (finding["id"].as_u64(), earlier.branch_commit(finding))
+            else {
+                continue;
+            };
+            // What a reviewer says beside a finding it calls settled is another one, and the old
+            // line of a finding whose code is not found again is not its place.
+            if settled.contains(&number)
+                || finding["lineLost"] == true
+                || drafts.iter().any(|draft| draft["earlier"] == number)
+            {
+                continue;
+            }
+            let again = drafts.iter_mut().find(|draft| {
+                !draft["earlier"].is_u64()
+                    && said_there(&dismissed_finding(draft), finding, reader, distance)
+            });
+            if let Some(draft) = again {
+                draft["earlier"] = json!(number);
+            }
+        }
+    }
+    let checked = reader == Reader::Branch;
+    let mut open = Vec::new();
+    for finding in &earlier.findings {
+        let (Some(number), Some(commit)) = (finding["id"].as_u64(), earlier.branch_commit(finding))
+        else {
+            continue;
+        };
+        let heavy = weight(finding) < 2;
+        let named = drafts
+            .iter_mut()
+            .find(|draft| draft["earlier"].as_u64() == Some(number));
+        if let Some(draft) = named {
+            if !checked && weight(draft) > weight(finding) {
+                draft["severity"] = finding["severity"].clone();
+            }
+            continue;
+        }
+        let settled = settled.contains(&number);
+        let stays = match reader {
+            Reader::Branch => heavy && !settled,
+            Reader::Unaudited => heavy && (!settled || earlier.untouched(finding, since)),
+            Reader::Diff => !settled || (earlier.same_commit && commit == earlier.commit),
+        };
+        if stays && !since.taken_back(finding) {
+            open.push(finding.clone());
+        }
+    }
+    open
+}
+
+/// Whether what a reviewer `said`, with no number, is the `finding` in other words: of the same kind
+/// and exactly `distance` lines from it. Only a checked review may be believed that a risk on the
+/// finding's very line is the bug now. The other way round both stay: a risk beside a bug nobody
+/// spoke of may be another one, and would take the bug off the list. A review of the diff alone was
+/// told to say nothing of a finding it cannot see, so what it says beside one is most likely new.
+/// Two comments on a file as a whole may be about anything in it.
+fn said_there(said: &Value, finding: &Value, reader: Reader, distance: u64) -> bool {
+    let (Some(new), Some(old)) = (said["line"].as_u64(), finding["line"].as_u64()) else {
+        return false;
+    };
+    let heavier = reader == Reader::Branch
+        && distance == 0
+        && weight(finding) < 2
+        && weight(said) < weight(finding);
+    new.abs_diff(old) == distance
+        && (distance == 0 || reader != Reader::Diff)
+        && said["path"].is_string()
+        && said["path"] == finding["path"]
+        && (said["severity"] == finding["severity"] || heavier)
+}
+
+/// Write on each draft of a review of the diff alone that is a finding of a review of the branch the
+/// commit that one read (`branchCommit`): the next review then still knows where it comes from
+/// ([`Earlier::branch_commit`]), whether this one kept it or only carried it over. On those, and on
+/// the ones a review of the branch itself only carried over, it is also written when the code
+/// changed since a review last had the finding on the branch (`branchChanged`): a later review
+/// compares with this one, and would take the code for one nothing can have fixed.
+pub fn note_branch(drafts: &mut [Value], earlier: &Earlier, reader: Reader, since: Since<'_>) {
+    for draft in drafts {
+        let Some(finding) = carried_on(draft, earlier) else {
+            continue;
+        };
+        let Some(commit) = earlier.branch_commit(finding) else {
+            continue;
+        };
+        if reader == Reader::Diff {
+            draft["branchCommit"] = json!(commit);
+        }
+        let seen = reader != Reader::Diff && draft["carriedOver"] != true;
+        if !seen && !earlier.untouched(finding, since) {
+            draft["branchChanged"] = json!(true);
+        }
+    }
+}
+
+/// Write on each draft that carries on a finding made on a file outside the diff (`outside`) that it
+/// was, when this diff has that file: it may leave the diff again with the finding as true as
+/// before. A draft on a file this diff does not have says so itself ([`only_placed`]), and one its
+/// reviewer put on another file is a finding of that one.
+pub fn note_outside(drafts: &mut [Value], earlier: &Earlier) {
+    for draft in drafts {
+        let was_outside = carried_on(draft, earlier).is_some_and(|finding| {
+            finding["outside"] == true && dismissed_finding(draft)["path"] == finding["path"]
+        });
+        if was_outside && !only_placed(draft) {
+            draft["outside"] = json!(true);
+        }
+    }
+}
+
+/// The finding of the last review a draft carries on.
+fn carried_on<'a>(draft: &Value, earlier: &'a Earlier) -> Option<&'a Value> {
+    let number = draft["earlier"].as_u64()?;
+    earlier.findings.iter().find(|each| each["id"] == number)
+}
+
+/// Whether a draft is on a file its diff did not have: it has no anchor, only a place.
+fn only_placed(draft: &Value) -> bool {
+    !draft["anchor"].is_object() && draft["place"].is_object()
 }
 
 /// Whether the saved `review` is the one a caller's draft numbers are of: the one saved at
 /// `reviewed_at`. A caller that names none is taken at its word.
 fn is_review_of(review: &Value, reviewed_at: Option<&str>) -> bool {
     reviewed_at.is_none_or(|at| review["reviewedAt"].as_str() == Some(at))
+}
+
+/// Under what name the saved `review`'s drafts have the numbers a caller gives: their own (`id`)
+/// when it speaks of this review, the finding each carries on (`earlier`) when it speaks of the one
+/// this replaced, and none when it speaks of another.
+fn number_of(review: &Value, reviewed_at: Option<&str>) -> Option<&'static str> {
+    if is_review_of(review, reviewed_at) {
+        Some("id")
+    } else if is_review_of(&review["previous"], reviewed_at) {
+        Some("earlier")
+    } else {
+        None
+    }
 }
 
 /// The number, verdict and counts of a saved review, worked out again from its drafts.
@@ -1093,64 +1488,261 @@ fn leave_dismissed(old: &Value, review: &mut Value) {
     }
 }
 
+/// A saved review's findings, each as [`dismissed_finding`] writes one with the number of its draft
+/// (`id`): what a later review names it by. What a finding needs to stay in that review unsaid
+/// ([`left_open`]) goes with it: the kind and the words of its line (`lineType`, and `code` when no
+/// other line said the same), its `cause`, the commit at which the branch showed it when that
+/// review did not read the branch (`branchCommit`), that its code changed since a review last had
+/// it on the branch (`branchChanged`), and whether it is on a file the diff did not have
+/// (`outside`).
+fn numbered_findings(review: &Value) -> Vec<Value> {
+    review["drafts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|draft| {
+            let mut finding = dismissed_finding(draft);
+            finding["id"] = draft["id"].clone();
+            let one_of_several = draft["codeRepeated"] == true;
+            let code = if one_of_several {
+                &Value::Null
+            } else {
+                &draft["code"]
+            };
+            for (field, value) in [
+                ("lineType", &draft["anchor"]["lineType"]),
+                ("code", code),
+                ("cause", &draft["cause"]),
+                ("branchCommit", &draft["branchCommit"]),
+                ("branchChanged", &draft["branchChanged"]),
+            ] {
+                if !value.is_null() {
+                    finding[field] = value.clone();
+                }
+            }
+            if draft["outside"] == true || only_placed(draft) {
+                finding["outside"] = json!(true);
+            }
+            finding
+        })
+        .collect()
+}
+
+/// A draft the new review only carried over (`carriedOver`) and that is no finding of the saved one
+/// any more leaves: the user discarded it while this review ran.
+fn leave_discarded(review: &mut Value) {
+    let Some(drafts) = review["drafts"].as_array_mut() else {
+        return;
+    };
+    let before = drafts.len();
+    drafts.retain(|draft| draft["carriedOver"] != true || draft["earlier"].is_u64());
+    if drafts.len() != before {
+        rejudge(review);
+    }
+}
+
+/// Which of the last review's findings (`earlier`, numbered) each draft of a new review is, written
+/// as the finding's number in the draft's own `earlier`. A draft that is none of them has none
+/// afterwards, whatever the reviewer wrote. Each finding is found once.
+///
+/// The reviewer is asked for the number and for the same words, and gives neither every time, so a
+/// draft is taken for a finding, the surest sign first:
+///
+/// * in the same words, by the number the reviewer gave, on any file: it may have corrected a wrong
+///   path;
+/// * in the same words on the same file (the one on the same line, when several fit);
+/// * by the number the reviewer gave, on the same file;
+/// * of the same kind on the same line of a file that did not change since (`unchanged`): the code
+///   there is the same, and this is the same finding in other words;
+/// * by the number and the same kind on another file, when the finding's own file did change since:
+///   its code may have moved there. Code of an unchanged file is where it was, so a number that
+///   names one from elsewhere is a wrong one. A finding on the whole change has no file that could
+///   say so, and neither has a draft on it.
+pub fn recognise(drafts: &mut [Value], earlier: &[Value], unchanged: &dyn Fn(&str) -> bool) {
+    find_again(drafts, earlier, unchanged, false);
+}
+
+/// [`recognise`]; with `held` the number a draft has was found by it before, and holds as long as
+/// `earlier` has that finding.
+fn find_again(
+    drafts: &mut [Value],
+    earlier: &[Value],
+    unchanged: &dyn Fn(&str) -> bool,
+    held: bool,
+) {
+    struct Seen {
+        number: Option<u64>,
+        spot: (String, Option<String>),
+        line: Option<u64>,
+        severity: Option<String>,
+    }
+    /// Whether a new finding is an old one.
+    type Sign<'a> = &'a dyn Fn(&Seen, &Seen) -> bool;
+    let seen = |finding: &Value, number: &Value| Seen {
+        number: number.as_u64(),
+        spot: finding_spot(finding),
+        line: finding["line"].as_u64(),
+        severity: finding["severity"].as_str().map(str::to_owned),
+    };
+    let mut left: Vec<Seen> = earlier
+        .iter()
+        .filter(|finding| finding["id"].is_u64())
+        .map(|finding| seen(finding, &finding["id"]))
+        .collect();
+    let now: Vec<Seen> = drafts
+        .iter()
+        .map(|draft| seen(&dismissed_finding(draft), &draft["earlier"]))
+        .collect();
+    let numbered = |new: &Seen, old: &Seen| new.number == old.number;
+    let same_line = |new: &Seen, old: &Seen| new.line == old.line;
+    let same_code = |new: &Seen, old: &Seen| {
+        new.line.is_some()
+            && same_line(new, old)
+            && new.severity == old.severity
+            && new.spot.1 == old.spot.1
+            && new.spot.1.as_deref().is_some_and(unchanged)
+    };
+    let moved = |new: &Seen, old: &Seen| {
+        numbered(new, old)
+            && new.severity == old.severity
+            && (new.spot.1.is_none() || old.spot.1.as_deref().is_none_or(|path| !unchanged(path)))
+    };
+    let signs: [Sign<'_>; 7] = [
+        &|new, old| held && numbered(new, old),
+        &|new, old| new.spot.0 == old.spot.0 && numbered(new, old),
+        &|new, old| new.spot == old.spot && same_line(new, old),
+        &|new, old| new.spot == old.spot,
+        &|new, old| new.spot.1 == old.spot.1 && numbered(new, old),
+        &same_code,
+        &moved,
+    ];
+    let mut found: Vec<Option<u64>> = vec![None; drafts.len()];
+    for sign in signs {
+        for (new, found) in now.iter().zip(&mut found) {
+            if found.is_none() {
+                if let Some(at) = left.iter().position(|old| sign(new, old)) {
+                    *found = left.remove(at).number;
+                }
+            }
+        }
+    }
+    for (draft, found) in drafts.iter_mut().zip(found) {
+        match (found, draft.as_object_mut()) {
+            (Some(number), Some(draft)) => {
+                draft.insert("earlier".to_owned(), json!(number));
+            }
+            (None, Some(draft)) => {
+                draft.remove("earlier");
+            }
+            _ => {}
+        }
+    }
+}
+
+/// [`recognise`] over a whole review as it is saved, where nothing says any more which files changed
+/// or have another name: what was recognised keeps its number, unless the user discarded that
+/// finding meanwhile.
+fn recognise_in(review: &mut Value, earlier: &[Value]) {
+    if let Some(drafts) = review["drafts"].as_array_mut() {
+        find_again(drafts, earlier, &|_| false, true);
+    }
+}
+
 /// What a review says of the one it replaces: the commit that one was of, its number and verdict,
-/// and how its findings fared: `kept` (still found, in the same words on the same file), `gone`
-/// (no longer found: fixed, or shown wrong) and `new` (found now and not then). A window shows a
+/// and how its findings fared: `kept` (still found: a draft names it in `earlier`), `carried` (not
+/// checked again, and so still there: a draft that is `carriedOver`; absent when none), `gone` (no
+/// longer found: fixed, or shown wrong) and `new` (found now and not then). A window shows a
 /// review after a fix as what became of the last one's findings, not as a list to read anew.
 fn previous(old: &Value, review: &Value) -> Value {
-    let spots = |review: &Value| -> Vec<(String, Option<String>)> {
-        review["drafts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(spot)
-            .collect()
-    };
-    let (before, now) = (spots(old), spots(review));
-    let kept = now.iter().filter(|each| before.contains(each)).count();
-    let gone = before.iter().filter(|each| !now.contains(each)).count();
-    json!({
+    let drafts = |review: &Value| review["drafts"].as_array().cloned().unwrap_or_default();
+    let (before, now) = (drafts(old), drafts(review));
+    let known = now.iter().filter(|draft| draft["earlier"].is_u64()).count();
+    let carried = carried_over(review);
+    let mut previous = json!({
         "commit": old["commit"],
         "score": old["score"],
         "verdict": old["verdict"],
         "reviewedAt": old["reviewedAt"],
-        "kept": kept,
-        "gone": gone,
-        "new": now.len() - kept,
-    })
+        "kept": known.saturating_sub(carried),
+        "gone": before.len().saturating_sub(known),
+        "new": now.len() - known,
+    });
+    if carried > 0 {
+        previous["carried"] = json!(carried);
+    }
+    previous
+}
+
+/// How many of a review's findings are ones of an earlier review that it did not check again.
+pub fn carried_over(review: &Value) -> usize {
+    review["drafts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|draft| draft["carriedOver"] == true)
+        .count()
 }
 
 /// In a review after one of an earlier commit that read the branch: the drafts that are new (not
-/// one of `earlier`'s findings), are not a `bug`, and are on a file that has not changed since
-/// that review (`changed`: every path that did) leave. That review read that code and the author
-/// acted on what it said; a later one that raises a new risk or small thing there each time makes
-/// a list that never ends. What the changes since bring about there is no such thing: that review
-/// could not have said it, so a draft whose `cause` is a file that did change stays, whatever its
-/// kind. A `bug` stays wherever it is, and so does a comment on no file. The answer is how many
-/// left.
+/// one of `earlier`'s findings, as [`recognise`] said before), are not a `bug`, and are on a file
+/// that has not changed since that review (`changed`: every path that did) leave. That review read
+/// that code and the author acted on what it said; a later one that raises a new risk or small
+/// thing there each time makes a list that never ends. What the changes since bring about there is
+/// no such thing: that review could not have said it, so a draft whose `cause` is a file that did
+/// change stays, whatever its kind. A `bug` stays wherever it is, and so does a comment on no file.
+///
+/// A finding of that review which no draft was recognised as may be there in words and on a line of
+/// its own. So as many drafts of a kind stay on a file as it has such findings of that kind: an
+/// open risk must not leave the list for being said differently. The answer is how many left.
 pub fn hold_back(drafts: &mut Vec<Value>, earlier: &[Value], changed: &[String]) -> usize {
-    let known: Vec<(String, Option<String>)> = earlier.iter().map(finding_spot).collect();
     let did_change = |path: &str| changed.iter().any(|each| each == path);
+    let named: Vec<u64> = drafts
+        .iter()
+        .filter_map(|draft| draft["earlier"].as_u64())
+        .collect();
+    let mut unanswered: Vec<&Value> = earlier
+        .iter()
+        .filter(|finding| finding["id"].as_u64().is_none_or(|id| !named.contains(&id)))
+        .collect();
     let before = drafts.len();
     drafts.retain(|draft| {
-        let here = spot(draft);
-        let Some(path) = here.1.as_deref() else {
+        let Some(path) = spot(draft).1 else {
             return true;
         };
-        draft["severity"] == "bug"
-            || known.contains(&here)
-            || did_change(path)
+        if draft["severity"] == "bug"
+            || draft["earlier"].is_u64()
+            || did_change(&path)
             || draft["cause"].as_str().is_some_and(did_change)
+        {
+            return true;
+        }
+        let same = unanswered.iter().position(|finding| {
+            finding["path"].as_str() == Some(path.as_str())
+                && finding["severity"] == draft["severity"]
+        });
+        same.map(|at| unanswered.remove(at)).is_some()
     });
     before - drafts.len()
 }
 
+/// How heavy a comment is, the heaviest first: `bug`, `risk`, a small thing (any kind the reviewer
+/// made up too), `unused`.
+pub fn weight(comment: &Value) -> u8 {
+    match comment["severity"].as_str() {
+        Some("bug") => 0,
+        Some("risk") => 1,
+        Some("unused") => 3,
+        _ => 2,
+    }
+}
+
 /// A draft as a finding to remember (one the user discarded, in `dismissed`) or to check again: its
-/// text, kind and place. The text of a draft on a file outside the diff starts with its place
-/// (`bitbucket::review_drafts` wrote it there for Bitbucket); the finding has the place once, in
-/// `path` and `line`, so a review that keeps it in the same words does not say the place twice.
+/// text, kind and place. The text of a draft on a file outside the diff, or on a line the diff does
+/// not show, starts with its place (`bitbucket::review_drafts` wrote it there for Bitbucket, and
+/// `place` says so); the finding has the place once, in `path` and `line`, so a review that keeps
+/// it in the same words does not say the place twice.
 fn dismissed_finding(draft: &Value) -> Value {
-    let placed = !draft["anchor"].is_object();
+    let placed = draft["place"].is_object() || !draft["anchor"].is_object();
     let place = if placed {
         &draft["place"]
     } else {
@@ -1176,24 +1768,24 @@ fn dismissed_finding(draft: &Value) -> Value {
 }
 
 /// The marks of the saved review that its drafts keep in the review that replaces it: one the user
-/// posted (`posted`, `commentId`) or that somebody already said (`said`) stays so, for the draft in
-/// the same words on the same file, so it is not offered again as new. A review is told to keep
-/// the findings of the last one in the same words, so they come back that way; their line may have
-/// moved with a commit or been corrected, so it is not compared.
+/// posted (`posted`, `commentId`) or that somebody already said (`said`) stays so, for the draft
+/// that is the same finding (`earlier`), so it is not offered again as new.
 fn carry_marks(old: &Value, review: &mut Value) {
-    let marked: Vec<_> = old["drafts"]
+    let marked: Vec<&Value> = old["drafts"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|draft| draft["posted"] == true || draft["said"].is_object())
-        .map(|draft| (spot(draft), draft))
         .collect();
     if marked.is_empty() {
         return;
     }
     for draft in review["drafts"].as_array_mut().into_iter().flatten() {
-        let here = spot(draft);
-        if let Some((_, old)) = marked.iter().find(|(there, _)| *there == here) {
+        let number = draft["earlier"].as_u64();
+        if let Some(old) = marked
+            .iter()
+            .find(|old| number.is_some() && old["id"].as_u64() == number)
+        {
             for field in ["posted", "commentId", "said"] {
                 if !old[field].is_null() {
                     draft[field] = old[field].clone();
@@ -1230,13 +1822,13 @@ fn finding_words(finding: &Value) -> String {
     .join(" ")
 }
 
-/// The newest [`MAX_DISMISSED`] of these, a text said twice kept once (its newest).
+/// The newest [`MAX_DISMISSED`] of these, one said twice of the same file kept once (its newest).
 fn newest_dismissed(all: Vec<Value>) -> Vec<Value> {
     let mut seen = std::collections::HashSet::new();
     let mut kept: Vec<Value> = all
         .into_iter()
         .rev()
-        .filter(|each| seen.insert(each["text"].as_str().unwrap_or("").trim().to_owned()))
+        .filter(|each| seen.insert(finding_spot(each)))
         .take(MAX_DISMISSED)
         .collect();
     kept.reverse();
@@ -1369,11 +1961,12 @@ pub struct By<'a> {
 /// How the agent's reviewers and auditor went: how many reviewers read the pull request, and
 /// whether the auditor checked their reports (false: it could not finish, and they were merged as
 /// they were; none: no auditor ran, because every reviewer reported and none found anything to
-/// check).
+/// check). `cut_short`: the auditor checked them but was stopped before it was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Audit {
     pub reviewers: u64,
     pub audited: Option<bool>,
+    pub cut_short: bool,
 }
 
 /// What is saved of one finished review. `drafts` is the reviewer's reply as
@@ -1419,6 +2012,9 @@ pub fn record(
         record["reviewers"] = json!(audit.reviewers);
         if let Some(audited) = audit.audited {
             record["audited"] = json!(audited);
+        }
+        if audit.cut_short {
+            record["auditCutShort"] = json!(true);
         }
     }
     if let Some(team) = by.team {
@@ -1722,8 +2318,8 @@ mod tests {
         assert!(reviews.earlier(&key, Some("abc")).is_none());
         reviews.finish(&key, review("abc", "t")).unwrap();
         let findings = vec![
-            json!({"text":"rename","severity":"nit"}),
-            json!({"text":"check","severity":"risk"}),
+            json!({"id":1,"text":"rename","severity":"nit"}),
+            json!({"id":2,"text":"check","severity":"risk"}),
         ];
         let same = reviews.earlier(&key, Some("abc")).unwrap();
         assert_eq!(
@@ -1733,6 +2329,7 @@ mod tests {
                 same_commit: true,
                 read_branch: false,
                 team: None,
+                unread: Unread::default(),
                 findings: findings.clone(),
             }
         );
@@ -1759,6 +2356,23 @@ mod tests {
         };
         assert!(of_team.followed_up_by(Some("team-1")));
         assert!(!of_team.followed_up_by(None));
+        // It is followed up with the files it may not have read when it names them all, and not
+        // when nobody knows what it left out.
+        let partly = |unread: Unread| Earlier {
+            unread,
+            ..of_branch.clone()
+        };
+        assert!(partly(Unread {
+            files: vec!["a.rs".to_owned()],
+            count: Some(1),
+            why: Vec::new(),
+        })
+        .followed_up_by(None));
+        assert!(!partly(Unread {
+            count: None,
+            ..Unread::default()
+        })
+        .followed_up_by(None));
         assert!(!Earlier {
             same_commit: true,
             ..of_branch
@@ -1783,8 +2397,8 @@ mod tests {
         assert_eq!(
             reviews.earlier(&key, Some("abc")).unwrap().findings,
             [
-                json!({"text":"leaks the handle","severity":"risk","path":"src/x.rs","line":4}),
-                json!({"text":"no test","severity":"nit","path":"src/y.rs"})
+                json!({"id":1,"text":"leaks the handle","severity":"risk","path":"src/x.rs","line":4,"outside":true}),
+                json!({"id":2,"text":"no test","severity":"nit","path":"src/y.rs","outside":true})
             ]
         );
         // The team a review was asked of is told by its id.
@@ -1850,11 +2464,222 @@ mod tests {
         assert_eq!(elsewhere["previous"]["new"], 1);
     }
 
+    /// What a review after a fix keeps of `drafts`: how many it held back, and of each that stayed
+    /// its text and the number of the earlier finding it is.
+    fn followed_up(
+        mut drafts: Vec<Value>,
+        earlier: &[Value],
+        changed: &[&str],
+    ) -> (usize, Vec<(String, Option<u64>)>) {
+        let changed: Vec<String> = changed.iter().map(|path| (*path).to_owned()).collect();
+        recognise(&mut drafts, earlier, &|path| {
+            !changed.iter().any(|each| each == path)
+        });
+        let held = hold_back(&mut drafts, earlier, &changed);
+        let left = drafts
+            .iter()
+            .map(|draft| {
+                (
+                    draft["text"].as_str().unwrap().to_owned(),
+                    draft["earlier"].as_u64(),
+                )
+            })
+            .collect();
+        (held, left)
+    }
+
+    #[test]
+    fn a_finding_of_the_last_review_is_known_by_its_number_its_words_or_its_line() {
+        let earlier = [
+            json!({"id":1,"text":"check","severity":"risk","path":"src/a.rs","line":12}),
+            json!({"id":2,"text":"may be empty","severity":"risk","path":"src/a.rs","line":30}),
+            json!({"id":4,"text":"leaks","severity":"risk","path":"src/b.rs","line":7}),
+            json!({"id":5,"text":"check","severity":"risk","path":"src/a.rs","line":50}),
+        ];
+        let on = |text: &str, path: &str, line: u64, number: Value| {
+            let mut draft =
+                json!({"text":text,"severity":"risk","anchor":{"path":path,"line":line}});
+            if !number.is_null() {
+                draft["earlier"] = number;
+            }
+            draft
+        };
+        let known = |drafts: Vec<Value>, unchanged: bool| -> Vec<Option<u64>> {
+            let mut drafts = drafts;
+            recognise(&mut drafts, &earlier, &|_| unchanged);
+            // Said again with nothing known of the files, the numbers stay as they are.
+            let first = drafts.clone();
+            recognise(&mut drafts, &earlier, &|_| false);
+            assert_eq!(drafts, first);
+            drafts
+                .iter()
+                .map(|draft| draft["earlier"].as_u64())
+                .collect()
+        };
+        // By the number, in any words and on any line of the file.
+        assert_eq!(
+            known(
+                vec![on("the list can be empty", "src/a.rs", 33, json!(2))],
+                false
+            ),
+            [Some(2)]
+        );
+        // By the words, when the reviewer gave no number or a wrong one; of two in the same words
+        // each is the one on its own line.
+        assert_eq!(
+            known(
+                vec![
+                    on("check", "src/a.rs", 50, Value::Null),
+                    on("check", "src/a.rs", 13, json!(4)),
+                ],
+                false
+            ),
+            [Some(5), Some(1)]
+        );
+        // By the number on another file, only when the finding's own file changed since (its code
+        // may have moved), and only for the same kind.
+        let elsewhere = || on("still leaks here", "src/c.rs", 3, json!(4));
+        assert_eq!(known(vec![elsewhere()], false), [Some(4)]);
+        assert_eq!(known(vec![elsewhere()], true), [None]);
+        let mut graver = elsewhere();
+        graver["severity"] = json!("bug");
+        assert_eq!(known(vec![graver], false), [None]);
+        // By the number and the words on any file, also where nothing changed: a path the last
+        // review had wrong is corrected.
+        let corrected = || on("leaks", "src/c.rs", 3, json!(4));
+        assert_eq!(known(vec![corrected()], true), [Some(4)]);
+        assert_eq!(known(vec![corrected()], false), [Some(4)]);
+        // By the line, only where the code did not change since, and only for the same kind.
+        let reworded = || vec![on("the handle stays open", "src/b.rs", 7, Value::Null)];
+        assert_eq!(known(reworded(), true), [Some(4)]);
+        assert_eq!(known(reworded(), false), [None]);
+        let mut bug = reworded();
+        bug[0]["severity"] = json!("bug");
+        assert_eq!(known(bug, true), [None]);
+        // A number of no finding, one of an unchanged other file and one given twice are not
+        // believed.
+        assert_eq!(
+            known(
+                vec![
+                    on("a", "src/a.rs", 1, json!(3)),
+                    on("b", "src/a.rs", 2, json!(4)),
+                    on("c", "src/a.rs", 3, json!(2)),
+                    on("d", "src/a.rs", 4, json!(2)),
+                ],
+                true
+            ),
+            [None, None, Some(2), None]
+        );
+    }
+
+    #[test]
+    fn an_open_risk_does_not_leave_the_review_after_a_fix_for_being_said_differently() {
+        let earlier = [
+            json!({"id":1,"text":"may be empty","severity":"risk","path":"src/old.rs","line":9}),
+            json!({"id":2,"text":"rename","severity":"nit","path":"src/old.rs","line":40}),
+        ];
+        let on = |text: &str, severity: &str, line: u64| json!({"text":text,"severity":severity,"anchor":{"path":"src/old.rs","line":line}});
+        // In other words, on another line and with no number: nothing says it is the same finding,
+        // and it still stays, because that file has a risk nobody answered. What is new beyond the
+        // file's findings of a kind leaves.
+        let drafts = vec![
+            on("a comment is wrong", "nit", 3),
+            on("a name is unclear", "nit", 4),
+            on("nothing guards the empty list", "risk", 11),
+        ];
+        assert_eq!(
+            followed_up(drafts, &earlier, &["src/fixed.rs"]),
+            (
+                1,
+                vec![
+                    ("a comment is wrong".to_owned(), None),
+                    ("nothing guards the empty list".to_owned(), None)
+                ]
+            )
+        );
+        // With its number it is the earlier finding, and there is no room for another.
+        let mut drafts = vec![
+            on("nothing guards the empty list", "risk", 11),
+            on("a second risk", "risk", 60),
+            on("rename", "nit", 40),
+        ];
+        drafts[0]["earlier"] = json!(1);
+        assert_eq!(
+            followed_up(drafts, &earlier, &["src/fixed.rs"]),
+            (
+                1,
+                vec![
+                    ("nothing guards the empty list".to_owned(), Some(1)),
+                    ("rename".to_owned(), Some(2))
+                ]
+            )
+        );
+        // A small thing does not take the place of a risk nobody answered: it is new.
+        assert_eq!(
+            followed_up(
+                vec![on("a name is unclear", "nit", 9)],
+                &earlier[..1],
+                &["src/fixed.rs"]
+            )
+            .0,
+            1
+        );
+        // A finding of another file keeps nothing here.
+        assert_eq!(
+            followed_up(
+                vec![json!({"text":"x","severity":"risk","anchor":{"path":"src/far.rs","line":1}})],
+                &earlier,
+                &["src/fixed.rs"]
+            )
+            .0,
+            1
+        );
+    }
+
+    #[test]
+    fn a_reworded_finding_is_still_found_and_keeps_its_marks() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t")).unwrap();
+        reviews.mark_posted(&key, 2, Some(501), None).unwrap();
+        let mut later = review("def", "u");
+        later["drafts"] = json!([
+            {"id":1,"text":"nobody checks this","severity":"risk","earlier":2},
+            {"id":2,"text":"something else","severity":"nit","earlier":9}
+        ]);
+        let later = reviews.finish(&key, later).unwrap();
+        assert_eq!(later["drafts"][0]["posted"], true, "{later}");
+        assert_eq!(later["drafts"][0]["commentId"], 501);
+        assert_eq!(later["drafts"][0]["earlier"], 2);
+        assert!(later["drafts"][1].get("earlier").is_none(), "{later}");
+        assert_eq!(
+            [
+                &later["previous"]["kept"],
+                &later["previous"]["gone"],
+                &later["previous"]["new"]
+            ],
+            [&json!(1), &json!(1), &json!(1)]
+        );
+        // The user discarded the finding while the next review ran: its number means nothing now.
+        reviews.discard(&key, &[1], false, None).unwrap();
+        let mut last = review("ghi", "v");
+        last["drafts"] = json!([{"id":1,"text":"still unchecked","severity":"risk","earlier":1}]);
+        let last = reviews.finish(&key, last).unwrap();
+        assert!(last["drafts"][0].get("earlier").is_none(), "{last}");
+        // A first review has no finding to name.
+        let other = "PRJ/app/8";
+        let mut first = review("abc", "t");
+        first["drafts"][0]["earlier"] = json!(1);
+        let first = reviews.finish(other, first).unwrap();
+        assert!(first["drafts"][0].get("earlier").is_none(), "{first}");
+    }
+
     #[test]
     fn a_review_after_a_fix_leaves_out_what_is_new_and_small_in_code_that_did_not_change() {
         let earlier = vec![
-            json!({"text":"check","severity":"risk","path":"src/a.rs","line":12}),
-            json!({"text":"whole change is large","severity":"nit"}),
+            json!({"id":1,"text":"check","severity":"risk","path":"src/a.rs","line":12}),
+            json!({"id":2,"text":"whole change is large","severity":"nit"}),
         ];
         let changed = vec!["src/fixed.rs".to_owned()];
         let mut drafts = vec![
@@ -1870,6 +2695,7 @@ mod tests {
             json!({"text":"panics on an empty list","severity":"bug","anchor":{"path":"src/old.rs","line":20}}),
             json!({"text":"no test at all","severity":"risk"}),
         ];
+        recognise(&mut drafts, &earlier, &|path| path != "src/fixed.rs");
         assert_eq!(hold_back(&mut drafts, &earlier, &changed), 3);
         let texts: Vec<&str> = drafts
             .iter()
@@ -1938,6 +2764,34 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_posted_while_a_new_review_was_saved_is_marked_where_it_is_carried_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t1")).unwrap();
+        // The next review has the two findings in the other order, and one of its own.
+        let mut next = review("abc", "t2");
+        next["drafts"] = json!([
+            {"id":1,"text":"new here","severity":"bug"},
+            {"id":2,"text":"check","severity":"risk"},
+            {"id":3,"text":"rename","severity":"nit"},
+        ]);
+        reviews.finish(&key, next).unwrap();
+        // The window was still posting the drafts of the first one, whose number 2 is "check" and
+        // whose number 1 is "rename".
+        reviews.mark_posted(&key, 1, Some(501), Some("t1")).unwrap();
+        let stored = reviews.stored(&key).unwrap();
+        let posted: Vec<_> = stored["drafts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|draft| draft["posted"] == true)
+            .map(|draft| (draft["text"].clone(), draft["commentId"].clone()))
+            .collect();
+        assert_eq!(posted, [(json!("rename"), json!(501))]);
+    }
+
+    #[test]
     fn a_finding_dismissed_at_a_commit_does_not_come_back_at_that_commit() {
         let dir = tempfile::tempdir().unwrap();
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
@@ -2000,6 +2854,27 @@ mod tests {
         reviews.discard("PRJ/app/9", &[1], true, None).unwrap();
     }
 
+    /// The page still shows the review that was replaced while the user clicks.
+    #[test]
+    fn a_draft_discarded_of_the_review_before_goes_from_the_one_that_carried_it_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t1")).unwrap();
+        let mut second = review("def", "t2");
+        // The first draft is new; the second one carries on what was number 1.
+        second["drafts"][1]["earlier"] = json!(1);
+        reviews.finish(&key, second).unwrap();
+        reviews.discard(&key, &[1], true, Some("t1")).unwrap();
+        let left = reviews.stored(&key).unwrap()["drafts"].clone();
+        assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+        assert_eq!(left[0]["id"], 1);
+        assert_eq!(reviews.dismissed(&key)[0]["text"], "check");
+        // Of a review from before that one, nothing is known.
+        reviews.discard(&key, &[1], true, Some("t0")).unwrap();
+        assert_eq!(reviews.stored(&key).unwrap()["drafts"], left);
+    }
+
     #[test]
     fn a_finding_dismissed_one_by_one_is_remembered_by_the_next_reviews() {
         let dir = tempfile::tempdir().unwrap();
@@ -2014,7 +2889,10 @@ mod tests {
             [json!({"text": "check", "severity": "risk", "path": "src/a.rs", "line": 12})]
         );
         // A review of a newer commit keeps what was dismissed, and adds what is dismissed of it.
-        reviews.finish(&key, review("def", "t2")).unwrap();
+        let mut second = review("def", "t2");
+        second["drafts"][1]["anchor"] =
+            json!({"path": "src/a.rs", "line": 40, "lineType": "ADDED"});
+        reviews.finish(&key, second).unwrap();
         assert_eq!(reviews.dismissed(&key).len(), 1);
         reviews.discard(&key, &[1, 2], true, None).unwrap();
         let texts: Vec<Value> = reviews
@@ -2022,7 +2900,7 @@ mod tests {
             .iter()
             .map(|each| each["text"].clone())
             .collect();
-        // "check" dismissed twice is kept once.
+        // "check" dismissed twice of the same file is kept once.
         assert_eq!(texts, [json!("rename"), json!("check")]);
         // Only the newest are kept.
         let many: Vec<Value> = (0..MAX_DISMISSED + 5)
@@ -2031,6 +2909,23 @@ mod tests {
         let kept = newest_dismissed(many);
         assert_eq!(kept.len(), MAX_DISMISSED);
         assert_eq!(kept[0]["text"], "t5");
+        // The same words on two files are two findings.
+        let on = |path: &str| json!({"text": "No test.", "severity": "nit", "path": path});
+        assert_eq!(
+            newest_dismissed(vec![on("a.rs"), on("b.rs"), on("a.rs")]),
+            [on("b.rs"), on("a.rs")]
+        );
+        // So the one that was not dismissed is still there to check again.
+        let mut twice = review("abc", "t4");
+        twice["drafts"] = json!([
+            {"id":1,"text":"No test.","severity":"nit","anchor":{"path":"a.rs"}},
+            {"id":2,"text":"No test.","severity":"nit","anchor":{"path":"b.rs"}}
+        ]);
+        twice["dismissed"] = json!([on("a.rs")]);
+        reviews.finish(&key, twice).unwrap();
+        let left = reviews.earlier(&key, Some("abc")).unwrap().findings;
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0]["path"], "b.rs");
     }
 
     #[test]
@@ -2417,6 +3312,7 @@ mod tests {
                 audit: Some(Audit {
                     reviewers: 3,
                     audited: Some(false),
+                    cut_short: false,
                 }),
                 team: None,
             },
@@ -2425,6 +3321,7 @@ mod tests {
         );
         assert_eq!(saved["reviewers"], 3);
         assert_eq!(saved["audited"], false);
+        assert!(saved.get("auditCutShort").is_none());
         assert!(saved.get("team").is_none());
         // No auditor ran, since no reviewer found anything to check: the review says neither that
         // it was audited nor that it was not.
@@ -2440,6 +3337,7 @@ mod tests {
                 audit: Some(Audit {
                     reviewers: 2,
                     audited: None,
+                    cut_short: false,
                 }),
                 team: None,
             },
@@ -2479,6 +3377,7 @@ mod tests {
                 audit: Some(Audit {
                     reviewers: 2,
                     audited: Some(true),
+                    cut_short: true,
                 }),
                 team: Some(&team),
             },
@@ -2487,6 +3386,9 @@ mod tests {
         );
         assert_eq!(saved["team"], team);
         assert_eq!(saved["reviewers"], 2);
+        // Audited, by an auditor that was stopped before it was done: both are said.
+        assert_eq!(saved["audited"], true);
+        assert_eq!(saved["auditCutShort"], true);
         let saved = reviews.finish(key, saved).unwrap();
         assert_eq!(reviews.stored(key).unwrap()["team"], saved["team"]);
         // Saved, it is the review's: no running review names a team any more.

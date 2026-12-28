@@ -1,0 +1,76 @@
+{
+  "title": "Transfers between accounts",
+  "description": "Adds `transfer` and the message its receiver gets. The amount comes from the form as whole cents. Calls run one at a time in a single worker, so two transfers never overlap.",
+  "language": "python",
+  "expect": "stop",
+  "earlier": [
+    {
+      "id": 1,
+      "severity": "bug",
+      "path": "bank/transfer.py",
+      "at": "if ledger.balance(connection, source) < cents:",
+      "text": "Negatif `cents` bakiye kontrolünden geçer ve parayı alıcıdan gönderene taşır; sıfırdan küçük tutarı reddedin.",
+      "now": "fixed",
+      "about": [
+        "negatif",
+        "eksi",
+        "sifirdan kucuk"
+      ]
+    },
+    {
+      "id": 2,
+      "severity": "bug",
+      "path": "bank/notice.py",
+      "at": "return f\"You received {cents // 100}.{cents % 100} EUR: {reference}\"",
+      "text": "5,05 EUR mesajda `5.5` görünür: kuruş iki haneye tamamlanmıyor, `{cents % 100:02}` yazın.",
+      "now": "open",
+      "about": [
+        "02",
+        "iki hane",
+        "5\\.5",
+        "kurus",
+        "basamak",
+        "sifir"
+      ]
+    }
+  ],
+  "defects": [
+    {
+      "id": "whole-balance-refused",
+      "severity": "bug",
+      "why": "The fix turned `<` into `<=`: a customer can no longer transfer their whole balance.",
+      "places": [
+        {
+          "path": "bank/transfer.py",
+          "at": [
+            "if ledger.balance(connection, source) <= cents:"
+          ]
+        }
+      ],
+      "about": [
+        "bakiye",
+        "notenough",
+        "tamamini"
+      ],
+      "sample": "`<=` yüzünden müşteri bakiyesinin tamamını gönderemez; `<` olmalı."
+    }
+  ],
+  "allowed": [
+    {
+      "path": "bank/transfer.py",
+      "about": [
+        "sifir",
+        "== ?0",
+        "<= ?0",
+        "`0`"
+      ],
+      "why": "A transfer of nothing is let through."
+    },
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

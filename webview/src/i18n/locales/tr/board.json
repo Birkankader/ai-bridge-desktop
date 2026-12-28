@@ -350,7 +350,9 @@
       "teamOfClean_one": "{{team}} ekibi inceledi: alt ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onun raporundan oluşuyor.",
       "teamOfClean_other": "{{team}} ekibi inceledi: alt ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçinin kodla karşılaştıracağı bir bulgu (hata, risk ya da kullanılmayan kod) çıkmadığı için inceleme onların raporlarından oluşuyor.",
       "teamFallback": "{{team}} ekibi bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
-      "teamLeftOut": "Kapalı ya da bulunamadığı için dışarıda kalanlar: {{agents}}."
+      "teamLeftOut": "Kapalı ya da bulunamadığı için dışarıda kalanlar: {{agents}}.",
+      "models_one": "Model: {{models}}.",
+      "models_other": "Modeller: {{models}}."
     },
     "noDrafts": "İncelemede yorum yok.",
     "general": "Pull request geneli",
@@ -359,6 +361,8 @@
     "draftText": "Taslak yorum",
     "posting": "Gönderiliyor...",
     "postedCount": "Gönderilen yorum: {{posted}}",
+    "movedCount_one": "Seçilenlerden biri gönderilmedi: yazıldığından beri dal değişti. Nereye gidebileceği satırında yazıyor.",
+    "movedCount_other": "Seçilenlerden {{count}} tanesi gönderilmedi: yazıldıklarından beri dal değişti. Nereye gidebilecekleri satırlarında yazıyor.",
     "saidSkipped_one": "Seçilenlerden birini PR'da başkası zaten söylemiş; gönderilmedi.",
     "saidSkipped_other": "Seçilenlerden {{count}} tanesini PR'da başkası zaten söylemiş; gönderilmedi.",
     "severity": {
@@ -390,7 +394,10 @@
   "findings": {
     "headLabel": "İnceleme",
     "verdict": {
-      "ready": "Merge'e hazır",
+      "ready": "Birleştirmeyi engelleyen bir bulgu yok",
+      "risks_one": "Hata bulunmadı, bakılacak {{count}} risk var",
+      "risks_other": "Hata bulunmadı, bakılacak {{count}} risk var",
+      "incomplete": "Hata bulunmadı, ama bu tam bir inceleme değil",
       "changes": "Değişiklik gerekiyor",
       "blocked": "Merge'e hazır değil",
       "none": "İncelendi",
@@ -399,7 +406,7 @@
     "notYet": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumları siz gönderene kadar burada taslak olarak bekler.",
     "previous": "Önceki incelemeye göre ({{score}}/100): {{kept}} bulgu duruyor, {{gone}} bulgu artık yok, {{new}} bulgu yeni.",
     "previousNoScore": "Önceki incelemeye göre: {{kept}} bulgu duruyor, {{gone}} bulgu artık yok, {{new}} bulgu yeni.",
-    "previousTitle": "Bu inceleme, yerini aldığı incelemenin bulgularını tek tek kontrol etti: kodda hâlâ duranlar aynı sözlerle kaldı, düzeltilenler ya da yanlış çıkanlar listeden düştü.",
+    "previousTitle": "Bu inceleme, yerini aldığı incelemenin bulgularını tek tek kontrol etti: kodda hâlâ duranlar aynı sözlerle kaldı, düzeltilenler ya da yanlış çıkanlar listeden düştü. Yeniden denetlemediği bulgu işaretiyle listede kalır.",
     "heldBack_one": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
     "heldBack_other": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
     "heldBackTitle": "Önceki inceleme o kodu okumuştu. Sonraki inceleme, değişmeyen dosyalarda yalnızca somut bir örnekle gösterilebilen hataları ve o incelemeden sonraki değişikliklerin yol açtığı sorunları ekler; diğer yeni risk, küçük şey ve kullanılmayan kod bulguları alınmaz.",
@@ -408,10 +415,13 @@
       "diff": "Yalnızca fark",
       "team": "{{reviewers}} inceleyici",
       "teamUnaudited": "{{reviewers}} inceleyici, denetlenmedi",
+      "teamCut": "{{reviewers}} inceleyici, kısmen denetlendi",
       "teamOf_one": "Ekip, {{count}} alt ajan",
       "teamOf_other": "Ekip, {{count}} alt ajan",
       "teamOfUnaudited_one": "Ekip, {{count}} alt ajan, denetlenmedi",
-      "teamOfUnaudited_other": "Ekip, {{count}} alt ajan, denetlenmedi"
+      "teamOfUnaudited_other": "Ekip, {{count}} alt ajan, denetlenmedi",
+      "teamOfCut_one": "Ekip, {{count}} alt ajan, kısmen denetlendi",
+      "teamOfCut_other": "Ekip, {{count}} alt ajan, kısmen denetlendi"
     },
     "place": {
       "app": "önerilen",
@@ -426,6 +436,8 @@
     "done": "Tamam",
     "codeLabel": "{{file}}, satır {{line}}",
     "openInChanges": "Değişikliklerde aç",
+    "goneTitle": "{{path}} artık pull request'in farkında yok. Bu dosyadaki bir bulgu pull request'e, metninin başında dosyanın adıyla gönderilir.",
+    "leftOutTitle": "Bitbucket farkı kısa kesti ve {{path}} dosyasını dışarıda bıraktı, bu yüzden burada açılacak bir şey yok. Bu dosyadaki bir bulgu dosyaya gönderilir.",
     "notInDiff": "Farkta yok",
     "notInDiffTitle": "İnceleyici {{path}} dosyasını andı ama pull request'in farkında bu dosya yok. Bu dosyadaki bir bulgu pull request'e, metninin başında dosyanın adıyla gönderilir.",
     "discarded": "Taslak atıldı.",
@@ -444,6 +456,14 @@
     "lineOld": "eski satır {{line}}",
     "lineTitle": "{{path}}, satır {{line}}: Değişikliklerde göster",
     "edited": "düzenlendi",
+    "carried": "yeniden denetlenmedi",
+    "carriedTitle": "Bunu bir önceki inceleme buldu, bu inceleme yeniden denetlemedi. Bir inceleme denetleyene kadar burada kalır.",
+    "leftover": "önceki incelemeden",
+    "leftoverTitle": "Son inceleme bu bulguyu yeniden getirmedi. Metnini siz düzenlediğiniz için burada duruyor: gönderin ya da atın.",
+    "moved": {
+      "file": "Gönderilmedi: dal değişti ve bu satırın şimdiki yeri kesin değil. Yeniden gönderirseniz yorum dosyaya yazılır.",
+      "pullRequest": "Gönderilmedi: dal değişti ve bu dosya artık farkta yok. Yeniden gönderirseniz yorum, yeri metnin başında olacak şekilde pull request'e yazılır."
+    },
     "said": "Atıldı · {{author}} söyledi",
     "saidByYou": "Atıldı · siz söylediniz",
     "saidSomebody": "biri",
@@ -547,6 +567,11 @@
       "queued": "Sırada",
       "approvals": "Onay gerekli"
     },
+    "tagBeside": {
+      "risks_one": "{{count}} risk",
+      "risks_other": "{{count}} risk",
+      "buildsUnknown": "build bilinmiyor"
+    },
     "tagGate": {
       "conflicts": "çakışma",
       "checks": "merge kontrolü",
@@ -554,8 +579,21 @@
       "agent": "ajan incelemesi",
       "builds": "build"
     },
+    "caveat": {
+      "partial": "Yalnızca farkı okudu, kodun geri kalanını değil.",
+      "unaudited": "Denetçi bulgularını kontrol etmedi.",
+      "auditCut": "Denetçi işini bitirmeden durduruldu; bazı bulgular kontrol edilmemiş olabilir.",
+      "unread_one": "Değişen {{count}} dosya tam okunmamış olabilir.",
+      "unread_other": "Değişen {{count}} dosya tam okunmamış olabilir.",
+      "unreadPart": "Değişikliğin bir kısmı okunmamış olabilir.",
+      "carried_one": "Önceki incelemenin {{count}} bulgusu yeniden denetlenmedi.",
+      "carried_other": "Önceki incelemenin {{count}} bulgusu yeniden denetlenmedi."
+    },
     "reason": {
       "ready": "Bitbucket merge'e izin veriyor ve inceleme değişmesi gereken bir şey bulmadı.",
+      "readyRisks_one": "Bitbucket merge'e izin veriyor. İnceleme hata bulmadı ama bakılacak {{count}} risk var.",
+      "readyRisks_other": "Bitbucket merge'e izin veriyor. İnceleme hata bulmadı ama bakılacak {{count}} risk var.",
+      "readyBuildsUnknown": "Bitbucket build sonuçlarını söylemedi.",
       "closed": "Burada karar verilecek bir şey kalmadı.",
       "pending": "Aşağıdaki eksik yanıtlar bekleniyor.",
       "conflicts": {
@@ -573,6 +611,7 @@
       },
       "agent": {
         "blocked": "{{reviewer}} merge öncesinde düzeltilmesi gereken bir şey buldu.",
+        "incomplete": "{{reviewer}} hata bulmadı, ama bu tam bir inceleme değil.",
         "changes": "{{reviewer}} değişiklik öneriyor.",
         "reviewing": "{{reviewer}} değişikliği şu an okuyor.",
         "queued": "İnceleme sırasını bekliyor.",
@@ -611,6 +650,9 @@
       "agent": {
         "name": "Ajan incelemesi",
         "ready": "%{{score}}, değişmesi gereken bir şey yok",
+        "risks_one": "%{{score}}, bakılacak {{count}} risk var",
+        "risks_other": "%{{score}}, bakılacak {{count}} risk var",
+        "incomplete": "%{{score}}, tam bir inceleme değil",
         "changes": "%{{score}}, değişiklik öneriyor",
         "blocked": "%{{score}}, önce düzeltilmeli",
         "reviewing": "Şu an okuyor",

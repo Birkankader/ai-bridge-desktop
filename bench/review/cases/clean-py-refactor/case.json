@@ -1,0 +1,8 @@
+{
+  "title": "One table for the reminder levels",
+  "description": "The days of each reminder level were written twice, once for the level and once for the fee. They are in one table now. Nothing changes for the customers; the existing tests cover every limit.",
+  "language": "python",
+  "expect": "ready",
+  "defects": [],
+  "allowed": []
+}

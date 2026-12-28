@@ -182,6 +182,9 @@ pub struct HeadlessPolicy {
     /// later (a 429's `Retry-After`). A provider that asks for longer ends the turn with its own
     /// words, so a process another program runs does not hold a gateway that is out of quota.
     pub max_wait: Option<u64>,
+    /// The project's AGENTS.md and CLAUDE.md are not given to the model as instructions, for a run
+    /// over files whose author must not steer it (the review of a pull request).
+    pub no_project_rules: bool,
 }
 
 impl HeadlessPolicy {
@@ -212,6 +215,9 @@ impl HeadlessPolicy {
         }
         if let Some(seconds) = self.max_wait {
             value["maxWait"] = json!(seconds);
+        }
+        if self.no_project_rules {
+            value["noProjectRules"] = json!(true);
         }
         value
     }

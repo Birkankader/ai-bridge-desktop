@@ -183,6 +183,7 @@ pub fn build(roots: &[PathBuf], model: &str, touched: &[PathBuf]) -> Built {
         touched,
         &[],
         true,
+        true,
         crate::settings::claude::DEFAULT_RESPONSE_LANGUAGE,
     )
 }
@@ -216,12 +217,14 @@ pub async fn response_language(data_dir: &Path, default_config_dir: &Path) -> St
 
 /// The same, with the user's installed skills listed between the rules and the environment. The
 /// budget is already applied by the skill catalogue; this only renders what it handed over.
+/// `project_rules` is false for a run that takes no instructions from the project's files.
 /// `command_sandbox` is the global setting the command boundary line states.
 pub fn build_with_skills(
     roots: &[PathBuf],
     model: &str,
     touched: &[PathBuf],
     skills: &[Value],
+    project_rules: bool,
     command_sandbox: bool,
     response_language: &str,
 ) -> Built {
@@ -235,7 +238,12 @@ pub fn build_with_skills(
     let mut file_cap_reached = false;
     let mut seen_paths = HashSet::new();
     let mut seen_content: HashMap<String, PathBuf> = HashMap::new();
-    for path in rule_paths(roots, touched) {
+    let paths = if project_rules {
+        rule_paths(roots, touched)
+    } else {
+        Vec::new()
+    };
+    for path in paths {
         if !seen_paths.insert(path.clone()) {
             continue;
         }
@@ -558,6 +566,7 @@ mod tests {
             "model",
             &[],
             &skills,
+            true,
             true,
             "Türkçe",
         );

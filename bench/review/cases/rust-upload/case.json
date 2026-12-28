@@ -1,0 +1,71 @@
+{
+  "title": "Try a failed upload again",
+  "description": "The nightly upload failed whenever the store was busy for a moment. An upload is now tried up to four times, with a pause that doubles, when the store answers 429 or 5xx or cannot be reached.",
+  "language": "rust",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "gives-up-with-ok",
+      "severity": "bug",
+      "why": "After the last failed attempt the function falls out of the loop and returns Ok(()): main then deletes an archive the store never got.",
+      "places": [
+        {
+          "path": "src/upload.rs",
+          "at": [
+            "for attempt in 0..ATTEMPTS {",
+            "    }\n    Ok(())\n}",
+            "eprintln!(\"{name}: {error}, attempt {} of {ATTEMPTS}\", attempt + 1);"
+          ]
+        },
+        {
+          "path": "src/main.rs"
+        }
+      ],
+      "about": [
+        "ok\\(\\(\\)\\)",
+        "basarili (say|gorun|don|kabul|bildir|gibi)",
+        "silin",
+        "siler",
+        "silebil",
+        "arsiv\\w* sil",
+        "kaybol"
+      ],
+      "sample": "Son deneme de başarısız olunca `Ok(())` dönüyor; `main` yüklenmemiş arşivi siler."
+    },
+    {
+      "id": "body-not-rewound",
+      "severity": "bug",
+      "why": "The file is read on from where the broken attempt left it: the second attempt sends the rest, or nothing, under the full length.",
+      "places": [
+        {
+          "path": "src/upload.rs",
+          "at": [
+            "let mut file = File::open(path).map_err(StoreError::Local)?;",
+            "match store.put(name, &mut file, length) {"
+          ]
+        }
+      ],
+      "about": [
+        "seek",
+        "\\bbasa\\b",
+        "\\bbasina\\b",
+        "rewind",
+        "konum",
+        "bastan",
+        "kaldigi",
+        "imlec",
+        "yeniden ac",
+        "kalan"
+      ],
+      "sample": "İkinci denemede dosya kaldığı yerden okunur; her denemeden önce `seek` ile başa dönün."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

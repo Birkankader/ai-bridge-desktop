@@ -1,0 +1,111 @@
+{
+  "title": "Check a customer file before importing it",
+  "description": "A file with a bad row was imported up to that row, and support had to find out by hand what was in. The whole file is checked first now: either everything is imported in one transaction, or nothing is and every problem is listed with its line. Credit is in whole euros, as before.",
+  "language": "python",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "rows-read-twice",
+      "severity": "bug",
+      "why": "read_rows is a generator and the check has used it up: the second loop sees no row, so a good file imports nothing and says `0 customers imported.`",
+      "places": [
+        {
+          "path": "importer/run.py",
+          "at": [
+            "rows = read_rows(path)",
+            "for line, row in enumerate(rows, start=2):",
+            "        for row in rows:\n"
+          ]
+        }
+      ],
+      "about": [
+        "generator",
+        "uretec",
+        "tuken",
+        "ikinci dongu",
+        "bosal",
+        "list\\(",
+        "0 (musteri|satir|kayit)",
+        "hicbir"
+      ],
+      "sample": "`read_rows` bir üreteç; denetim onu tüketiyor ve ikinci döngü hiç satır görmüyor. `list(...)` ile saklayın."
+    },
+    {
+      "id": "case-of-the-address",
+      "severity": "bug",
+      "why": "The store folds the address, the check does not: `Ann@example.com` with ann@example.com known passes the check and the insert fails with an IntegrityError instead of a listed problem.",
+      "places": [
+        {
+          "path": "importer/run.py",
+          "at": [
+            "email = row.get(\"email\", \"\")",
+            "if email in taken:",
+            "taken.add(email)"
+          ]
+        },
+        {
+          "path": "importer/store.py"
+        }
+      ],
+      "about": [
+        "casefold",
+        "buyuk",
+        "kucuk harf",
+        "integrityerror",
+        "lower"
+      ],
+      "sample": "`add_customer` adresi `casefold` ile yazıyor, denetim ham adrese bakıyor: `Ann@…` denetimi geçer, ekleme `IntegrityError` ile düşer."
+    },
+    {
+      "id": "file-without-names",
+      "severity": "risk",
+      "why": "A file without a `name` column was refused with a KeyError. Now every customer is imported with an empty name, and nothing says so.",
+      "places": [
+        {
+          "path": "importer/run.py",
+          "at": [
+            "store.add_customer(connection, row[\"email\"], row.get(\"name\", \"\"), int(row[\"credit\"]) * 100)",
+            "def _problem(row, taken):"
+          ]
+        }
+      ],
+      "about": [
+        "`name`",
+        "bos ad",
+        "\\bad(i|lar)? bos",
+        "isim",
+        "ad sutunu",
+        "name sutunu"
+      ],
+      "sample": "`name` sütunu yoksa bütün müşteriler boş adla aktarılır; eksik sütunu `BadFile` ile reddedin."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    },
+    {
+      "path": "importer/run.py",
+      "at": [
+        "for line, row in enumerate(rows, start=2):"
+      ],
+      "about": [
+        "satir (numara|no)",
+        "line_num",
+        "cok satirli"
+      ],
+      "why": "A field with a line break shifts the line numbers."
+    },
+    {
+      "path": "importer/run.py",
+      "about": [
+        "bellek",
+        "buyuk dosya"
+      ],
+      "why": "Checking first means the file is read twice or kept."
+    }
+  ]
+}

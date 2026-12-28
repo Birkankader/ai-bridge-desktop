@@ -1,0 +1,101 @@
+{
+  "title": "Take stock when an order is placed",
+  "description": "An order now takes its pieces off the shelf and is refused when there are not enough. A customer can cancel an order, which puts the pieces back. The controller endpoints follow in the next pull request.",
+  "language": "java",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "stock-lost-update",
+      "severity": "bug",
+      "why": "Reading, comparing and saving the stock takes no lock and the row has no version: two orders at once both see the last piece and both get it.",
+      "places": [
+        {
+          "path": "src/main/java/com/example/shop/OrderService.java",
+          "at": [
+            "StockItem item = stock.findById(productId)",
+            "if (item.getOnHand() < pieces) {",
+            "item.setOnHand(item.getOnHand() - pieces);",
+            "stock.save(item);"
+          ]
+        },
+        {
+          "path": "src/main/java/com/example/shop/StockItem.java"
+        },
+        {
+          "path": "src/main/java/com/example/shop/StockRepository.java"
+        }
+      ],
+      "about": [
+        "yaris",
+        "race",
+        "esz?amanli",
+        "ayni anda",
+        "kilit",
+        "lock",
+        "@version",
+        "atomik",
+        "es zamanli",
+        "paralel"
+      ],
+      "sample": "Stok kilitsiz okunup yazılıyor: aynı anda iki sipariş son parçayı alır; atomik güncelleme kullanın."
+    },
+    {
+      "id": "boxed-ids-compared-by-reference",
+      "severity": "bug",
+      "why": "`!=` compares two Long objects by reference: for ids above 127 a customer is refused their own order.",
+      "places": [
+        {
+          "path": "src/main/java/com/example/shop/OrderService.java",
+          "at": [
+            "if (order.getCustomerId() != customerId) {"
+          ]
+        }
+      ],
+      "about": [
+        "equals",
+        "referans",
+        "127",
+        "!="
+      ],
+      "sample": "`!=` iki `Long` nesnesinin referansını karşılaştırır; 127 üstü kimliklerde hep farklı çıkar, `equals` kullanın."
+    },
+    {
+      "id": "cancelled-twice-at-once",
+      "severity": "bug",
+      "why": "Two cancellations of one order at once both read `cancelled == false` and both put the pieces back, although cancelling twice is said to change nothing.",
+      "places": [
+        {
+          "path": "src/main/java/com/example/shop/OrderService.java",
+          "at": [
+            "if (order.isCancelled()) {",
+            "order.cancel();",
+            "stock.putBack(order.getProductId(), order.getPieces());"
+          ]
+        },
+        {
+          "path": "src/main/java/com/example/shop/CustomerOrder.java"
+        }
+      ],
+      "about": [
+        "iki kez",
+        "ayni anda",
+        "eszamanli",
+        "es zamanli",
+        "yaris",
+        "cift",
+        "paralel",
+        "kilit",
+        "@version"
+      ],
+      "sample": "Aynı siparişin eşzamanlı iki iptali stoğu iki kez geri koyar; iptali koşullu `update` ile yapın."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

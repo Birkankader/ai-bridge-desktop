@@ -1,0 +1,75 @@
+{
+  "title": "Export invoices as CSV",
+  "description": "The accountants' program imports invoices from a CSV. This adds the writer for a period, both days included; the page with the date fields comes next.",
+  "language": "csharp",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "total-in-the-servers-language",
+      "severity": "bug",
+      "why": "The total is formatted in the current culture, which is tr-TR on the server: `12,50` puts a comma in the row and moves the columns.",
+      "places": [
+        {
+          "path": "src/Billing/InvoiceExport.cs",
+          "at": [
+            "{Csv.Date(invoice.IssuedOn)},{invoice.Total}\");",
+            "await output.WriteLineAsync(\n"
+          ]
+        }
+      ],
+      "about": [
+        "kultur",
+        "culture",
+        "virgul",
+        "ondalik",
+        "tr-tr",
+        "invariant"
+      ],
+      "sample": "`Total` sunucunun kültürüyle yazılıyor; tr-TR'de `12,50` satıra fazladan virgül koyar."
+    },
+    {
+      "id": "last-day-left-out",
+      "severity": "bug",
+      "why": "`IssuedOn >= to` leaves out the last day, which the summary and the pull request say is included.",
+      "places": [
+        {
+          "path": "src/Billing/InvoiceExport.cs",
+          "at": [
+            "if (invoice.IssuedOn < from || invoice.IssuedOn >= to)"
+          ]
+        }
+      ],
+      "about": [
+        ">=",
+        "son gun",
+        "dahil",
+        "bitis"
+      ],
+      "sample": "`>= to` son günün faturalarını dışarıda bırakır; açıklama iki günün de dahil olduğunu söylüyor."
+    }
+  ],
+  "allowed": [
+    {
+      "path": "src/Billing/InvoiceExport.cs",
+      "about": [
+        "invoice\\.number",
+        "`number`",
+        "numara"
+      ],
+      "why": "The number is written without Csv.Text."
+    },
+    {
+      "path": "src/Billing/InvoiceExport.cs",
+      "about": [
+        "=\\s*,|formul|enjeksiyon|injection"
+      ],
+      "why": "A name that starts with = is a formula to a spreadsheet."
+    },
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

@@ -35,13 +35,13 @@ The Git panel's review of your uncommitted changes is scored the same way. Revie
 
 ## A review again is told what the last one found
 
-When a pull request is reviewed again at the same commit (you asked again, or the app reads the branch after a review of the diff alone), its reviewers and the auditor are given the findings of the last review of that commit, with their kind and place. They check each one against the code: one the code confirms is kept with the same kind and the same words, one the code shows wrong is left out, and then they look for what that review missed. A finding is never kept only because it was listed.
+When a pull request is reviewed again at the same commit (you asked again, or the app reads the branch after a review of the diff alone), its reviewers and the auditor are given the findings of the last review of that commit, with their kind and place. They check each one against the code: one the code confirms is kept with the same kind and the same words, one the code shows wrong is left out, and then they look for what that review missed. The one exception came [in a later release](../233-reviews_that_say_what_they_know/en.md): a bug or a risk that nobody says a word about stays, marked as not checked again.
 
 So a second review no longer says the same things in other words, or the same thing as a risk where the first said a small thing, unless the code says so. Findings you discarded are not among them: the review is still told those are not worth raising again, and a finding in the same words as one you dismissed is never also listed as one to keep. A new commit starts afresh.
 
 - **What you posted stays posted.** A finding the new review keeps in the same words at the same place keeps the mark of the last one: posted (with Bitbucket's comment), or already said by someone on the pull request. It is not offered again as a new draft.
 - **A place is said once.** A finding on a file the diff does not have starts its text with its place, so it can be posted on the pull request. The review is given the finding without it, and a finding that comes back with its place said is not given it twice.
-- **A review of the diff alone** keeps only a finding the diff itself still shows, and leaves out one that depends on code it cannot see.
+- **A review of the diff alone** keeps only a finding the diff itself still shows. One that depends on code it cannot see stays too, marked as not checked again, [since a later release](../233-reviews_that_say_what_they_know/en.md).
 
 ## A review of the diff alone is tried again
 

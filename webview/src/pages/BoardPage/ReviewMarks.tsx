@@ -175,12 +175,12 @@ function auditWord(audited: boolean | undefined): '' | 'Unaudited' | 'Clean' {
 
 /**
  * How a saved review read the change, in words: the agent in a checkout of the branch, the user's
- * team, or the diff alone; and when the agent or the team could not review and the diff was read
- * instead, why.
+ * team, or the diff alone; when the agent or the team could not review and the diff was read
+ * instead, why; whether the auditor was stopped before it was done; and which models were asked.
  */
-export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited' | 'team'>) => string {
+export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited' | 'auditCutShort' | 'models' | 'team'>) => string {
   const { t } = useTranslation('board');
-  return review => {
+  const read = (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited' | 'team'>) => {
     const team = review.team;
     const leftOut = team?.unavailable?.length ? ` ${t('review.source.teamLeftOut', { agents: team.unavailable.join(', ') })}` : '';
     if (review.fallback) {
@@ -203,6 +203,11 @@ export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' 
     }
     return t(`review.source.${review.source}`, { defaultValue: '' });
   };
+  return review => [
+    read(review),
+    ...(review.auditCutShort && review.audited !== false ? [t('ready.caveat.auditCut')] : []),
+    ...(review.models?.length ? [t('review.source.models', { count: review.models.length, models: review.models.join(', ') })] : []),
+  ].filter(Boolean).join(' ');
 }
 
 /**

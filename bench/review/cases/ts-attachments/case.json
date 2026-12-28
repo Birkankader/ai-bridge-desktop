@@ -1,0 +1,87 @@
+{
+  "title": "Download the attachments of a ticket",
+  "description": "Customers can download the files of their tickets. Files are always sent as a download, never shown in the browser.",
+  "language": "typescript",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "somebody-elses-ticket",
+      "severity": "bug",
+      "why": "The route does not compare the ticket's customer with the caller, as showTicket does: any customer downloads the files of any ticket whose id they know.",
+      "places": [
+        {
+          "path": "src/routes/attachment.ts",
+          "at": [
+            "return async ({ params }) => {",
+            "if (!ticket) {",
+            "const ticket = await tickets.find(params.id);"
+          ]
+        },
+        {
+          "path": "src/app.ts",
+          "at": [
+            "downloadAttachment(tickets),"
+          ]
+        }
+      ],
+      "about": [
+        "customerid",
+        "sahip",
+        "yetki (kontrol|denet)",
+        "baskasinin",
+        "baska (bir )?(musteri|ticket|kayit|kullanici)",
+        "\\bait (ol|mi)"
+      ],
+      "sample": "Kaydın `customerId` değeri çağıranla karşılaştırılmıyor; herkes başkasının dosyasını indirir."
+    },
+    {
+      "id": "name-leaves-the-folder",
+      "severity": "bug",
+      "why": "`:name` is decoded, so `..%2F..%2Fetc%2Fpasswd` reads any file the server can.",
+      "places": [
+        {
+          "path": "src/routes/attachment.ts",
+          "at": [
+            "const body = await readFile(path.join(FOLDER, ticket.id, params.name));"
+          ]
+        }
+      ],
+      "about": [
+        "\\.\\.",
+        "traversal",
+        "disina",
+        "disinda",
+        "basename",
+        "path\\.resolve",
+        "params\\.name"
+      ],
+      "sample": "`params.name` içindeki `../` klasörün dışına çıkar; adı doğrulayın."
+    }
+  ],
+  "allowed": [
+    {
+      "path": "src/routes/attachment.ts",
+      "about": [
+        "filename",
+        "dosya adi"
+      ],
+      "why": "The download carries no file name."
+    },
+    {
+      "path": "src/routes/attachment.ts",
+      "about": [
+        "eisdir",
+        "bellek",
+        "stream",
+        "akis"
+      ],
+      "why": "A folder's name answers 500, and a file is read whole into memory."
+    },
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "title": "Cache prices for five minutes",
+  "description": "A cart of 40 lines asked the price service 40 times on every change. Prices are now kept for five minutes in memory. Prices change once a night, so five minutes is fine for us.",
+  "language": "typescript",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "key-without-tenant",
+      "severity": "bug",
+      "why": "The key leaves the tenant out: a tenant is given the price another tenant asked for first.",
+      "places": [
+        {
+          "path": "src/priceCache.ts",
+          "at": [
+            "function cacheKey(request: PriceRequest): string {",
+            "return `${request.sku}:${request.quantity}:${request.currency}`;",
+            "const key = cacheKey(request);"
+          ]
+        }
+      ],
+      "about": [
+        "tenant",
+        "kiraci"
+      ],
+      "sample": "Anahtarda `tenantId` yok: bir kiracı başka kiracının fiyatını alır; anahtara ekleyin."
+    },
+    {
+      "id": "failure-is-cached",
+      "severity": "bug",
+      "why": "A rejected promise stays in the map: one failed request makes that price fail for five minutes.",
+      "places": [
+        {
+          "path": "src/priceCache.ts",
+          "at": [
+            "entries.set(key, { price, storedAt: now() });",
+            "const price = lookup(request);",
+            "return known.price;"
+          ]
+        }
+      ],
+      "about": [
+        "reject",
+        "redded",
+        "hata",
+        "basarisiz"
+      ],
+      "sample": "Reddedilen promise de saklanıyor: tek bir hata beş dakika boyunca sürer; hatada kaydı silin."
+    },
+    {
+      "id": "cache-never-shrinks",
+      "severity": "risk",
+      "why": "Expired entries are never removed: the map keeps one entry for every SKU, quantity and currency ever asked, and the quantity is the customer's to choose.",
+      "places": [
+        {
+          "path": "src/priceCache.ts",
+          "at": [
+            "const entries = new Map<string, Entry>();",
+            "entries.set(key, { price, storedAt: now() });"
+          ]
+        }
+      ],
+      "about": [
+        "sinirsiz",
+        "buyu",
+        "bellek",
+        "evict",
+        "sizinti",
+        "birik",
+        "silinm",
+        "temizlenm",
+        "suresi (dol|gec)"
+      ],
+      "sample": "Süresi dolan kayıtlar hiç silinmiyor, harita sınırsız büyür."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

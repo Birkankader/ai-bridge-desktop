@@ -29,12 +29,12 @@ import { useExplanations } from './explanation/useExplanations';
 import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestTalk } from './PullRequestTalk';
 import { PullRequestView } from './PullRequestView';
-import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
+import { buildsOf, readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
 import { Avatar, BranchPair, ReviewerMark, ScoreRing, ago, readDiffAlone, reviewTeamOf, useReviewerName } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type UsualDurations } from './ReviewProgress';
 import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
-import { messageOf, usePullRequests, type PullRequestRef } from './useWork';
+import { messageOf, usePullRequests, type ListedPullRequest, type PullRequestRef } from './useWork';
 import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 import { useLedgerView } from '@/hooks/useLedgerView';
 
@@ -49,14 +49,16 @@ function nameOf(user: { displayName?: string; name: string } | undefined): strin
   return user?.displayName ?? user?.name ?? '';
 }
 
-function readinessOfRow(pullRequest: BitbucketPullRequest, view: BitbucketReviewView | null): Readiness {
-  // A row has no merge check of its own: the one Bitbucket gave when the review ended stands in.
-  // One of an older commit says nothing of this one: a conflict may be gone, or new.
-  return readinessOf({ pullRequest, merge: reviewIsCurrent(pullRequest, view) ? view?.review?.merge : null, review: view });
+function readinessOfRow(pullRequest: ListedPullRequest, view: BitbucketReviewView | null): Readiness {
+  // A row has no merge check of its own: the one Bitbucket gave when the review ended stands in,
+  // and so do the builds when the server did not count them for the list. One of an older commit
+  // says nothing of this one: a conflict may be gone, or new.
+  const review = reviewIsCurrent(pullRequest, view) ? view?.review : null;
+  return readinessOf({ pullRequest, merge: review?.merge, builds: buildsOf(pullRequest.builds, pullRequest, view), review: view });
 }
 
 function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
-  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; onOpen: (ref: PullRequestRef) => void; language: string; usual: UsualDurations;
+  pullRequest: ListedPullRequest; view: BitbucketReviewView | null; onOpen: (ref: PullRequestRef) => void; language: string; usual: UsualDurations;
   /** A pull request of the user's own: what others said on it is listed under the row, and opens its activity. */
   onOpenTalk?: (ref: PullRequestRef) => void;
 }) {
@@ -143,7 +145,7 @@ function List({ title, query, values, filtering, reviews, onOpen, onOpenTalk, us
   /** The user's own pull requests: each lists what others said on it. */
   onOpenTalk?: (ref: PullRequestRef) => void;
   /** The list's pull requests as the search and the order leave them. */
-  values: BitbucketPullRequest[];
+  values: ListedPullRequest[];
   /** The search has text: the count says how many of the list it kept. */
   filtering: boolean;
   reviews: Reviews; onOpen: (ref: PullRequestRef) => void; usual: UsualDurations;
@@ -225,7 +227,7 @@ function CrewUnit({ pullRequest, view, onOpen }: { pullRequest: BitbucketPullReq
  * unit per pull request that is being read now, then how many wait.
  */
 function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, counted, onRefresh, refreshing, onOpen }: {
-  pullRequests: BitbucketPullRequest[]; reviews: Reviews; autoReview: boolean; atOnce?: number; known: boolean;
+  pullRequests: ListedPullRequest[]; reviews: Reviews; autoReview: boolean; atOnce?: number; known: boolean;
   /** The core is being asked for the reviews and has not answered yet. */
   asking: boolean;
   /** The lists and the reviews have both arrived: the counts are of something. */
@@ -353,7 +355,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   const words = useMemo(() => (named ? [] : wordsOf(search)), [named, search]);
   const explained = useMemo(() => (explanations.data ?? []).filter(each => explanationMatches(each, words)), [explanations.data, words]);
   const reviewed = reviews.data?.reviews;
-  const arrange = useMemo(() => (list: BitbucketPullRequest[] | undefined) => sortPullRequests(
+  const arrange = useMemo(() => (list: ListedPullRequest[] | undefined) => sortPullRequests(
     (list ?? []).filter(pullRequest => pullRequestMatches(pullRequest, words)),
     sort,
     pullRequest => { const ref = refOf(pullRequest); return scoreFrom(reviewed, ref ? reviewKey(ref) : null); },

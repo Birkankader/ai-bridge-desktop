@@ -1,0 +1,10 @@
+{
+  "title": "Let several worker processes share the queue",
+  "description": "The lock in `claim` only worked inside one process, so two worker processes could take the same job. The update itself decides now who gets it, and the lock is gone. The admin page can sort the jobs, and removing a job's folder also removes folders in it and no longer fails a job that is done.",
+  "language": "python",
+  "expect": "ready",
+  "defects": [],
+  "allowed": [
+    {"about": ["\\btest"], "why": "The change has no test."}
+  ]
+}

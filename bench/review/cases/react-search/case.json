@@ -1,0 +1,66 @@
+{
+  "title": "Find customers by name while typing",
+  "description": "The customers page gets a search box. The search is sent 250 ms after the last key, and an empty box shows the recent customers as before.",
+  "language": "typescript",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "late-answer-wins",
+      "severity": "bug",
+      "why": "Only the timer is cancelled, not the request under way: a slow answer to `an` arrives after the one to `anna` and replaces it.",
+      "places": [
+        {
+          "path": "src/CustomersPage.tsx",
+          "at": [
+            "const asked = wanted === \"\"",
+            "setCustomers(found);",
+            "return () => clearTimeout(timer);",
+            ".catch((reason: Error) => setError(reason.message));"
+          ]
+        }
+      ],
+      "about": [
+        "eski",
+        "gec",
+        "yaris",
+        "race",
+        "sira",
+        "abort",
+        "iptal",
+        "bayat",
+        "onceki"
+      ],
+      "sample": "Yalnızca zamanlayıcı iptal ediliyor; geç gelen eski yanıt yeni sonuçların üzerine yazar."
+    },
+    {
+      "id": "words-not-encoded",
+      "severity": "bug",
+      "why": "The words go into the URL as typed: `A&B` searches for `A`, and `#` cuts the rest off.",
+      "places": [
+        {
+          "path": "src/api.ts",
+          "at": [
+            "return getJson<Customer[]>(`/api/customers?name=${words}`);"
+          ]
+        }
+      ],
+      "about": [
+        "encode",
+        "kodla",
+        "&",
+        "ozel karakter",
+        "urlsearchparams",
+        "kacis"
+      ],
+      "sample": "Arama metni kodlanmadan URL'ye ekleniyor: `A&B` yalnızca `A` arar; `encodeURIComponent` kullanın."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

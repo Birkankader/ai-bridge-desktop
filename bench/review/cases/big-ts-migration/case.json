@@ -1,0 +1,68 @@
+{
+  "title": "One helper for the list, show and archive routes",
+  "description": "Fourteen route files had the same three routes written out by hand. They are made by `resource` now, from the table, the order and the fields. Nothing changes for the callers: the same addresses, answers, roles and limits.",
+  "language": "typescript",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "contracts-without-role",
+      "severity": "bug",
+      "why": "The routes of contracts were for the role `hr` only; the new definition has no `role`, so every signed-in caller reads everyone's contract.",
+      "places": [
+        {
+          "path": "src/routes/contracts.ts"
+        }
+      ],
+      "about": [
+        "role",
+        "\\brol",
+        "\\bhr\\b",
+        "yetki"
+      ],
+      "sample": "Eski rotalar `hr` rolü istiyordu; yeni tanımda `role` yok, herkes sözleşmeleri okuyabilir."
+    },
+    {
+      "id": "transfers-archived-when-booked",
+      "severity": "bug",
+      "why": "A booked transfer could not be archived (409); the new definition has no `archiveWhen`, so it can.",
+      "places": [
+        {
+          "path": "src/routes/transfers.ts"
+        }
+      ],
+      "about": [
+        "archivewhen",
+        "booked",
+        "arsiv",
+        "409"
+      ],
+      "sample": "`archiveWhen` taşınmamış: kayda geçmiş transfer artık arşivlenebiliyor, önceden 409 dönüyordu."
+    },
+    {
+      "id": "gross-and-net-swapped",
+      "severity": "bug",
+      "why": "grossCents reads net_cents and netCents reads gross_cents: every payslip shows the two the wrong way round.",
+      "places": [
+        {
+          "path": "src/routes/payslips.ts"
+        }
+      ],
+      "about": [
+        "net_cents",
+        "gross",
+        "\\bnet\\b",
+        "brut",
+        "yer degis"
+      ],
+      "sample": "`grossCents` ile `netCents` ters eşlenmiş: brüt yerine net görünüyor."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

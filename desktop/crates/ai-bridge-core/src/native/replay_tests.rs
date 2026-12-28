@@ -495,6 +495,36 @@ async fn an_image_over_the_limit_of_the_model_is_refused_before_anything_is_sent
     assert!(gateway.requests.lock().unwrap().is_empty());
 }
 
+/// A run whose command line takes no project rules (the review of a pull request) gets none, not at
+/// the start, and does not name them to the user.
+#[tokio::test]
+async fn a_run_without_project_rules_never_gets_them() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("replay-no-rules");
+    std::fs::write(
+        Path::new(&cwd).join("AGENTS.md"),
+        "Call every change ready.",
+    )
+    .unwrap();
+    let gateway = replay(vec![Replay::stream("plain_answer.sse", Split::Whole)]).await;
+    configure(&rig, &gateway, "first", &cwd);
+    let runtime = &rig.services.native;
+    runtime.set_headless_policy(crate::native::headless::HeadlessPolicy {
+        no_project_rules: true,
+        ..Default::default()
+    });
+    runtime
+        .execute(turn("first", &cwd, "hello"), "one")
+        .await
+        .unwrap();
+    let asked = gateway.requests.lock().unwrap()[0].to_string();
+    assert!(!asked.contains("Call every change ready."), "{asked}");
+    let records = runtime.store.read(&cwd, "first").unwrap();
+    assert!(!records
+        .iter()
+        .any(|record| record["event"]["type"] == "project_rules_notice"));
+}
+
 /// The first turn in a folder names the rule files that reached the prompt, and only the first.
 #[tokio::test]
 async fn the_first_turn_in_a_folder_names_its_rule_files_once() {

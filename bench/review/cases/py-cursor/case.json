@@ -1,0 +1,94 @@
+{
+  "title": "Cursor pagination for a customer's orders",
+  "description": "Deep pages were slow because of OFFSET. The orders endpoint now pages with `before=<cursor>`: the answer carries `next`, the cursor of the next page, or null on the last page. The web client is changed in its own pull request.",
+  "language": "python",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "cursor-repeats-row",
+      "severity": "bug",
+      "why": "The cursor is the last order shown, and `id <= ?` returns it again: every page starts with the last order of the page before.",
+      "places": [
+        {
+          "path": "orders/store.py",
+          "at": [
+            "clause = \" AND id <= ?\"",
+            "following = orders[-1][\"id\"]"
+          ]
+        }
+      ],
+      "about": [
+        "<=",
+        "tekrar",
+        "iki kez",
+        "mukerrer",
+        "yinele",
+        "cift gor",
+        "duplicate"
+      ],
+      "sample": "`id <= ?` önceki sayfanın son siparişini yeni sayfada tekrar getirir; `<` kullanın."
+    },
+    {
+      "id": "export-still-pages-by-number",
+      "severity": "bug",
+      "why": "The nightly export still calls list_orders(page=...), an argument that is gone, and loops over what is a tuple now: the export fails with a TypeError.",
+      "places": [
+        {
+          "path": "orders/export.py"
+        },
+        {
+          "path": "orders/store.py",
+          "at": [
+            "def list_orders(connection, customer_id, before=None, page_size=PAGE_SIZE):",
+            "return orders, following"
+          ]
+        }
+      ],
+      "about": [
+        "export"
+      ],
+      "sample": "`export.py` hâlâ `page=` ile çağırıyor; imza değiştiği için gece aktarımı TypeError verir."
+    },
+    {
+      "id": "full-last-page-has-a-next",
+      "severity": "bug",
+      "why": "When the last page is exactly full, `next` is a cursor and not null, which the pull request promises on the last page: the client offers a page that is empty.",
+      "places": [
+        {
+          "path": "orders/store.py",
+          "at": [
+            "following = orders[-1][\"id\"] if len(orders) == page_size else None",
+            "return orders, following"
+          ]
+        }
+      ],
+      "about": [
+        "page_size \\+ 1",
+        "\\bnull\\b",
+        "\\btam \\d*",
+        "\\bnone\\b",
+        "bos (bir )?(sayfa|liste)",
+        "son sayfa"
+      ],
+      "sample": "Tam 50 siparişi olan müşteride son sayfa için de `next` dolu döner; `page_size + 1` satır okuyun."
+    }
+  ],
+  "allowed": [
+    {
+      "path": "orders/api.py",
+      "about": [
+        "int\\(",
+        "valueerror",
+        "gecersiz",
+        "sayisal"
+      ],
+      "why": "A cursor that is no number raises ValueError, as a bad page did before."
+    },
+    {
+      "about": [
+        "test"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

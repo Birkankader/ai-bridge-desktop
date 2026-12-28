@@ -288,11 +288,40 @@ pub fn commit_id(text: &str) -> Option<&str> {
 /// What the build servers reported for one commit, as Bitbucket keeps it: a page of
 /// `{ state: SUCCESSFUL | FAILED | INPROGRESS, key, name, url, description, dateAdded }`, the
 /// latest of each build key. The address every Bitbucket Server and Data Center release answers.
+/// A commit with more builds than one page holds is read to its end, [`BUILD_PAGES`] pages at most,
+/// as one page: the failed one may be on the last. `isLastPage` is false when there are more yet.
 pub async fn builds(server: &Server, commit: &str) -> Result<Value, String> {
     let commit = commit_id(commit).ok_or("Not a commit id.")?;
     let path = format!("/rest/build-status/1.0/commits/{commit}?limit={PAGE}");
-    Ok(client::get(server, &path).await?.body)
+    let mut all = client::get(server, &path).await?.body;
+    for _ in 1..BUILD_PAGES {
+        let next = match all["nextPageStart"].as_u64() {
+            Some(next) if all["isLastPage"] == false => next,
+            _ => break,
+        };
+        let mut page = client::get(server, &format!("{path}&start={next}"))
+            .await?
+            .body;
+        let Some(more) = page["values"].as_array_mut().map(std::mem::take) else {
+            break;
+        };
+        let size = match all["values"].as_array_mut() {
+            Some(values) => {
+                values.extend(more);
+                values.len()
+            }
+            None => break,
+        };
+        all["size"] = json!(size);
+        for field in ["isLastPage", "nextPageStart"] {
+            all[field] = page[field].take();
+        }
+    }
+    Ok(all)
 }
+
+/// The most pages of one commit's builds that are read.
+const BUILD_PAGES: usize = 10;
 
 /// The builds of the commit a pull request's branch is at: `Null` when Bitbucket names no commit.
 pub async fn pull_request_builds(server: &Server, pull_request: &Value) -> Result<Value, String> {
@@ -300,6 +329,55 @@ pub async fn pull_request_builds(server: &Server, pull_request: &Value) -> Resul
         Some(commit) => builds(server, commit).await,
         None => Ok(Value::Null),
     }
+}
+
+/// How the builds of several commits went, in one request: `{ <commit>: { successful, inProgress,
+/// failed } }`, the numbers as Bitbucket counts them (a later release may count more kinds). A
+/// commit no build server reported for is not in the answer. What is no commit id is not asked for.
+pub async fn build_counts(server: &Server, commits: &[&str]) -> Result<Value, String> {
+    let mut asked: Vec<&str> = commits.iter().filter_map(|id| commit_id(id)).collect();
+    asked.sort_unstable();
+    asked.dedup();
+    if asked.is_empty() {
+        return Ok(json!({}));
+    }
+    let answer = client::post(
+        server,
+        "/rest/build-status/1.0/commits/stats",
+        &json!(asked),
+    )
+    .await?;
+    if !answer.body.is_object() {
+        return Err("Bitbucket did not say how the builds went.".to_owned());
+    }
+    Ok(answer.body)
+}
+
+/// Every path a pull request changes, as Bitbucket lists them beside its diff: a server that cuts a
+/// long diff short still names them here. `None` when they are more than [`CHANGES_PAGE`].
+pub async fn pull_request_paths(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+) -> Result<Option<Vec<String>>, String> {
+    let path = format!(
+        "{}/changes?withComments=false&limit={CHANGES_PAGE}",
+        pull_request_base(repo, id)?
+    );
+    let page = client::get(server, &path).await?.body;
+    if page["isLastPage"] == false {
+        return Ok(None);
+    }
+    let changes = page["values"]
+        .as_array()
+        .ok_or("Bitbucket did not list the changed files.")?;
+    Ok(Some(
+        changes
+            .iter()
+            .filter_map(|change| change["path"]["toString"].as_str())
+            .map(str::to_owned)
+            .collect(),
+    ))
 }
 
 /// The pull request's commits, newest first: a page of `{ id, displayId, message, author }`.
@@ -334,6 +412,27 @@ pub(super) fn changed_paths(page: &Value) -> Option<Vec<String>> {
     Some(paths)
 }
 
+/// The files a page of Bitbucket's changes says got another path: the old one and the new one. A
+/// copy (`COPY`) leaves the file it was made from where it is.
+pub(super) fn renamed_paths(page: &Value) -> Vec<(String, String)> {
+    each(page, "values")
+        .filter(|change| change["type"] != "COPY")
+        .filter_map(|change| {
+            let from = change["srcPath"]["toString"].as_str()?;
+            let to = change["path"]["toString"].as_str()?;
+            (from != to).then(|| (from.to_owned(), to.to_owned()))
+        })
+        .collect()
+}
+
+/// What changed in a pull request between two commits of its branch: every path, before and after,
+/// and the files that got another path ([`renamed_paths`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Changed {
+    pub paths: Vec<String>,
+    pub renamed: Vec<(String, String)>,
+}
+
 /// The paths that changed in a pull request between two commits of its branch, `since` (the older,
 /// which an earlier review read) and `until` (the one under review): what Bitbucket itself shows
 /// as the changes since a commit. A server that does not answer that is asked to compare the two
@@ -345,7 +444,7 @@ pub async fn changed_since(
     id: u64,
     since: &str,
     until: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<Changed, String> {
     let since = commit_id(since).ok_or("Not a commit id.")?;
     let until = commit_id(until).ok_or("Not a commit id.")?;
     let ranged = format!(
@@ -370,7 +469,11 @@ pub async fn changed_since(
             client::get(server, &compared).await?.body
         }
     };
-    changed_paths(&page).ok_or_else(|| "Bitbucket named too many changed files.".to_owned())
+    let paths = changed_paths(&page).ok_or("Bitbucket named too many changed files.")?;
+    Ok(Changed {
+        paths,
+        renamed: renamed_paths(&page),
+    })
 }
 
 /// One page of the pull request's activities: comments, approvals, updates.
@@ -433,13 +536,20 @@ impl Anchor {
         })
     }
 
-    fn json(&self) -> Value {
-        let mut anchor = json!({"path": self.path, "diffType": "EFFECTIVE"});
+    /// The anchor as a payload has it: what [`Anchor::parse`] reads.
+    pub fn payload(&self) -> Value {
+        let mut anchor = json!({"path": self.path});
         if let Some(line) = self.line {
             anchor["line"] = json!(line);
             anchor["lineType"] = json!(self.line_type.as_deref().unwrap_or("ADDED"));
             anchor["fileType"] = json!(self.file_type.as_deref().unwrap_or("TO"));
         }
+        anchor
+    }
+
+    fn json(&self) -> Value {
+        let mut anchor = self.payload();
+        anchor["diffType"] = json!("EFFECTIVE");
         anchor
     }
 }
@@ -573,7 +683,9 @@ fn file_text(out: &mut String, path: &str, entry: &Value) {
             }
         }
     }
-    if entry["truncated"] == true {
+    if entry["missing"] == true {
+        out.push_str("(the server did not send this file's diff)\n");
+    } else if is_cut(entry) {
         out.push_str("(the rest of this file's diff was cut by the server)\n");
     }
 }
@@ -651,10 +763,14 @@ pub fn review_diff(diff: &Value) -> ReviewDiff {
             continue;
         };
         let (added, removed) = file_counts(entry);
+        // Of a file the server left out only the path is known: not what kind of change it is, nor
+        // how many lines it has.
+        let missing = entry["missing"] == true;
         let source = entry["source"]["toString"].as_str();
         let destination = entry["destination"]["toString"].as_str();
         let mut notes = Vec::new();
         match (source, destination) {
+            _ if missing => {}
             (None, Some(_)) => notes.push("new file".to_owned()),
             (Some(_), None) => notes.push("deleted".to_owned()),
             (Some(from), Some(to)) if from != to => notes.push(format!("renamed from {from}")),
@@ -667,15 +783,23 @@ pub fn review_diff(diff: &Value) -> ReviewDiff {
         if let Some(why) = skipped {
             notes.push(format!("{why}: its lines are left out of the diff"));
         }
-        if entry["truncated"] == true {
+        if missing {
+            notes.push("the server did not send its diff".to_owned());
+        } else if is_cut(entry) {
             notes.push("the server cut the rest of its diff".to_owned());
         }
-        files.push_str(&format!("{path}  +{added} -{removed}"));
+        files.push_str(path);
+        if !missing {
+            files.push_str(&format!("  +{added} -{removed}"));
+        }
         if !notes.is_empty() {
             files.push_str(&format!("  ({})", notes.join("; ")));
         }
         files.push('\n');
         match skipped {
+            Some(why) if missing => text.push_str(&format!(
+                "=== {path}\n({why}: the server did not send its diff; read the file in the checkout if it matters)\n"
+            )),
             Some(why) => text.push_str(&format!(
                 "=== {path}\n({why}: {added} added and {removed} removed lines left out; read the file in the checkout if they matter)\n"
             )),
@@ -689,6 +813,122 @@ pub fn review_diff(diff: &Value) -> ReviewDiff {
         );
     }
     ReviewDiff { files, text }
+}
+
+/// Whether the server cut what this file of a diff says: its entry, or a part of it down to a line
+/// that was too long to send whole.
+fn is_cut(entry: &Value) -> bool {
+    entry["truncated"] == true
+        || each(entry, "hunks").any(|hunk| {
+            hunk["truncated"] == true
+                || each(hunk, "segments").any(|segment| {
+                    segment["truncated"] == true
+                        || each(segment, "lines").any(|line| line["truncated"] == true)
+                })
+        })
+}
+
+/// Endings of files that have no lines to read. Bitbucket says of a file in its diff that it is
+/// binary; of one it left out only the name is known.
+const BINARY_ENDINGS: [&str; 26] = [
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "tif", "tiff", "pdf", "zip", "gz", "tgz",
+    "7z", "jar", "war", "class", "dll", "exe", "so", "woff", "woff2", "ttf", "eot", "mp3", "mp4",
+];
+
+fn is_binary_name(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.rsplit_once('.')
+        .is_some_and(|(_, ending)| BINARY_ENDINGS.contains(&ending.to_ascii_lowercase().as_str()))
+}
+
+/// The files of a diff whose lines a review reads and the server cut, or did not send at all
+/// ([`name_missing`]).
+pub fn cut_files(diff: &Value) -> Vec<String> {
+    each(diff, "diffs")
+        .filter(|entry| is_cut(entry) && entry["binary"] != true)
+        .filter_map(diff_path)
+        .filter(|path| left_out(path).is_none())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The pull request's own list of changed paths for a `diff` that the server cut short, to name the
+/// files it left out ([`name_missing`]); none for a whole diff, and when the server does not say.
+pub async fn paths_beyond(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+    diff: &Value,
+) -> Option<Vec<String>> {
+    if diff["truncated"] != true {
+        return None;
+    }
+    pull_request_paths(server, repo, id)
+        .await
+        .map_err(|error| {
+            tracing::info!(%error, pull_request = id, "which files the cut diff leaves out is not known");
+        })
+        .ok()
+        .flatten()
+}
+
+/// Add to a diff that the server cut short the files it left out, by the pull request's own list of
+/// changed paths: each is there with no lines, as a file whose diff was cut. The diff then names
+/// every changed file, and is no longer cut as a whole.
+pub fn name_missing(diff: &mut Value, paths: &[String]) {
+    let named: std::collections::HashSet<String> = each(diff, "diffs")
+        .filter_map(diff_path)
+        .map(str::to_owned)
+        .collect();
+    let Some(entries) = diff["diffs"].as_array_mut() else {
+        return;
+    };
+    for path in paths.iter().filter(|path| !named.contains(*path)) {
+        entries.push(json!({
+            "destination": {"toString": path},
+            "hunks": [],
+            "binary": is_binary_name(path),
+            "missing": true,
+            "truncated": true,
+        }));
+    }
+    diff["truncated"] = json!(false);
+}
+
+/// Every path a diff names, before and after the change; none when the server cut the diff short
+/// and what is missing is not known.
+pub fn named_paths(diff: &Value) -> Option<Vec<String>> {
+    if diff["truncated"] == true {
+        return None;
+    }
+    let sides = each(diff, "diffs").flat_map(|entry| {
+        ["source", "destination"]
+            .into_iter()
+            .filter_map(|side| entry[side]["toString"].as_str())
+    });
+    Some(sides.map(str::to_owned).collect())
+}
+
+/// The files of a review's diff `text` ([`review_diff`]) whose lines do not all fit into its first
+/// `limit` bytes. One that has no line of a diff there (a binary file, a rename) is none of them.
+pub fn files_beyond(text: &str, limit: usize) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    let mut read = 0;
+    let mut file = None;
+    for line in text.trim().split_inclusive('\n') {
+        // Every line of a file's own starts with its mark, so this is only ever a heading.
+        if let Some(path) = line.strip_prefix("=== ") {
+            file = Some(path.trim_end());
+        }
+        read += line.len();
+        let has_code = line.starts_with(['@', '+', '-', ' ']);
+        if let Some(path) = file.filter(|_| read > limit && has_code) {
+            if left_out(path).is_none() && files.last().map(String::as_str) != Some(path) {
+                files.push(path.to_owned());
+            }
+        }
+    }
+    files
 }
 
 /// One changed file of a diff, as a review cuts a pull request into parts: its path, the lines it
@@ -798,6 +1038,123 @@ fn draft_anchor(
         anchor["fileType"] = json!(side);
     }
     Some(anchor)
+}
+
+/// The most characters of a line kept with a draft on it.
+const CODE_LIMIT: usize = 300;
+
+/// The values of a list a diff has at `key`; none when it has no such list.
+fn each<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    value[key].as_array().into_iter().flatten()
+}
+
+/// The lines of one file of a diff that a comment can be anchored at: type, number, side and text,
+/// the text without the space around it and up to [`CODE_LIMIT`] characters.
+fn anchor_lines(entry: &Value) -> impl Iterator<Item = (&str, u64, &'static str, String)> {
+    each(entry, "hunks")
+        .flat_map(|hunk| each(hunk, "segments"))
+        .flat_map(|segment| {
+            let kind = segment["type"].as_str().unwrap_or("CONTEXT");
+            each(segment, "lines").filter_map(move |line| {
+                let (number, side) = anchor_of(kind, line)?;
+                let text = line["line"].as_str().unwrap_or("").trim();
+                Some((kind, number, side, text.chars().take(CODE_LIMIT).collect()))
+            })
+        })
+}
+
+/// Keep with each draft on a line of the diff what that line says (`code`), so a draft posted
+/// after the branch moved on can be held against the line that is there then ([`landing`]). When
+/// another line of the file in the diff says the same, that is kept too (`codeRepeated`): once the
+/// author changed one of the two, the words name the other one.
+pub fn note_code(drafts: &mut [Value], diff: &Value) {
+    for draft in drafts {
+        let Ok(anchor) = Anchor::parse(&draft["anchor"]) else {
+            continue;
+        };
+        let lines: Vec<_> = each(diff, "diffs")
+            .filter(|entry| diff_path(entry) == Some(&anchor.path))
+            .flat_map(anchor_lines)
+            .collect();
+        let own = lines.iter().find(|(kind, number, _, _)| {
+            Some(*number) == anchor.line && Some(*kind) == anchor.line_type.as_deref()
+        });
+        let Some((_, _, side, code)) = own else {
+            continue;
+        };
+        draft["code"] = json!(code);
+        let alike =
+            |(_, _, there, text): &&(&str, u64, &str, String)| there == side && text == code;
+        if lines.iter().filter(alike).count() > 1 {
+            draft["codeRepeated"] = json!(true);
+        }
+    }
+}
+
+/// Where a comment written at an earlier commit goes in the diff as it is now.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Landing {
+    /// On the line it was written for, which may have another number now.
+    Line(Anchor),
+    /// That line is not there, or cannot be told from others: only its file is known.
+    File(Anchor),
+    /// The file is not in the diff any more.
+    Gone,
+}
+
+/// Whether `diff` has the very line `anchor` names, saying what it said when that is known (`code`).
+pub fn has_line(diff: &Value, anchor: &Anchor, code: Option<&str>) -> bool {
+    each(diff, "diffs")
+        .filter(|entry| diff_path(entry) == Some(&anchor.path))
+        .flat_map(anchor_lines)
+        .any(|(kind, number, _, text)| {
+            Some(number) == anchor.line
+                && Some(kind) == anchor.line_type.as_deref()
+                && code.is_none_or(|code| text.trim() == code.trim())
+        })
+}
+
+/// Find the line `anchor` was written for in `diff`, by what it said then (`code`, as
+/// [`note_code`] kept it, and none when it was one of several lines that said so). A line is taken
+/// for it only when no other line of the file in the diff
+/// says the same: of two, the one at the old number may be the other one, moved there by what was
+/// added above. A line with next to nothing on it (a brace) says too little to be told from
+/// another, and one whose words were not kept cannot be found.
+///
+/// The path is the app's own, so only a file of that very name is its file: `package.json` that
+/// left the diff is not the `web/package.json` that is still in it.
+pub fn landing(diff: &Value, anchor: &Anchor, code: Option<&str>) -> Landing {
+    let entry = same_file(diff, &anchor.path)
+        .and_then(|path| each(diff, "diffs").find(|entry| diff_path(entry) == Some(path)));
+    let Some((entry, path)) = entry.and_then(|entry| Some((entry, diff_path(entry)?))) else {
+        return Landing::Gone;
+    };
+    let file = Anchor {
+        path: path.to_owned(),
+        line: None,
+        line_type: None,
+        file_type: None,
+    };
+    if anchor.line.is_none() {
+        return Landing::Line(file);
+    }
+    let code = code.map(str::trim).unwrap_or("");
+    if code.chars().filter(|c| c.is_alphanumeric()).count() < 4 {
+        return Landing::File(file);
+    }
+    let side = anchor.file_type.as_deref().unwrap_or("TO");
+    let same: Vec<_> = anchor_lines(entry)
+        .filter(|(_, _, there, text)| *there == side && text.trim() == code)
+        .collect();
+    match &same[..] {
+        [(kind, number, side, _)] => Landing::Line(Anchor {
+            line: Some(*number),
+            line_type: Some((*kind).to_owned()),
+            file_type: Some((*side).to_owned()),
+            ..file
+        }),
+        _ => Landing::File(file),
+    }
 }
 
 /// One side of a `diff --git` header or a `---`/`+++` line, without its `a/` or `b/` and the
@@ -1036,26 +1393,13 @@ fn line_at_end(path: &str) -> (&str, Option<u64>) {
 /// path (a file named without all its folders). A path with folders the diff's does not have is no
 /// file of the diff: that may be a file the change did not touch.
 fn diff_file<'a>(diff: &'a Value, named: &str) -> Option<&'a str> {
-    let entries = diff["diffs"].as_array()?;
-    let sides = |entry: &'a Value| {
-        [
-            entry["destination"]["toString"].as_str(),
-            entry["source"]["toString"].as_str(),
-        ]
-        .into_iter()
-        .flatten()
-    };
-    if let Some(entry) = entries
-        .iter()
-        .find(|entry| sides(entry).any(|side| side == named))
-    {
-        return diff_path(entry);
+    if let Some(path) = same_file(diff, named) {
+        return Some(path);
     }
     // The one file of the diff a side of which passes `fits`; none when two files do.
     let only = |fits: &dyn Fn(&str) -> bool| -> Option<&'a str> {
-        let mut found = entries
-            .iter()
-            .filter(|entry| sides(entry).any(|side| fits(&side.to_lowercase())))
+        let mut found = each(diff, "diffs")
+            .filter(|entry| diff_sides(entry).any(|side| fits(&side.to_lowercase())))
             .filter_map(diff_path);
         let first = found.next()?;
         found.all(|other| other == first).then_some(first)
@@ -1070,78 +1414,183 @@ fn diff_file<'a>(diff: &'a Value, named: &str) -> Option<&'a str> {
         .or_else(|| only(&|side| side.ends_with(&tail)))
 }
 
-/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, cause?, anchor?, place? }] }`.
+/// The paths of a file of a diff, after the change and before it.
+fn diff_sides(entry: &Value) -> impl Iterator<Item = &str> {
+    ["destination", "source"]
+        .into_iter()
+        .filter_map(|side| entry[side]["toString"].as_str())
+}
+
+/// The diff's own path of a file named by the very path the diff writes, or the one before a
+/// rename: what the app itself kept of a file, where nothing has to be guessed ([`diff_file`]).
+fn same_file<'a>(diff: &'a Value, path: &str) -> Option<&'a str> {
+    each(diff, "diffs")
+        .find(|entry| diff_sides(entry).any(|side| side == path))
+        .and_then(diff_path)
+}
+
+/// The number a reviewer names a finding of an earlier review by: `3`, or `"[3]"` as the app's
+/// notes write it.
+pub fn finding_number(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| {
+        let text = value.as_str()?.trim();
+        text.trim_matches(|c| matches!(c, '[' | ']' | '#'))
+            .parse()
+            .ok()
+    })
+}
+
+/// The findings of an earlier review a review ([`review_json`]) says are settled, fixed or shown
+/// wrong (`settled`), by number, without the ones a comment of it still names.
+pub fn settled(review: &Value) -> Vec<u64> {
+    let still = kept(review);
+    each(review, "settled")
+        .filter_map(finding_number)
+        .filter(|number| !still.contains(number))
+        .collect()
+}
+
+/// The findings of an earlier review that the comments of a review name as still there.
+pub fn kept(review: &Value) -> Vec<u64> {
+    each(review, "comments")
+        .filter_map(|comment| finding_number(&comment["earlier"]))
+        .collect()
+}
+
+/// Where the line of an earlier finding, on `line` of `path` then, is in `diff` ([`landing`]).
+pub fn line_now(finding: &Value, diff: &Value, path: &str, line: u64) -> Landing {
+    let kind = finding["lineType"].as_str().unwrap_or("CONTEXT");
+    let there = Anchor {
+        path: path.to_owned(),
+        line: Some(line),
+        line_type: Some(kind.to_owned()),
+        file_type: Some(if kind == "REMOVED" { "FROM" } else { "TO" }.to_owned()),
+    };
+    landing(diff, &there, finding["code"].as_str())
+}
+
+/// A finding of an earlier review (`reviews::Earlier`) as a draft of the review of `diff`, which did
+/// not check it again (`carriedOver`). `moved`: its file changed since, so its line is the one that
+/// says the same now, and it is on the file when that is not one clear line.
+pub fn carried_draft(finding: &Value, diff: &Value, moved: bool) -> Option<Value> {
+    let mut comment = finding.clone();
+    comment["earlier"] = finding["id"].clone();
+    if let (true, Some(path), Some(line)) =
+        (moved, finding["path"].as_str(), finding["line"].as_u64())
+    {
+        let now = match line_now(finding, diff, path, line) {
+            Landing::Line(anchor) => Some(anchor),
+            Landing::File(_) | Landing::Gone => None,
+        };
+        comment["line"] = json!(now.as_ref().and_then(|anchor| anchor.line));
+        comment["lineType"] = json!(now.and_then(|anchor| anchor.line_type));
+    }
+    let mut drafts = [comment_draft(&comment, diff, same_file)?];
+    note_code(&mut drafts, diff);
+    let [mut draft] = drafts;
+    draft["carriedOver"] = json!(true);
+    Some(draft)
+}
+
+/// The reviewer's reply as drafts:
+/// `{ summary, drafts: [{ text, severity?, cause?, earlier?, anchor?, place? }] }`.
 /// `cause` is the file whose change brings the finding about, when the reviewer named one, by the
-/// path the diff has for it (`reviews::hold_back` reads it).
+/// path the diff has for it (`reviews::hold_back` reads it). `earlier` is the number of the last
+/// review's finding this one is, as the reviewer wrote it: `reviews::recognise` holds it against
+/// that review, or takes it off.
 /// The reply is the JSON object the reviewer was asked for, possibly inside prose or a code fence.
 /// Every anchor is checked against the diff, so a draft the user posts lands where Bitbucket
 /// accepts it. A draft on a file the diff does not have has no anchor: it is posted on the pull
 /// request with the place at the start of its text, and `place` (`path`, and `line` when the
-/// reviewer named one) keeps it apart, so the draft is still shown under its file.
+/// reviewer named one) keeps it apart, so the draft is still shown under its file. One on a line of
+/// a file of the diff that the diff does not show is anchored at the file, and says its line the
+/// same way.
 pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
     if !reply.contains('{') {
         return Err("The reviewer answered with no JSON.".into());
     }
     let body =
         review_json(reply).ok_or_else(|| "The reviewer's answer is not valid JSON.".to_owned())?;
-    let mut drafts = Vec::new();
-    for comment in body["comments"].as_array().into_iter().flatten() {
-        let Some(text) = comment["text"]
-            .as_str()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-        else {
-            continue;
-        };
-        let mut draft = json!({"text": text});
-        if let Some(severity) = comment["severity"].as_str() {
-            draft["severity"] = json!(severity);
-        }
-        let (cause, _) = reviewer_path(comment["cause"].as_str().unwrap_or(""));
-        if !cause.is_empty() {
-            draft["cause"] = json!(diff_file(diff, &cause).unwrap_or(&cause));
-        }
-        let (path, line_in_path) = reviewer_path(comment["path"].as_str().unwrap_or(""));
-        if !path.is_empty() {
-            let line = comment["line"]
-                .as_u64()
-                .or_else(|| comment["line"].as_str()?.trim().parse().ok())
-                .or(line_in_path)
-                .filter(|line| *line > 0);
-            match diff_file(diff, &path)
-                .and_then(|file| draft_anchor(diff, file, line, comment["lineType"].as_str()))
-            {
-                Some(anchor) => draft["anchor"] = anchor,
-                // Not a file of this diff: said in the text, so the place goes with the comment,
-                // and kept apart, so the draft is listed under its file.
-                None => {
-                    let place = match line {
-                        Some(line) => format!("{path}:{line}"),
-                        None => path.clone(),
-                    };
-                    // A finding an earlier review made here may come back with its place said.
-                    let prefix = format!("{place}: ");
-                    draft["text"] = if text.starts_with(&prefix) {
-                        json!(text)
-                    } else {
-                        json!(format!("{prefix}{text}"))
-                    };
-                    draft["place"] = match line {
-                        Some(line) => json!({"path": path, "line": line}),
-                        None => json!({"path": path}),
-                    };
-                }
-            }
-        }
-        drafts.push(draft);
-        if drafts.len() == 50 {
-            break;
-        }
-    }
+    let drafts: Vec<Value> = each(&body, "comments")
+        .filter_map(|comment| comment_draft(comment, diff, diff_file))
+        .take(50)
+        .collect();
     // No number: `reviews::judge` works it out from the drafts. One a reviewer still writes is not
     // read.
     Ok(json!({
         "summary": body["summary"].as_str().unwrap_or("").trim(),
         "drafts": drafts,
     }))
+}
+
+/// How a path is looked up among the files of a diff: [`diff_file`] for one a reviewer wrote,
+/// [`same_file`] for one of the app's own.
+type FindFile = for<'a> fn(&'a Value, &str) -> Option<&'a str>;
+
+/// One comment of a review as a draft ([`review_drafts`]); none when it says nothing.
+fn comment_draft(comment: &Value, diff: &Value, find: FindFile) -> Option<Value> {
+    let text = comment["text"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())?;
+    let mut draft = json!({"text": text});
+    if let Some(severity) = comment["severity"].as_str() {
+        draft["severity"] = json!(severity);
+    }
+    let (cause, _) = reviewer_path(comment["cause"].as_str().unwrap_or(""));
+    if !cause.is_empty() {
+        draft["cause"] = json!(find(diff, &cause).unwrap_or(&cause));
+    }
+    if let Some(earlier) = finding_number(&comment["earlier"]) {
+        draft["earlier"] = json!(earlier);
+    }
+    let (path, line_in_path) = reviewer_path(comment["path"].as_str().unwrap_or(""));
+    if path.is_empty() {
+        return Some(draft);
+    }
+    let line = comment["line"]
+        .as_u64()
+        .or_else(|| comment["line"].as_str()?.trim().parse().ok())
+        .or(line_in_path)
+        .filter(|line| *line > 0);
+    let file = find(diff, &path);
+    let anchor = file.and_then(|file| draft_anchor(diff, file, line, comment["lineType"].as_str()));
+    // The anchor says neither the file, when this diff does not have it, nor a line the diff does
+    // not show: said in the text, so the place goes with the comment, and kept apart, so the draft
+    // is listed under it.
+    let unsaid = match &anchor {
+        Some(anchor) => line.is_some() && anchor["line"].is_null(),
+        None => true,
+    };
+    if let Some(anchor) = anchor {
+        draft["anchor"] = anchor;
+    }
+    if unsaid {
+        let path = file.unwrap_or(&path);
+        let place = match line {
+            Some(line) => format!("{path}:{line}"),
+            None => path.to_owned(),
+        };
+        // A finding an earlier review made here may come back with its place said.
+        let prefix = format!("{place}: ");
+        if !text.starts_with(&prefix) {
+            draft["text"] = json!(format!("{prefix}{text}"));
+        }
+        draft["place"] = match line {
+            Some(line) => json!({"path": path, "line": line}),
+            None => json!({"path": path}),
+        };
+    }
+    Some(draft)
+}
+
+/// Whether a draft's `text` starts with its place on `path`, as [`comment_draft`] writes one the
+/// anchor does not say: the line it names, if any, and the text without the place.
+pub fn said_place<'a>(text: &'a str, path: &str) -> Option<(Option<u64>, &'a str)> {
+    let rest = text.strip_prefix(path)?;
+    if let Some(bare) = rest.strip_prefix(": ") {
+        return Some((None, bare));
+    }
+    let (line, bare) = rest.strip_prefix(':')?.split_once(": ")?;
+    Some((Some(line.parse().ok()?), bare))
 }

@@ -80,11 +80,11 @@ const time = (value: number | undefined) => (typeof value === 'number' ? value :
  * or the lowest score of the agent's review first (pull requests without a score after the rest).
  * Ties keep the latest change first, then Bitbucket's own order.
  */
-export function sortPullRequests(
-  list: BitbucketPullRequest[],
+export function sortPullRequests<T extends BitbucketPullRequest>(
+  list: T[],
   sort: PullRequestSort,
   scoreOf: (pullRequest: BitbucketPullRequest) => number | null,
-): BitbucketPullRequest[] {
+): T[] {
   const byUpdate = (a: BitbucketPullRequest, b: BitbucketPullRequest) => time(b.updatedDate) - time(a.updatedDate);
   const indexed = list.map((pullRequest, index) => ({ pullRequest, index }));
   indexed.sort((a, b) => {

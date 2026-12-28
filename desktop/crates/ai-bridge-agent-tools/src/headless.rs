@@ -49,6 +49,7 @@ the app. The prompt is the argument, the text piped to stdin, or both (the argum
   --max-time <seconds>            Stop each turn after this long and print how it ended, chat id
                                   included. Default: no limit.
   --append-system-prompt <text>   Text the model reads after its system prompt.
+  --no-project-rules              The project's AGENTS.md and CLAUDE.md are not instructions.
   --model <model>                 The chat's model from now on.
   --profile <id or name>          The chat's provider profile from now on.
   -h, --help                      This text.
@@ -227,6 +228,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                     policy.append_system_prompt = Some(text);
                 }
             }
+            "--no-project-rules" => policy.no_project_rules = true,
             "--model" => model = Some(value(flag)?).filter(|model| !model.trim().is_empty()),
             "--profile" => {
                 profile = Some(value(flag)?).filter(|profile| !profile.trim().is_empty())
@@ -961,6 +963,7 @@ mod tests {
             "--max-wait=60",
             "--append-system-prompt",
             "Answer in Turkish.",
+            "--no-project-rules",
             "--model",
             "glm-5.3-flash",
             "--profile",
@@ -991,6 +994,7 @@ mod tests {
         assert_eq!(parsed.policy.disallowed_tools[0].text, "web_fetch");
         assert_eq!(parsed.policy.max_turns, Some(4));
         assert_eq!(parsed.policy.max_wait, Some(60));
+        assert!(parsed.policy.no_project_rules);
         assert_eq!(
             parsed.policy.append_system_prompt.as_deref(),
             Some("Answer in Turkish.")

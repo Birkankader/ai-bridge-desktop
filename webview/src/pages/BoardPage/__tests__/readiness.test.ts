@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { BitbucketMergeCheck, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
-import { gateToOpen, isApprovalVeto, readinessOf, reviewIsCurrent, reviewKey } from '../readiness';
+import type { BitbucketBuildCounts, BitbucketMergeCheck, BitbucketPullRequest, BitbucketReviewRecord, BitbucketReviewView } from '@/shared';
+import { buildsOf, buildsUnknown, gateToOpen, isApprovalVeto, readinessOf, reviewCaveats, reviewIsCurrent, reviewKey } from '../readiness';
 import { issuePriorityLook, issueTypeLook } from '../IssueMarks';
 import { ago, initialsOf } from '../ReviewMarks';
 import { lineCounts } from '../DiffView';
@@ -15,11 +15,27 @@ const pullRequest = (patch: Partial<BitbucketPullRequest> = {}): BitbucketPullRe
 const clean: BitbucketMergeCheck = { canMerge: true, conflicted: false, vetoes: [] };
 const reviewed = (score: number, verdict: 'ready' | 'changes' | 'blocked', commit = 'abc'): BitbucketReviewView => ({
   key: 'PRJ/app/7', state: 'done',
-  review: { source: 'model', agent: 'code-reviewer', summary: 'S', drafts: [], score, verdict, commit },
+  review: { source: 'agent', agent: 'code-reviewer', summary: 'S', drafts: [], score, verdict, commit },
 });
 const tones = (readiness: ReturnType<typeof readinessOf>) => readiness.gates.map(gate => `${gate.id}:${gate.tone}:${gate.text}`);
 
 describe('how ready a pull request is to merge', () => {
+  it('goes by the builds a review of this commit ended with only where they still say something', () => {
+    const view = (states: string[], commit = 'abc') => {
+      const saved = reviewed(91, 'ready', commit);
+      return { ...saved, review: { ...saved.review!, builds: { values: states.map(state => ({ state })) } } } as BitbucketReviewView;
+    };
+    const used = (states: string[], commit?: string) => buildsOf(null, pullRequest(), view(states, commit))?.map(build => build.state) ?? null;
+    expect(used(['SUCCESSFUL'])).toEqual(['SUCCESSFUL']);
+    expect(used(['FAILED', 'INPROGRESS'])).toEqual(['FAILED', 'INPROGRESS']);
+    // One that ran then has ended by now, and none then is not none now.
+    expect(used(['SUCCESSFUL', 'INPROGRESS'])).toBeNull();
+    expect(used([])).toBeNull();
+    expect(used(['FAILED'], 'older')).toBeNull();
+    // What Bitbucket answers now is what counts, no build at all too.
+    expect(buildsOf([], pullRequest(), view(['FAILED']))).toEqual([]);
+  });
+
   it('is ready when Bitbucket allows the merge and the agent found nothing to change', () => {
     const readiness = readinessOf({ pullRequest: pullRequest(), merge: clean, review: reviewed(91, 'ready') });
     expect(readiness.tone).toBe('ready');
@@ -27,6 +43,70 @@ describe('how ready a pull request is to merge', () => {
     expect(readiness.blocker).toBeNull();
     // Nobody was asked to review: that gate waits, and does not hold a mergeable change back.
     expect(tones(readiness)).toEqual(['conflicts:ready:clean', 'checks:ready:passed', 'builds:pending:unknown', 'reviewers:pending:none', 'agent:ready:ready']);
+  });
+
+  it('stays ready with a risk or two, and says how many', () => {
+    const view = reviewed(83, 'ready');
+    const readiness = readinessOf({ pullRequest: pullRequest(), merge: clean, review: { ...view, review: { ...view.review!, counts: { bug: 0, risk: 2, nit: 1 } } } });
+    expect(readiness.tone).toBe('ready');
+    expect(readiness.gates.find(gate => gate.id === 'agent')).toEqual({ id: 'agent', tone: 'ready', text: 'risks', values: { score: 83, count: 2 } });
+  });
+
+  it('is never ready on a review that did not look at everything, whatever it scored', () => {
+    const view = reviewed(100, 'ready');
+    const of = (patch: Partial<BitbucketReviewRecord>) => readinessOf({
+      pullRequest: pullRequest(), merge: clean, builds: [], review: { ...view, review: { ...view.review!, ...patch } },
+    });
+    for (const patch of [
+      { source: 'model' },
+      { audited: false },
+      { audited: true, auditCutShort: true },
+      { unread: { files: ['a.ts'], count: 1, why: ['stopped'] } },
+      { unread: { files: [], why: ['server'] } },
+      // A risk beside it does not make it a plain yes again.
+      { source: 'model', counts: { bug: 0, risk: 1, nit: 0 } },
+      { drafts: [{ id: 1, text: 'x', severity: 'risk', carriedOver: true }] },
+    ] as Partial<BitbucketReviewRecord>[]) {
+      const readiness = of(patch);
+      expect(readiness, JSON.stringify(patch)).toMatchObject({
+        tone: 'caution', headline: 'caution', blocker: { id: 'agent', text: 'incomplete', values: { score: 100 } },
+      });
+      expect(gateToOpen(readiness)).toBe('agent');
+    }
+    // Checked to the end, or with nothing an auditor checks: a yes.
+    expect(of({ audited: true }).tone).toBe('ready');
+    expect(of({}).tone).toBe('ready');
+    // What asks for changes keeps saying so.
+    expect(of({ verdict: 'changes', source: 'model' }).blocker?.text).toBe('changes');
+  });
+
+  it('names what a review did not do, in the order the notification does', () => {
+    expect(reviewCaveats(null)).toEqual([]);
+    expect(reviewCaveats({ source: 'agent', audited: true, drafts: [{ id: 1, text: 'x' }] })).toEqual([]);
+    expect(reviewCaveats({
+      source: 'model', unread: { files: ['a.ts', 'b.ts'], count: 2 },
+      drafts: [{ id: 1, text: 'x', carriedOver: true }, { id: 2, text: 'y' }],
+    })).toEqual([{ id: 'partial' }, { id: 'unread', count: 2, files: ['a.ts', 'b.ts'] }, { id: 'carried', count: 1 }]);
+    // Not known how many: it is not said that there are none.
+    expect(reviewCaveats({ source: 'agent', audited: false, unread: { files: [] } })).toEqual([{ id: 'unaudited' }, { id: 'unreadPart', files: [] }]);
+  });
+
+  it('reads the builds of a list row from their numbers', () => {
+    const gate = (builds: BitbucketBuildCounts | null) =>
+      readinessOf({ pullRequest: pullRequest(), merge: clean, builds, review: reviewed(91, 'ready') });
+    expect(gate({ successful: 2, inProgress: 1, failed: 1 }))
+      .toMatchObject({ tone: 'blocked', blocker: { id: 'builds', text: 'failed', values: { count: 1, total: 4 } } });
+    expect(gate({ successful: 2, inProgress: 1, failed: 0 }))
+      .toMatchObject({ tone: 'pending', blocker: { id: 'builds', text: 'running', values: { count: 1, total: 3 } } });
+    // A kind a later Bitbucket counts is never read as passed.
+    expect(gate({ successful: 1, inProgress: 0, failed: 0, cancelled: 1 }))
+      .toMatchObject({ tone: 'pending', blocker: { id: 'builds', text: 'other', values: { passed: 1, total: 2 } } });
+    expect(gate({ successful: 3, inProgress: 0, failed: 0 }).gates[2]).toMatchObject({ tone: 'ready', values: { count: 3 } });
+    // No build at all is known; null is not, and is said beside "ready".
+    expect(gate({}).gates[2].text).toBe('none');
+    expect(buildsUnknown(gate({}))).toBe(false);
+    expect(gate(null).tone).toBe('ready');
+    expect(buildsUnknown(gate(null))).toBe(true);
   });
 
   it('is blocked by a conflict or a merge check whatever the agent scored, in Bitbucket\'s own words', () => {

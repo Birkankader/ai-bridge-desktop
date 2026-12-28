@@ -15,10 +15,11 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
 import { splitPath } from './DiffView';
-import { anchorSide, choosableDrafts, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
+import { anchorSide, choosableDrafts, codeAround, diffHasFile, draftLine, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, outsideTitle, shownText, type Kind } from './draftList';
+import { openRisks, reviewCaveats } from './readiness';
 import { AgentPresence, ScoreRing, readDiffAlone, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
-import { chooseDrafts, discardDraft, restoreDraft, updateDraft, type Draft, type Review } from './reviewDrafts';
+import { chooseDrafts, discardDraft, editDraft, keepTyped, restoreDraft, typedText, updateDraft, type Draft, type Review } from './reviewDrafts';
 import type { Project } from '@/hooks/useProjectsList';
 import type { ReviewTeamChoice } from './useReviewTeams';
 import type { PullRequestRef } from './useWork';
@@ -49,8 +50,17 @@ export interface ReviewPlace {
 
 /** The verdict of a saved review, in words: what the reviewer concluded. */
 function verdictKey(review: Review): string {
-  if (review.verdict === 'ready' || review.verdict === 'changes' || review.verdict === 'blocked') return review.verdict;
+  // A risk or two do not ask for changes, but they are something to look at: said, not left out.
+  // Nor is a review that did not look at everything a yes.
+  if (review.verdict === 'ready') return openRisks(review) > 0 ? 'risks' : reviewCaveats(review).length > 0 ? 'incomplete' : 'ready';
+  if (review.verdict === 'changes' || review.verdict === 'blocked') return review.verdict;
   return 'none';
+}
+
+/** How a review's auditor went, in the short mark: checked, not checked, or stopped before it was done. */
+function auditMark(review: Review): '' | 'Unaudited' | 'Cut' {
+  if (review.audited === false) return 'Unaudited';
+  return review.auditCutShort ? 'Cut' : '';
 }
 
 /**
@@ -64,9 +74,9 @@ function SourceMark({ review }: { review: Review }) {
   const words = diff
     ? t('findings.source.diff')
     : review.team
-      ? t(review.audited === false ? 'findings.source.teamOfUnaudited' : 'findings.source.teamOf', { count: review.team.agents.length })
+      ? t(`findings.source.teamOf${auditMark(review)}`, { count: review.team.agents.length })
       : typeof review.reviewers === 'number' && review.reviewers > 0
-        ? t(review.audited === false ? 'findings.source.teamUnaudited' : 'findings.source.team', { reviewers: review.reviewers })
+        ? t(`findings.source.team${auditMark(review)}`, { reviewers: review.reviewers })
         : t('findings.source.agent');
   return (
     <span className="board-findings-source" data-source={review.source} data-fallback={review.fallback ? '' : undefined} title={sourceWords(review)}>
@@ -75,6 +85,20 @@ function SourceMark({ review }: { review: Review }) {
       <span className="sr-only">: {sourceWords(review)}</span>
     </span>
   );
+}
+
+/**
+ * What the review may not have read, and the findings of the one before it that it did not check
+ * again. That it read the diff alone, or that nobody checked its findings, is in its source mark.
+ */
+function Caveats({ review }: { review: Review }) {
+  const { t } = useTranslation('board');
+  const shown = reviewCaveats(review).filter(caveat => ['unread', 'unreadPart', 'carried'].includes(caveat.id));
+  return shown.map(caveat => (
+    <p key={caveat.id} className="board-findings-head__place" data-review-caveat={caveat.id} title={caveat.files?.join('\n') || undefined}>
+      {t(`ready.caveat.${caveat.id}`, { count: caveat.count })}
+    </p>
+  ));
 }
 
 /**
@@ -108,8 +132,10 @@ function SincePrevious({ review }: { review: Review }) {
  * read, and the summary (two lines first when it is long). Its actions: review again, with where to
  * review in the arrow's menu, and the rest in a menu of its own.
  */
-function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDiscardAll }: {
+function ReviewHead({ pullRequest, head, review, live, reviewing, place, onStart, onDiscardAll }: {
   pullRequest: PullRequestRef;
+  /** The commit the branch is at now. */
+  head?: string;
   review: Review | null;
   live: BitbucketReviewView | null;
   reviewing: boolean;
@@ -187,7 +213,10 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
     { id: 'manageTeams', label: t('review.manageTeams'), onSelect: () => openTeams() },
   ];
   const verdict = review ? verdictKey(review) : null;
-  const tone = verdict === 'ready' ? 'ready' : verdict === 'blocked' ? 'blocked' : 'caution';
+  const looked = !review || reviewCaveats(review).length === 0;
+  // What a review of an older commit says is not known of the branch as it is now.
+  const old = Boolean(review?.commit && head && review.commit !== head);
+  const tone = old ? 'pending' : verdict === 'blocked' ? 'blocked' : looked && (verdict === 'ready' || verdict === 'risks') ? 'ready' : 'caution';
   return (
     <section className="board-findings-head" aria-label={t('findings.headLabel')} data-review-summary={review ? '' : undefined}>
       {review && typeof review.score === 'number' && (
@@ -195,7 +224,7 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
       )}
       <div className="min-w-0 flex-1">
         <h3 className="board-findings-head__verdict" data-verdict={verdict ?? undefined}>
-          {review ? t(`findings.verdict.${verdict}`) : t('findings.verdict.notYet')}
+          {review ? t(`findings.verdict.${verdict}`, { count: openRisks(review) }) : t('findings.verdict.notYet')}
         </h3>
         {review ? (
           <p className="board-findings-head__meta">
@@ -206,6 +235,7 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
         ) : (
           <p className="board-findings-head__meta"><span>{t('findings.notYet')}</span></p>
         )}
+        {review && <Caveats review={review} />}
         {review && <SincePrevious review={review} />}
         {current !== APP_COPY && <p className="board-findings-head__place" data-review-place="">{t('findings.place.chosen', { place: placeLabel(current) })}</p>}
         {team && <p className="board-findings-head__place" data-review-chosen-team={team.template.id}>{t('findings.team.chosen', { team: team.template.name })}</p>}
@@ -273,14 +303,19 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
   );
 }
 
-/** The editor a draft turns into: Ctrl+Enter keeps the text, Escape and Cancel leave it as it was. */
+/**
+ * The editor a draft turns into: Ctrl+Enter keeps the text, Escape and Cancel leave it as it was.
+ * What is typed is kept until then, so a review that ends meanwhile does not take it away.
+ */
 function DraftEditor({ draft, onDone, onCancel }: { draft: Draft; onDone: (text: string) => void; onCancel: () => void }) {
   const { t } = useTranslation('board');
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(draft.text);
+  const [text, setText] = useState(() => typedText(draft.id) ?? draft.text);
+  const cancel = () => { keepTyped(draft.id, null); onCancel(); };
+  const done = () => { keepTyped(draft.id, null); onDone(text); };
   // A layer of its own, above the dialog: Escape leaves the editor, not the pull request.
-  useDismissableLayer({ root, onClose: onCancel });
+  useDismissableLayer({ root, onClose: cancel });
   useLayoutEffect(() => {
     const element = area.current;
     if (!element) return;
@@ -300,19 +335,22 @@ function DraftEditor({ draft, onDone, onCancel }: { draft: Draft; onDone: (text:
         value={text}
         spellCheck={false}
         aria-label={t('review.draftText')}
-        onChange={event => setText(event.target.value)}
+        onChange={event => {
+          setText(event.target.value);
+          keepTyped(draft.id, event.target.value);
+        }}
         onKeyDown={event => {
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
-            onDone(text);
+            done();
           }
         }}
       />
       <div className="board-finding__editor-bar">
         <span className="text-caption text-text-tertiary">{t('findings.editKeys')}</span>
         <span className="flex-1" />
-        <Button size="sm" variant="quiet" onClick={onCancel}>{t('cancel')}</Button>
-        <Button size="sm" onClick={() => onDone(text)}>{t('findings.done')}</Button>
+        <Button size="sm" variant="quiet" onClick={cancel}>{t('cancel')}</Button>
+        <Button size="sm" onClick={done}>{t('findings.done')}</Button>
       </div>
     </div>
   );
@@ -377,7 +415,7 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
   const saidWords = useSaidWords();
   const kind = kindOf(draft.severity);
   const anchor = draft.anchor;
-  const code = useMemo(() => codeAround(diff, anchor), [diff, anchor]);
+  const code = useMemo(() => codeAround(diff, anchor, undefined, draft.code), [diff, anchor, draft.code]);
   const said = draft.said && !draft.posted ? saidWords(draft, me) : null;
   if (draft.discarded) {
     return (
@@ -387,10 +425,11 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
       </li>
     );
   }
-  // A file the reviewer named that the diff does not have: said, but with nothing to open.
-  const place = anchor ? undefined : draft.place;
-  const path = anchor?.path ?? place?.path;
-  const line = anchor?.line ?? place?.line;
+  // A file the reviewer named that the diff does not have, or that Bitbucket left out of it: said,
+  // but with nothing to open. Of a line the diff does not show, its file opens.
+  const opens = anchor && diffHasFile(diff, anchor.path) ? anchor : null;
+  const path = draftPath(draft);
+  const line = draftLine(draft);
   const old = anchor ? anchorSide(anchor) === 'old' : false;
   const where = path && line
     ? withFile
@@ -429,22 +468,24 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
           <span className="board-finding__severity" title={kind === 'unused' ? t('findings.kindHint.unused') : undefined}>
             <i aria-hidden="true" />{severityWord}
           </span>
-          {where && anchor && (
+          {where && opens && (
             <button
               type="button"
               className="board-finding__where"
-              title={line ? t('findings.lineTitle', { path: anchor.path, line }) : anchor.path}
-              onClick={() => onShowLine(anchor)}
+              title={opens.line ? t('findings.lineTitle', { path: opens.path, line }) : opens.path}
+              onClick={() => onShowLine(opens)}
             >
               {where}
             </button>
           )}
-          {where && place && (
-            <span className="board-finding__where" data-outside="" title={t('findings.notInDiffTitle', { path: line ? `${place.path}:${line}` : place.path })}>
+          {where && !opens && (
+            <span className="board-finding__where" data-outside="" title={t(outsideTitle(diff, Boolean(anchor)), { path: line ? `${path}:${line}` : path })}>
               {where}
             </span>
           )}
           {draft.edited && <span className="board-finding__tag">{t('findings.edited')}</span>}
+          {draft.carriedOver && <span className="board-finding__tag" title={t('findings.carriedTitle')} data-carried="">{t('findings.carried')}</span>}
+          {draft.leftover && <span className="board-finding__tag" title={t('findings.leftoverTitle')} data-leftover="">{t('findings.leftover')}</span>}
           {said && (
             <span className="board-finding__said" title={said.title} data-said-by={draft.said?.commentId}>
               <CheckIcon aria-hidden="true" />{said.mark}
@@ -489,7 +530,7 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
             onCancel={() => onEdit(false)}
             onDone={text => {
               const next = text.trim();
-              if (next && next !== draft.text) updateDraft(pullRequest, draft.id, { text: next, edited: true });
+              if (next && next !== draft.text) editDraft(pullRequest, draft, next);
               onEditDone();
             }}
           />
@@ -498,6 +539,9 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
         )}
         {code && codeOpen && !editing && line && anchor && (
           <CodeExcerpt lines={code} label={t('findings.codeLabel', { file: splitPath(anchor.path)[1], line })} onOpen={() => onShowLine(anchor)} />
+        )}
+        {draft.moved && !draft.posted && (
+          <p role="status" className="mt-1 text-xs text-state-warning-fg" data-moved={draft.moved}>{t(`findings.moved.${draft.moved}`)}</p>
         )}
         {draft.error && <p role="alert" className="mt-1 text-xs text-state-error-fg">{draft.error}</p>}
       </div>
@@ -515,8 +559,10 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
  * Keys on a finding: j and k (or the arrows) move, x chooses, e edits, c shows the code, Delete
  * discards.
  */
-export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, usual, reviewing, failedHere, place, onStart, onDiscardAll, onShowLine, onDiscarded }: {
+export function ReviewDraftsTab({ pullRequest, head, diff, me, review, live, running, usual, reviewing, failedHere, place, onStart, onDiscardAll, onShowLine, onDiscarded }: {
   pullRequest: PullRequestRef;
+  /** The commit the branch is at now. */
+  head?: string;
   diff: BitbucketDiff | undefined;
   /** The user the token belongs to, when Bitbucket said. */
   me?: string | null;
@@ -601,7 +647,7 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
     } else if (event.key === 'e') {
       event.preventDefault();
       setEditing(id);
-    } else if (event.key === 'c' && codeAround(diff, draft.anchor)) {
+    } else if (event.key === 'c' && codeAround(diff, draft.anchor, undefined, draft.code)) {
       event.preventDefault();
       flip(id);
     } else if (event.key === 'Delete') {
@@ -634,6 +680,7 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
       <div className="space-y-3 px-5 pt-3">
         <ReviewHead
           pullRequest={pullRequest}
+          head={head}
           review={review}
           live={live}
           reviewing={reviewing}
@@ -693,6 +740,7 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
               const closed = folded.has(key);
               const [folders, name] = group.path ? splitPath(group.path) : ['', t('review.general')];
               const groupCounts = kindCounts(group.drafts.filter(draft => !draft.discarded));
+              const opens = group.path !== null && group.inDiff && diffHasFile(diff, group.path);
               return (
                 <section key={key} className="board-findings-group" data-file={group.path ?? ''} data-folded={closed ? '' : undefined} aria-label={group.path ?? t('review.general')}>
                   <header className="board-findings-group__head">
@@ -711,14 +759,14 @@ export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, 
                       ))}
                     </span>
                     <span className="flex-1" />
-                    {group.path && group.inDiff && (
+                    {group.path && opens && (
                       <button type="button" className="board-findings-link" onClick={() => onShowLine({ path: group.path! })}>
                         <ArrowTopRightOnSquareIcon aria-hidden="true" />
                         {t('findings.openInChanges')}
                       </button>
                     )}
-                    {group.path && !group.inDiff && (
-                      <span className="board-findings-group__outside" title={t('findings.notInDiffTitle', { path: group.path })}>
+                    {group.path && !opens && (
+                      <span className="board-findings-group__outside" title={t(outsideTitle(diff, group.inDiff), { path: group.path })}>
                         {t('findings.notInDiff')}
                       </span>
                     )}

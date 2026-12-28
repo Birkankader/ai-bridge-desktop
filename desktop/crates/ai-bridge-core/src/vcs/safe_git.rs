@@ -375,6 +375,48 @@ impl SafeGit {
     }
 }
 
+/// `-c` arguments for a command of the user's own git (their config, credentials and network) that
+/// writes files somebody else is the author of, as the review of a pull request does: no hook and
+/// no file monitor runs. A hooks folder named relative to the work tree (`core.hooksPath=.husky`)
+/// would otherwise be the author's own.
+pub fn without_hooks() -> Result<Vec<String>, Refused> {
+    let support = shared_support().map_err(|error| Refused::NoSupport(error.to_string()))?;
+    Ok(as_arguments(vec![
+        format!("core.hooksPath={}", support.empty_hooks().display()),
+        "core.fsmonitor=false".to_owned(),
+    ]))
+}
+
+/// The same for a command that checks files out: no filter driver runs either, because the files'
+/// own `.gitattributes` chooses it. The drivers are the ones git knows in `working_dir`, the user's
+/// own config included. `Err` when they cannot be listed: the command must not run then.
+pub async fn without_programs(working_dir: &Path) -> Result<Vec<String>, Refused> {
+    let mut args = without_hooks()?;
+    let listing = Command::new(
+        GIT,
+        ["config", "-z", "--show-scope", "--get-regexp", FILTER_KEYS]
+            .map(str::to_owned)
+            .to_vec(),
+    )
+    .with_options(CommandOptions {
+        cwd: Some(working_dir.to_owned()),
+        timeout: Some(LISTING.timeout),
+        max_buffer: Some(LISTING.max_buffer),
+        ..CommandOptions::default()
+    })
+    .exec()
+    .await;
+    args.extend(as_arguments(blanks_from_listing(listing)?));
+    Ok(args)
+}
+
+fn as_arguments(settings: Vec<String>) -> Vec<String> {
+    settings
+        .into_iter()
+        .flat_map(|setting| ["-c".to_owned(), setting])
+        .collect()
+}
+
 /// The command [`SafeGit::command`] builds, for the support folder and the inherited environment
 /// it is given.
 fn build_command(

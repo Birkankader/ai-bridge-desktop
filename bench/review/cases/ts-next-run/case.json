@@ -1,0 +1,28 @@
+{
+  "title": "Work out when a report is due next",
+  "description": "After a report was sent, its next time was typed in by hand. `nextRun` works it out from the schedule: daily or monthly, at the owner's time of day. A report that was missed while the sender was down is sent once, late, and then goes on with its schedule.",
+  "language": "typescript",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "day-is-not-24-hours",
+      "severity": "bug",
+      "why": "Adding 24 hours crosses a clock change: on the last Saturday of March the next report of 08:00 in Berlin is set to 09:00, and in autumn to 07:00.",
+      "places": [{"path": "src/nextRun.ts", "at": ["return candidate > after ? candidate : new Date(candidate.getTime() + DAY_MS);", "const DAY_MS = 24 * 60 * 60 * 1000;"]}],
+      "about": ["yaz saati", "kis saati", "saat (degis|gecis)", "\\bdst\\b", "23 saat", "25 saat", "day_ms", "24 saat"],
+      "sample": "24 saat eklemek yaz saati geçişinde saati kaydırır; `day: today.day + 1` ile `instantOf` kullanın."
+    },
+    {
+      "id": "day-31-in-a-short-month",
+      "severity": "bug",
+      "why": "instantOf carries day 31 of a 30-day month over to the 1st of the next: the schedule promises the month's last day.",
+      "places": [{"path": "src/nextRun.ts", "at": ["const day = schedule.day ?? 1;", "const candidate = instantOf({ ...today, day, hour, minute }, timeZone);", "return instantOf({ ...today, month: today.month + 1, day, hour, minute }, timeZone);"]}],
+      "about": ["31", "son gun", "kisa ay", "subat", "nisan", "tas(ar|iyor|ma)"],
+      "sample": "31. gün 30 çeken ayda sonraki ayın 1'ine taşar; ayın son günüyle sınırlayın."
+    }
+  ],
+  "allowed": [
+    {"about": ["\\btest"], "why": "The change has no test."},
+    {"path": "src/nextRun.ts", "about": ["olmayan saat", "02:30", "atlanan"], "why": "A time that the clock change skips."}
+  ]
+}

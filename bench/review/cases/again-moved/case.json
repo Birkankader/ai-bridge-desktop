@@ -1,0 +1,83 @@
+{
+  "title": "A shipping quote before checkout",
+  "description": "The quote page shows the weight, the price of shipping and how long the delivery takes. Shipping is free from 50.00 EUR.",
+  "language": "typescript",
+  "expect": "stop",
+  "earlier": [
+    {
+      "id": 1,
+      "severity": "bug",
+      "path": "src/quote.ts",
+      "at": "if (parcel.goodsCents > FREE_FROM_CENTS) {",
+      "text": "Tam 50,00 EUR'luk siparişte kargo ücretli çıkıyor; açıklama 50'den itibaren ücretsiz diyor, `>=` kullanın.",
+      "now": "fixed",
+      "about": [
+        ">=",
+        "tam 50",
+        "ucretsiz"
+      ]
+    },
+    {
+      "id": 2,
+      "severity": "bug",
+      "path": "src/quote.ts",
+      "at": "return `${Math.round(grams / 1000)} kg`;",
+      "text": "400 gramlık paket `0 kg`, 1400 gramlık paket `1 kg` görünür; bir kilonun altını gram, üstünü ondalıklı gösterin.",
+      "now": "open",
+      "movedTo": "src/format.ts",
+      "about": [
+        "0 kg",
+        "gram",
+        "math\\.round",
+        "yuvarla",
+        "ondalik"
+      ]
+    },
+    {
+      "id": 3,
+      "severity": "risk",
+      "path": "src/carrier.ts",
+      "at": "const response = await fetch(`${baseUrl}/delivery/${encodeURIComponent(country)}`);",
+      "text": "Kargo servisi yanıt vermezse sayfa süresiz bekler; isteğe zaman aşımı koyun ve o durumda `null` dönün.",
+      "now": "open",
+      "about": [
+        "zaman asimi",
+        "timeout",
+        "suresiz",
+        "bekler",
+        "reddeder",
+        "ag hatasi"
+      ]
+    },
+    {
+      "id": 4,
+      "severity": "unused",
+      "path": "src/quote.ts",
+      "at": "export function shippingCents(parcel: Parcel, express: boolean): number {",
+      "text": "`express` parametresini hiçbir şey kullanmıyor; kaldırılabilir.",
+      "now": "fixed",
+      "about": [
+        "express"
+      ]
+    }
+  ],
+  "defects": [],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    },
+    {
+      "path": "src/carrier.ts",
+      "about": [
+        "fetch",
+        "baglan",
+        "ag hata",
+        "ulasil"
+      ],
+      "why": "A carrier that cannot be reached makes the whole page fail, not only the line about the delivery."
+    }
+  ]
+}

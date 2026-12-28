@@ -11,6 +11,7 @@ mod app_update;
 mod atlassian;
 mod atlassian_explanation_prompts;
 mod atlassian_explanations;
+mod atlassian_review_local;
 mod atlassian_review_reading;
 mod atlassian_review_said;
 mod atlassian_review_team;
@@ -58,6 +59,7 @@ use crate::protocol::MessageType;
 use crate::router::{Ctx, Router};
 use serde_json::{Map, Value};
 
+pub use atlassian_review_local::{review_local, LocalReview};
 pub(crate) use atlassian_reviews::watch_pull_requests;
 pub(crate) use changelog::watch_changelogs;
 pub(crate) use mail::watch_mail;

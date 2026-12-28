@@ -3,11 +3,14 @@ import { useBridge } from '@/hooks/useBridge';
 import {
   MessageType,
   type BitbucketAnchor,
+  type BitbucketBuildCounts,
   type BitbucketCheckDraftsAnswer,
+  type BitbucketCommentAnswer,
   type BitbucketPage,
   type BitbucketPullRequest,
   type BitbucketPullRequestAnswer,
   type BitbucketPullRequestDraft,
+  type BitbucketPullRequestsAnswer,
   type BitbucketRepositoryRef,
   type BitbucketReviewAnswer,
   type BitbucketReviewView,
@@ -71,7 +74,12 @@ export function useBranchPullRequests(workingDir: string | undefined, branch: st
   });
 }
 
-/** The token user's open pull requests in one role. */
+/** A pull request of a list, with how the builds of its latest commit went: null when that is not known. */
+export interface ListedPullRequest extends BitbucketPullRequest {
+  builds: BitbucketBuildCounts | null;
+}
+
+/** The token user's open pull requests in one role, each with its builds. */
 export function usePullRequests(role: 'REVIEWER' | 'AUTHOR', enabled: boolean) {
   const { send, isConnected } = useBridge();
   return useQuery({
@@ -79,8 +87,15 @@ export function usePullRequests(role: 'REVIEWER' | 'AUTHOR', enabled: boolean) {
     enabled: isConnected && enabled,
     retry: false,
     staleTime: 30_000,
-    queryFn: () => send<{ pullRequests: BitbucketPage<BitbucketPullRequest> }>(MessageType.GET_BITBUCKET_PULL_REQUESTS, { role })
-      .then(answer => answer.pullRequests),
+    queryFn: () => send<BitbucketPullRequestsAnswer>(MessageType.GET_BITBUCKET_PULL_REQUESTS, { role })
+      .then(({ pullRequests, builds }): BitbucketPage<ListedPullRequest> => ({
+        ...pullRequests,
+        values: (pullRequests.values ?? []).map(pullRequest => {
+          const commit = pullRequest.fromRef?.latestCommit;
+          // Bitbucket leaves a commit out that nothing was reported for: no builds, which is known.
+          return { ...pullRequest, builds: builds && commit ? builds[commit] ?? {} : null };
+        }),
+      })),
   });
 }
 
@@ -153,11 +168,23 @@ export function useWorkActions() {
       void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
       return answer.pullRequest;
     },
-    /** `draftId`: the draft of the saved review made at `reviewedAt` this comment is; the core then marks it posted. */
-    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor, draftId?: number, reviewedAt?: string) {
-      const payload = draftId === undefined ? { ...ref, text, anchor } : { ...ref, text, anchor, draftId, reviewedAt };
-      await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, payload);
+    /**
+     * `draftId`: the draft of the saved review made at `reviewedAt` this comment is; the core then
+     * marks it posted. `commit`, `code` and `codeRepeated`: where and on what the draft was written, so the core
+     * puts it on that line when the branch moved on, or answers `moved` and posts nothing.
+     */
+    async comment(
+      ref: PullRequestRef, text: string, anchor?: BitbucketAnchor,
+      draft: { draftId?: number; reviewedAt?: string; commit?: string; code?: string; codeRepeated?: boolean } = {},
+    ) {
+      const { draftId, reviewedAt, commit, code, codeRepeated } = draft;
+      const answer = await send<BitbucketCommentAnswer>(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
+        ...ref, text, anchor,
+        ...(draftId === undefined ? {} : { draftId, reviewedAt }),
+        ...(anchor && commit ? { commit, ...(code ? { code } : {}), ...(codeRepeated ? { codeRepeated } : {}) } : {}),
+      });
       await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
+      return answer;
     },
     /**
      * Drafts the user discarded leave the saved review too, so they do not come back. `remember`:

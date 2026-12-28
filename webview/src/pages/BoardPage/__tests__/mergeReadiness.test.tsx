@@ -25,7 +25,7 @@ describe('the agent gate detail', () => {
   it('says a review of the diff alone is partial, and offers the branch review only when given', () => {
     const onReviewBranch = vi.fn();
     const { rerender } = render(<MergeReadiness pullRequest={pullRequest} merge={clean} review={view()} language="en" />);
-    expect(document.querySelector('[data-detail-partial]')).toBeTruthy();
+    expect(document.querySelector('[data-detail-caveat="partial"]')).toBeTruthy();
     expect(document.querySelector('[data-review-branch]')).toBeNull();
 
     rerender(<MergeReadiness pullRequest={pullRequest} merge={clean} review={view()} language="en" onReviewBranch={onReviewBranch} />);

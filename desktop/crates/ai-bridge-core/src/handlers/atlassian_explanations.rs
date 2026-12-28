@@ -675,6 +675,7 @@ async fn explain(
             files: material.files.clone(),
             diff: material.diff_text.clone(),
             earlier: String::new(),
+            open: crate::atlassian::reviews::ToAnswer::default(),
         };
         reading::write_review_notes(&checkout, &notes)?;
         if asked.adds {

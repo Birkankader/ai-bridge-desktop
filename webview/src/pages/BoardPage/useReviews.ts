@@ -6,7 +6,6 @@ import {
   MessageType,
   type AtlassianConnections,
   type BitbucketPullRequest,
-  type BitbucketPullRequestAnswer,
   type BitbucketReviewView,
   type BitbucketReviewsAnswer,
 } from '@/shared';
@@ -44,19 +43,22 @@ export function useReviews(enabled: boolean, askOnMount = false) {
     return subscribe(MessageType.BITBUCKET_REVIEW_CHANGED, message => {
       const view = message.payload as BitbucketReviewView | undefined;
       if (!view?.key) return;
+      const before = client.getQueryData<BitbucketReviewsAnswer>(REVIEWS_QUERY_KEY)?.reviews?.[view.key]?.review?.reviewedAt;
       client.setQueryData<BitbucketReviewsAnswer>(REVIEWS_QUERY_KEY, previous => ({
         // What the answer said beside the reviews (how many run at once) stays.
         ...previous,
         autoReview: previous?.autoReview ?? true,
         reviews: { ...(previous?.reviews ?? {}), [view.key]: view },
       }));
-      // A review just saved read the branch as it is now: a pull request held at another commit is
-      // the old one. Only then, as a running review is pushed many times with the saved one in it.
-      const commit = view.state === 'done' ? view.review?.commit : null;
+      // A review just saved saw the branch, its builds and the merge check as they are now: what the
+      // page and the lists hold may be older. Only then, as a running review is pushed many times
+      // with the saved one in it, and a saved one again when a draft of it is posted.
+      const saved = view.state === 'done' ? view.review?.reviewedAt : undefined;
+      if (!saved || saved === before) return;
       const [projectKey, slug, id] = view.key.split('/');
-      const queryKey = pullRequestKey({ projectKey, slug, id: Number(id) });
-      const head = client.getQueryData<BitbucketPullRequestAnswer>(queryKey)?.pullRequest.fromRef?.latestCommit;
-      if (commit && head && commit !== head) void client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      for (const queryKey of [pullRequestKey({ projectKey, slug, id: Number(id) }), [MessageType.GET_BITBUCKET_PULL_REQUESTS]]) {
+        void client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+      }
     });
   }, [client, enabled, subscribe]);
   return query;

@@ -1524,6 +1524,43 @@ async fn the_builds_of_a_pull_request_are_its_latest_commits_as_bitbucket_keeps_
 }
 
 #[tokio::test]
+async fn the_builds_of_a_list_are_counted_in_one_request() {
+    use super::bitbucket;
+    let first = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
+    let second = "1a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
+    // The second commit has no build: Bitbucket leaves it out. A count it adds later is kept.
+    let counts = json!({(first): {"successful": 2, "inProgress": 0, "failed": 1, "unknown": 1}});
+    let path = "/rest/build-status/1.0/commits/stats";
+    let (canned, _, requests) = canned_with_requests(vec![(
+        path,
+        200,
+        "application/json",
+        "",
+        counts.to_string(),
+    )]);
+    let server = bitbucket(serve(canned).await);
+    assert_eq!(
+        bitbucket::build_counts(&server, &[second, first, "not/a-commit", first])
+            .await
+            .unwrap(),
+        counts
+    );
+    let sent = requests.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!((sent[0].0.as_str(), sent[0].1.as_str()), ("POST", path));
+    // Each commit once, and nothing that is none.
+    assert_eq!(sent[0].3, json!([first, second]).to_string());
+    // An empty list asks nothing.
+    assert_eq!(
+        bitbucket::build_counts(&server, &["", "main"])
+            .await
+            .unwrap(),
+        json!({})
+    );
+    assert_eq!(requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_pull_request_is_opened_with_both_refs_in_the_same_repository() {
     use super::bitbucket::{self, NewPullRequest, Repo};
     let made = json!({"id":12,"title":"PRJ-1: T","state":"OPEN","links":{"self":[{"href":"https://b/pr/12"}]}});
@@ -1858,7 +1895,7 @@ fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
             {"text":"new() can fail","severity":"bug","anchor":{"path":"src/a.rs","line":2,"lineType":"ADDED","fileType":"TO"}},
             {"text":"why removed?","anchor":{"path":"src/a.rs","line":2,"lineType":"REMOVED","fileType":"FROM"}},
             {"text":"wrong type, right line","anchor":{"path":"src/a.rs","line":3,"lineType":"CONTEXT","fileType":"TO"}},
-            {"text":"not in the diff","anchor":{"path":"src/a.rs"}},
+            {"text":"src/a.rs:40: not in the diff","anchor":{"path":"src/a.rs"},"place":{"path":"src/a.rs","line":40}},
             {"text":"other.rs:1: not a file of the diff","place":{"path":"other.rs","line":1}},
             {"text":"overall"},
         ])
@@ -1895,6 +1932,109 @@ fn a_comment_whose_line_type_is_wrong_or_missing_goes_to_the_line_the_change_has
             json!(["REMOVED", "FROM"]),
         ],
         "{drafts}"
+    );
+}
+
+#[test]
+fn a_draft_written_at_an_earlier_commit_goes_to_the_line_it_was_written_for() {
+    use super::bitbucket::{landing, note_code, Anchor, Landing};
+    let reply = json!({"summary": "S", "comments": [
+        {"path": "src/a.rs", "line": 2, "lineType": "ADDED", "text": "can fail"},
+        {"path": "src/a.rs", "line": 2, "lineType": "REMOVED", "text": "why removed?"},
+        {"path": "src/a.rs", "line": 3, "text": "a brace"},
+        {"path": "src/a.rs", "text": "the file"},
+        {"text": "overall"},
+    ]});
+    let written: Value = serde_json::from_str(
+        &sample_diff()
+            .to_string()
+            .replace("new()", "save_all()")
+            .replace("old()", "save_one()"),
+    )
+    .unwrap();
+    let mut review = super::bitbucket::review_drafts(&reply.to_string(), &written).unwrap();
+    let drafts = review["drafts"].as_array_mut().unwrap();
+    note_code(drafts, &written);
+    // Each draft on a line keeps what the line says: the added one and the removed one have the
+    // same number and are not mixed up.
+    assert_eq!(drafts[0]["code"], "save_all();");
+    assert_eq!(drafts[1]["code"], "save_one();");
+    assert_eq!(drafts[2]["code"], "}");
+    assert!(drafts[3].get("code").is_none() && drafts[4].get("code").is_none());
+
+    let anchor = |draft: &Value| Anchor::parse(&draft["anchor"]).unwrap();
+    let line =
+        |number: u64, line: &str| json!({"source": number, "destination": number, "line": line});
+    let diff_of = |path: &str, lines: Vec<Value>| {
+        json!({"diffs": [{
+            "source": {"toString": path}, "destination": {"toString": path},
+            "hunks": [{"segments": [{"type": "ADDED", "lines": lines}]}],
+        }]})
+    };
+    let at = |landed: &Landing| match landed {
+        Landing::Line(anchor) => (anchor.line, anchor.line_type.clone()),
+        other => panic!("{other:?}"),
+    };
+    // The same diff: the same line.
+    let wanted = anchor(&drafts[0]);
+    let code = drafts[0]["code"].as_str();
+    assert_eq!(
+        landing(&written, &wanted, code),
+        Landing::Line(wanted.clone())
+    );
+    // Ten lines came before it, and its indentation changed: it is followed to its new number.
+    let moved = diff_of(
+        "src/a.rs",
+        vec![line(2, "use x;"), line(12, "        save_all();")],
+    );
+    assert_eq!(
+        at(&landing(&moved, &wanted, code)),
+        (Some(12), Some("ADDED".into()))
+    );
+    // The line itself changed, or two lines say the same: only the file is known, whatever stands
+    // at the old number now.
+    let file = Landing::File(Anchor {
+        path: "src/a.rs".into(),
+        line: None,
+        line_type: None,
+        file_type: None,
+    });
+    assert_eq!(
+        landing(
+            &diff_of("src/a.rs", vec![line(2, "try_save_all()?;")]),
+            &wanted,
+            code
+        ),
+        file
+    );
+    let twice = diff_of(
+        "src/a.rs",
+        vec![line(5, "save_all();"), line(9, "save_all();")],
+    );
+    assert_eq!(landing(&twice, &wanted, code), file);
+    // Not even the one at the old number: seven lines added above both would put the first there.
+    let one_there = diff_of(
+        "src/a.rs",
+        vec![line(2, "save_all();"), line(9, "save_all();")],
+    );
+    assert_eq!(landing(&one_there, &wanted, code), file);
+    // A brace says too little, and a draft of an older release kept no words at all.
+    assert_eq!(landing(&written, &anchor(&drafts[2]), Some("}")), file);
+    assert_eq!(landing(&written, &wanted, None), file);
+    // A removed line is looked for among the removed ones only.
+    let restored = diff_of("src/a.rs", vec![line(2, "save_one();")]);
+    assert_eq!(
+        landing(&restored, &anchor(&drafts[1]), Some("save_one();")),
+        file
+    );
+    // The file left the diff; a comment on a file needs only the file.
+    assert_eq!(
+        landing(&diff_of("src/b.rs", vec![]), &wanted, code),
+        Landing::Gone
+    );
+    assert_eq!(
+        at(&landing(&moved, &anchor(&drafts[3]), None)),
+        (None, None)
     );
 }
 
@@ -1942,6 +2082,139 @@ fn a_diff_bitbucket_cut_short_says_so_to_the_reviewer() {
 }
 
 #[test]
+fn the_files_a_cut_diff_leaves_out_are_named_and_known_to_be_unread() {
+    use super::bitbucket::{cut_files, files_beyond, name_missing, named_paths, review_diff};
+    let mut diff = sample_diff();
+    let first = named_paths(&diff).unwrap()[0].clone();
+    diff["truncated"] = json!(true);
+    assert_eq!(named_paths(&diff), None);
+    assert!(cut_files(&diff).is_empty());
+    let sent = diff["diffs"].as_array().unwrap().len();
+    let paths = [&first, "src/far.rs", "package-lock.json"].map(str::to_owned);
+    name_missing(&mut diff, &paths);
+    // Named once, and the diff is whole again as a list of files.
+    assert_eq!(diff["truncated"], false);
+    let named = named_paths(&diff).unwrap();
+    assert_eq!(diff["diffs"].as_array().unwrap().len(), sent + 2);
+    assert_eq!(named[named.len() - 2..], paths[1..]);
+    // Of a lock file no reviewer reads the lines, so it is never unread.
+    assert_eq!(cut_files(&diff), ["src/far.rs"]);
+    let read = review_diff(&diff);
+    // Neither its kind of change nor its number of lines is known, and none is made up.
+    assert!(
+        read.files
+            .contains("\nsrc/far.rs  (the server did not send its diff)\n"),
+        "{}",
+        read.files
+    );
+    assert!(!read.files.contains("cut this diff short"));
+
+    // A file whose diff, a hunk of it or a segment was cut.
+    for cut in [
+        json!({"truncated": true}),
+        json!({"hunks": [{"truncated": true}]}),
+        json!({"hunks": [{"segments": [{"truncated": true}]}]}),
+        json!({"hunks": [{"segments": [
+            {"type": "ADDED", "lines": [{"destination": 1, "line": "x", "truncated": true}]}]}]}),
+    ] {
+        let mut entry = json!({"destination": {"toString": "src/long.rs"}});
+        for (field, value) in cut.as_object().unwrap() {
+            entry[field] = value.clone();
+        }
+        let diff = json!({"diffs": [entry]});
+        assert_eq!(cut_files(&diff), ["src/long.rs"], "{cut}");
+        assert!(review_diff(&diff)
+            .files
+            .contains("the server cut the rest of its diff"));
+    }
+
+    // What the request has no room for: the file its limit falls into and every one after it.
+    let text = "=== a.rs\n+ one\n=== Cargo.lock\n(lock file)\n=== b.rs\n+ two\n+ three\n";
+    assert!(files_beyond(text, text.len()).is_empty());
+    assert_eq!(files_beyond(text, text.len() - 10), ["b.rs"]);
+    assert_eq!(files_beyond(text, 12), ["a.rs", "b.rs"]);
+    // One with no line of a diff (a picture, a rename) leaves nothing unread there.
+    let text = "=== a.rs\n+ one\n=== logo.png\n(binary file)\n";
+    assert!(files_beyond(text, 18).is_empty());
+    let mut diff = json!({"diffs": [], "truncated": true});
+    name_missing(
+        &mut diff,
+        &["assets/Logo.PNG", "src/png"].map(str::to_owned),
+    );
+    assert_eq!(cut_files(&diff), ["src/png"]);
+}
+
+/// A commit may have more builds than one answer holds, and the failed one may be the last.
+#[tokio::test]
+async fn the_builds_of_a_commit_are_read_to_the_last_page() {
+    let commit = "0123456789abcdef0123456789abcdef01234567";
+    let first = format!("/rest/build-status/1.0/commits/{commit}?limit=50");
+    let page = |state: &str, next: Option<u64>| {
+        json!({"size": 1, "values": [{"state": state, "key": state}],
+            "isLastPage": next.is_none(), "nextPageStart": next})
+        .to_string()
+    };
+    let server = |base: String| Server {
+        product: Product::Bitbucket,
+        base,
+        token: Some("t".into()),
+    };
+    let json = "application/json";
+    let (answers, _) = canned(vec![
+        (&first, 200, json, "", page("SUCCESSFUL", Some(1))),
+        (
+            &format!("{first}&start=1"),
+            200,
+            json,
+            "",
+            page("INPROGRESS", Some(2)),
+        ),
+        (
+            &format!("{first}&start=2"),
+            200,
+            json,
+            "",
+            page("FAILED", None),
+        ),
+    ]);
+    let builds = super::bitbucket::builds(&server(serve(answers).await), commit)
+        .await
+        .unwrap();
+    let states: Vec<&str> = builds["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|build| build["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["SUCCESSFUL", "INPROGRESS", "FAILED"]);
+    assert_eq!(builds["isLastPage"], true);
+    assert_eq!(builds["size"], 3);
+
+    // A server that always has one more is not asked for ever, and says that there are more.
+    let endless: Vec<(String, String)> = (0..20)
+        .map(|n| {
+            let path = if n == 0 {
+                first.clone()
+            } else {
+                format!("{first}&start={n}")
+            };
+            (path, page("SUCCESSFUL", Some(n + 1)))
+        })
+        .collect();
+    let (answers, seen) = canned(
+        endless
+            .iter()
+            .map(|(path, body)| (path.as_str(), 200, json, "", body.clone()))
+            .collect(),
+    );
+    let builds = super::bitbucket::builds(&server(serve(answers).await), commit)
+        .await
+        .unwrap();
+    assert_eq!(builds["isLastPage"], false);
+    assert_eq!(seen.lock().unwrap().len(), 10);
+}
+
+#[test]
 fn the_paths_that_changed_since_a_commit_are_known_only_from_a_whole_answer() {
     let page = json!({"isLastPage": true, "values": [
         {"path": {"toString": "src/a.rs"}},
@@ -1962,6 +2235,16 @@ fn the_paths_that_changed_since_a_commit_are_known_only_from_a_whole_answer() {
     more["isLastPage"] = json!(false);
     assert!(super::bitbucket::changed_paths(&more).is_none());
     assert!(super::bitbucket::changed_paths(&json!({"errors": []})).is_none());
+    // A file that got another name is the same file; a copy leaves the first where it is.
+    let mut copied = page.clone();
+    copied["values"][0] = json!({"type": "COPY",
+        "path": {"toString": "src/copy.rs"}, "srcPath": {"toString": "src/a.rs"}});
+    for page in [page, copied] {
+        assert_eq!(
+            super::bitbucket::renamed_paths(&page),
+            [("src/old.rs".to_owned(), "src/new.rs".to_owned())]
+        );
+    }
 }
 
 #[test]

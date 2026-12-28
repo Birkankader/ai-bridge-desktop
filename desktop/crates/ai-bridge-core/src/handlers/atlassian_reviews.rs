@@ -62,9 +62,10 @@ use super::atlassian_work::{
 };
 use super::git;
 use crate::atlassian::bitbucket::{self, Repo};
-use crate::atlassian::reviews::{self, Audit, By, Claim, Stage};
+use crate::atlassian::reviews::{self, Audit, By, Claim, Reader, Stage, Unread};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
+use crate::native::config::Profile;
 use crate::native::teams::ReviewTeam;
 use crate::native::Patience;
 use crate::protocol::{Envelope, MessageType};
@@ -167,7 +168,7 @@ where
 }
 
 /// The reviewing agent, when the user has it on.
-fn reviewer(services: &Services) -> Option<AgentFile> {
+pub(super) fn reviewer(services: &Services) -> Option<AgentFile> {
     services.native.agents.enabled(REVIEWER_AGENT, None).ok()
 }
 
@@ -295,7 +296,7 @@ async fn review(
     let pull_request = pull_request.map_err(|error| (None, error))?;
     // A diff the server did not give says nothing about the commit: the failure is not named by
     // it, so the app's next look asks again instead of leaving the commit unreviewed.
-    let diff = diff.map_err(|error| (None, error))?;
+    let mut diff = diff.map_err(|error| (None, error))?;
     let commit = pull_request["fromRef"]["latestCommit"]
         .as_str()
         .map(str::to_owned);
@@ -322,33 +323,31 @@ async fn review(
                 _ => None,
             }
         };
-        let (issues, since) = tokio::join!(
+        // A diff too long for the server ends early. Its list of the changed files does not, so the
+        // review knows which ones it has to read without their diff, or did not read.
+        let (issues, since, paths) = tokio::join!(
             reading::issues(services, repo, id, &pull_request),
-            since
+            since,
+            bitbucket::paths_beyond(&server, repo, id, &diff),
         );
         context.issues = issues;
-        context.since = since;
+        if let Some(since) = since {
+            context.since = Some(since.paths);
+            context.renamed = since.renamed;
+        }
+        if let Some(paths) = paths {
+            bitbucket::name_missing(&mut diff, &paths);
+        }
+        context.bring_forward(&diff);
         let notes = reading::notes(&pull_request, &context, &diff);
         if notes.files.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
         }
-        // Bitbucket's own word on merging rides with the review; a server that does not say
-        // leaves it out, and the review stands without it. It does not depend on what the
-        // reviewer finds, so it is asked for while the reviewer works, not after.
-        let merge_check = bitbucket::merge_check(&server, repo, id);
-        tokio::pin!(merge_check);
-        let mut merge: Option<Option<Value>> = None;
         // A model the agent file names is used as named, unless the gateway's own list is known
         // not to have it; then the review is the chat model's, as a child's is.
         let profile = services.native.config.load();
-        let usable = |model: &str| {
-            profile.as_ref().is_ok_and(|profile| {
-                services.native.config.lists_model(profile, model) != Some(false)
-            })
-        };
-        let named = reviewer
-            .and_then(|agent| agent.model.as_deref())
-            .filter(|model| usable(model));
+        let usable = |model: &str| usable_model(services, &profile, model);
+        let (named, own) = models_for(services, &profile, reviewer);
         let reviewed = async {
             let place = match reading {
                 Reading::Clone {
@@ -414,11 +413,10 @@ async fn review(
                         if let Some(error) = &answer.rest {
                             rest_line(services, error);
                         }
-                        let audit = Audit {
-                            reviewers: answer.reviewers,
-                            audited: answer.audited,
-                        };
-                        return Ok::<_, String>((answer.reply, "agent", None, Some(audit)));
+                        let audit = audit_of(&answer);
+                        let models = models_asked(&parts, own, answer.audited.is_some());
+                        let read = Read::branch(&parts, &answer, &notes, &diff);
+                        return Ok::<_, String>((answer.reply, read, None, Some(audit), models));
                     }
                     // Reading the diff would only wait for the gateway too.
                     Err(error) if reading::gateway_rest(&error).is_some() => return Err(error),
@@ -432,44 +430,12 @@ async fn review(
                 }
             }
             let profile = profile.as_ref().map_err(String::clone)?;
-            let system = reading::review_system(reading::Role::Diff, instructions);
-            let context = reading::diff_message(&notes, REVIEW_DIFF_LIMIT);
             stage(Stage::Model);
             // The reply streams for most of a review's time: the windows are told how much of
             // it came, so a long request is seen to be alive.
             let received = |chars: u64| {
                 if reviews.received(key, chars) {
                     changed(services, key);
-                }
-            };
-            let (system, context, received) = (&system, &context, &received);
-            let ask = move || async move {
-                match named {
-                    Some(model) => {
-                        git::ask_model_as_counting(
-                            &profile.for_agent_model(model),
-                            system,
-                            context.clone(),
-                            REVIEW_MAX_TOKENS,
-                            None,
-                            received,
-                        )
-                        .await
-                    }
-                    // The profile's own model, never its side model: a review that reads only the
-                    // diff is judged by the model the agent's reviewers run on, so the number does
-                    // not depend on which of the two ways the pull request was read.
-                    None => {
-                        git::ask_model_as_counting(
-                            profile,
-                            system,
-                            context.clone(),
-                            REVIEW_MAX_TOKENS,
-                            None,
-                            received,
-                        )
-                        .await
-                    }
                 }
             };
             let waits = |error: &str, attempt: u32, kind: &'static str, delay: Duration| {
@@ -486,64 +452,281 @@ async fn review(
                     changed(services, key);
                 }
             };
-            let reply = ask_until_reviewed(ask, waits, again).await?;
-            Ok((reply, "model", fallback, None))
+            let reply =
+                read_diff_alone(profile, named, instructions, &notes, &received, waits, again)
+                    .await?;
+            let read = Read::diff_alone(&notes, &diff);
+            Ok((reply, read, fallback, None, models_asked(&[], own, false)))
         };
-        tokio::pin!(reviewed);
-        let (reply, source, fallback, audit) = loop {
-            tokio::select! {
-                reviewed = &mut reviewed => break reviewed?,
-                answer = &mut merge_check, if merge.is_none() => merge = Some(answer.ok()),
-            }
-        };
+        let (reply, read, fallback, audit, models) = reviewed.await?;
         stage(Stage::Drafts);
-        let mut drafts = bitbucket::review_drafts(&reply, &diff)?;
-        // After a review of an earlier commit that read the branch, a new finding that is not a
-        // bug in a file that has not changed since leaves, unless it names a file that did as its
-        // cause: the reviewer was told so, and this is what holds it to that.
-        let held_back = match (&context.earlier, &context.since) {
-            (Some(earlier), Some(since)) if context.follow_up => drafts["drafts"]
-                .as_array_mut()
-                .map_or(0, |list| reviews::hold_back(list, &earlier.findings, since)),
-            _ => 0,
-        };
+
+        let (mut drafts, held_back) = drafts_of(&reply, &diff, &context, &read)?;
         // What people already said is marked before the review is saved, so it is never offered
         // for posting first.
         let compared =
             said::mark_new(services, &mut drafts["drafts"], context.activities.as_ref()).await;
-        let merge = match merge {
-            Some(merge) => merge,
-            // The reviewer was faster than Bitbucket: only now does the review wait for it.
-            None => {
-                stage(Stage::Merge);
-                merge_check.await.ok()
-            }
-        };
+        // Bitbucket's own word on merging, how the commit's builds went and what people say of the
+        // pull request ride with the review; a server that does not say leaves them out, and the
+        // review stands without. They are asked for last: builds run, colleagues ask for changes,
+        // and commits are pushed while the reviewers read, and the review ends with what is true
+        // then.
+        stage(Stage::Merge);
+        let (merge, builds, pull_request_now) = tokio::join!(
+            bitbucket::merge_check(&server, repo, id),
+            bitbucket::pull_request_builds(&server, &pull_request),
+            bitbucket::pull_request(&server, repo, id),
+        );
         let mut record = reviews::record(
             repo,
             id,
             &pull_request,
             drafts,
             By {
-                source,
+                source: read.source(),
                 agent: reviewer.map(|agent| agent.name.as_str()),
                 fallback: fallback.as_deref(),
                 audit,
                 team: team.map(|team| &team.snapshot),
             },
-            merge,
+            merge.ok(),
             &crate::time::iso_now(),
         );
+        let now = pull_request_now.as_ref().unwrap_or(&pull_request);
+        let needs_work = needs_work(now);
+        if needs_work > 0 {
+            record["needsWork"] = json!(needs_work);
+        }
+        // What was read is not what would be merged any more.
+        if let Some(newer) = now["fromRef"]["latestCommit"]
+            .as_str()
+            .filter(|now| record["commit"].as_str().is_some_and(|read| read != *now))
+        {
+            record["newerCommit"] = json!(newer);
+        }
         if let Some(compared) = compared {
             record["saidChecked"] = json!(compared);
         }
-        if held_back > 0 {
-            record["heldBack"] = json!(held_back);
-        }
+        // Null says that Bitbucket did not answer; a review saved before builds were asked for has
+        // no such field.
+        record["builds"] = builds.unwrap_or(Value::Null);
+        note_reading(&mut record, held_back, &models, &read);
         Ok(record)
     }
     .await;
     outcome.map_err(|error| (commit, error))
+}
+
+/// Whether a model an agent file names can be asked: yes unless the gateway's own list is known not
+/// to have it.
+fn usable_model(services: &Services, profile: &Result<Profile, String>, model: &str) -> bool {
+    profile
+        .as_ref()
+        .is_ok_and(|profile| services.native.config.lists_model(profile, model) != Some(false))
+}
+
+/// The model the reviewer's agent file names, when it can be asked, and the model that reads what
+/// no agent with a model of its own does: that one, or else the profile's.
+pub(super) fn models_for<'a>(
+    services: &Services,
+    profile: &'a Result<Profile, String>,
+    reviewer: Option<&'a AgentFile>,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let named = reviewer
+        .and_then(|agent| agent.model.as_deref())
+        .filter(|model| usable_model(services, profile, model));
+    let own = named.or_else(|| profile.as_ref().ok()?.public["model"].as_str());
+    (named, own)
+}
+
+/// The model reads the diff alone, waiting out what [`ask_until_reviewed`] does; `received` is told
+/// how much of its reply came.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn read_diff_alone(
+    profile: &Profile,
+    named: Option<&str>,
+    instructions: Option<&str>,
+    notes: &reading::Notes,
+    received: git::Received<'_>,
+    waits: impl Fn(&str, u32, &'static str, Duration),
+    again: impl Fn(),
+) -> Result<String, String> {
+    let system = reading::review_system(reading::Role::Diff, instructions);
+    let context = reading::diff_message(notes, REVIEW_DIFF_LIMIT);
+    let chosen = named.map(|model| profile.for_agent_model(model));
+    // The profile's own model, never its side model: a review that reads only the diff is judged by
+    // the model the agent's reviewers run on, so the number does not depend on which of the two
+    // ways the pull request was read.
+    let profile = chosen.as_ref().unwrap_or(profile);
+    let (system, context) = (&system, &context);
+    let ask = move || {
+        git::ask_model_as_counting(
+            profile,
+            system,
+            context.clone(),
+            REVIEW_MAX_TOKENS,
+            None,
+            received,
+        )
+    };
+    ask_until_reviewed(ask, waits, again).await
+}
+
+/// How the agent's reviewers and auditor went, as a record keeps it.
+pub(super) fn audit_of(answer: &team::TeamAnswer) -> Audit {
+    Audit {
+        reviewers: answer.reviewers,
+        audited: answer.audited,
+        cut_short: answer.audit_cut_short,
+    }
+}
+
+/// How many reviewers of a pull request ask for changes on Bitbucket.
+fn needs_work(pull_request: &Value) -> usize {
+    let reviewers = pull_request["reviewers"].as_array().into_iter().flatten();
+    reviewers
+        .filter(|reviewer| reviewer["status"] == "NEEDS_WORK")
+        .count()
+}
+
+/// How a review read the pull request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Read {
+    pub reader: Reader,
+    /// What it may not have read in full.
+    pub unread: Unread,
+}
+
+impl Read {
+    pub(super) fn branch(
+        parts: &[team::Part],
+        answer: &team::TeamAnswer,
+        notes: &reading::Notes,
+        diff: &Value,
+    ) -> Self {
+        let stopped = team::stopped_files(parts, &answer.unfinished, diff);
+        Self {
+            reader: if answer.audited == Some(false) {
+                Reader::Unaudited
+            } else {
+                Reader::Branch
+            },
+            unread: reading::unread(diff, &notes.diff, reading::AGENT_DIFF_LIMIT, &stopped),
+        }
+    }
+
+    pub(super) fn diff_alone(notes: &reading::Notes, diff: &Value) -> Self {
+        Self {
+            reader: Reader::Diff,
+            unread: reading::unread(diff, &notes.diff, REVIEW_DIFF_LIMIT, &[]),
+        }
+    }
+
+    /// As a record names it.
+    pub(super) fn source(&self) -> &'static str {
+        match self.reader {
+            Reader::Branch | Reader::Unaudited => "agent",
+            Reader::Diff => "model",
+        }
+    }
+}
+
+/// What a record says of its reading beside what [`reviews::record`] writes: how many new findings
+/// were left out, which models judged the change (what a finding is worth depends on them, and a
+/// review is compared with another one by them), and what may not have been read in full.
+pub(super) fn note_reading(record: &mut Value, held_back: usize, models: &[String], read: &Read) {
+    if let Some(unread) = read.unread.json() {
+        record["unread"] = unread;
+    }
+    if held_back > 0 {
+        record["heldBack"] = json!(held_back);
+    }
+    if !models.is_empty() {
+        record["models"] = json!(models);
+    }
+}
+
+/// The reviewer's reply as the drafts of a review: anchored to the diff, each known as the finding
+/// of the last review it is, and, in a review after one of an earlier commit that read the branch,
+/// without the new findings that are no bug in files that have not changed since (unless one names
+/// a file that did as its cause): the reviewer was told so, and this is what holds it to that. The
+/// findings of the last review that this one did not check again are among them, marked so
+/// ([`reviews::left_open`]). The answer is `{ summary, drafts }` and how many were left out.
+pub(super) fn drafts_of(
+    reply: &str,
+    diff: &Value,
+    context: &reading::Context,
+    read: &Read,
+) -> Result<(Value, usize), String> {
+    let mut review = bitbucket::review_drafts(reply, diff)?;
+    let Some(drafts) = review["drafts"].as_array_mut() else {
+        return Ok((review, 0));
+    };
+    bitbucket::note_code(drafts, diff);
+    let Some(earlier) = &context.earlier else {
+        reviews::recognise(drafts, &[], &|_| false);
+        return Ok((review, 0));
+    };
+    reviews::recognise(drafts, &earlier.findings, &|path| context.unchanged(path));
+    let settled =
+        bitbucket::review_json(reply).map_or_else(Vec::new, |said| bitbucket::settled(&said));
+    let in_diff = bitbucket::named_paths(diff);
+    let since = context.since(in_diff.as_deref());
+    let open = reviews::left_open(drafts, earlier, read.reader, &settled, since);
+    let held_back = match &context.since {
+        // What the last review did not read is as new as what changed since.
+        Some(since) if context.follow_up => {
+            let new: Vec<String> = since.iter().chain(&earlier.unread.files).cloned().collect();
+            // One that is settled, or that stays by itself, is not there in other words.
+            let unanswered: Vec<Value> = earlier
+                .findings
+                .iter()
+                .filter(|finding| {
+                    let stays = open.iter().any(|each| each["id"] == finding["id"]);
+                    let gone = finding["id"]
+                        .as_u64()
+                        .is_some_and(|number| settled.contains(&number));
+                    !stays && !gone
+                })
+                .cloned()
+                .collect();
+            reviews::hold_back(drafts, &unanswered, &new)
+        }
+        _ => 0,
+    };
+    if !open.is_empty() {
+        drafts.extend(open.iter().filter_map(|finding| {
+            let moved = finding["path"]
+                .as_str()
+                .is_some_and(|path| !context.unchanged(path));
+            bitbucket::carried_draft(finding, diff, moved)
+        }));
+        // The heaviest first, as a reviewer lists them: what a long list loses is its end.
+        drafts.sort_by_key(reviews::weight);
+    }
+    reviews::note_outside(drafts, earlier);
+    reviews::note_branch(drafts, earlier, read.reader, since);
+    Ok((review, held_back))
+}
+
+/// The models a review asked, each once: the ones of the reviewers that name their own (`parts`,
+/// empty when the diff alone was read), then the review's (`own`), which reads what no such
+/// reviewer does and checks the findings.
+pub(super) fn models_asked(parts: &[team::Part], own: Option<&str>, audited: bool) -> Vec<String> {
+    let named = parts.iter().map(|part| {
+        part.member
+            .as_ref()
+            .and_then(|member| member.model.as_deref())
+    });
+    let every_one_named = !parts.is_empty() && named.clone().all(|model| model.is_some());
+    let rest = own.filter(|_| audited || !every_one_named);
+    let mut models: Vec<String> = Vec::new();
+    for model in named.flatten().chain(rest) {
+        if !models.iter().any(|known| known == model) {
+            models.push(model.to_owned());
+        }
+    }
+    models
 }
 
 /// A review that is running: if it ends without saying how (its task was dropped), the pull
@@ -620,11 +803,13 @@ async fn run(
 }
 
 /// Whether a review saved again says what the one before it said: the same commit, read the same
-/// way, with the same number and verdict.
+/// way, with the same number and verdict and the same words about it ([`conclusion`]): a build that
+/// failed since is news.
 fn same_outcome(before: &Value, after: &Value) -> bool {
     ["commit", "source", "score", "verdict"]
         .iter()
         .all(|field| before[*field] == after[*field])
+        && conclusion(before, true) == conclusion(after, true)
 }
 
 /// Whether the user reads the app in English. Anything else, a missing setting included, is
@@ -639,6 +824,164 @@ pub(super) async fn english(services: &Services) -> bool {
         == Some("english")
 }
 
+/// A finished review in the words of its notification: what it concluded, and then everything that
+/// makes that less than it sounds. "Ready to merge" is said only when nothing speaks against it:
+/// the agent read all of the branch's change, its findings were checked to the end, none of them is
+/// a risk, the branch still ends at the commit that was read, no build of it failed or is still
+/// running, no reviewer asks for changes, and Bitbucket said that it allows the merge. A `ready`
+/// review of which one of these does not hold says what it found, which is nothing that blocks, and
+/// the rest of the line says why that is not the same.
+fn conclusion(record: &Value, english: bool) -> String {
+    let say = |en: &str, tr: &str| {
+        if english {
+            en.to_owned()
+        } else {
+            tr.to_owned()
+        }
+    };
+    let merge = &record["merge"];
+    let risks = record["counts"]["risk"].as_u64().unwrap_or(0);
+    let mut but = Vec::new();
+    if record["verdict"] == "ready" && record["newerCommit"].is_string() {
+        but.push(say(
+            "the branch has a newer commit",
+            "dalda daha yeni bir commit var",
+        ));
+    }
+    if merge["conflicted"] == true {
+        but.push(say("it conflicts with its target", "hedef dalla çakışıyor"));
+    }
+    let ready = record["verdict"] == "ready";
+    if ready && merge["conflicted"] != true && merge["canMerge"] != true {
+        but.push(if merge["canMerge"] == false {
+            say(
+                "Bitbucket does not allow the merge yet",
+                "Bitbucket birleştirmeye henüz izin vermiyor",
+            )
+        } else {
+            say(
+                "Bitbucket did not say whether it can be merged",
+                "Bitbucket birleştirilip birleştirilemeyeceğini söylemedi",
+            )
+        });
+    }
+    but.extend(builds_words(
+        &record["builds"],
+        record.get("builds").is_some(),
+        ready,
+        english,
+    ));
+    if let Some(count) = record["needsWork"].as_u64().filter(|_| ready) {
+        but.push(match (count, english) {
+            (1, true) => "1 reviewer asked for changes".to_owned(),
+            (_, true) => format!("{count} reviewers asked for changes"),
+            (_, false) => format!("{count} gözden geçiren düzeltme istedi"),
+        });
+    }
+    if record["source"] == "model" {
+        but.push(say("only the diff was read", "yalnızca diff okundu"));
+    }
+    let unread = &record["unread"];
+    if let Some(count) = unread["count"].as_u64() {
+        but.push(match (count, english) {
+            (1, true) => "1 file may not have been read in full".to_owned(),
+            (_, true) => format!("{count} files may not have been read in full"),
+            (_, false) => format!("{count} dosya tam okunmamış olabilir"),
+        });
+    } else if unread.is_object() {
+        but.push(say(
+            "part of the change may not have been read",
+            "değişikliğin bir kısmı okunmamış olabilir",
+        ));
+    }
+    let carried = reviews::carried_over(record);
+    if carried > 0 {
+        but.push(match (carried, english) {
+            (1, true) => "1 earlier finding was not checked again".to_owned(),
+            (_, true) => format!("{carried} earlier findings were not checked again"),
+            (_, false) => format!("önceki {carried} bulgu yeniden denetlenmedi"),
+        });
+    }
+    if record["audited"] == false {
+        but.push(say(
+            "the findings were not checked",
+            "bulgular denetlenmedi",
+        ));
+    } else if record["auditCutShort"] == true {
+        but.push(say(
+            "the check of the findings stopped early",
+            "bulguların denetimi yarıda kaldı",
+        ));
+    }
+    let verdict = match record["verdict"].as_str() {
+        Some("ready") if risks > 0 => match (risks, english) {
+            (1, true) => "no bug found, 1 risk to look at".to_owned(),
+            (_, true) => format!("no bug found, {risks} risks to look at"),
+            (_, false) => format!("hata bulunmadı, bakılacak {risks} risk var"),
+        },
+        Some("ready") if but.is_empty() => say("ready to merge", "birleştirmeye hazır"),
+        Some("ready") => say(
+            "nothing found that blocks the merge",
+            "birleştirmeyi engelleyen bir bulgu yok",
+        ),
+        Some("blocked") => say("not ready", "hazır değil"),
+        _ => say("changes suggested", "değişiklik öneriliyor"),
+    };
+    if but.is_empty() {
+        verdict
+    } else {
+        format!("{verdict}; {}", but.join(", "))
+    }
+}
+
+/// What the builds of the reviewed commit (`page`, as Bitbucket answered; null when it did not)
+/// take from a review's conclusion, if anything. A failed build is said beside every verdict; one
+/// that still runs, or whose end is not known, only where the merge would be next (`ready`).
+/// `asked` is false for a record that does not say anything of builds.
+fn builds_words(page: &Value, asked: bool, ready: bool, english: bool) -> Option<String> {
+    let said = page["values"].as_array();
+    let builds = said.map_or(&[][..], Vec::as_slice);
+    let count = |state: &str| {
+        builds
+            .iter()
+            .filter(|build| build["state"] == state)
+            .count()
+    };
+    let failed = count("FAILED");
+    if failed > 0 {
+        return Some(match (failed, english) {
+            (1, true) => "1 build failed".to_owned(),
+            (_, true) => format!("{failed} builds failed"),
+            (_, false) => format!("{failed} build başarısız"),
+        });
+    }
+    if !ready || !asked {
+        return None;
+    }
+    // Not said, or more builds than the app reads: the failed one may be among the rest.
+    if said.is_none() || page["isLastPage"] == false {
+        return Some(if english {
+            "Bitbucket did not say how the builds went".to_owned()
+        } else {
+            "Bitbucket build sonuçlarını söylemedi".to_owned()
+        });
+    }
+    let running = count("INPROGRESS");
+    if running > 0 {
+        return Some(match (running, english) {
+            (1, true) => "1 build is still running".to_owned(),
+            (_, true) => format!("{running} builds are still running"),
+            (_, false) => format!("{running} build sürüyor"),
+        });
+    }
+    let unknown = builds.len() - count("SUCCESSFUL");
+    (unknown > 0).then(|| match (unknown, english) {
+        (1, true) => "1 build ended with no known result".to_owned(),
+        (_, true) => format!("{unknown} builds ended with no known result"),
+        (_, false) => format!("{unknown} build'in sonucu belli değil"),
+    })
+}
+
 /// The OS notification of a review that ended: its title and body.
 fn notification(key: &str, result: &Result<Value, String>, english: bool) -> (String, String) {
     match result {
@@ -647,14 +990,7 @@ fn notification(key: &str, result: &Result<Value, String>, english: bool) -> (St
                 Some(title) if !title.is_empty() => format!("{key} \u{b7} {title}"),
                 _ => key.to_owned(),
             };
-            let verdict = match (record["verdict"].as_str(), english) {
-                (Some("ready"), true) => "ready to merge",
-                (Some("ready"), false) => "birleştirmeye hazır",
-                (Some("blocked"), true) => "not ready",
-                (Some("blocked"), false) => "hazır değil",
-                (_, true) => "changes suggested",
-                (_, false) => "değişiklik öneriliyor",
-            };
+            let verdict = conclusion(record, english);
             let score = record["score"]
                 .as_u64()
                 .map_or_else(String::new, |score| format!("{score}/100, "));
@@ -1267,6 +1603,14 @@ mod tests {
         wait: Arc<std::sync::atomic::AtomicU64>,
         /// The bodies of the model requests that arrived, in order.
         asked: Arc<std::sync::Mutex<Vec<String>>>,
+        /// The bodies of the comments posted on a pull request, in order.
+        posted: Arc<std::sync::Mutex<Vec<Value>>>,
+        /// The states of the builds of every commit; none is a commit nothing was reported for.
+        builds: Arc<std::sync::Mutex<Vec<&'static str>>>,
+        /// Whether the server cuts the diff short.
+        diff_cut: Arc<AtomicBool>,
+        /// Whether a commit was pushed since, and somebody asks for changes.
+        moved_on: Arc<AtomicBool>,
     }
 
     fn sample_diff() -> Value {
@@ -1318,12 +1662,22 @@ mod tests {
         let asked = wait.clone();
         let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
         let kept = bodies.clone();
+        let posted = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let comments = posted.clone();
+        let builds = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let states = builds.clone();
+        let diff_cut = Arc::new(AtomicBool::new(false));
+        let short = diff_cut.clone();
+        let moved_on = Arc::new(AtomicBool::new(false));
+        let later = moved_on.clone();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let counted = counted.clone();
                 let limited = limited.clone();
                 let asked = asked.clone();
                 let kept = kept.clone();
+                let comments = comments.clone();
+                let (built, cut, later) = (states.clone(), short.clone(), later.clone());
                 let mut released = released.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
@@ -1391,6 +1745,35 @@ mod tests {
                             json!([row(2, "OPEN")])
                         };
                         ("application/json", json!({"values":values}).to_string())
+                    } else if path.ends_with("/comments") {
+                        comments
+                            .lock()
+                            .unwrap()
+                            .push(serde_json::from_str(&body).unwrap_or(Value::Null));
+                        ("application/json", json!({"id": 501}).to_string())
+                    } else if path.ends_with("/commits/stats") {
+                        let states = built.lock().unwrap().clone();
+                        let count =
+                            |state: &str| states.iter().filter(|each| **each == state).count();
+                        let mut stats = json!({});
+                        if !states.is_empty() {
+                            stats["abc1234"] = json!({"successful": count("SUCCESSFUL"),
+                                "inProgress": count("INPROGRESS"), "failed": count("FAILED")});
+                        }
+                        ("application/json", stats.to_string())
+                    } else if path.contains("/build-status/") {
+                        let states = built.lock().unwrap().clone();
+                        let values: Vec<Value> = states
+                            .iter()
+                            .map(|state| json!({"state": state, "key": "unit"}))
+                            .collect();
+                        (
+                            "application/json",
+                            json!({"values": values, "isLastPage": true}).to_string(),
+                        )
+                    } else if path.contains("/changes?withComments") {
+                        ("application/json", json!({"values":[{"path":{"toString":"src/a.rs"}},{"path":{"toString":"src/far.rs"}},
+                            {"path":{"toString":"Cargo.lock"}}],"isLastPage":true}).to_string())
                     } else if path.contains("/changes?") {
                         // What changed between two commits of the branch: another file than the
                         // one the reviewer comments on.
@@ -1400,7 +1783,9 @@ mod tests {
                                 .to_string(),
                         )
                     } else if path.contains("/diff") {
-                        ("application/json", sample_diff().to_string())
+                        let mut diff = sample_diff();
+                        diff["truncated"] = json!(cut.load(Ordering::SeqCst));
+                        ("application/json", diff.to_string())
                     } else if path.ends_with("/merge") {
                         (
                             "application/json",
@@ -1409,10 +1794,7 @@ mod tests {
                     } else {
                         (
                             "application/json",
-                            json!({"title":"T","description":"D",
-                                "fromRef":{"id":"refs/heads/feature","displayId":"feature","latestCommit":"abc1234"},
-                                "toRef":{"displayId":"main"}})
-                            .to_string(),
+                            pull_request_json(later.load(Ordering::SeqCst)).to_string(),
                         )
                     };
                     let _ = socket
@@ -1434,7 +1816,25 @@ mod tests {
             busy,
             wait,
             asked: bodies,
+            posted,
+            builds,
+            diff_cut,
+            moved_on,
         }
+    }
+
+    /// The fake's pull request; `later`, with a commit pushed since and somebody who asks for
+    /// changes.
+    fn pull_request_json(later: bool) -> Value {
+        let (commit, status) = if later {
+            ("def5678", "NEEDS_WORK")
+        } else {
+            ("abc1234", "UNAPPROVED")
+        };
+        json!({"title":"T","description":"D",
+            "fromRef":{"id":"refs/heads/feature","displayId":"feature","latestCommit":commit},
+            "toRef":{"displayId":"main"},
+            "reviewers":[{"user":{"name":"bob"},"status":status}]})
     }
 
     /// A rig whose Bitbucket and model are the fake.
@@ -1531,17 +1931,18 @@ mod tests {
         };
         until(|| told().len() == 2).await;
         let told = told();
-        // One small thing: 98, worked out from the comment; the 90 the model wrote is not read.
+        // One small thing: 98, worked out from the comment; the 90 the model wrote is not read. The
+        // agent could not read the branch here, so the review does not call the change ready.
         assert_eq!(
             told,
             [
                 (
                     "Pull request incelendi".to_owned(),
-                    "PRJ/app/1 \u{b7} T\n98/100, birleştirmeye hazır".to_owned()
+                    "PRJ/app/1 \u{b7} T\n98/100, birleştirmeyi engelleyen bir bulgu yok; yalnızca diff okundu".to_owned()
                 ),
                 (
                     "Pull request incelendi".to_owned(),
-                    "PRJ/app/2 \u{b7} T\n98/100, birleştirmeye hazır".to_owned()
+                    "PRJ/app/2 \u{b7} T\n98/100, birleştirmeyi engelleyen bir bulgu yok; yalnızca diff okundu".to_owned()
                 ),
             ]
         );
@@ -1580,6 +1981,732 @@ mod tests {
         assert_eq!(title, "Pull request review did not finish");
         assert_eq!(body.chars().count(), "PRJ/app/7\n".chars().count() + 201);
         assert!(body.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn a_notification_says_ready_to_merge_only_when_nothing_speaks_against_it() {
+        let clear = json!({
+            "score": 98, "verdict": "ready", "source": "agent", "audited": true,
+            "counts": {"bug": 0, "risk": 0, "nit": 1, "unused": 0},
+            "merge": {"canMerge": true, "conflicted": false, "vetoes": []},
+        });
+        let line = |change: Value, english: bool| {
+            let mut record = clear.clone();
+            for (field, value) in change.as_object().unwrap() {
+                record[field] = value.clone();
+            }
+            let body = notification("PRJ/app/7", &Ok(record), english).1;
+            body.lines().last().unwrap().to_owned()
+        };
+        assert_eq!(line(json!({}), true), "98/100, ready to merge");
+        assert_eq!(line(json!({}), false), "98/100, birleştirmeye hazır");
+        // No reviewer found anything an auditor checks, so none ran: nothing was left unchecked.
+        assert_eq!(
+            line(json!({"audited": null}), true),
+            "98/100, ready to merge"
+        );
+        assert_eq!(
+            line(
+                json!({"merge": {"canMerge": false, "conflicted": true}}),
+                false
+            ),
+            "98/100, birleştirmeyi engelleyen bir bulgu yok; hedef dalla çakışıyor"
+        );
+        assert_eq!(
+            line(
+                json!({"merge": {"canMerge": false, "conflicted": false}}),
+                true
+            ),
+            "98/100, nothing found that blocks the merge; Bitbucket does not allow the merge yet"
+        );
+        assert_eq!(
+            line(json!({"merge": null, "source": "model"}), true),
+            "98/100, nothing found that blocks the merge; Bitbucket did not say whether it can be merged, only the diff was read"
+        );
+        assert_eq!(
+            line(json!({"auditCutShort": true}), true),
+            "98/100, nothing found that blocks the merge; the check of the findings stopped early"
+        );
+        // One or two risks leave a review `ready`, and they are named.
+        assert_eq!(
+            line(json!({"score": 88, "counts": {"risk": 1}}), true),
+            "88/100, no bug found, 1 risk to look at"
+        );
+        assert_eq!(
+            line(
+                json!({"score": 83, "counts": {"risk": 2}, "audited": false}),
+                false
+            ),
+            "83/100, hata bulunmadı, bakılacak 2 risk var; bulgular denetlenmedi"
+        );
+        // What makes a review less certain is said of every verdict; that Bitbucket waits is not.
+        assert_eq!(
+            line(
+                json!({"score": 60, "verdict": "changes", "source": "model", "merge": {"canMerge": false}}),
+                true
+            ),
+            "60/100, changes suggested; only the diff was read"
+        );
+        // Part of the change was not read, or a finding of the review before was not checked again.
+        assert_eq!(
+            line(
+                json!({"unread": {"files": ["a", "b"], "count": 2, "why": ["stopped"]}}),
+                false
+            ),
+            "98/100, birleştirmeyi engelleyen bir bulgu yok; 2 dosya tam okunmamış olabilir"
+        );
+        assert_eq!(
+            line(json!({"unread": {"files": [], "why": ["server"]}}), true),
+            "98/100, nothing found that blocks the merge; part of the change may not have been read"
+        );
+        assert_eq!(
+            line(
+                json!({"score": 60, "verdict": "changes", "drafts": [{"carriedOver": true}, {}]}),
+                false
+            ),
+            "60/100, değişiklik öneriliyor; önceki 1 bulgu yeniden denetlenmedi"
+        );
+        // A person who asked for changes holds a merge back; a review that asks for them itself
+        // says nothing new with it.
+        let pull_request = json!({"reviewers": [
+            {"status": "NEEDS_WORK"}, {"status": "APPROVED"}, {"status": "UNAPPROVED"}]});
+        assert_eq!(needs_work(&pull_request), 1);
+        assert_eq!(needs_work(&json!({})), 0);
+        assert_eq!(
+            line(json!({"needsWork": 1}), true),
+            "98/100, nothing found that blocks the merge; 1 reviewer asked for changes"
+        );
+        assert_eq!(
+            line(json!({"needsWork": 2}), false),
+            "98/100, birleştirmeyi engelleyen bir bulgu yok; 2 gözden geçiren düzeltme istedi"
+        );
+        assert_eq!(
+            line(
+                json!({"score": 60, "verdict": "changes", "needsWork": 2}),
+                true
+            ),
+            "60/100, changes suggested"
+        );
+        // What was read is not all the branch holds any more.
+        assert_eq!(
+            line(json!({"newerCommit": "def5678"}), true),
+            "98/100, nothing found that blocks the merge; the branch has a newer commit"
+        );
+        assert_eq!(
+            line(json!({"newerCommit": "def5678"}), false),
+            "98/100, birleştirmeyi engelleyen bir bulgu yok; dalda daha yeni bir commit var"
+        );
+    }
+
+    #[test]
+    fn a_review_saved_again_is_told_again_only_when_it_says_something_new() {
+        let record = |state: &str| {
+            json!({"commit": "abc", "source": "agent", "score": 98, "verdict": "ready",
+                "merge": {"canMerge": true}, "builds": {"values": [{"state": state}]}})
+        };
+        assert!(same_outcome(&record("SUCCESSFUL"), &record("SUCCESSFUL")));
+        assert!(!same_outcome(&record("SUCCESSFUL"), &record("FAILED")));
+    }
+
+    #[test]
+    fn a_notification_looks_at_the_builds_before_it_says_ready_to_merge() {
+        let line = |verdict: &str, builds: Option<Value>, english: bool| {
+            let mut record = json!({
+                "verdict": verdict, "source": "agent", "counts": {"risk": 0},
+                "merge": {"canMerge": true, "conflicted": false},
+            });
+            if let Some(builds) = builds {
+                record["builds"] = builds;
+            }
+            conclusion(&record, english)
+        };
+        let builds = |states: &[&str]| {
+            let values: Vec<Value> = states.iter().map(|state| json!({"state": state})).collect();
+            Some(json!({"values": values}))
+        };
+        // Passed, or a repository with no build server: nothing stands in the way.
+        let passed = builds(&["SUCCESSFUL", "SUCCESSFUL"]);
+        assert_eq!(line("ready", passed, true), "ready to merge");
+        assert_eq!(line("ready", builds(&[]), true), "ready to merge");
+        // A review saved before builds were asked for says nothing of them.
+        assert_eq!(line("ready", None, true), "ready to merge");
+        // A build that failed is said of every verdict, before the ones that still run.
+        let failed = || builds(&["SUCCESSFUL", "FAILED", "INPROGRESS"]);
+        assert_eq!(
+            line("ready", failed(), false),
+            "birleştirmeyi engelleyen bir bulgu yok; 1 build başarısız"
+        );
+        assert_eq!(
+            line("changes", failed(), true),
+            "changes suggested; 1 build failed"
+        );
+        // One that runs, has no result the app knows, or was not told only holds a merge back.
+        let running = || builds(&["SUCCESSFUL", "INPROGRESS"]);
+        assert_eq!(
+            line("ready", running(), true),
+            "nothing found that blocks the merge; 1 build is still running"
+        );
+        assert_eq!(line("changes", running(), true), "changes suggested");
+        assert_eq!(
+            line("ready", builds(&["CANCELLED"]), false),
+            "birleştirmeyi engelleyen bir bulgu yok; 1 build'in sonucu belli değil"
+        );
+        assert_eq!(
+            line("ready", Some(Value::Null), true),
+            "nothing found that blocks the merge; Bitbucket did not say how the builds went"
+        );
+        // More builds than the app reads: the failed one may be among the rest, and one that was
+        // seen to fail is known.
+        let more = |states: &[&str]| {
+            let mut page = builds(states).unwrap();
+            page["isLastPage"] = json!(false);
+            Some(page)
+        };
+        assert_eq!(
+            line("ready", more(&["SUCCESSFUL"]), true),
+            "nothing found that blocks the merge; Bitbucket did not say how the builds went"
+        );
+        assert_eq!(
+            line("ready", more(&["FAILED"]), true),
+            "nothing found that blocks the merge; 1 build failed"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_review_keeps_how_the_builds_went_and_a_list_asks_for_them_all_at_once() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        *fake.builds.lock().unwrap() = vec!["SUCCESSFUL", "FAILED"];
+        let review = request(
+            &rig,
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":6,"diffOnly":true}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(review["status"], "ok", "{review}");
+        assert_eq!(review["builds"]["values"][1]["state"], "FAILED");
+        // All of the change was read.
+        assert!(review.get("unread").is_none(), "{review}");
+        until(|| {
+            rig.host.calls().iter().any(|call| {
+                matches!(call, HostCall::ShowNotification(_, body, _) if body.contains("1 build başarısız"))
+            })
+        })
+        .await;
+        let list = request(
+            &rig,
+            MessageType::GET_BITBUCKET_PULL_REQUESTS,
+            json!({"role":"REVIEWER"}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(
+            list["pullRequests"]["values"].as_array().unwrap().len(),
+            3,
+            "{list}"
+        );
+        assert_eq!(
+            list["builds"],
+            json!({"abc1234": {"successful": 1, "inProgress": 0, "failed": 1}})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_review_of_a_diff_the_server_cut_names_what_it_did_not_read() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        fake.diff_cut.store(true, Ordering::SeqCst);
+        let review = request(
+            &rig,
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":6,"diffOnly":true}),
+        )
+        .await
+        .payload
+        .unwrap();
+        // The file the diff left out, by Bitbucket's list of changes; a lock file is never read.
+        assert_eq!(
+            review["unread"],
+            json!({"files": ["src/far.rs"], "count": 1, "why": ["server"]}),
+            "{review}"
+        );
+        let asked = fake.asked.lock().unwrap()[0].clone();
+        assert!(
+            asked.contains("src/far.rs  (the server did not send its diff)"),
+            "{asked}"
+        );
+        assert!(!asked.contains("more files changed than are listed here"));
+    }
+
+    #[tokio::test]
+    async fn a_review_ends_with_what_people_said_and_pushed_while_it_ran() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let review = |id: u64| {
+            request(
+                &rig,
+                MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+                json!({"projectKey":"PRJ","slug":"app","id":id,"diffOnly":true}),
+            )
+        };
+        let (answer, ()) = tokio::join!(review(6), async {
+            while fake.arrived.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            // The model is reading: a commit is pushed, and a colleague asks for changes.
+            fake.moved_on.store(true, Ordering::SeqCst);
+            fake.release.send(true).unwrap();
+        });
+        let saved = answer.payload.unwrap();
+        assert_eq!(saved["commit"], "abc1234", "{saved}");
+        assert_eq!(saved["newerCommit"], "def5678");
+        assert_eq!(saved["needsWork"], 1);
+        // One that nothing happened to says neither.
+        let still = review(7).await.payload.unwrap();
+        assert_eq!(still["commit"], "def5678");
+        assert!(still.get("newerCommit").is_none(), "{still}");
+    }
+
+    /// What a review says is held against the last one's findings where their code is now.
+    #[test]
+    fn a_finding_is_known_again_under_the_new_name_and_line_of_its_code() {
+        let context = |changed: &[&str], renamed: &[(&str, &str)], findings: Value| {
+            let owned = |path: &&str| (*path).to_owned();
+            let mut context = reading::Context {
+                earlier: Some(reviews::Earlier {
+                    commit: "0123abc".to_owned(),
+                    same_commit: false,
+                    read_branch: true,
+                    team: None,
+                    unread: Unread::default(),
+                    findings: findings.as_array().unwrap().clone(),
+                }),
+                since: Some(changed.iter().map(owned).collect()),
+                renamed: renamed
+                    .iter()
+                    .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+                    .collect(),
+                ..reading::Context::default()
+            };
+            context.bring_forward(&sample_diff());
+            context
+        };
+        let bug = |path: &str, line: u64, code: &str| {
+            json!([{"id": 1, "text": "can fail", "severity": "bug", "path": path, "line": line,
+                "lineType": "ADDED", "code": code}])
+        };
+        let branch = Read {
+            reader: Reader::Branch,
+            unread: Unread::default(),
+        };
+        // Each draft: the finding it is, whether it was only carried over, and its kind.
+        let drafts = |context: &reading::Context, comments: Value, settled: &[u64]| -> Vec<Value> {
+            let reply = json!({"summary": "S", "comments": comments, "settled": settled});
+            let (review, _) =
+                drafts_of(&reply.to_string(), &sample_diff(), context, &branch).unwrap();
+            let drafts = review["drafts"].as_array().unwrap().iter();
+            drafts
+                .map(|draft| json!([draft["earlier"], draft["carriedOver"], draft["severity"]]))
+                .collect()
+        };
+        let known = |severity: &str| vec![json!([1, null, severity])];
+
+        // Its file has another name: the reviewers are asked about that one, and the finding is
+        // known there by its words alone, and by its number when it is a lesser kind now.
+        let renamed = context(
+            &["src/old.rs", "src/a.rs"],
+            &[("src/old.rs", "src/a.rs")],
+            bug("src/old.rs", 2, "new();"),
+        );
+        let findings = &renamed.earlier.as_ref().unwrap().findings;
+        assert_eq!(findings[0]["path"], "src/a.rs");
+        let again = json!([{"text": "can fail", "severity": "bug", "path": "src/a.rs", "line": 3}]);
+        assert_eq!(drafts(&renamed, again, &[]), known("bug"));
+        let lesser = json!([{"text": "other words", "severity": "risk", "path": "src/a.rs",
+            "line": 3, "earlier": 1}]);
+        assert_eq!(drafts(&renamed, lesser, &[]), known("risk"));
+
+        // Its line has another number now: a finding there, in other words, is this one, and a new
+        // one at the old number is not.
+        let lower = context(&["src/a.rs"], &[], bug("src/a.rs", 40, "more();"));
+        assert_eq!(lower.earlier.as_ref().unwrap().findings[0]["line"], 3);
+        let words = |line: u64| json!([{"text": "other words", "severity": "bug", "path": "src/a.rs", "line": line}]);
+        assert_eq!(drafts(&lower, words(3), &[]), known("bug"));
+        let lost = context(&["src/a.rs"], &[], bug("src/a.rs", 2, "was_here();"));
+        assert_eq!(
+            drafts(&lost, words(3), &[]),
+            [json!([null, null, "bug"]), json!([1, true, "bug"])]
+        );
+
+        // The reviewer says that the finding is settled and finds another bug beside it: that one
+        // is new.
+        let fixed = context(&["src/a.rs"], &[], bug("src/a.rs", 2, "new();"));
+        assert_eq!(drafts(&fixed, words(3), &[1]), [json!([null, null, "bug"])]);
+
+        // Two findings beside each other: what is said on the line of one is that one, and a lesser
+        // thing never stands in for a bug nobody spoke of.
+        let mut two = bug("src/a.rs", 1, "fn a() {");
+        two[0]["lineType"] = json!("CONTEXT");
+        two.as_array_mut()
+            .unwrap()
+            .push(json!({"id": 2, "text": "is slow", "severity": "risk",
+            "path": "src/a.rs", "line": 3, "lineType": "ADDED", "code": "more();"}));
+        let two = context(&["src/a.rs"], &[], two);
+        let risk =
+            json!([{"text": "other words", "severity": "risk", "path": "src/a.rs", "line": 3}]);
+        assert_eq!(
+            drafts(&two, risk, &[]),
+            [json!([1, true, "bug"]), json!([2, null, "risk"])]
+        );
+        let beside =
+            json!([{"text": "other words", "severity": "risk", "path": "src/a.rs", "line": 1}]);
+        assert_eq!(
+            drafts(&two, beside, &[2]),
+            [json!([1, true, "bug"]), json!([null, null, "risk"])]
+        );
+
+        // One on the whole change that its reviewer now has a file for, and the other way round.
+        let mut whole = bug("src/a.rs", 2, "new();");
+        whole[0].as_object_mut().unwrap().remove("path");
+        let whole = context(&["src/a.rs"], &[], whole);
+        let placed = json!([{"text": "other words", "severity": "bug", "path": "db/schema.sql",
+            "earlier": 1}]);
+        assert_eq!(drafts(&whole, placed, &[]), known("bug"));
+        let unplaced = json!([{"text": "other words", "severity": "bug", "earlier": 1}]);
+        assert_eq!(drafts(&fixed, unplaced, &[]), known("bug"));
+
+        // Its file left the pull request: with the rename undone, or because the target branch got
+        // the same change. What changed since is not known: it stays.
+        let gone: Vec<Value> = Vec::new();
+        let undone = context(
+            &["lib/y.rs", "lib/x.rs"],
+            &[("lib/y.rs", "lib/x.rs")],
+            bug("lib/y.rs", 2, "new();"),
+        );
+        assert_eq!(drafts(&undone, json!([]), &[]), gone);
+        let merged = context(&["src/a.rs"], &[], bug("lib/y.rs", 2, "new();"));
+        assert_eq!(drafts(&merged, json!([]), &[]), gone);
+        let mut unknown = context(&[], &[], bug("lib/y.rs", 2, "new();"));
+        unknown.since = None;
+        let carried = vec![json!([1, true, "bug"])];
+        assert_eq!(drafts(&unknown, json!([]), &[]), carried);
+    }
+
+    /// A finding on a file outside the pull request does not go with an edit of that file that came
+    /// and went, however many reviews lie between.
+    #[test]
+    fn a_finding_from_outside_the_diff_stays_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = reviews::Reviews::at(&dir.path().join("reviews.json"));
+        let read = |reader: Reader| Read {
+            reader,
+            unread: Unread::default(),
+        };
+        let silent = json!({"summary": "S", "comments": []}).to_string();
+        let save = |commit: &str, source: &str, drafts: Value| {
+            let drafts: Vec<Value> = drafts
+                .as_array()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(at, draft)| {
+                    let mut draft = draft.clone();
+                    draft["id"] = json!(at + 1);
+                    draft
+                })
+                .collect();
+            reviews
+                .finish(
+                    "PRJ/app/6",
+                    json!({"commit": commit, "source": source, "reviewedAt": commit, "drafts": drafts}),
+                )
+                .unwrap();
+        };
+        let context = |commit: &str, changed: &[&str]| {
+            let mut context = reading::Context {
+                earlier: reviews.earlier("PRJ/app/6", Some(commit)),
+                since: Some(changed.iter().map(|path| (*path).to_owned()).collect()),
+                ..reading::Context::default()
+            };
+            context.bring_forward(&sample_diff());
+            context
+        };
+        save(
+            "c1",
+            "agent",
+            json!([{"text": "src/a.rs:2: can fail", "severity": "bug",
+                "place": {"path": "src/a.rs", "line": 2}}]),
+        );
+        // The file is in the diff now, and the finding has an anchor there.
+        let now = context("c2", &["src/a.rs"]);
+        let (review, _) = drafts_of(&silent, &sample_diff(), &now, &read(Reader::Diff)).unwrap();
+        assert!(review["drafts"][0]["anchor"].is_object(), "{review}");
+        assert_eq!(review["drafts"][0]["outside"], true);
+        // Its file changed after the branch showed it: the next review of the branch is not told
+        // that nothing can have fixed it, though nothing changed since the last review.
+        assert_eq!(review["drafts"][0]["branchCommit"], "c1");
+        assert_eq!(review["drafts"][0]["branchChanged"], true);
+        save("c2", "model", review["drafts"].clone());
+        let in_diff = bitbucket::named_paths(&sample_diff());
+        let retried = context("c2", &[]);
+        let earlier = retried.earlier.as_ref().unwrap();
+        let open = earlier.to_answer(retried.since(in_diff.as_deref()));
+        assert_eq!((open.all, open.untouched), (vec![1], Vec::new()));
+        let settled = json!({"summary": "S", "comments": [], "settled": [1]}).to_string();
+        let (review, _) =
+            drafts_of(&settled, &sample_diff(), &retried, &read(Reader::Unaudited)).unwrap();
+        assert_eq!(review["drafts"], json!([]));
+        // The edit was taken back: the file is not in the diff, and the finding is as true as it was.
+        let mut back = context("c3", &["src/a.rs"]);
+        let elsewhere = json!({"diffs": [{"destination": {"toString": "src/b.rs"}, "hunks": []}]});
+        back.bring_forward(&elsewhere);
+        let (review, _) = drafts_of(&silent, &elsewhere, &back, &read(Reader::Branch)).unwrap();
+        assert_eq!(review["drafts"][0]["earlier"], 1, "{review}");
+        assert_eq!(review["drafts"][0]["text"], "src/a.rs: can fail");
+    }
+
+    /// What a review writes down of a finding for the one after it.
+    #[test]
+    fn a_finding_takes_with_it_what_the_next_review_has_to_know() {
+        let finding = |path: &str| {
+            json!({"id": 1, "text": "can fail", "severity": "bug", "path": path, "line": 2,
+                "lineType": "ADDED", "code": "new();"})
+        };
+        let context = |finding: Value, since: Option<&[&str]>| reading::Context {
+            earlier: Some(reviews::Earlier {
+                commit: "0123abc".to_owned(),
+                same_commit: false,
+                read_branch: true,
+                team: None,
+                unread: Unread::default(),
+                findings: vec![finding],
+            }),
+            since: since.map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()),
+            ..reading::Context::default()
+        };
+        let draft = |comments: Value, context: &reading::Context| -> Value {
+            let reply = json!({"summary": "S", "comments": comments}).to_string();
+            let read = Read {
+                reader: Reader::Branch,
+                unread: Unread::default(),
+            };
+            let (review, _) = drafts_of(&reply, &sample_diff(), context, &read).unwrap();
+            review["drafts"][0].clone()
+        };
+        // Nobody spoke of it, and its code changed: it may be fixed by now, also when nothing
+        // changes until the next review.
+        let changed = context(finding("src/a.rs"), Some(&["src/a.rs"]));
+        assert_eq!(draft(json!([]), &changed)["branchChanged"], true);
+        let still = context(finding("src/a.rs"), Some(&[]));
+        assert!(draft(json!([]), &still).get("branchChanged").is_none());
+        // Said again it is known to be there.
+        let again = json!([{"text": "can fail", "severity": "bug", "path": "src/a.rs", "line": 2, "earlier": 1}]);
+        assert!(draft(again, &changed).get("branchChanged").is_none());
+        // Its reviewer found its place in a file the pull request does not have, or its file is not
+        // in the diff and nobody knows why: it is a finding outside the diff from now on.
+        let elsewhere =
+            json!([{"text": "can fail", "severity": "bug", "path": "db/schema.sql", "earlier": 1}]);
+        let elsewhere = draft(elsewhere, &changed);
+        assert_eq!(elsewhere["earlier"], 1);
+        assert!(elsewhere.get("outside").is_none(), "{elsewhere}");
+        let unknown = draft(json!([]), &context(finding("src/away.rs"), None));
+        assert_eq!(unknown["place"]["path"], "src/away.rs");
+        assert!(unknown.get("outside").is_none(), "{unknown}");
+        // And one from outside that belongs to a file of the diff goes with that file.
+        let mut outside = finding("db/schema.sql");
+        outside["outside"] = json!(true);
+        let placed = json!([{"text": "can fail", "severity": "bug", "path": "src/a.rs", "line": 2, "earlier": 1}]);
+        let placed = draft(placed, &context(outside, Some(&["src/a.rs"])));
+        assert_eq!(placed["earlier"], 1);
+        assert!(placed.get("outside").is_none(), "{placed}");
+    }
+
+    /// What becomes of the last review's findings that a new review says nothing of.
+    #[test]
+    fn a_finding_nobody_checked_again_stays_in_the_review() {
+        let finding = |id: u64, severity: &str, path: &str| {
+            json!({"id": id, "text": format!("finding {id}"), "severity": severity, "path": path,
+                "line": 2, "lineType": "ADDED", "code": "new();"})
+        };
+        // The second one is on a file the diff never had.
+        let outside = |mut finding: Value| {
+            finding["outside"] = json!(true);
+            finding
+        };
+        let context = |same_commit: bool, read_branch: bool, since: &[&str]| reading::Context {
+            earlier: Some(reviews::Earlier {
+                commit: "0123abc".to_owned(),
+                same_commit,
+                read_branch,
+                team: None,
+                unread: Unread::default(),
+                findings: vec![
+                    finding(1, "bug", "src/a.rs"),
+                    outside(finding(2, "risk", "src/away.rs")),
+                    finding(3, "nit", "src/a.rs"),
+                ],
+            }),
+            since: Some(since.iter().map(|path| (*path).to_owned()).collect()),
+            ..reading::Context::default()
+        };
+        let read = |reader: Reader| Read {
+            reader,
+            unread: Unread::default(),
+        };
+        let left = |reply: Value, context: &reading::Context, read: &Read| -> Vec<u64> {
+            let (review, _) = drafts_of(&reply.to_string(), &sample_diff(), context, read).unwrap();
+            review["drafts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|draft| draft["carriedOver"] == true)
+                .map(|draft| draft["earlier"].as_u64().unwrap())
+                .collect()
+        };
+        let nothing = || json!({"summary": "S", "comments": []});
+        let settled = |numbers: &[u64]| json!({"summary": "S", "comments": [], "settled": numbers});
+        let diff_alone = read(Reader::Diff);
+        let branch = read(Reader::Branch);
+        let unaudited = read(Reader::Unaudited);
+
+        // The diff alone was read after the branch was: all of it stays, the heaviest first.
+        let later = context(false, true, &["src/a.rs"]);
+        assert_eq!(left(nothing(), &later, &diff_alone), [1, 2, 3]);
+        // What the diff itself shows settled goes, but not at the commit the branch was read at.
+        assert_eq!(left(settled(&[1, 3]), &later, &diff_alone), [2]);
+        let same = context(true, true, &[]);
+        assert_eq!(left(settled(&[1, 3]), &same, &diff_alone), [1, 2, 3]);
+        // One of a file that is no longer in the diff goes with it, whoever reads.
+        let was_in = |context: &mut reading::Context| {
+            context.earlier.as_mut().unwrap().findings[1]["outside"] = json!(false);
+        };
+        let mut back = context(false, true, &["src/away.rs"]);
+        assert_eq!(left(nothing(), &back, &diff_alone), [1, 2, 3]);
+        was_in(&mut back);
+        assert_eq!(left(nothing(), &back, &diff_alone), [1, 3]);
+        assert_eq!(left(nothing(), &back, &branch), [1]);
+        // Not one that has another name now: it goes on there.
+        let mut renamed = context(false, true, &["src/away.rs", "src/a.rs"]);
+        was_in(&mut renamed);
+        renamed.renamed = vec![("src/away.rs".to_owned(), "src/a.rs".to_owned())];
+        renamed.bring_forward(&sample_diff());
+        let (review, _) = drafts_of(
+            &nothing().to_string(),
+            &sample_diff(),
+            &renamed,
+            &diff_alone,
+        )
+        .unwrap();
+        assert_eq!(review["drafts"][1]["earlier"], 2);
+        assert_eq!(review["drafts"][1]["anchor"]["path"], "src/a.rs");
+        // After a review that read no more than this one, silence takes a finding back.
+        let weak = context(false, false, &[]);
+        assert_eq!(left(nothing(), &weak, &diff_alone), [0u64; 0]);
+
+        // The branch was read: a bug or a risk needs an answer, whether its file changed or not.
+        assert_eq!(left(nothing(), &later, &branch), [1, 2]);
+        assert_eq!(left(settled(&[1, 2]), &later, &branch), [0u64; 0]);
+        assert_eq!(left(nothing(), &same, &branch), [1, 2]);
+        // Nobody checked the reviewers: what they settle in code that is as it was stays too.
+        assert_eq!(left(settled(&[1, 2]), &later, &unaudited), [2]);
+
+        // Said again in other words and with no number, beside its line and of its kind: found
+        // again, and known by its number from then on.
+        let said = |severity: &str, line: u64| {
+            json!({"summary": "S", "comments": [
+                {"text": "other words", "severity": severity, "path": "src/a.rs", "line": line}]})
+        };
+        assert_eq!(left(said("bug", 3), &same, &branch), [2]);
+        // The diff's reader was told to say nothing of what it cannot see: only on the very line.
+        assert_eq!(left(said("bug", 3), &same, &diff_alone), [1, 2, 3]);
+        let (review, _) = drafts_of(
+            &said("bug", 2).to_string(),
+            &sample_diff(),
+            &same,
+            &diff_alone,
+        )
+        .unwrap();
+        assert_eq!(review["drafts"][0]["earlier"], 1);
+        assert_eq!(review["drafts"][0]["branchCommit"], "0123abc");
+        // An auditor may find that a bug is a risk, when it says which bug: a risk beside one may
+        // be another one.
+        assert_eq!(left(said("risk", 2), &same, &branch), [1, 2]);
+        assert_eq!(left(said("risk", 2), &same, &diff_alone), [1, 2, 3]);
+        let lowered = json!({"summary": "S", "comments": [
+            {"text": "other words", "severity": "nit", "path": "src/a.rs", "line": 2, "earlier": 1}]});
+        let kind = |read: &Read| {
+            drafts_of(&lowered.to_string(), &sample_diff(), &same, read)
+                .unwrap()
+                .0["drafts"][0]["severity"]
+                .clone()
+        };
+        assert_eq!(kind(&branch), "risk", "the carried risk is the heaviest");
+        assert_eq!(kind(&diff_alone), "bug");
+        assert_eq!(kind(&unaudited), "bug");
+        // Two comments on lines the diff does not show are two findings.
+        let mut hidden = context(true, true, &[]);
+        hidden.earlier.as_mut().unwrap().findings[0]["line"] = json!(500);
+        assert_eq!(left(said("bug", 900), &hidden, &branch), [1, 2]);
+
+        // A bug on no file: whatever changed, somebody has to say what became of it.
+        let mut whole = context(false, true, &["src/a.rs"]);
+        let finding = &mut whole.earlier.as_mut().unwrap().findings[1];
+        finding.as_object_mut().unwrap().remove("path");
+        assert_eq!(left(nothing(), &whole, &branch), [1, 2]);
+        assert_eq!(left(settled(&[2]), &whole, &branch), [1]);
+
+        // What a review of the diff alone keeps of the branch's findings, said again or not, is
+        // still the branch's for the next one, and may be settled there: the branch was read at an
+        // earlier commit than the one that review and this one read.
+        let mut chain = context(true, false, &[]);
+        chain.earlier.as_mut().unwrap().findings[0]["branchCommit"] = json!("9999999");
+        assert_eq!(left(nothing(), &chain, &diff_alone), [1]);
+        assert_eq!(left(settled(&[1]), &chain, &diff_alone), [0u64; 0]);
+        assert_eq!(left(nothing(), &chain, &branch), [1]);
+
+        // A draft that stays is on its line of the diff, and one outside the diff has its place.
+        let (review, _) =
+            drafts_of(&nothing().to_string(), &sample_diff(), &same, &branch).unwrap();
+        assert_eq!(
+            review["drafts"],
+            json!([
+                {"text": "finding 1", "severity": "bug", "earlier": 1, "carriedOver": true, "code": "new();",
+                    "anchor": {"path": "src/a.rs", "line": 2, "lineType": "ADDED", "fileType": "TO"}},
+                {"text": "src/away.rs:2: finding 2", "severity": "risk", "earlier": 2, "carriedOver": true,
+                    "place": {"path": "src/away.rs", "line": 2}},
+            ])
+        );
+    }
+
+    #[test]
+    fn a_review_names_each_model_it_asked_once() {
+        let member = |model: Option<&str>| team::Member {
+            team: "Backend".to_owned(),
+            agent: "a".to_owned(),
+            instructions: String::new(),
+            model: model.map(str::to_owned),
+        };
+        // The app's own reviewers, and the diff alone: the review's own model.
+        let own = team::plan(&json!({"diffs": []}));
+        assert_eq!(models_asked(&own, Some("big"), true), ["big"]);
+        assert_eq!(models_asked(&[], Some("big"), false), ["big"]);
+        // Every agent of a team on its own model: the review's own only when the auditor ran.
+        let team = team::team_parts(vec![
+            member(Some("a")),
+            member(Some("b")),
+            member(Some("a")),
+        ]);
+        assert_eq!(models_asked(&team, Some("big"), false), ["a", "b"]);
+        assert_eq!(models_asked(&team, Some("big"), true), ["a", "b", "big"]);
+        // One without a model of its own reads on the review's.
+        let team = team::team_parts(vec![member(None), member(Some("a"))]);
+        assert_eq!(models_asked(&team, Some("big"), false), ["a", "big"]);
+        assert!(models_asked(&[], None, false).is_empty());
     }
 
     #[test]
@@ -1860,14 +2987,31 @@ mod tests {
             asked[0]
         );
         // The reviewer's one finding is new, small and in a file that did not change since: it is
-        // left out, and the review says so. The earlier risk is gone, since it was not found again.
-        assert_eq!(after["drafts"], json!([]), "{after}");
+        // left out, and the review says so. The risk the branch showed is still there: this review
+        // read the diff alone and says nothing of it, so it stays, posted as it was.
+        assert_eq!(after["drafts"].as_array().unwrap().len(), 1, "{after}");
+        let kept = &after["drafts"][0];
+        assert_eq!(kept["text"], "may be empty");
+        assert_eq!(kept["carriedOver"], true);
+        assert_eq!(kept["posted"], true);
+        assert_eq!(kept["commentId"], 9);
         assert_eq!(after["heldBack"], 1);
-        assert_eq!(after["score"], 100);
+        assert_eq!(after["score"], 88);
         assert_eq!(after["previous"]["commit"], "0123abc4567");
         assert_eq!(after["previous"]["score"], 88);
-        assert_eq!(after["previous"]["gone"], 1);
+        assert_eq!(after["previous"]["gone"], 0);
         assert_eq!(after["previous"]["kept"], 0);
+        assert_eq!(after["previous"]["carried"], 1);
+        // A second review of the diff alone keeps it too, by where it came from.
+        let again = ask().await.payload.unwrap();
+        assert!(
+            again["drafts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|draft| draft["carriedOver"] == true && draft["text"] == "may be empty"),
+            "{again}"
+        );
 
         // After a review that read the diff alone, the code is read for the first time: nothing is
         // left out.
@@ -1883,6 +3027,158 @@ mod tests {
         );
         assert!(first_read.get("heldBack").is_none(), "{first_read}");
         assert_eq!(first_read["previous"]["new"], 1);
+    }
+
+    /// The benchmark's way in (`bench/review`) goes through the same steps, down to the review
+    /// after a fix knowing the finding of the one before it.
+    #[tokio::test]
+    async fn a_change_in_a_local_repository_is_reviewed_as_a_pull_request_is() {
+        use crate::handlers::{review_local, LocalReview};
+        let fake = fake().await;
+        fake.release.send(true).unwrap();
+        let rig = rig_with(&fake).await;
+        let folder = rig.project_dir("change");
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new("git")
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+                .args(["-c", "core.autocrlf=false", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .current_dir(&folder)
+                .output()
+                .unwrap();
+            assert!(done.status.success(), "{done:?}");
+        };
+        let write = |path: &str, text: &str| {
+            let path = std::path::Path::new(&folder).join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write("src/a.rs", "fn a() {\n    old();\n}\n");
+        git(&["init", "-q", "-b", "main"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "one"]);
+        git(&["switch", "-q", "-c", "change"]);
+        write("src/a.rs", "fn a() {\n    new_name();\n}\n");
+        git(&["commit", "-q", "-a", "-m", "two"]);
+        let reviews = reviews::Reviews::at(&rig.paths.data_dir().join("measured.json"));
+        let change = |base| LocalReview {
+            checkout: std::path::Path::new(&folder),
+            base,
+            title: "Use the new name",
+            description: "D",
+            reviews: &reviews,
+            diff_only: true,
+        };
+        let first = review_local(&rig.services, change("main"), &|_| {})
+            .await
+            .unwrap();
+        let review = &first["review"];
+        assert_eq!(review["source"], "model");
+        assert_eq!(review["models"], json!(["fixture"]));
+        assert_eq!(review["drafts"][0]["text"], "rename this");
+        assert_eq!(review["drafts"][0]["code"], "new_name();");
+        assert_eq!(review["counts"]["nit"], 1);
+        assert!(review.get("previous").is_none(), "{review}");
+        // Another file changes; the reviewer says the same again.
+        write("src/b.rs", "fn b() {}\n");
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "three"]);
+        let second = review_local(&rig.services, change("main"), &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(second["review"]["drafts"][0]["earlier"], 1);
+        assert_eq!(second["review"]["previous"]["kept"], 1);
+        let asked = fake.asked.lock().unwrap()[1].clone();
+        assert!(
+            asked.contains("- [1] src/a.rs:2 (nit): rename this"),
+            "{asked}"
+        );
+        // Nothing of it is among the app's own reviews, and an option is no commit.
+        assert!(rig.services.atlassian_reviews.views().is_empty());
+        let refused = review_local(&rig.services, change("--output=x"), &|_| {}).await;
+        assert!(refused.unwrap_err().contains("not a commit"));
+    }
+
+    #[tokio::test]
+    async fn a_draft_of_an_earlier_commit_is_posted_on_its_own_line_or_not_at_all() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let post = |anchor: Value, commit: &'static str, code: &'static str| {
+            request(
+                &rig,
+                MessageType::CREATE_BITBUCKET_PULL_REQUEST_COMMENT,
+                json!({"projectKey":"PRJ","slug":"app","id":6,"text":"can fail",
+                    "anchor":anchor,"commit":commit,"code":code}),
+            )
+        };
+        let on =
+            |line: u64| json!({"path":"src/a.rs","line":line,"lineType":"ADDED","fileType":"TO"});
+        let posted = || std::mem::take(&mut *fake.posted.lock().unwrap());
+        // Written at the commit the branch still has: posted where it says, with nothing looked up.
+        let same = post(on(9), "abc1234", "gone();").await.payload.unwrap();
+        assert_eq!(same["status"], "ok", "{same}");
+        assert_eq!(posted()[0]["anchor"]["line"], 9);
+        // At an earlier commit its line was number 9; the line is number 3 now, and it goes there.
+        let moved = post(on(9), "0123abc", "more();").await.payload.unwrap();
+        assert_eq!(moved["status"], "ok", "{moved}");
+        assert_eq!(moved["anchor"], on(3));
+        assert_eq!(posted()[0]["anchor"]["line"], 3);
+        // The line is not there any more, though another one has its number: nothing is posted, and
+        // the window is told the place that is left.
+        let gone = post(on(2), "0123abc", "old_name();").await.payload.unwrap();
+        assert_eq!(gone["status"], "moved", "{gone}");
+        assert_eq!(gone["anchor"], json!({"path":"src/a.rs"}));
+        assert!(posted().is_empty());
+        // Nor is the file: the place goes into the words of a comment on the pull request.
+        let away = json!({"path":"src/b.rs","line":4,"lineType":"ADDED","fileType":"TO"});
+        let away = post(away, "0123abc", "old_name();").await.payload.unwrap();
+        assert_eq!(
+            away,
+            json!({"requestId":away["requestId"],"status":"moved",
+                "place":{"path":"src/b.rs","line":4},"text":"src/b.rs:4: can fail"})
+        );
+        assert!(posted().is_empty());
+        // A draft on a line the diff does not show says it in its text: right as long as nothing
+        // changed its file, and never said twice.
+        let hidden = |path: &'static str| {
+            request(
+                &rig,
+                MessageType::CREATE_BITBUCKET_PULL_REQUEST_COMMENT,
+                json!({"projectKey":"PRJ","slug":"app","id":6,"text":format!("{path}:40: can fail"),
+                    "anchor":{"path":path},"commit":"0123abc"}),
+            )
+        };
+        let still = hidden("src/a.rs").await.payload.unwrap();
+        assert_eq!(still["status"], "ok", "{still}");
+        assert_eq!(posted()[0]["text"], "src/a.rs:40: can fail");
+        let away = hidden("src/b.rs").await.payload.unwrap();
+        assert_eq!(
+            away["place"],
+            json!({"path":"src/b.rs","line":40}),
+            "{away}"
+        );
+        assert_eq!(away["text"], "src/b.rs:40: can fail");
+        assert!(posted().is_empty());
+        // The server cut the diff and names the file among the changed ones: it is not gone.
+        fake.diff_cut.store(true, Ordering::SeqCst);
+        let cut = hidden("src/far.rs").await.payload.unwrap();
+        assert_eq!(cut["status"], "ok", "{cut}");
+        let there = posted()[0]["anchor"].clone();
+        assert_eq!(
+            (&there["path"], &there["line"]),
+            (&json!("src/far.rs"), &Value::Null)
+        );
+        // A comment the user wrote on the diff names no commit: it is posted as it is.
+        let own = request(
+            &rig,
+            MessageType::CREATE_BITBUCKET_PULL_REQUEST_COMMENT,
+            json!({"projectKey":"PRJ","slug":"app","id":6,"text":"mine","anchor":on(3)}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(own["status"], "ok", "{own}");
+        assert_eq!(posted().len(), 1);
     }
 
     #[tokio::test]

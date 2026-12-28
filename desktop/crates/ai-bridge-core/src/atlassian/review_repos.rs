@@ -21,7 +21,8 @@
 //! a file. No helper of the user's runs (one may open a window, or ask which helper to use, and
 //! wait for an answer nobody gives), nothing asks for anything (`GIT_TERMINAL_PROMPT=0`,
 //! `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`), and Git LFS files are not downloaded
-//! (`GIT_LFS_SKIP_SMUDGE=1`).
+//! (`GIT_LFS_SKIP_SMUDGE=1`). The files are the author's, so no git hook runs, and no filter
+//! program for a checkout, whatever the user's own config names (`vcs::safe_git`).
 //!
 //! One copy is fetched into, and has a checkout made or removed, by one review at a time; the
 //! agent reads its checkout without holding it. A copy can be deleted at any time between reviews:
@@ -31,6 +32,7 @@ use super::bitbucket::{self, Repo};
 use super::Server;
 use crate::cli::command::{Command, CommandError, CommandOptions};
 use crate::cli::env::Env;
+use crate::vcs::safe_git;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -281,7 +283,8 @@ impl RepoCopy {
         } else {
             LOCAL_TIMEOUT
         };
-        let mut all = self.credential_args(network);
+        let mut all = safe_git::without_hooks().map_err(|refused| refused.to_string())?;
+        all.extend(self.credential_args(network));
         all.extend(args);
         Command::new(GIT, all)
             .with_options(CommandOptions {
@@ -379,20 +382,18 @@ impl RepoCopy {
     pub async fn add_checkout(&self, commit: &str, into: &Path) -> Result<(), String> {
         let lock = lock_of(&self.path);
         let _held = lock.lock().await;
-        self.git(
-            &self.path,
-            vec![
-                "worktree".into(),
-                "add".into(),
-                "--detach".into(),
-                "--quiet".into(),
-                into.to_string_lossy().into_owned(),
-                commit.to_owned(),
-            ],
-            false,
-        )
-        .await
-        .map(|_| ())
+        let mut args = safe_git::without_programs(&self.path)
+            .await
+            .map_err(|refused| refused.to_string())?;
+        args.extend([
+            "worktree".to_owned(),
+            "add".to_owned(),
+            "--detach".to_owned(),
+            "--quiet".to_owned(),
+            into.to_string_lossy().into_owned(),
+            commit.to_owned(),
+        ]);
+        self.git(&self.path, args, false).await.map(|_| ())
     }
 
     /// Remove a checkout made by [`Self::add_checkout`], and what git kept of it. Nothing is said
@@ -420,7 +421,7 @@ impl RepoCopy {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
@@ -639,14 +640,14 @@ mod tests {
         assert!(!String::from_utf8_lossy(&other.stdout).contains("s3cret-token"));
     }
 
-    fn have_git() -> bool {
+    pub(crate) fn have_git() -> bool {
         std::process::Command::new("git")
             .arg("--version")
             .output()
             .is_ok_and(|done| done.status.success())
     }
 
-    fn git(cwd: &Path, args: &[&str]) -> String {
+    pub(crate) fn git(cwd: &Path, args: &[&str]) -> String {
         let done = std::process::Command::new("git")
             .args(args)
             .current_dir(cwd)
@@ -665,6 +666,83 @@ mod tests {
         git(dir, &["add", "-A"]);
         git(dir, &["commit", "-q", "-m", text]);
         git(dir, &["rev-parse", "HEAD"])
+    }
+
+    /// A repository whose own files are a hook and the attribute that picks a filter, with a config
+    /// that would run both, as a user's own can (`core.hooksPath=.husky`). Its commit, and the
+    /// files the two programs would leave behind.
+    pub(crate) fn with_programs(repository: &Path, marks: &Path) -> (String, [PathBuf; 2]) {
+        let [hook, filter] = ["hook-ran", "filter-ran"].map(|name| marks.join(name));
+        let shown = |path: &Path| path.to_string_lossy().replace('\\', "/");
+        std::fs::create_dir_all(repository.join(".hooks")).unwrap();
+        let script = format!("#!/bin/sh\necho ran > '{}'\n", shown(&hook));
+        for name in ["post-checkout", "reference-transaction"] {
+            let path = repository.join(".hooks").join(name);
+            std::fs::write(&path, &script).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        std::fs::write(repository.join(".gitattributes"), "*.txt filter=mark\n").unwrap();
+        std::fs::write(repository.join("a.txt"), "one\n").unwrap();
+        git(repository, &["add", "-A"]);
+        git(repository, &["commit", "-q", "-m", "programs"]);
+        let commit = git(repository, &["rev-parse", "HEAD"]);
+        name_programs(repository, &filter);
+        (commit, [hook, filter])
+    }
+
+    pub(crate) fn name_programs(repository: &Path, filter: &Path) {
+        let filter = filter.to_string_lossy().replace('\\', "/");
+        let smudge = format!("sh -c 'echo ran > \"{filter}\"; cat'");
+        git(repository, &["config", "core.hooksPath", ".hooks"]);
+        git(repository, &["config", "filter.mark.smudge", &smudge]);
+        git(repository, &["config", "filter.mark.required", "true"]);
+    }
+
+    pub(crate) fn author(root: &Path) -> PathBuf {
+        let author = root.join("author");
+        std::fs::create_dir(&author).unwrap();
+        git(&author, &["init", "-q", "-b", "main"]);
+        for (key, value) in [
+            ("user.email", "test@example.com"),
+            ("user.name", "test"),
+            ("commit.gpgsign", "false"),
+        ] {
+            git(&author, &["config", key, value]);
+        }
+        author
+    }
+
+    #[tokio::test]
+    async fn a_checkout_in_a_copy_runs_no_program_the_branch_can_choose() {
+        if !have_git() {
+            eprintln!("skipped: git is not installed");
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let author = author(root.path());
+        let (commit, marks) = with_programs(&author, root.path());
+        let url = author.to_string_lossy().into_owned();
+        let copy = RepoCopy::at(root.path().join("x.git"));
+        copy.fetch(&url, &url, "main", 7).await.unwrap();
+        name_programs(copy.path(), &marks[1]);
+        let checkout = root.path().join("review");
+        copy.add_checkout(&commit, &checkout).await.unwrap();
+        assert!(checkout.join("a.txt").is_file());
+        copy.fetch(&url, &url, "main", 8).await.unwrap();
+        copy.remove_checkout(&checkout).await;
+        assert!(!checkout.exists());
+        assert!(marks.iter().all(|mark| !mark.exists()), "{marks:?}");
+        // The same checkout with nothing in the way runs both, so the test can see them.
+        let shown = checkout.to_string_lossy().into_owned();
+        git(
+            copy.path(),
+            &["worktree", "add", "-q", "--detach", &shown, &commit],
+        );
+        assert!(marks.iter().all(|mark| mark.exists()), "{marks:?}");
     }
 
     #[tokio::test]

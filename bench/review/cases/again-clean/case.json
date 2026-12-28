@@ -1,0 +1,43 @@
+{
+  "title": "Create a page from its title",
+  "description": "Editors type a title; the address is made from it. Two pages with the same title get `-2`, `-3` and so on.",
+  "language": "typescript",
+  "expect": "ready",
+  "earlier": [
+    {
+      "id": 1,
+      "severity": "bug",
+      "path": "src/createPage.ts",
+      "at": "const base = slugOf(title);",
+      "text": "Yalnızca noktalama içeren başlıkta (`???`) adres boş kalır; boş sonuç için sabit bir ad kullanın.",
+      "now": "fixed",
+      "about": [
+        "bos",
+        "noktalama"
+      ]
+    },
+    {
+      "id": 2,
+      "severity": "risk",
+      "path": "src/createPage.ts",
+      "at": "await store.add(page);",
+      "text": "`has` ile `add` arasında başka biri aynı adresi alırsa `SlugTaken` kullanıcıya hata olarak gider; yakalayıp sıradaki sayıyı deneyin.",
+      "now": "fixed",
+      "about": [
+        "slugtaken",
+        "ayni anda",
+        "arasinda",
+        "yaris"
+      ]
+    }
+  ],
+  "defects": [],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    }
+  ]
+}

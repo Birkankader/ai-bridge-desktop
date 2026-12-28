@@ -32,6 +32,10 @@
 //!     a JSON line goes to stdout; the chat's id and what was declined go to stderr. Exit codes: 0
 //!     completed, 1 did not, 2 a wrong command line. The `aib` command is this subcommand: the
 //!     installer's `bin/aib` launcher runs it, and this program run under the name `aib` (a link) is it.
+//!
+//! ai-bridge-agent-tools review --cwd <checkout> --base <commit> --reviews <file> [...]
+//!     The app's review of a pull request on a change in a local Git repository, printed as JSON: what
+//!     the review benchmark (`bench/review`) measures. Never started by the app.
 //! ```
 //!
 //! The first three run as their own child processes, under the same supervision (job object, process group) as the CLI
@@ -59,7 +63,7 @@ const DRAIN: Duration = Duration::from_secs(2);
 const WEB_DRAIN: Duration = Duration::from_secs(60);
 
 const USAGE: &str =
-    "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|turkish-speech|web-mcp|run> [...]";
+    "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|voice-control|turkish-speech|web-mcp|run|review> [...]";
 
 async fn run_computer_use(text_screenshots: bool) -> i32 {
     let driver = match create_driver() {
@@ -179,6 +183,7 @@ async fn main() {
         "turkish-speech" => ai_bridge_agent_tools::turkish_speech::run(rest),
         "web-mcp" => run_web(text_screenshots).await,
         "run" => ai_bridge_agent_tools::headless::run(rest).await,
+        "review" => ai_bridge_agent_tools::review::run(rest).await,
         _ => {
             eprintln!("{USAGE}");
             2

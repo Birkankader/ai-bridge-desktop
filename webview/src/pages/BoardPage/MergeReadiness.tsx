@@ -6,7 +6,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
 import { BranchGlyph } from './IssueMarks';
 import { pullRequestUrl } from './PullRequestDialog';
-import { gateToOpen, isApprovalVeto, isFailedBuild, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
+import { buildsUnknown, gateToOpen, isApprovalVeto, isFailedBuild, openRisks, readinessOf, reviewCaveats, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
 import { AgentPresence, Avatar, ScoreRing, readDiffAlone, useReviewerName, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
@@ -38,11 +38,15 @@ export function scoreOf(view: BitbucketReviewView | null | undefined): number | 
   return typeof view?.review?.score === 'number' ? view.review.score : null;
 }
 
-/** The colour a score is drawn in: the verdict's, or neutral for a review of an older commit. */
+/**
+ * The colour a score is drawn in: the verdict's, or neutral for a review of an older commit. A
+ * review that did not look at everything is never drawn as a plain yes.
+ */
 export function scoreTone(pullRequest: BitbucketPullRequest, view: BitbucketReviewView | null | undefined): Tone {
   const verdict = view?.review?.verdict;
   if (!verdict || !reviewIsCurrent(pullRequest, view)) return 'pending';
-  return verdict === 'ready' ? 'ready' : verdict === 'blocked' ? 'blocked' : 'caution';
+  if (verdict === 'ready') return reviewCaveats(view?.review).length > 0 ? 'caution' : 'ready';
+  return verdict === 'blocked' ? 'blocked' : 'caution';
 }
 
 /** What the gates add up to, in a few words, for a tag on a list row. */
@@ -51,10 +55,16 @@ export function ReadinessTag({ readiness }: { readiness: Readiness }) {
   // A high score beside "Not ready" reads like a contradiction until the tag names the gate that
   // holds the merge back: "Not ready · merge check".
   const gate = (readiness.tone === 'blocked' || readiness.tone === 'caution') ? readiness.blocker?.id : undefined;
+  // "Ready to merge" with something left to look at says it too: the review's risks, and builds
+  // that nobody could name.
+  const agent = readiness.gates.find(each => each.id === 'agent');
+  const beside = readiness.tone !== 'ready' ? [] : [
+    ...(agent?.text === 'risks' ? [t('ready.tagBeside.risks', { count: Number(agent.values?.count ?? 0) })] : []),
+    ...(buildsUnknown(readiness) ? [t('ready.tagBeside.buildsUnknown')] : []),
+  ];
   return (
     <span data-tone={readiness.tone} data-readiness={readiness.tone} data-blocker={gate} className="board-chip text-caption">
-      {t(`ready.tag.${readiness.headline}`)}
-      {gate && <> · {t(`ready.tagGate.${gate}`)}</>}
+      {[t(`ready.tag.${readiness.headline}`), ...(gate ? [t(`ready.tagGate.${gate}`)] : []), ...beside].join(' · ')}
     </span>
   );
 }
@@ -163,7 +173,8 @@ function BuildsDetail({ gate, builds, buildsError, onFix }: {
           </div>
         );
       })}
-      {gate.text === 'unknown' && <MissingAnswer error={buildsError} />}
+      {/* With the builds of the saved review in their place, that Bitbucket did not answer now is still said. */}
+      <MissingAnswer error={buildsError} />
       {gate.text === 'failed' && onFix && (
         <button type="button" className={ACTION} onClick={onFix} data-fix-builds="">
           <WrenchScrewdriverIcon width={12} height={12} aria-hidden="true" />
@@ -220,7 +231,8 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
   const state = view?.state ?? 'none';
   const error = view?.error?.trim();
   const counts = review?.counts;
-  const partial = readDiffAlone(review);
+  // That its findings were not checked, or not to the end, is in the line that says who read it.
+  const caveats = reviewCaveats(review).filter(caveat => caveat.id !== 'unaudited' && caveat.id !== 'auditCut');
   const shortCommit = review?.commit?.slice(0, 7);
   const summary = (review?.summary ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, SUMMARY_LINES).join('\n');
   const reviewed = reviewedWords(review?.reviewedAt, review?.durationMs, language);
@@ -251,12 +263,12 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
               </span>
             )}
           </div>
-          {partial && (
-            <p className="board-gate-detail__title" data-tone="caution" data-detail-partial="">
+          {caveats.map(caveat => (
+            <p key={caveat.id} className="board-gate-detail__title" data-tone="caution" data-detail-caveat={caveat.id} title={caveat.files?.join('\n') || undefined}>
               <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
-              <span className="min-w-0">{t('gateDetail.agent.partial')}</span>
+              <span className="min-w-0">{caveat.id === 'partial' ? t('gateDetail.agent.partial') : t(`ready.caveat.${caveat.id}`, { count: caveat.count })}</span>
             </p>
-          )}
+          ))}
           {!reviewIsCurrent(pullRequest, view) && (
             <p className="board-gate-detail__title" data-tone="caution" data-detail-stale="">
               <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
@@ -313,7 +325,10 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
-  /** The builds of the branch's latest commit; null when Bitbucket did not say (`buildsError`). */
+  /**
+   * The builds of the branch's latest commit; null when they are not known. With `buildsError`
+   * Bitbucket did not answer now, and they are the ones the saved review ended with.
+   */
   builds?: BitbucketBuildStatus[] | null;
   buildsError?: string | null;
   review: BitbucketReviewView | null;
@@ -359,8 +374,15 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   const url = pullRequestUrl(pullRequest);
   let lit = true;
   const blocker = readiness.blocker;
+  // Ready says what is left open too: the review's risks, and builds nobody could name. A review
+  // that did not look at everything is no part of a ready pull request.
+  const risks = openRisks(review?.review);
+  const readyWords = [
+    risks > 0 ? t('ready.reason.readyRisks', { count: risks }) : t('ready.reason.ready'),
+    ...(buildsUnknown(readiness) ? [t('ready.reason.readyBuildsUnknown')] : []),
+  ].join(' ');
   const reason = readiness.tone === 'ready'
-    ? t('ready.reason.ready')
+    ? readyWords
     : readiness.tone === 'closed'
       ? t('ready.reason.closed')
       : blocker
@@ -378,7 +400,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   let detail: ReactNode = null;
   if (openGate?.id === 'conflicts') detail = <ConflictsDetail gate={openGate} mergeError={merge ? null : mergeError} url={url} />;
   if (openGate?.id === 'checks') detail = <ChecksDetail gate={openGate} merge={merge} mergeError={merge ? null : mergeError} url={url} />;
-  if (openGate?.id === 'builds') detail = <BuildsDetail gate={openGate} builds={builds} buildsError={builds ? null : buildsError} onFix={onFixBuilds} />;
+  if (openGate?.id === 'builds') detail = <BuildsDetail gate={openGate} builds={builds} buildsError={buildsError} onFix={onFixBuilds} />;
   if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
   if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} onFix={onFixReview} onReviewBranch={onReviewBranch} />;
 

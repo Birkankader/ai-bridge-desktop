@@ -4562,6 +4562,54 @@ async fn a_first_native_mutation_in_a_package_waits_for_its_rules() {
     assert!(second.contains("package a rule"));
 }
 
+/// The review of a pull request takes no instructions from the branch: the rules of a folder it
+/// works in do not reach it later either, and no call waits for them.
+#[tokio::test]
+async fn a_run_without_project_rules_does_not_wait_for_a_packages_rules() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-no-rule-gate");
+    let root = std::path::Path::new(&cwd);
+    std::fs::create_dir_all(root.join("packages/a")).unwrap();
+    std::fs::write(root.join("packages/a/CLAUDE.md"), "package a rule").unwrap();
+    std::fs::write(root.join("packages/a/existing.txt"), "hello").unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            (
+                "read-0",
+                "read_file",
+                json!({"path":"packages/a/existing.txt"}),
+            ),
+            (
+                "write-1",
+                "write_file",
+                json!({"path":"packages/a/new.ts","content":"export const a = 1;\n"}),
+            ),
+        ]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, "no-rule-gate", &cwd);
+    let native = &rig.services.native;
+    native.set_headless_policy(super::headless::HeadlessPolicy {
+        allowed_tools: super::headless::parse_tool_list("write_file", true).unwrap(),
+        no_project_rules: true,
+        ..Default::default()
+    });
+    native
+        .execute(
+            turn("no-rule-gate", &cwd, "create the file"),
+            "no-rule-gate",
+        )
+        .await
+        .unwrap();
+    assert!(root.join("packages/a/new.ts").exists());
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        assert!(!request.to_string().contains("package a rule"));
+    }
+}
+
 #[tokio::test]
 async fn native_mcp_sampling_makes_exactly_one_provider_attempt_per_failure() {
     for (status, body) in [

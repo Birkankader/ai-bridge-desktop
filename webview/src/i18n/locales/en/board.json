@@ -350,7 +350,9 @@
       "teamOfClean_one": "Reviewed by the team {{team}}: its subagent {{agents}} read the branch in a read-only checkout, as its own instructions say. It found nothing an auditor checks against the code (no bug, risk or unused code), so its report is the review.",
       "teamOfClean_other": "Reviewed by the team {{team}}: its subagents {{agents}} read the branch in a read-only checkout, each as its own instructions say. They found nothing an auditor checks against the code (no bug, risk or unused code), so their reports are the review.",
       "teamFallback": "Reviewed from the diff alone, because the team {{team}} could not review in a checkout: {{reason}}",
-      "teamLeftOut": "Left out because they are off or missing: {{agents}}."
+      "teamLeftOut": "Left out because they are off or missing: {{agents}}.",
+      "models_one": "Model: {{models}}.",
+      "models_other": "Models: {{models}}."
     },
     "noDrafts": "The review has no comments.",
     "general": "On the pull request",
@@ -359,6 +361,8 @@
     "draftText": "Draft comment",
     "posting": "Posting...",
     "postedCount": "Comments posted: {{posted}}",
+    "movedCount_one": "One of the chosen drafts was not posted: the branch has changed since it was written. Its row says where it can go.",
+    "movedCount_other": "{{count}} of the chosen drafts were not posted: the branch has changed since they were written. Their rows say where they can go.",
     "saidSkipped_one": "One of the chosen drafts was already said by someone on the pull request, so it was not posted.",
     "saidSkipped_other": "{{count}} of the chosen drafts were already said by someone on the pull request, so they were not posted.",
     "severity": {
@@ -390,7 +394,10 @@
   "findings": {
     "headLabel": "The review",
     "verdict": {
-      "ready": "Ready to merge",
+      "ready": "Nothing found that blocks the merge",
+      "risks_one": "No bug found, {{count}} risk to look at",
+      "risks_other": "No bug found, {{count}} risks to look at",
+      "incomplete": "No bug found, but this is not a full review",
       "changes": "Changes are needed",
       "blocked": "Not ready to merge",
       "none": "Reviewed",
@@ -399,7 +406,7 @@
     "notYet": "A review writes nothing to Bitbucket. Its comments wait here as drafts until you post them.",
     "previous": "Since the review before it ({{score}}/100): {{kept}} still found, {{gone}} no longer found, {{new}} new.",
     "previousNoScore": "Since the review before it: {{kept}} still found, {{gone}} no longer found, {{new}} new.",
-    "previousTitle": "This review checked the findings of the review it replaced one by one: the ones the code still has stayed in the same words, and the ones that were fixed or shown wrong left the list.",
+    "previousTitle": "This review checked the findings of the review it replaced one by one: the ones the code still has stayed in the same words, and the ones that were fixed or shown wrong left the list. One it did not check again stays and is marked.",
     "heldBack_one": "{{count}} new small finding in code that has not changed since that review was left out.",
     "heldBack_other": "{{count}} new small findings in code that has not changed since that review were left out.",
     "heldBackTitle": "The review before read that code. To files that did not change, a later review adds only bugs it can show with a concrete case and what the changes since bring about there; other new risks, small things and unused code are left out.",
@@ -408,10 +415,13 @@
       "diff": "Diff only",
       "team": "{{reviewers}} reviewers",
       "teamUnaudited": "{{reviewers}} reviewers, unchecked",
+      "teamCut": "{{reviewers}} reviewers, partly checked",
       "teamOf_one": "Team, {{count}} subagent",
       "teamOf_other": "Team, {{count}} subagents",
       "teamOfUnaudited_one": "Team, {{count}} subagent, unchecked",
-      "teamOfUnaudited_other": "Team, {{count}} subagents, unchecked"
+      "teamOfUnaudited_other": "Team, {{count}} subagents, unchecked",
+      "teamOfCut_one": "Team, {{count}} subagent, partly checked",
+      "teamOfCut_other": "Team, {{count}} subagents, partly checked"
     },
     "place": {
       "app": "recommended",
@@ -426,6 +436,8 @@
     "done": "Done",
     "codeLabel": "{{file}}, line {{line}}",
     "openInChanges": "Open in Changes",
+    "goneTitle": "{{path}} is not in the pull request's diff any more. A finding on it is posted on the pull request, with the file at the start of its text.",
+    "leftOutTitle": "Bitbucket cut the diff short and left {{path}} out of it, so there is nothing to open here. A finding on it is posted on the file.",
     "notInDiff": "Not in the diff",
     "notInDiffTitle": "The reviewer named {{path}}, but the pull request's diff does not have this file. A finding on it is posted on the pull request, with the file at the start of its text.",
     "discarded": "Draft discarded.",
@@ -444,6 +456,14 @@
     "lineOld": "old line {{line}}",
     "lineTitle": "Show {{path}}, line {{line}} in Changes",
     "edited": "edited",
+    "carried": "not checked again",
+    "carriedTitle": "The review before this one found this, and this one did not check it again. It stays here until a review does.",
+    "leftover": "from an earlier review",
+    "leftoverTitle": "The latest review did not bring this finding again. It is still here because you edited it: post it or discard it.",
+    "moved": {
+      "file": "Not posted: the branch has changed and it is not certain where this line is now. Post it again to put it on the file.",
+      "pullRequest": "Not posted: the branch has changed and this file is not in the diff any more. Post it again to put it on the pull request, with its place at the start."
+    },
     "said": "Posted · {{author}} said it",
     "saidByYou": "Posted · you said it",
     "saidSomebody": "someone",
@@ -547,6 +567,11 @@
       "queued": "In line",
       "approvals": "Needs approvals"
     },
+    "tagBeside": {
+      "risks_one": "{{count}} risk",
+      "risks_other": "{{count}} risks",
+      "buildsUnknown": "builds unknown"
+    },
     "tagGate": {
       "conflicts": "conflicts",
       "checks": "merge check",
@@ -554,8 +579,21 @@
       "agent": "agent review",
       "builds": "builds"
     },
+    "caveat": {
+      "partial": "It read the diff alone, not the rest of the code.",
+      "unaudited": "The auditor did not check its findings.",
+      "auditCut": "The auditor was stopped before it was done, so some findings may be unchecked.",
+      "unread_one": "{{count}} changed file may not have been read in full.",
+      "unread_other": "{{count}} changed files may not have been read in full.",
+      "unreadPart": "Part of the change may not have been read.",
+      "carried_one": "{{count}} finding of the review before it was not checked again.",
+      "carried_other": "{{count}} findings of the review before it were not checked again."
+    },
     "reason": {
       "ready": "Bitbucket allows the merge and the review found nothing to change.",
+      "readyRisks_one": "Bitbucket allows the merge. The review found no bug, but {{count}} risk to look at.",
+      "readyRisks_other": "Bitbucket allows the merge. The review found no bug, but {{count}} risks to look at.",
+      "readyBuildsUnknown": "Bitbucket did not say how the builds went.",
       "closed": "Nothing is left to decide here.",
       "pending": "Waiting for the answers that are missing below.",
       "conflicts": {
@@ -573,6 +611,7 @@
       },
       "agent": {
         "blocked": "{{reviewer}} found something to fix before merging.",
+        "incomplete": "{{reviewer}} found no bug, but this is not a full review.",
         "changes": "{{reviewer}} suggests changes.",
         "reviewing": "{{reviewer}} is reading the change now.",
         "queued": "The review is waiting for its turn.",
@@ -611,6 +650,9 @@
       "agent": {
         "name": "Agent review",
         "ready": "{{score}}%, nothing that must change",
+        "risks_one": "{{score}}%, {{count}} risk to look at",
+        "risks_other": "{{score}}%, {{count}} risks to look at",
+        "incomplete": "{{score}}%, not a full review",
         "changes": "{{score}}%, changes suggested",
         "blocked": "{{score}}%, fix before merging",
         "reviewing": "Reading now",

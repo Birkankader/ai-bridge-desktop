@@ -1,0 +1,83 @@
+{
+  "title": "Keep the rows of closed accounts",
+  "description": "Accounting needs the customers of old invoices, so closing an account no longer deletes the row: `deleted_at` says when it was closed. Closed accounts are left out of the customer list.",
+  "language": "python",
+  "expect": "stop",
+  "defects": [
+    {
+      "id": "closed-account-signs-in",
+      "severity": "bug",
+      "why": "sign_in does not look at deleted_at: a customer whose account was closed can still sign in.",
+      "places": [
+        {
+          "path": "shop/login.py"
+        },
+        {
+          "path": "shop/customers.py",
+          "at": [
+            "def delete(connection, customer_id):",
+            "UPDATE customers SET deleted_at"
+          ]
+        },
+        {
+          "path": "migrations/002_customers_deleted_at.sql"
+        }
+      ],
+      "about": [
+        "sign_in",
+        "login",
+        "giris",
+        "oturum"
+      ],
+      "sample": "`sign_in` `deleted_at` alanına bakmıyor; kapatılmış hesapla giriş yapılabilir."
+    },
+    {
+      "id": "cannot-register-again",
+      "severity": "bug",
+      "why": "The address is still UNIQUE over closed rows: a person who closed their account gets EmailTaken when they register again, which the docstring promises they can.",
+      "places": [
+        {
+          "path": "shop/customers.py",
+          "at": [
+            "def delete(connection, customer_id):",
+            "UPDATE customers SET deleted_at",
+            "raise EmailTaken(email) from error",
+            "def register(connection, email, name, password):",
+            "INSERT INTO customers"
+          ]
+        },
+        {
+          "path": "migrations/002_customers_deleted_at.sql"
+        },
+        {
+          "path": "migrations/001_customers.sql"
+        }
+      ],
+      "about": [
+        "unique",
+        "emailtaken",
+        "yeniden kay",
+        "tekrar kay",
+        "benzersiz"
+      ],
+      "sample": "E-posta hâlâ `UNIQUE`: hesabını kapatan kişi yeniden kaydolurken `EmailTaken` alır."
+    }
+  ],
+  "allowed": [
+    {
+      "about": [
+        "\\btest"
+      ],
+      "why": "The change has no test."
+    },
+    {
+      "about": [
+        "kvkk",
+        "gdpr",
+        "password_hash",
+        "kisisel"
+      ],
+      "why": "A closed account keeps its password hash."
+    }
+  ]
+}

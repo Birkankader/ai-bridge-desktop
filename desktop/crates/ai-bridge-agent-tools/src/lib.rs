@@ -29,6 +29,7 @@ pub mod jsfmt;
 pub mod layout;
 pub mod mcp;
 pub mod private_dir;
+pub mod review;
 pub mod stop;
 pub mod turkish_speech;
 pub mod web;

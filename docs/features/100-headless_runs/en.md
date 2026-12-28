@@ -36,6 +36,7 @@ The options are those of `claude -p`, so a script written for it needs only the 
 | `--max-wait <seconds>` | The longest wait the run sits out when the provider asks for one (a 429's `Retry-After`); one that asks for longer ends the turn with the provider's words. Default: every wait is sat out |
 | `--max-time <seconds>` | The longest a turn may run: past it the turn is stopped as Stop stops it, and the result still names the chat, so `--resume` goes on from where it was. Default: no limit |
 | `--append-system-prompt <text>` | Text the model reads after its system prompt |
+| `--no-project-rules` | The project's `AGENTS.md` and `CLAUDE.md` are not given to the model as instructions; it can still read them as files |
 | `--model <model>` | The chat's model from now on, as the model picker sets it |
 | `--profile <id or name>` | The chat's provider profile from now on |
 | `-h`, `--help` / `-v`, `--version` | The usage text / the version |
