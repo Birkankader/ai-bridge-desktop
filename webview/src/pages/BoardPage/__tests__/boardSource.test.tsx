@@ -49,6 +49,7 @@ function core(patch: Partial<Jira> = {}, rest: Partial<Omit<Core, 'jira'>> = {})
   const view = (): AtlassianConnections => ({
     jira: { ...state.jira, queries: [...(state.jira.queries ?? [])] },
     bitbucket: { url: null, hasToken: false },
+    confluence: { url: null, hasToken: false },
     tokenLocation: 'windows_credential_manager',
     notice: null,
   });

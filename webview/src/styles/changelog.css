@@ -1,0 +1,125 @@
+/* The changelog (the Board's third tab, docs/features/235-changelog).
+
+   It stands on board.css and takes its fields, notes and dialogs. What it adds is a list to be
+   read and decided on, so the words are the largest thing in a row, everything about where they
+   came from is small, and the decision stands at the end of the row in a column of its own: going
+   down the list, the eye reads and the hand stays in one place. A row that was decided says so by
+   its edge, and one that is left out steps back. */
+
+.changelog-list {
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 14px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.changelog-entry {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  padding: 12px 14px 12px 18px;
+}
+/* On a phone the decision goes under the words instead of squeezing them. */
+.changelog-entry__body { flex: 1 1 280px; min-width: 0; }
+.changelog-entry + .changelog-entry { border-top: 1px solid rgb(var(--border-subtle-rgb)); }
+.changelog-entry::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: rgb(var(--state-pending-fg-rgb) / 0.8);
+}
+.changelog-entry[data-mark='send']::before { background-color: rgb(var(--state-success-fg-rgb)); }
+.changelog-entry[data-mark='skip']::before { background-color: rgb(var(--border-control-rgb)); }
+.changelog-entry[data-mark='skip'] .changelog-text { color: rgb(var(--text-tertiary-rgb)); text-decoration: line-through; text-decoration-color: rgb(var(--text-tertiary-rgb) / 0.6); }
+
+/* The words lie on the row like text and become a field under the pointer or the caret. */
+.changelog-text {
+  display: block;
+  width: calc(100% + 16px);
+  margin-inline: -8px;
+  resize: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background-color: transparent;
+  padding: 3px 7px;
+  font-size: var(--font-body);
+  line-height: 1.5;
+  color: rgb(var(--text-primary-rgb));
+}
+.changelog-text::placeholder { color: rgb(var(--text-tertiary-rgb)); }
+.changelog-text:hover:not(:disabled, :focus) { border-color: rgb(var(--border-control-rgb)); }
+.changelog-text:focus {
+  outline: none;
+  border-color: rgb(var(--border-focus-rgb) / 0.8);
+  background-color: rgb(var(--surface-sunken-rgb) / 0.7);
+  text-decoration: none;
+}
+.changelog-text:disabled { opacity: 0.55; }
+.changelog-entry__working { font-size: var(--font-body); line-height: 1.5; color: rgb(var(--text-tertiary-rgb)); }
+
+.changelog-kind { min-width: 112px; height: 24px; border-color: rgb(var(--border-default-rgb)); font-size: var(--font-label); }
+.changelog-issue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px 0 8px;
+  border-radius: 999px;
+  background-color: rgb(var(--text-secondary-rgb) / 0.12);
+  font-size: var(--font-caption);
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--text-secondary-rgb));
+}
+.changelog-issue:hover { color: rgb(var(--text-primary-rgb)); }
+.changelog-issue:focus-visible, .changelog-mark:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+
+.changelog-marks { display: flex; flex-shrink: 0; gap: 4px; padding-top: 2px; }
+.changelog-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 8px;
+  font-size: var(--font-label);
+  font-weight: 500;
+  white-space: nowrap;
+  color: rgb(var(--text-secondary-rgb));
+}
+.changelog-mark:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+.changelog-mark:disabled { opacity: 0.45; }
+.changelog-mark[data-mark='send'][aria-pressed='true'] {
+  border-color: rgb(var(--state-success-fg-rgb) / 0.5);
+  background-color: rgb(var(--state-success-fg-rgb) / 0.12);
+  color: rgb(var(--state-success-fg-rgb));
+}
+.changelog-mark[data-mark='skip'][aria-pressed='true'],
+.changelog-mark[aria-expanded='true'] {
+  border-color: rgb(var(--text-tertiary-rgb));
+  background-color: rgb(var(--text-secondary-rgb) / 0.14);
+  color: rgb(var(--text-primary-rgb));
+}
+
+/* The page as it will read in Confluence. */
+.changelog-page {
+  max-height: 46vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.55);
+  padding: 14px 18px;
+  font-size: var(--font-body);
+  line-height: 1.55;
+  color: rgb(var(--text-primary-rgb));
+}
+.changelog-page > div + div { margin-top: 14px; }
+.changelog-page h3 { font-weight: 600; }
+.changelog-page ul { margin-top: 4px; list-style: disc; padding-inline-start: 20px; }
+.changelog-page li { white-space: pre-wrap; }
+.changelog-page li + li { margin-top: 3px; }

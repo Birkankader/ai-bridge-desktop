@@ -1,15 +1,16 @@
-import { CodeBracketSquareIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { CodeBracketSquareIcon, MegaphoneIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { useTranslation } from '@/i18n';
 import { Tabs } from '@/components/Tabs';
 import { useLedgerView } from '@/hooks/useLedgerView';
 
-export type BoardTab = 'issues' | 'pullRequests';
-const TABS: BoardTab[] = ['issues', 'pullRequests'];
-const TAB_ICON = { issues: ViewColumnsIcon, pullRequests: CodeBracketSquareIcon } as const;
+export type BoardTab = 'issues' | 'pullRequests' | 'changelog';
+export const BOARD_TABS: readonly BoardTab[] = ['issues', 'pullRequests', 'changelog'];
+const TAB_ICON = { issues: ViewColumnsIcon, pullRequests: CodeBracketSquareIcon, changelog: MegaphoneIcon } as const;
 
 /**
- * The board's header row, the shell's PageHeader holding the tab row (Issues, Pull requests). The
+ * The board's header row, the shell's PageHeader holding the tab row (Issues, Pull requests,
+ * Changelog). The
  * board's name is read out but not drawn: the tabs say where you are.
  */
 export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardTab) => void }) {
@@ -25,7 +26,7 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
         className="shrink-0"
         value={tab}
         onSelect={onTab}
-        items={TABS.map(each => {
+        items={BOARD_TABS.map(each => {
           const Glyph = TAB_ICON[each];
           return {
             id: each,

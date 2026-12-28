@@ -1,4 +1,4 @@
-//! The Jira and Bitbucket Data Center connections in Settings › Jira, Bitbucket & Office.
+//! The Jira, Bitbucket and Confluence Data Center connections in Settings › Jira, Bitbucket & Office.
 //!
 //! Every answer is the view of [`crate::atlassian::Atlassian::view`], or the server's own JSON
 //! for a test; a token is never sent back.
@@ -20,7 +20,7 @@ fn product_of(request: &Envelope) -> Result<Product, String> {
     request
         .payload_non_empty_str("product")
         .and_then(Product::parse)
-        .ok_or_else(|| "product must be jira or bitbucket".to_owned())
+        .ok_or_else(|| "product must be jira, bitbucket or confluence".to_owned())
 }
 
 /// A Bitbucket address or token was saved: the app's own look for pull requests to review comes
@@ -322,7 +322,7 @@ mod tests {
         let refused = request(
             &rig,
             MessageType::SET_ATLASSIAN_TOKEN,
-            json!({"product":"confluence","token":"x"}),
+            json!({"product":"bamboo","token":"x"}),
         )
         .await;
         assert_eq!(refused.kind, "ERROR");

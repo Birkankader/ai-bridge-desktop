@@ -1,9 +1,9 @@
 /**
- * The Jira and Bitbucket Data Center connections, as the core's `atlassian` module answers them.
+ * The Jira, Bitbucket and Confluence Data Center connections, as the core's `atlassian` module answers them.
  * A token is never sent to the webview; `hasToken` says whether one is stored.
  */
 
-export type AtlassianProduct = 'jira' | 'bitbucket';
+export type AtlassianProduct = 'jira' | 'bitbucket' | 'confluence';
 
 export interface AtlassianServer {
   /** The saved address with its context path and no trailing slash, or null. */
@@ -52,6 +52,8 @@ export interface AtlassianBitbucketServer extends AtlassianServer {
 export interface AtlassianConnections {
   jira: AtlassianJiraServer;
   bitbucket: AtlassianBitbucketServer;
+  /** Where a release's changelog goes. */
+  confluence: AtlassianServer;
   tokenLocation: 'windows_credential_manager' | 'file_private' | 'unknown';
   /** `atlassian.json` could not be read; nothing is connected until an address is saved. */
   notice?: string | null;

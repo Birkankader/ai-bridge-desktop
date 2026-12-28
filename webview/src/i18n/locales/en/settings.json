@@ -1194,6 +1194,7 @@
   "integrations": {
     "jiraDescription": "Your Jira Data Center server, for the Jira issues on the $t(shell:rail.board) page.",
     "bitbucketDescription": "Your Bitbucket Data Center server, for the pull requests on the $t(shell:rail.board) page.",
+    "confluenceDescription": "Your Confluence Data Center server, where the changelogs on the $t(shell:rail.board) page are sent.",
     "address": "Address",
     "addressDescription": "The server's address, with its path if it has one, such as {{path}}.",
     "addressOf": "{{product}} address",
@@ -1201,6 +1202,7 @@
     "tokenOf": "{{product}} personal access token",
     "jiraTokenDescription": "Made in Jira under Profile › Personal Access Tokens.",
     "bitbucketTokenDescription": "Made in Bitbucket under Manage account › HTTP access tokens.",
+    "confluenceTokenDescription": "Made in Confluence behind your profile picture, on the page Personal Access Tokens.",
     "tokenStored": "Token saved. Type to replace it",
     "tokenMissing": "Paste a token",
     "clearToken": "Clear",

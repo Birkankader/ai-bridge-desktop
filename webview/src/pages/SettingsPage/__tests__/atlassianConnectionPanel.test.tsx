@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType, type AtlassianConnections } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 import shell from '@/i18n/locales/en/shell.json';
-import { JiraConnectionPanel, BitbucketConnectionPanel } from '../Integrations/AtlassianConnectionPanel';
+import { JiraConnectionPanel, BitbucketConnectionPanel, ConfluenceConnectionPanel } from '../Integrations/AtlassianConnectionPanel';
 
 const { send, useProjectsList } = vi.hoisted(() => ({ send: vi.fn(), useProjectsList: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -14,6 +14,7 @@ vi.mock('@/hooks/useProjectsList', async (original) => ({
 const empty: AtlassianConnections = {
   jira: { url: null, hasToken: false, jql: null, boardId: null },
   bitbucket: { url: null, hasToken: false },
+  confluence: { url: null, hasToken: false },
   tokenLocation: 'windows_credential_manager',
   notice: null,
 };
@@ -28,7 +29,20 @@ beforeEach(() => {
   useProjectsList.mockReset();
 });
 
-describe('Jira and Bitbucket connections', () => {
+describe('Jira, Bitbucket and Confluence connections', () => {
+  it('connects Confluence like the others, for the changelogs', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.TEST_ATLASSIAN_CONNECTION) return { product: 'confluence', status: 'ok', server: null, user: { displayName: 'Jane Doe' } };
+      return { ...empty, confluence: { url: 'https://confluence.example.com', hasToken: true } };
+    });
+    renderPanel(<ConfluenceConnectionPanel />);
+    await waitFor(() => expect(screen.getByLabelText('Confluence address')).toHaveValue('https://confluence.example.com'));
+    expect(screen.getByText(`Your Confluence Data Center server, where the changelogs on the ${shell.rail.board} page are sent.`)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText('Connected as Jane Doe')).toBeInTheDocument();
+    expect(send).toHaveBeenCalledWith(MessageType.TEST_ATLASSIAN_CONNECTION, { product: 'confluence' });
+  });
+
   it('saves the address on blur and the token write-only, then tests on request', async () => {
     let view: AtlassianConnections = empty;
     send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {

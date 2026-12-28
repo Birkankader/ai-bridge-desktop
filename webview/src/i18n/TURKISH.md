@@ -46,7 +46,7 @@ One word per thing. Product names, file names, settings keys and protocol names 
 | board (of Jira) | **pano** | (the app's own page is *Jira ve PR'lar*) |
 | tool, command, turn | **araç**, **komut**, **tur** | |
 | gateway, provider | **ağ geçidi**, **sağlayıcı** | |
-| pull request, commit, build, diff | kept in English, a suffix after an apostrophe: *pull request'ler*, *commit'i*, *build'ler*, *diff'ler* | |
+| pull request, commit, build, diff, changelog | kept in English, a suffix after an apostrophe: *pull request'ler*, *commit'i*, *build'ler*, *diff'ler*, *changelog'u* | |
 | token (what a model reads and writes; what signs in to a server) | **token**, a suffix after an apostrophe: *token'ı*, *token'lar* | belirteç, jeton |
 | coin (the office's music box and foosball) | **jeton** | (the only use of *jeton*) |
 | message | **mesaj** | ileti |

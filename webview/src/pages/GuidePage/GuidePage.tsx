@@ -141,7 +141,7 @@ export function GuidePage() {
         else void openSettingsAt(Route.SETTINGS_MODEL);
         break;
       case 'teams': openTeams({ tab: action.tab }); break;
-      case 'board': openBoard(); break;
+      case 'board': openBoard(action.tab); break;
       case 'scheduled': navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))); break;
       case 'mail': navigate(withWorkingDir(routeToPath(Route.MAIL))); break;
       case 'palette': window.dispatchEvent(new CustomEvent(TOGGLE_COMMAND_PALETTE_EVENT)); break;

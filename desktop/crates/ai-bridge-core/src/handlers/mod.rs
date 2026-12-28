@@ -17,6 +17,7 @@ mod atlassian_work;
 mod background;
 mod bug_report;
 mod canvas_notes;
+mod changelog;
 mod chat;
 mod cli_config;
 mod cli_update;
@@ -56,6 +57,7 @@ use crate::router::{Ctx, Router};
 use serde_json::{Map, Value};
 
 pub(crate) use atlassian_reviews::watch_pull_requests;
+pub(crate) use changelog::watch_changelogs;
 pub(crate) use mail::watch_mail;
 pub(crate) use scheduled::scheduled_sender;
 
@@ -478,6 +480,21 @@ pub fn register_all(router: &mut Router) {
             MessageType::SET_BITBUCKET_AUTO_REVIEW,
             atlassian_reviews::set_auto_review,
         )
+        .register(MessageType::GET_CHANGELOG, changelog::get_changelog)
+        .register(
+            MessageType::UPDATE_CHANGELOG_SETTINGS,
+            changelog::update_settings,
+        )
+        .register(
+            MessageType::UPDATE_CHANGELOG_ENTRIES,
+            changelog::update_entries,
+        )
+        .register(
+            MessageType::WRITE_CHANGELOG_ENTRIES,
+            changelog::write_entries,
+        )
+        .register(MessageType::REVISE_CHANGELOG_ENTRY, changelog::revise_entry)
+        .register(MessageType::SEND_CHANGELOG, changelog::send_changelog)
         .register(
             MessageType::UPDATE_JIRA_BOARD_VIEW,
             atlassian::update_board_view,

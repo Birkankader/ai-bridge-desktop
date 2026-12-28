@@ -15,10 +15,11 @@ import { BitbucketAutoReview } from './BitbucketAutoReview';
 import { BitbucketClones } from './BitbucketClones';
 
 /** Brand names are not translated. */
-const NAMES: Record<AtlassianProduct, string> = { jira: 'Jira', bitbucket: 'Bitbucket' };
+const NAMES: Record<AtlassianProduct, string> = { jira: 'Jira', bitbucket: 'Bitbucket', confluence: 'Confluence' };
 const PLACEHOLDERS: Record<AtlassianProduct, string> = {
   jira: 'https://jira.example.com',
   bitbucket: 'https://bitbucket.example.com',
+  confluence: 'https://confluence.example.com',
 };
 const INPUT = 'min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
 
@@ -180,4 +181,8 @@ export function BitbucketConnectionPanel() {
       <BitbucketClones />
     </AtlassianConnectionPanel>
   );
+}
+
+export function ConfluenceConnectionPanel() {
+  return <AtlassianConnectionPanel product="confluence" />;
 }

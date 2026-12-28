@@ -1,4 +1,4 @@
-//! Requests to a Jira or Bitbucket Data Center server, and the connection test.
+//! Requests to a Jira, Bitbucket or Confluence Data Center server, and the connection test.
 //!
 //! One `reqwest` client (rustls on the `ring` provider, the platform's certificate store, so a
 //! company certificate authority in the Windows store is trusted). A token goes only to the
@@ -76,7 +76,7 @@ fn reach_failure(product: Product, base: &str, error: &reqwest::Error) -> String
 }
 
 /// The server's own sentence in an error body: Jira's `errorMessages` and `errors`, Bitbucket's
-/// `errors[].message`.
+/// `errors[].message`, Confluence's `message`.
 pub fn server_words(body: &Value) -> Option<String> {
     let mut words: Vec<String> = Vec::new();
     if let Some(messages) = body["errorMessages"].as_array() {
@@ -99,6 +99,9 @@ pub fn server_words(body: &Value) -> Option<String> {
             );
         }
         _ => {}
+    }
+    if words.is_empty() {
+        words.extend(body["message"].as_str().map(str::to_owned));
     }
     let words: Vec<String> = words
         .into_iter()
@@ -124,6 +127,10 @@ fn status_failure(product: Product, status: u16, body: &Value) -> String {
     match status {
         401 => format!("{name} refused the token (401). Make a new personal access token and paste it again.{words}"),
         403 => format!("{name} refused this request (403): the token lacks the permission it needs.{words}"),
+        // Confluence answers a page that is not there, or that the token may not see, in words.
+        404 if product == Product::Confluence && !words.is_empty() => {
+            format!("{name} did not find that page or space (404), or the token may not see it.{words}")
+        }
         404 => format!("{name} has no REST API at this address (404). Check the address, including a context path such as /jira.{words}"),
         _ => format!("{name} answered {status}.{words}"),
     }
@@ -134,6 +141,15 @@ fn status_failure(product: Product, status: u16, body: &Value) -> String {
 /// words.
 pub async fn get(server: &Server, path: &str) -> Result<Reply, String> {
     send(server, reqwest::Method::GET, path, None).await
+}
+
+/// [`get`], where a 404 is an answer and not a failure: what was asked for is not there.
+pub async fn find(server: &Server, path: &str) -> Result<Option<Reply>, String> {
+    let reply = exchange(server, reqwest::Method::GET, path, None).await?;
+    if reply.status == 404 {
+        return Ok(None);
+    }
+    checked(server, reply).map(Some)
 }
 
 /// `POST <base><path>` with a JSON body; the answer is read as [`get`] reads it (204 is `Null`).
@@ -151,9 +167,26 @@ pub async fn delete(server: &Server, path: &str) -> Result<Reply, String> {
     send(server, reqwest::Method::DELETE, path, None).await
 }
 
-/// One request. A write says `X-Atlassian-Token: no-check`, the header both products document for
-/// a REST client that is not a browser form.
+/// One request whose status must be a success.
 async fn send(
+    server: &Server,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<&Value>,
+) -> Result<Reply, String> {
+    checked(server, exchange(server, method, path, body).await?)
+}
+
+fn checked(server: &Server, reply: Reply) -> Result<Reply, String> {
+    if !(200..300).contains(&reply.status) {
+        return Err(status_failure(server.product, reply.status, &reply.body));
+    }
+    Ok(reply)
+}
+
+/// One request, whatever its status. A write says `X-Atlassian-Token: no-check`, the header the
+/// products document for a REST client that is not a browser form.
+async fn exchange(
     server: &Server,
     method: reqwest::Method,
     path: &str,
@@ -218,9 +251,6 @@ async fn send(
             }
         }
     };
-    if !(200..300).contains(&status) {
-        return Err(status_failure(server.product, status, &body));
-    }
     Ok(Reply {
         status,
         body,
@@ -358,6 +388,14 @@ pub async fn test(server: &Server) -> Result<Value, String> {
                 "user":user,
                 "userName":dashboard.user_name,
             }))
+        }
+        Product::Confluence => {
+            // Anonymous access is answered too, as a user of the type `anonymous`.
+            let me = get(server, "/rest/api/user/current").await?;
+            if me.body["type"] == "anonymous" {
+                return Err("Confluence did not accept the token: it answered as for nobody signed in. Make a new personal access token and paste it again.".into());
+            }
+            Ok(json!({"product":"confluence","status":"ok","server":Value::Null,"user":me.body}))
         }
     }
 }

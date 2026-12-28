@@ -11,7 +11,10 @@ import { OPEN_BOARD_EVENT } from '@/utils/openBoard';
 export function useBoardNavigation(): void {
   const navigate = useNavigate();
   useEffect(() => {
-    const open = () => navigate(withWorkingDir(routeToPath(Route.BOARD)));
+    const open = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: string } | null>).detail?.tab;
+      navigate(withWorkingDir(`${routeToPath(Route.BOARD)}${tab ? `?tab=${tab}` : ''}`));
+    };
     window.addEventListener(OPEN_BOARD_EVENT, open);
     return () => window.removeEventListener(OPEN_BOARD_EVENT, open);
   }, [navigate]);

@@ -132,6 +132,7 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'skills', group: pages, ...named('shell:palette.skills'), keywords: 'skill skills beceri beceriler yetenek SKILL.md', run: () => openTeams({ tab: 'skills' }) },
       { id: 'new-skill', group: actions, ...named('shell:palette.newSkill'), keywords: 'skill new create make beceri yetenek yeni oluştur yap SKILL.md', run: () => openTeams({ tab: 'skills', newSkill: true }) },
       { id: 'board', group: pages, ...named('shell:rail.board'), keywords: 'jira board issues kanban sprint worklog bitbucket pull request pr review inceleme pano iş işlerim', run: () => openBoard() },
+      { id: 'changelog', group: pages, ...named('shell:palette.changelog'), keywords: 'changelog release notes confluence version what changed değişiklik günlüğü sürüm notları yayın geliştirme', run: () => openBoard('changelog') },
       { id: 'scheduled-tasks', group: pages, ...named('shell:rail.scheduledTasks'), keywords: 'schedule repeat timer cron daily zamanla tekrar otomatik her gün', run: () => navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))) },
       { id: 'guide', group: pages, ...named('shell:palette.guide'), keywords: 'guide help tutorial how to getting started rehber yardım kılavuz nasıl başlangıç', run: () => openGuide() },
       { id: 'office', group: pages, ...named('office:palette'), keywords: 'room desk leaderboard token ofis oda masa sıralama', run: () => openOffice() },

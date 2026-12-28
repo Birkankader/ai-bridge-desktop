@@ -178,7 +178,7 @@ describe('settings catalog', () => {
       'mcp-servers', 'web-search', 'browser-bridge', 'native-formatter', 'defer-tools', 'web-tools',
     ]);
     expect(ids(entriesOf('memory'))).toEqual(['memory']);
-    expect(ids(entriesOf('integrations'))).toEqual(['jira-connection', 'bitbucket-connection', 'office', 'office-status', 'office-server']);
+    expect(ids(entriesOf('integrations'))).toEqual(['jira-connection', 'bitbucket-connection', 'confluence-connection', 'office', 'office-status', 'office-server']);
     // The office's rows have a titled box, the server's address last.
     expect(ids(entriesOf('integrations').filter((entry) => entry.group))).toEqual(['office', 'office-status', 'office-server']);
     // Computer use is here and not with the tools: readers looked for it under the word computer.

@@ -100,6 +100,9 @@ pub struct Services {
     /// The Jira and Bitbucket Data Center connections (`~/.ai-bridge/atlassian.json`, tokens in the
     /// host's secret store).
     pub atlassian: Arc<crate::atlassian::Atlassian>,
+    /// The changelogs of the followed projects (`~/.ai-bridge/changelog/`), and what is being
+    /// written now.
+    pub changelogs: Arc<crate::changelog::Changelogs>,
     /// What the user started from a Jira issue (`~/.ai-bridge/atlassian-work.json`).
     pub atlassian_work: Arc<crate::atlassian::work::Work>,
     /// The app's reviews of Bitbucket pull requests (`~/.ai-bridge/atlassian-reviews.json`) and
@@ -356,6 +359,7 @@ impl Services {
             .set_credential_store(host.credential_store());
         let atlassian = Arc::new(crate::atlassian::Atlassian::new(&paths));
         atlassian.set_credential_store(host.credential_store());
+        let changelogs = Arc::new(crate::changelog::Changelogs::new(&paths));
         let atlassian_work = Arc::new(crate::atlassian::work::Work::new(&paths));
         let atlassian_reviews = Arc::new(crate::atlassian::reviews::Reviews::new(&paths));
         native.set_atlassian(Arc::clone(&atlassian), Arc::clone(&atlassian_work));
@@ -404,6 +408,7 @@ impl Services {
             previews,
             workspaces,
             atlassian,
+            changelogs,
             atlassian_work,
             atlassian_reviews,
             voice_control,
@@ -540,6 +545,9 @@ impl Services {
         // The user's open pull requests are reviewed by the app whether or not a window shows the
         // board (it asks nothing of Bitbucket while automatic review is off or not connected).
         tokio::spawn(crate::handlers::watch_pull_requests(Arc::clone(self)));
+        // The changelog of each followed project gets an entry soon after a development lands on its
+        // branch (nothing is read while no project is followed).
+        tokio::spawn(crate::handlers::watch_changelogs(Arc::clone(self)));
         // The office: a presence every few seconds while it is on, nothing sent while it is off.
         tokio::spawn(crate::office::run(Arc::clone(self)));
         // The user's mail: read every few minutes while they have it on, nothing while it is off.

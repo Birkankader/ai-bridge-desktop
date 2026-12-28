@@ -1194,6 +1194,7 @@
   "integrations": {
     "jiraDescription": "$t(shell:rail.board) sayfasındaki Jira işleri için Jira Data Center sunucunuz.",
     "bitbucketDescription": "$t(shell:rail.board) sayfasındaki pull request'ler için Bitbucket Data Center sunucunuz.",
+    "confluenceDescription": "$t(shell:rail.board) sayfasındaki changelog'ların gönderildiği Confluence Data Center sunucunuz.",
     "address": "Adres",
     "addressDescription": "Sunucunun adresi; varsa yol kısmıyla birlikte, örneğin {{path}}.",
     "addressOf": "{{product}} adresi",
@@ -1201,6 +1202,7 @@
     "tokenOf": "{{product}} kişisel erişim token’ı",
     "jiraTokenDescription": "Jira'da Profil › Personal Access Tokens altında oluşturulur.",
     "bitbucketTokenDescription": "Bitbucket'ta Manage account › HTTP access tokens altında oluşturulur.",
+    "confluenceTokenDescription": "Confluence'ta profil resminizin arkasındaki Personal Access Tokens sayfasında oluşturulur.",
     "tokenStored": "Token kayıtlı. Değiştirmek için yazın",
     "tokenMissing": "Token yapıştırın",
     "clearToken": "Temizle",

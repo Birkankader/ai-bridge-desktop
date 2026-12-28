@@ -1,0 +1,132 @@
+{
+  "project": "Project",
+  "unreleased": "Unreleased",
+  "loading": "Reading the history…",
+  "refresh": "Look for new developments",
+  "connect": "Connect Confluence",
+  "close": "Close",
+  "cancel": "Cancel",
+  "notConnected": "Confluence is not connected. Entries are written all the same; sending them needs the connection.",
+  "noRelease": "No release commit was found on this branch, so there is nothing to begin from. Say in the settings how yours reads.",
+  "noProject": {
+    "title": "No project yet",
+    "body": "Open a project folder from the sidebar, and its changelog can be kept here."
+  },
+  "start": {
+    "title": "Keep a changelog for {{name}}",
+    "body": "The app follows the branch your releases come from and writes an entry soon after each development lands on it. When a release is made, you decide what goes out. Nothing reaches Confluence until you send it.",
+    "model": "Entries are written by the model of your active profile, which is shown each commit and its diff.",
+    "start": "Start the changelog",
+    "starting": "Starting…"
+  },
+  "fields": {
+    "branch": "Branch",
+    "branchHint": "The branch your releases are made on.",
+    "language": "Language",
+    "languageHint": "The language of the entries and the page.",
+    "parent": "Confluence page",
+    "parentHint": "Paste the address of the page your releases go under. Each release becomes a page below it.",
+    "parentIs": "Releases go under “{{title}}” in {{space}}."
+  },
+  "languages": {
+    "Turkish": "Turkish",
+    "English": "English"
+  },
+  "settings": {
+    "open": "Changelog settings",
+    "title": "Changelog of {{name}}",
+    "following": "Write entries by itself",
+    "followingHint": "An entry is written soon after each development lands on the branch. Turned off, what was written stays.",
+    "pattern": "Release commit",
+    "patternHint": "How the subject of your release commits reads, with {{version}} in it. Leave it empty for the usual ones.",
+    "save": "Save",
+    "saving": "Saving…"
+  },
+  "release": {
+    "label": "Release",
+    "sentMark": "sent",
+    "send": "Send to Confluence…",
+    "sendAgain": "Send again…",
+    "sent": "Sent as “{{title}}” on {{date}}. Sending again updates that page.",
+    "open": "Open the page",
+    "leftOut_one": "{{count}} older development is not listed.",
+    "leftOut_other": "{{count}} older developments are not listed.",
+    "write_one": "Write {{count}} missing entry",
+    "write_other": "Write {{count}} missing entries",
+    "suggested_one": "Mark {{count}} as suggested",
+    "suggested_other": "Mark {{count}} as suggested",
+    "suggestedHint": "Marks every entry you have not decided on the way the agent suggests. Your own marks stay."
+  },
+  "counts": {
+    "developments_one": "{{count}} development",
+    "developments_other": "{{count}} developments",
+    "undecided_one": "{{count}} to decide",
+    "undecided_other": "{{count}} to decide",
+    "send_one": "{{count}} to send",
+    "send_other": "{{count}} to send",
+    "skip_one": "{{count}} left out",
+    "skip_other": "{{count}} left out"
+  },
+  "block": {
+    "unreleased": "Mark entries as they come. They can be sent once the release commit is there.",
+    "undecided": "Mark every entry before sending.",
+    "nothing": "Every entry is left out, so there is nothing to send."
+  },
+  "empty": {
+    "unreleased": "Nothing new since the last release.",
+    "release": "This release has no developments."
+  },
+  "kinds": {
+    "feature": "New",
+    "improvement": "Improved",
+    "fix": "Fixed",
+    "other": "Other"
+  },
+  "headings": {
+    "feature": "New",
+    "improvement": "Improvements",
+    "fix": "Fixes",
+    "other": "Other"
+  },
+  "entry": {
+    "text": "Entry for “{{subject}}”",
+    "placeholder": "No entry yet. Type one, or have it written.",
+    "kind": "Kind",
+    "merged_one": "{{count}} commit",
+    "merged_other": "{{count}} commits",
+    "waiting": "Will be written soon…",
+    "writing": "The agent is writing the entry…",
+    "cancelled": "Taken back within this release, so there is nothing to tell.",
+    "write": "Write",
+    "tryAgain": "Try again",
+    "suggestSkip": "The agent would leave this out.",
+    "suggestSkipWhy": "The agent would leave this out: {{reason}}",
+    "removeIssue": "Remove {{issue}} from the entry",
+    "decision": "What becomes of the entry",
+    "send": "Send",
+    "skip": "Don't send",
+    "fix": "Fix",
+    "noText": "The entry has no text yet"
+  },
+  "fix": {
+    "label": "How should it read instead?",
+    "placeholder": "Shorter, and say that it is off by default",
+    "rewrite": "Rewrite",
+    "rewriting": "Rewriting…",
+    "cancel": "Cancel"
+  },
+  "send": {
+    "title": "Send {{version}} to Confluence",
+    "updateTitle": "Update {{version}} in Confluence",
+    "titleField": "Page title",
+    "under": "Goes under “{{title}}” in {{space}}.",
+    "preview": "The page",
+    "leftOut_one": "{{count}} entry is left out.",
+    "leftOut_other": "{{count}} entries are left out.",
+    "send": "Send to Confluence",
+    "update": "Update the page",
+    "sending": "Sending…",
+    "done": "“{{title}}” is in Confluence",
+    "updated": "“{{title}}” is updated in Confluence"
+  }
+}

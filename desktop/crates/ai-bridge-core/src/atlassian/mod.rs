@@ -1,9 +1,9 @@
-//! Jira and Bitbucket Data Center: the connection to each server, kept for the board.
+//! Jira, Bitbucket and Confluence Data Center: the connection to each server, kept for the board.
 //!
 //! There is no official CLI for Bitbucket Data Center, and Atlassian's `acli` serves Jira Cloud
 //! only, so the reference interface is each product's documented REST API (Jira `/rest/api/2`,
-//! Bitbucket `/rest/api/1.0`) with a personal access token sent as `Authorization: Bearer`. What a
-//! server answers goes to the webview as it came (the original-data rule); this module adds only
+//! Bitbucket `/rest/api/1.0`, Confluence `/rest/api`) with a personal access token sent as
+//! `Authorization: Bearer`. What a server answers goes to the webview as it came (the original-data rule); this module adds only
 //! words for the failures.
 //!
 //! `~/.ai-bridge/atlassian.json` holds each server's address and, on a host with no secret store,
@@ -23,6 +23,7 @@ pub mod agent_tools;
 pub mod attachments;
 pub mod bitbucket;
 pub mod client;
+pub mod confluence;
 pub mod jira;
 pub mod remote;
 pub mod review_repos;
@@ -41,23 +42,26 @@ use std::sync::{Arc, Mutex};
 const FILE_NAME: &str = "atlassian.json";
 /// The secret-store target of one product's token: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/atlassian/";
-const NOTICE: &str = "atlassian.json is unreadable. Jira and Bitbucket stay disconnected until you save an address again.";
+const NOTICE: &str = "atlassian.json is unreadable. Jira, Bitbucket and Confluence stay disconnected until you save an address again.";
 const MAX_URL: usize = 2048;
 
-/// The two servers the board talks to.
+/// The servers the board talks to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Product {
     Jira,
     Bitbucket,
+    /// Where the changelog goes ([`confluence`]).
+    Confluence,
 }
 
 impl Product {
-    pub const ALL: [Product; 2] = [Product::Jira, Product::Bitbucket];
+    pub const ALL: [Product; 3] = [Product::Jira, Product::Bitbucket, Product::Confluence];
 
     pub fn id(self) -> &'static str {
         match self {
             Product::Jira => "jira",
             Product::Bitbucket => "bitbucket",
+            Product::Confluence => "confluence",
         }
     }
 
@@ -66,6 +70,7 @@ impl Product {
         match self {
             Product::Jira => "Jira",
             Product::Bitbucket => "Bitbucket",
+            Product::Confluence => "Confluence",
         }
     }
 
@@ -80,6 +85,7 @@ impl Product {
         match self {
             Product::Jira => crate::organization::JIRA_URL,
             Product::Bitbucket => crate::organization::BITBUCKET_URL,
+            Product::Confluence => crate::organization::CONFLUENCE_URL,
         }
     }
 }
@@ -284,16 +290,20 @@ impl Atlassian {
                 .then(|| Self::url_in(&file, product))
                 .flatten();
             let mut entry = json!({"url":url,"hasToken":has_token});
-            if product == Product::Jira {
-                let board = Self::board_view(&file);
-                entry["jql"] = json!(board.jql);
-                entry["boardId"] = json!(board.board_id);
-                entry["issueSource"] = json!(board.source.id());
-                entry["sprintId"] = json!(board.sprint_id);
-                entry["onlyMine"] = json!(board.only_mine);
-                entry["queries"] = Value::Array(Self::queries_in(&file));
-            } else {
-                entry["autoReview"] = json!(Self::auto_review_in(&file));
+            match product {
+                Product::Jira => {
+                    let board = Self::board_view(&file);
+                    entry["jql"] = json!(board.jql);
+                    entry["boardId"] = json!(board.board_id);
+                    entry["issueSource"] = json!(board.source.id());
+                    entry["sprintId"] = json!(board.sprint_id);
+                    entry["onlyMine"] = json!(board.only_mine);
+                    entry["queries"] = Value::Array(Self::queries_in(&file));
+                }
+                Product::Bitbucket => {
+                    entry["autoReview"] = json!(Self::auto_review_in(&file));
+                }
+                Product::Confluence => {}
             }
             view.insert(product.id().into(), entry);
         }
@@ -656,7 +666,7 @@ impl Atlassian {
 
     /// Atomic write: a private temporary file then a rename.
     fn write(&self, value: &Value) -> Result<(), String> {
-        const FAILED: &str = "Could not save the Jira and Bitbucket settings.";
+        const FAILED: &str = "Could not save the Jira, Bitbucket and Confluence settings.";
         std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new(".")))
             .map_err(|_| FAILED)?;
         let temp = self

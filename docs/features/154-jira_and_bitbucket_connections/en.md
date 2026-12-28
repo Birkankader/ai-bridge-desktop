@@ -14,17 +14,19 @@ these connections.
 - **Bitbucket**: the same for Bitbucket, and whether AI Bridge reviews your open pull requests by itself.
   With an address set, the box ends with the closed line **Projects with a clone**: open it to see which
   of your project folders are clones from this server, and of which repository (`PROJECT/repo`).
+- **Confluence**: the same for Confluence, where [changelogs](../235-changelog/en.md) are sent.
 
 ## Connecting
 
 1. Type the server's address, with its context path if it has one (`https://example.com/jira`).
    It is saved when you leave the field. In a build made for an organization (`AI_BRIDGE_ORG_JIRA_URL`,
-   `AI_BRIDGE_ORG_BITBUCKET_URL`, see "Organization builds" in `AGENTS.md`), the address is that
-   organization's server until you type one, so a new install there needs only the tokens.
+   `AI_BRIDGE_ORG_BITBUCKET_URL`, `AI_BRIDGE_ORG_CONFLUENCE_URL`, see "Organization builds" in `AGENTS.md`), the
+   address is that organization's server until you type one, so a new install there needs only the tokens.
 2. Make a personal access token and paste it:
    - Jira: your profile › **Personal Access Tokens**.
    - Bitbucket: **Manage account › HTTP access tokens**. Read access to the repositories is enough
      for the test; opening pull requests and reviewing later needs write access.
+   - Confluence: your profile picture › **Personal Access Tokens**.
 3. Click **Test connection** beside the token. It saves a token you just pasted, then asks the
    server about itself and about the user the token belongs to, and shows
    `Connected as <your name> · Jira <version>`. A failure says why in words: the

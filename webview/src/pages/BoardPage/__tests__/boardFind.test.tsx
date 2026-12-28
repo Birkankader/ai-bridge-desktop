@@ -20,6 +20,7 @@ import { issueMatches, pullRequestMatches, readPullRequestSort, sortPullRequests
 const connected: AtlassianConnections = {
   jira: { url: 'https://jira.example.com', hasToken: true, jql: null, boardId: null },
   bitbucket: { url: null, hasToken: false },
+  confluence: { url: null, hasToken: false },
   tokenLocation: 'windows_credential_manager',
   notice: null,
 };

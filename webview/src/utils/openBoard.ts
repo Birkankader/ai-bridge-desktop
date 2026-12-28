@@ -6,9 +6,9 @@
  * route change.
  */
 
-/** Window event asking the app shell to open the Jira board in this window. */
+/** Window event asking the app shell to open the Jira board in this window; `detail.tab` names one of its tabs. */
 export const OPEN_BOARD_EVENT = 'open-board';
 
-export function openBoard(): void {
-  window.dispatchEvent(new CustomEvent(OPEN_BOARD_EVENT));
+export function openBoard(tab?: 'changelog'): void {
+  window.dispatchEvent(new CustomEvent(OPEN_BOARD_EVENT, { detail: { tab } }));
 }

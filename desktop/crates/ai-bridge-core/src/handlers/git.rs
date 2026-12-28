@@ -1169,6 +1169,58 @@ pub(super) async fn user_git(root: &str, args: Vec<String>) -> Result<String, St
     }
 }
 
+/// What one commit changed against its first parent, for the changelog: the names of its files, then
+/// the diff as far as it fits. Files that hold secrets and files the user keeps from the agent are
+/// left out, as they are from a review.
+pub(super) async fn commit_change(
+    data_dir: &std::path::Path,
+    root: &str,
+    commit: &str,
+) -> Result<String, String> {
+    let git = SafeGit::new();
+    let mut blanks = git
+        .blanked_filters(root)
+        .await
+        .map_err(|refused| refused.to_string())?;
+    blanks.push("core.quotepath=false".to_owned());
+    let args = [
+        "show",
+        "--format=",
+        "--first-parent",
+        "-m",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-U3",
+        commit,
+        "--",
+    ];
+    let text = match git.exec(root, &blanks, &args, DIFF).await {
+        Ok(done) => done.stdout,
+        Err(GitError::Failed(error)) if matches!(error.kind, CommandErrorKind::OutputTooLarge) => {
+            error.stdout
+        }
+        Err(error) => return Err(git_words(&error)),
+    };
+    let mut diff = crate::atlassian::bitbucket::diff_from_unified(&text);
+    withhold_from_review(data_dir, root, &mut diff);
+    let files: Vec<&str> = diff["diffs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(crate::atlassian::bitbucket::diff_entry_path)
+        .take(200)
+        .collect();
+    Ok(format!(
+        "Files:\n{}\n\nDiff:\n{}",
+        files.join("\n"),
+        bounded(
+            &crate::atlassian::bitbucket::diff_text(&diff),
+            MESSAGE_DIFF_LIMIT
+        )
+    ))
+}
+
 /// [`bounded`], for the board's own requests.
 pub(super) fn bounded_text(text: &str, limit: usize) -> String {
     bounded(text, limit)

@@ -120,6 +120,12 @@
       "how": "First give each of them an address and a personal access token in Settings › $t(settings:nav.integrations). Then open $t(shell:rail.board) in the sidebar, under New chat. There, / takes you to the filter of the cards or the search of the pull requests.",
       "try": "Open $t(shell:rail.board)"
     },
+    "changelog": {
+      "title": "Have each release's changelog written as you work",
+      "body": "The app follows a branch and writes an entry soon after each development lands on it. When the release commit is there, you mark what goes out, have an entry written in other words where it needs it, and send the rest to Confluence as one page.",
+      "how": "Give Confluence an address and a personal access token in Settings › $t(settings:nav.integrations). Then open the Changelog tab of $t(shell:rail.board), pick the project and start.",
+      "try": "Open Changelog"
+    },
     "mail": {
       "title": "Know which mails wait for your answer",
       "body": "While AI Bridge is open it can look at your Outlook inbox every few minutes: each new mail gets a summary of a sentence or two, and a notification tells you when one waits for your answer. It never sends anything.",

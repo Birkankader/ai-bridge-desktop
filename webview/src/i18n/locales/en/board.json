@@ -125,7 +125,8 @@
   "cancel": "Cancel",
   "tabs": {
     "issues": "Issues",
-    "pullRequests": "Pull requests"
+    "pullRequests": "Pull requests",
+    "changelog": "Changelog"
   },
   "start": {
     "label": "Start a chat from {{key}}",

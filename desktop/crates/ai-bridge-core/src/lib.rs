@@ -37,6 +37,7 @@ pub mod apps;
 pub mod atlassian;
 pub mod background;
 pub mod bug_report;
+pub mod changelog;
 pub mod chat;
 pub mod cli;
 pub mod cli_update;

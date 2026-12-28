@@ -74,7 +74,7 @@ import { PluginsPanel } from './Behaviour/PluginsPanel';
 import { ShortcutsPanel } from './Behaviour/ShortcutsPanel';
 import { NativeMonitorPanel } from './Model/NativeMonitorPanel';
 import { NativeUsagePanel } from './Model/NativeUsagePanel';
-import { BitbucketConnectionPanel, JiraConnectionPanel } from './Integrations/AtlassianConnectionPanel';
+import { BitbucketConnectionPanel, ConfluenceConnectionPanel, JiraConnectionPanel } from './Integrations/AtlassianConnectionPanel';
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
@@ -564,6 +564,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'bitbucket-connection', category: 'integrations', kind: 'panel', component: BitbucketConnectionPanel,
     literalLabel: 'Bitbucket', description: 'integrations.bitbucketDescription',
     keywords: 'bitbucket atlassian data center server sunucu pull request pr çekme isteği review inceleme http access token erişim belirteç pat anahtar adres address url bağlantı connection kendiliğinden otomatik automatic auto review depo repo repository klasör folder proje project remote origin klon clone git login hesap hesabı girilir açamıyorum merge bağla bağlayayım giriş connect entegrasyon integration stash kod göreyim birleştir' },
+  { id: 'confluence-connection', category: 'integrations', kind: 'panel', component: ConfluenceConnectionPanel,
+    literalLabel: 'Confluence', description: 'integrations.confluenceDescription',
+    keywords: 'confluence atlassian data center server sunucu wiki sayfa page space alan changelog değişiklik günlüğü sürüm notları release notes doküman belge personal access token kişisel erişim pat adres address bağlantı connection bağla connect' },
   // The office: the shared room of everyone on the office server, and the server's address.
   { id: 'office', category: 'integrations', soughtOn: ['system'], group: 'groups.office', kind: 'row', component: OfficeRow,
     label: 'officeRoom.label', description: 'officeRoom.description',

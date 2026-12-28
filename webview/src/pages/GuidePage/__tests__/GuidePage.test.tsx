@@ -14,7 +14,7 @@ vi.mock('@/utils/openSettingsAt', () => ({
 const openTeams = vi.fn();
 vi.mock('@/utils/openTeams', () => ({ openTeams: (options?: unknown) => openTeams(options) }));
 const openBoard = vi.fn();
-vi.mock('@/utils/openBoard', () => ({ openBoard: () => openBoard() }));
+vi.mock('@/utils/openBoard', () => ({ openBoard: (tab?: string) => openBoard(tab) }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send: vi.fn(), subscribe: () => () => {} }) }));
 
 const chat = vi.hoisted(() => ({

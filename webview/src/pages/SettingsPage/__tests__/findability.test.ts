@@ -39,6 +39,7 @@ const QUERIES: Array<[query: string, ...ids: string[]]> = [
   ['hafızayı temizle', 'memory'], ['hafıza', 'memory'], ['jira bağla', 'jira-connection'], ['jira token', 'jira-connection'], ['bitbucket', 'bitbucket-connection'],
   ['otomatik inceleme', 'bitbucket-connection'], ['kendiliğinden inceleme', 'bitbucket-connection'], ['auto review', 'bitbucket-connection'],
   ['klon', 'bitbucket-connection'], ['git remote', 'bitbucket-connection'], ['depo', 'bitbucket-connection'],
+  ['confluence', 'confluence-connection'], ['confluence bağla', 'confluence-connection'], ['wiki', 'confluence-connection'], ['changelog', 'confluence-connection'],
   // The app and this computer
   ['güncelleme', 'check-for-updates', 'auto-install-updates'], ['otomatik güncellemeyi kapat', 'auto-install-updates'],
   ['update', 'check-for-updates', 'auto-install-updates'], ['sürüm', 'check-for-updates'], ['hangi sürüm', 'check-for-updates'],

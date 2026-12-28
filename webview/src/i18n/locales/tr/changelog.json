@@ -1,0 +1,132 @@
+{
+  "project": "Proje",
+  "unreleased": "Yayınlanmadı",
+  "loading": "Geçmiş okunuyor…",
+  "refresh": "Yeni geliştirmelere bak",
+  "connect": "Confluence'ı bağla",
+  "close": "Kapat",
+  "cancel": "Vazgeç",
+  "notConnected": "Confluence bağlı değil. Maddeler yine de yazılır; göndermek için bağlantı gerekir.",
+  "noRelease": "Bu dalda sürüm commit'i bulunamadı, bu yüzden nereden başlanacağı belli değil. Sizinkinin nasıl yazıldığını ayarlarda belirtin.",
+  "noProject": {
+    "title": "Henüz proje yok",
+    "body": "Kenar çubuğundan bir proje klasörü açın; changelog'u burada tutulabilir."
+  },
+  "start": {
+    "title": "{{name}} için changelog tut",
+    "body": "Uygulama, sürümlerinizin çıktığı dalı izler ve her geliştirme dala girdikten kısa süre sonra bir madde yazar. Sürüm çıkınca neyin gideceğine siz karar verirsiniz. Siz göndermeden Confluence'a hiçbir şey gitmez.",
+    "model": "Maddeleri etkin profilinizin modeli yazar; ona her commit ve diff'i gösterilir.",
+    "start": "Changelog'u başlat",
+    "starting": "Başlatılıyor…"
+  },
+  "fields": {
+    "branch": "Dal",
+    "branchHint": "Sürümlerinizin çıktığı dal.",
+    "language": "Dil",
+    "languageHint": "Maddelerin ve sayfanın dili.",
+    "parent": "Confluence sayfası",
+    "parentHint": "Sürümlerin altına ekleneceği sayfanın adresini yapıştırın. Her sürüm onun altında bir sayfa olur.",
+    "parentIs": "Sürümler {{space}} alanındaki “{{title}}” sayfasının altına eklenir."
+  },
+  "languages": {
+    "Turkish": "Türkçe",
+    "English": "İngilizce"
+  },
+  "settings": {
+    "open": "Changelog ayarları",
+    "title": "{{name}} changelog'u",
+    "following": "Maddeleri kendiliğinden yaz",
+    "followingHint": "Her geliştirme dala girdikten kısa süre sonra maddesi yazılır. Kapatınca yazılanlar kalır.",
+    "pattern": "Sürüm commit'i",
+    "patternHint": "Sürüm commit'lerinizin başlığı nasıl yazılıyor? İçinde {{version}} geçsin. Alışılmış başlıklar için boş bırakın.",
+    "save": "Kaydet",
+    "saving": "Kaydediliyor…"
+  },
+  "release": {
+    "label": "Sürüm",
+    "sentMark": "gönderildi",
+    "send": "Confluence'a gönder…",
+    "sendAgain": "Yeniden gönder…",
+    "sent": "{{date}} tarihinde “{{title}}” adıyla gönderildi. Yeniden göndermek o sayfayı günceller.",
+    "open": "Sayfayı aç",
+    "leftOut_one": "Daha eski {{count}} geliştirme listelenmiyor.",
+    "leftOut_other": "Daha eski {{count}} geliştirme listelenmiyor.",
+    "write_one": "Eksik {{count}} maddeyi yazdır",
+    "write_other": "Eksik {{count}} maddeyi yazdır",
+    "suggested_one": "{{count}} maddeyi önerildiği gibi işaretle",
+    "suggested_other": "{{count}} maddeyi önerildiği gibi işaretle",
+    "suggestedHint": "Henüz karar vermediğiniz her maddeyi ajanın önerdiği gibi işaretler. Kendi işaretledikleriniz kalır."
+  },
+  "counts": {
+    "developments_one": "{{count}} geliştirme",
+    "developments_other": "{{count}} geliştirme",
+    "undecided_one": "{{count}} karar bekliyor",
+    "undecided_other": "{{count}} karar bekliyor",
+    "send_one": "{{count}} gönderilecek",
+    "send_other": "{{count}} gönderilecek",
+    "skip_one": "{{count}} gönderilmeyecek",
+    "skip_other": "{{count}} gönderilmeyecek"
+  },
+  "block": {
+    "unreleased": "Maddeleri geldikçe işaretleyebilirsiniz. Sürüm commit'i gelince gönderilebilirler.",
+    "undecided": "Göndermeden önce her maddeyi işaretleyin.",
+    "nothing": "Hiçbir madde gönderilecek diye işaretli değil."
+  },
+  "empty": {
+    "unreleased": "Son sürümden beri yeni bir şey yok.",
+    "release": "Bu sürümde geliştirme yok."
+  },
+  "kinds": {
+    "feature": "Yeni",
+    "improvement": "İyileştirme",
+    "fix": "Düzeltme",
+    "other": "Diğer"
+  },
+  "headings": {
+    "feature": "Yenilikler",
+    "improvement": "İyileştirmeler",
+    "fix": "Düzeltmeler",
+    "other": "Diğer"
+  },
+  "entry": {
+    "text": "“{{subject}}” maddesi",
+    "placeholder": "Henüz madde yok. Kendiniz yazın ya da yazdırın.",
+    "kind": "Tür",
+    "merged_one": "{{count}} commit",
+    "merged_other": "{{count}} commit",
+    "waiting": "Birazdan yazılacak…",
+    "writing": "Ajan maddeyi yazıyor…",
+    "cancelled": "Bu sürüm içinde geri alınmış; anlatılacak bir şey yok.",
+    "write": "Yazdır",
+    "tryAgain": "Yeniden dene",
+    "suggestSkip": "Ajan bunu göndermemeyi öneriyor.",
+    "suggestSkipWhy": "Ajan bunu göndermemeyi öneriyor: {{reason}}",
+    "removeIssue": "{{issue}} anahtarını maddeden çıkar",
+    "decision": "Madde ne olsun",
+    "send": "Gönder",
+    "skip": "Gönderme",
+    "fix": "Düzelt",
+    "noText": "Maddenin metni henüz yok"
+  },
+  "fix": {
+    "label": "Nasıl yazılsın?",
+    "placeholder": "Daha kısa olsun, varsayılan olarak kapalı geldiğini de söyle",
+    "rewrite": "Yeniden yaz",
+    "rewriting": "Yeniden yazılıyor…",
+    "cancel": "Vazgeç"
+  },
+  "send": {
+    "title": "{{version}} sürümünü Confluence'a gönder",
+    "updateTitle": "{{version}} sürümünü Confluence'ta güncelle",
+    "titleField": "Sayfa başlığı",
+    "under": "{{space}} alanındaki “{{title}}” sayfasının altına eklenir.",
+    "preview": "Sayfa",
+    "leftOut_one": "{{count}} madde gönderilmeyecek.",
+    "leftOut_other": "{{count}} madde gönderilmeyecek.",
+    "send": "Confluence'a gönder",
+    "update": "Sayfayı güncelle",
+    "sending": "Gönderiliyor…",
+    "done": "“{{title}}” Confluence'ta",
+    "updated": "“{{title}}” Confluence'ta güncellendi"
+  }
+}

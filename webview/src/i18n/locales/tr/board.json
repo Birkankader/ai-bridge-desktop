@@ -125,7 +125,8 @@
   "cancel": "Vazgeç",
   "tabs": {
     "issues": "İşler",
-    "pullRequests": "Pull request'ler"
+    "pullRequests": "Pull request'ler",
+    "changelog": "Changelog"
   },
   "start": {
     "label": "{{key}} işinden sohbet başlat",

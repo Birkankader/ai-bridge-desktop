@@ -120,6 +120,12 @@
       "how": "Önce Ayarlar › $t(settings:nav.integrations) sayfasında her birine bir adres ve kişisel erişim token'ı verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki $t(shell:rail.board) sayfasını açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "$t(shell:rail.board) sayfasını aç"
     },
+    "changelog": {
+      "title": "Her sürümün changelog'u siz çalışırken yazılsın",
+      "body": "Uygulama bir dalı izler ve her geliştirme dala girdikten kısa süre sonra bir madde yazar. Sürüm commit'i gelince neyin gideceğini işaretler, gereken maddeyi başka sözlerle yeniden yazdırır, kalanını tek sayfa olarak Confluence'a gönderirsiniz.",
+      "how": "Ayarlar › $t(settings:nav.integrations) sayfasında Confluence'a bir adres ve kişisel erişim token'ı verin. Sonra $t(shell:rail.board) sayfasının Changelog sekmesini açın, projeyi seçip başlatın.",
+      "try": "Changelog sekmesini aç"
+    },
     "mail": {
       "title": "Hangi e-postaların yanıt beklediğini bil",
       "body": "AI Bridge açık olduğu sürece birkaç dakikada bir Outlook gelen kutunuza bakabilir: her yeni e-postayı bir iki cümleyle özetler, biri yanıtınızı bekliyorsa bildirimle haber verir. Hiçbir şey göndermez.",

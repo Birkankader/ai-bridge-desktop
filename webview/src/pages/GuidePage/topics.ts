@@ -13,6 +13,7 @@ import {
   GlobeAltIcon,
   LightBulbIcon,
   ListBulletIcon,
+  MegaphoneIcon,
   MicrophoneIcon,
   MagnifyingGlassIcon,
   PaperClipIcon,
@@ -50,7 +51,7 @@ export type GuideAction =
   /** The built-in agent's setup dialog; Agents & models when new chats start on another agent. */
   | { kind: 'setup' }
   | { kind: 'teams'; tab: 'teams' | 'agents' | 'skills' }
-  | { kind: 'board' }
+  | { kind: 'board'; tab?: 'changelog' }
   | { kind: 'scheduled' }
   | { kind: 'mail' }
   | { kind: 'palette' }
@@ -84,6 +85,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'goal', section: 'more', icon: FlagIcon },
   { id: 'scheduled', section: 'more', icon: ClockIcon, action: { kind: 'scheduled' } },
   { id: 'board', section: 'more', icon: ViewColumnsIcon, action: { kind: 'board' } },
+  { id: 'changelog', section: 'more', icon: MegaphoneIcon, action: { kind: 'board', tab: 'changelog' } },
   { id: 'mail', section: 'more', icon: EnvelopeIcon, action: { kind: 'mail' } },
   { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'web-search' } },
   { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'mcp-servers' } },

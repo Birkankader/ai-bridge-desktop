@@ -268,7 +268,7 @@ release_desktop_check_no_organization() {
       line="${line%$'\r'}"
       key="${line%%=*}"
       case "$key" in
-        AI_BRIDGE_ORG_GATEWAY | AI_BRIDGE_ORG_JIRA_URL | AI_BRIDGE_ORG_BITBUCKET_URL | AI_BRIDGE_ORG_OFFICE_URL | AI_BRIDGE_ORG_BUG_REPORT_TO) ;;
+        AI_BRIDGE_ORG_GATEWAY | AI_BRIDGE_ORG_JIRA_URL | AI_BRIDGE_ORG_BITBUCKET_URL | AI_BRIDGE_ORG_CONFLUENCE_URL | AI_BRIDGE_ORG_OFFICE_URL | AI_BRIDGE_ORG_BUG_REPORT_TO) ;;
         *) continue ;;
       esac
       # The host alone, or the mail address.

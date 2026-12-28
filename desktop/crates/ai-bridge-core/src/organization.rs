@@ -1,13 +1,13 @@
 //! What a build made for one organization carries beside the app (AGENTS.md "Organization builds"):
-//! the model gateway a new profile starts on and the models of that gateway it starts with, its Jira
-//! and Bitbucket servers, its office server, the address bug reports go to, and its own agents with the
+//! the model gateway a new profile starts on and the models of that gateway it starts with, its Jira,
+//! Bitbucket and Confluence servers, its office server, the address bug reports go to, and its own agents with the
 //! projects they are offered in.
 //!
 //! `scripts/build.sh` loads them from `desktop/organization/`, a folder git ignores, into the
 //! environment of every command it runs (`organization.env` like a `.env` file; `agents/` through
 //! `AI_BRIDGE_ORG_AGENTS`), and they are compiled in. A build without that folder carries none of
 //! them, so the public source names no organization: a new profile has no endpoint and
-//! no model, Jira, Bitbucket and the office have no address until the user types one, and a bug report
+//! no model, Jira, Bitbucket, Confluence and the office have no address until the user types one, and a bug report
 //! says that the build has no address to send it to.
 //!
 //! Unit tests build as an organization with example values, whatever the environment holds, so the
@@ -69,6 +69,12 @@ pub const JIRA_URL: &str = "https://jira.example.com";
 pub const BITBUCKET_URL: &str = given(option_env!("AI_BRIDGE_ORG_BITBUCKET_URL"));
 #[cfg(test)]
 pub const BITBUCKET_URL: &str = "https://bitbucket.example.com";
+
+/// The same for Confluence (`AI_BRIDGE_ORG_CONFLUENCE_URL`); empty for none.
+#[cfg(not(test))]
+pub const CONFLUENCE_URL: &str = given(option_env!("AI_BRIDGE_ORG_CONFLUENCE_URL"));
+#[cfg(test)]
+pub const CONFLUENCE_URL: &str = "https://confluence.example.com";
 
 /// The office server every install connects to while the user set no address of their own
 /// (`AI_BRIDGE_ORG_OFFICE_URL`, such as `http://office.example.com:7420`); empty for none. Unit tests

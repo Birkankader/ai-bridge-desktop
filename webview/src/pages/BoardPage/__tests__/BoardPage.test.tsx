@@ -17,6 +17,7 @@ import { ISSUE_DRAG_TYPE } from '../IssueCard';
 const connected = (patch: Partial<AtlassianConnections['jira']> = {}): AtlassianConnections => ({
   jira: { url: 'https://jira.example.com', hasToken: true, jql: null, boardId: null, ...patch },
   bitbucket: { url: null, hasToken: false },
+  confluence: { url: null, hasToken: false },
   tokenLocation: 'windows_credential_manager',
   notice: null,
 });

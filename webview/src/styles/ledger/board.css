@@ -37,6 +37,7 @@ html.ledger header[data-page-header] .app-tabs--segmented .app-tab[aria-selected
 /* The sheet of the issues: 24px from the edges, the sprint first, then the tools. */
 html.ledger .board-page [data-board-toolbar] { gap: 10px; padding: 0 24px 16px; }
 html.ledger .board-page :is(.board-sprint, .board-waiting, .board-well, .board-note) { margin-inline: 24px; }
+html.ledger .board-page [data-changelog-body] .board-note { margin-inline: 0; }
 html.ledger .board-page [data-sprint-strip] { order: -1; margin-top: 22px; }
 html.ledger .board-page [data-sprint-strip]:not(.board-sprint--ledger) { margin-bottom: 14px; }
 html.ledger .board-page [data-board-toolbar]:first-child { padding-top: 22px; }
