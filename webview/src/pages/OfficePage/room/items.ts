@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { DESK_GOODS } from './goods';
+import { coatOf, colorsOf, splitColor } from './itemColors';
 import { make } from './kit';
+import { leopardSpots } from './leopard';
 import type { Look } from './look';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { buildModel } from './models';
@@ -27,6 +29,8 @@ export interface ItemContext {
   seed: number;
   /** Drawn on its own (the shop's picture), not on a desk: a pair stands close together. */
   alone?: boolean;
+  /** Of a thing that comes in colours, the one it is in; absent for its own look. */
+  color?: string | null;
   /** A material of this desk only, released when the desk is built again. */
   own<T extends THREE.Material>(material: T): T;
 }
@@ -372,6 +376,21 @@ function trackball({ materials: m, geometries: g }: ItemContext): Part {
 
 function smallPad({ materials: m, geometries: g }: ItemContext): Part {
   return { object: at(mesh(g.roundBox(0.22, 0.004, 0.18, 0.002), m.matte('#4c7be8'), false), 0, 0.002, 0) };
+}
+
+/** The leopard mouse pad, a little larger than the plain one so its spots show, in one of its colours. */
+function leopardPad({ materials: m, geometries: g, color }: ItemContext): Part {
+  const width = 0.26;
+  const depth = 0.22;
+  const coat = coatOf('mousepad.leopard', color);
+  // Every pad has the same spots, whatever its colour: a new colour is not a new pad.
+  let spots: ReturnType<typeof leopardSpots> | undefined;
+  const cut = () => (spots ??= leopardSpots(width, depth, 5));
+  const object = new THREE.Group();
+  object.add(at(mesh(g.roundBox(width, 0.003, depth, 0.0015), m.matte(coat.ground), false), 0, 0.0015, 0));
+  object.add(at(mesh(g.get('leopardHearts', () => cut().hearts), m.matte(coat.heart), false), 0, 0.0045, 0));
+  object.add(at(mesh(g.get('leopardRings', () => cut().rings), m.matte(coat.ring), false), 0, 0.0045, 0));
+  return { object };
 }
 
 /** Desk mats lie under the keyboard and the mouse, so they reach left of the mouse's place. */
@@ -1203,6 +1222,7 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   'mouse.gaming': gamingMouse,
   'mouse.trackball': trackball,
   'mousepad.basic': smallPad,
+  'mousepad.leopard': leopardPad,
   'mousepad.deskmat': deskMat,
   'mousepad.rgb': rgbMat,
   'lamp.globe': globeLamp,
@@ -1247,14 +1267,18 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   ])),
 };
 
-/** The slot an item id goes in, or null for an id this app does not know. */
+/** The slot an item id goes in, in whatever colour it is, or null for an id this app does not know. */
 export function itemSlot(id: string): DeskSlot | null {
-  if (!Object.prototype.hasOwnProperty.call(ITEMS, id)) return null;
+  const { item, color } = splitColor(id);
+  if (!Object.prototype.hasOwnProperty.call(ITEMS, item)) return null;
+  if (color !== null && colorsOf(item).length === 0) return null;
   const slot = id.slice(0, id.indexOf('.'));
   return (DESK_SLOTS as readonly string[]).includes(slot) ? slot as DeskSlot : null;
 }
 
 /** Builds one item the app knows, or null. */
 export function buildItem(id: string, ctx: ItemContext): Part | null {
-  return itemSlot(id) ? ITEMS[id](ctx) : null;
+  if (!itemSlot(id)) return null;
+  const { item, color } = splitColor(id);
+  return ITEMS[item]({ ...ctx, color });
 }

@@ -34,6 +34,16 @@ pub fn split_slot(slot: &str) -> (&str, Option<u8>) {
     (slot, None)
 }
 
+/// Splits the id of a thing put on into the thing's own id and the color it is in: a thing sold in
+/// colors ([`Item::colors`]) is put on as `<slot>.<name>.<color>` (`mousepad.leopard.purple`), and as
+/// its own id in its first color. It is owned, counted and paid under its own id, whatever its color.
+pub fn split_color(id: &str) -> (&str, Option<&str>) {
+    match id.match_indices('.').nth(1) {
+        Some((at, _)) => (&id[..at], Some(&id[at + 1..])),
+        None => (id, None),
+    }
+}
+
 /// Where a thing of the shop goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -86,6 +96,10 @@ pub struct Item {
     /// cover a season's things (`campaigns.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub season: Option<Season>,
+    /// The colors its owner may put it on in, and change as often as they like for nothing; the first
+    /// is the one its own id shows. Empty for a thing of one look.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<String>,
     /// Its Turkish name, for the admin pages only: a client has its own names. The webview's tests
     /// hold it to the app's.
     #[serde(default, skip_serializing)]
@@ -115,6 +129,18 @@ impl Item {
     /// Whether only an admin may have it.
     pub fn admin_only(&self) -> bool {
         self.only == Some(Only::Admin)
+    }
+
+    /// The id the thing is put on as in `color`: its own for none and for its first, so one look has
+    /// one id. `None` for a color it does not come in.
+    pub fn in_color(&self, color: Option<&str>) -> Option<String> {
+        let Some(color) = color else {
+            return Some(self.id.clone());
+        };
+        match self.colors.iter().position(|known| known == color)? {
+            0 => Some(self.id.clone()),
+            _ => Some(format!("{}.{color}", self.id)),
+        }
     }
 }
 
@@ -212,10 +238,11 @@ impl Catalog {
                 .any(|item| item.area == Area::Wear && item.slot == slot)
     }
 
-    /// Where the thing `id` goes. A thing this build no longer sells counts as a desk's, as every
+    /// Where the thing `id` goes, in whatever color it is put on. A thing this build no longer sells counts as a desk's, as every
     /// thing did before there were others.
     pub fn area_of(&self, id: &str) -> Area {
-        self.item(id).map_or(Area::Desk, |item| item.area)
+        self.item(split_color(id).0)
+            .map_or(Area::Desk, |item| item.area)
     }
 }
 
@@ -261,6 +288,32 @@ mod tests {
                 item.id
             );
             assert!(!item.name.is_empty(), "{} needs a name", item.id);
+            assert_eq!(
+                split_color(&item.id),
+                (item.id.as_str(), None),
+                "{}: a third part of an id is a color",
+                item.id
+            );
+            let colors: BTreeSet<&String> = item.colors.iter().collect();
+            assert_eq!(
+                colors.len(),
+                item.colors.len(),
+                "{}: a color twice",
+                item.id
+            );
+            assert!(
+                item.colors.is_empty() || (item.area == Area::Desk && item.colors.len() > 1),
+                "{}: only a desk's thing comes in colors, and in more than one",
+                item.id
+            );
+            assert!(
+                item.colors
+                    .iter()
+                    .all(|color| !color.is_empty()
+                        && color.chars().all(|c| c.is_ascii_lowercase())),
+                "{}: a color is lower-case letters",
+                item.id
+            );
         }
         let admin: Vec<&str> = file
             .items
@@ -323,6 +376,33 @@ mod tests {
                 ("gift.baklava", 4_000_000, 200),
             ]
         );
+    }
+
+    #[test]
+    fn a_thing_in_a_color_is_the_thing_itself() {
+        assert_eq!(split_color("lamp.arm"), ("lamp.arm", None));
+        assert_eq!(
+            split_color("mousepad.leopard.purple"),
+            ("mousepad.leopard", Some("purple"))
+        );
+        let catalog = Catalog::built_in(100);
+        let pad = catalog.item("mousepad.leopard").unwrap();
+        assert_eq!(pad.in_color(None).as_deref(), Some("mousepad.leopard"));
+        assert_eq!(
+            pad.in_color(Some("brown")).as_deref(),
+            Some("mousepad.leopard"),
+            "the first color is the thing's own id"
+        );
+        assert_eq!(
+            pad.in_color(Some("blue")).as_deref(),
+            Some("mousepad.leopard.blue")
+        );
+        assert_eq!(pad.in_color(Some("plaid")), None);
+        let arm = catalog.item("lamp.arm").unwrap();
+        assert_eq!(arm.in_color(Some("blue")), None);
+        let text = serde_json::to_value(pad).unwrap();
+        assert_eq!(text["colors"][0], "brown");
+        assert!(serde_json::to_value(arm).unwrap().get("colors").is_none());
     }
 
     /// A gift lasts some seconds on the desk; nothing else lasts at all.

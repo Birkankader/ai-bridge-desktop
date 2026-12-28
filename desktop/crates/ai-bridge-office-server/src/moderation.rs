@@ -13,7 +13,7 @@ use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::campaigns::NotGiven;
-use crate::catalog::{split_slot, Area, MAX_COPIES};
+use crate::catalog::{split_color, split_slot, Area, MAX_COPIES};
 use crate::protocol::{day_key, parse_day, Look, MAX_TOKENS};
 use crate::state::{shift, AdminPerson, State, CREDIT_DAYS};
 
@@ -645,7 +645,7 @@ impl State {
                 wallet.copies.remove(&item);
                 let mut emptied = Vec::new();
                 wallet.equipped.retain(|slot, equipped| {
-                    let keep = *equipped != item;
+                    let keep = split_color(equipped).0 != item;
                     if !keep {
                         emptied.push(slot.clone());
                     }
@@ -813,7 +813,10 @@ impl State {
                     .map(|item| AdminOwned {
                         item: item.clone(),
                         count: wallet.count_of(item),
-                        equipped: wallet.equipped.values().any(|equipped| equipped == item),
+                        equipped: wallet
+                            .equipped
+                            .values()
+                            .any(|equipped| split_color(equipped).0 == item),
                         price: self.catalog().item(item).map_or(0, |item| item.price),
                         area: self.catalog().area_of(item),
                     })
@@ -1491,6 +1494,38 @@ mod tests {
         let form = [("action", "forgetInstall"), ("install", " new ")];
         assert_eq!(Act::parse(&fields(&form)), Ok(delete("new")));
         assert!(Act::parse(&fields(&form[..1])).is_err());
+    }
+
+    #[test]
+    fn the_admin_takes_a_thing_off_the_desk_whatever_its_color() {
+        let mut state = State::default();
+        state.set_catalog(crate::catalog::Catalog::built_in(1));
+        presence(
+            &mut state,
+            "ada",
+            "0.84.0",
+            json!({ "2026-12-08": { "input": 20_000_000, "output": 0 } }),
+        );
+        let body = json!({ "protocol": 1, "user": "ada", "install": "i1", "item": "mousepad.leopard.blue" });
+        state
+            .buy(&parse_buy(body.to_string().as_bytes()).unwrap())
+            .unwrap();
+        let detail = state.admin_detail("ada", NOW, today()).unwrap();
+        assert_eq!(detail.owned[0].item, "mousepad.leopard");
+        assert!(detail.owned[0].equipped);
+        state
+            .act(
+                "ada",
+                Act::TakeItem {
+                    item: "mousepad.leopard".into(),
+                    refund: true,
+                },
+                NOW,
+            )
+            .unwrap();
+        let wallet = state.wallet("ada").unwrap();
+        assert_eq!(wallet.spent, 0);
+        assert!(wallet.owned.is_empty() && wallet.equipped.is_empty());
     }
 
     #[test]

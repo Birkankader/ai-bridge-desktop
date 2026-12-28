@@ -525,7 +525,7 @@
       "capReached": "You have reached the most tokens that count in one day. They count again tomorrow."
     },
     "arrange": "Arrange my desk",
-    "arrangeHint": "Put the things on your desk where you like them. Everyone sees it.",
+    "arrangeHint": "Put the things on your desk where you like them. Everyone sees it. To take one off, click it in the room.",
     "filter": "What to show",
     "all": "All",
     "newYear": "New Year",
@@ -549,6 +549,17 @@
       "owned": "Yours"
     },
     "yours": "Yours",
+    "color": "Colour",
+    "colorHint": "Change its colour whenever you like, for free.",
+    "colors": {
+      "brown": "Brown",
+      "gray": "Grey",
+      "pink": "Pink",
+      "purple": "Purple",
+      "blue": "Blue",
+      "green": "Green",
+      "red": "Red"
+    },
     "adminOnly": "Admin",
     "adminOnlyHint": "Only an office admin can have this.",
     "price": "{{price}} tokens",
@@ -611,6 +622,7 @@
       },
       "mousepad": {
         "basic": "Mouse pad",
+        "leopard": "Leopard mouse pad",
         "deskmat": "Desk mat",
         "rgb": "RGB desk mat"
       },

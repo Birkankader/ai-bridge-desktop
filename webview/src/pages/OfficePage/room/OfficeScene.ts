@@ -29,7 +29,7 @@ import {
   type GiftTimes,
   type OfficeGift,
 } from './gifts';
-import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
+import { boughtParts, buildDesk, deskKey, footprintOf, type Desk } from './desk';
 import { buildBoards, buildPanelling, buildPendant, buildStringLights } from './dressing';
 import { playSpot } from './foosballSpot';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
@@ -104,7 +104,7 @@ import { newYearWear, wearKey, type Wear } from './wear';
  * second, none while the page is hidden or off screen, and a single still frame in `still` mode.
  * Everyone sits at the seat the office server gave them, and every figure moves by the server's
  * clock ({@link OfficeScene.setClock}), so every computer shows the same room at the same moment.
- * A click on a window, the water cooler, a plant or a thing in the lounge is told to the page
+ * A click on a window, the water cooler, a plant, a thing in the lounge or one on the user's own desk is told to the page
  * ({@link OfficeScene.onPick}); what someone asked to do there ({@link OfficeScene.interact}) walks
  * their figure there and back. The things bought for the office stand in the lounge beside the desks,
  * drawn only while something stands there or is being placed, or among the desks
@@ -155,7 +155,7 @@ export interface VisitorTalk {
 export interface RoomPick {
   /**
    * `window.<n>`, `cooler`, `jukebox`, `plant.back`, `plant.front`, `shelf`, `clock`, `poster`, `tree`,
-   * `kitchen`, `dock`, `item.<id>`, `person.<id>` or `snowman.<id>`.
+   * `kitchen`, `dock`, `item.<id>`, `person.<id>`, `snowman.<id>` or `desk.<slot>`.
    */
   target: string;
   /** What a figure can do there; null for a thing in the lounge that is not a plant, and for the music box. */
@@ -164,6 +164,8 @@ export interface RoomPick {
   thing: RoomThing | null;
   /** The person whose figure was clicked (`person.<id>`), if one was. */
   person?: OfficePerson | null;
+  /** The thing on the user's own desk that was clicked (`desk.<slot>`), if one was: its slot and the item in it. */
+  desk?: { slot: string; item: string } | null;
   /** The snowman that was clicked or held (`snowman.<id>`), if one was. */
   snowman?: Snowman | null;
   /** The user's figure walked up to it: it opens at once, with no menu between. */
@@ -227,6 +229,8 @@ interface Pickable {
   target: string;
   /** The thing's own id, for a thing in the lounge. */
   thing?: number;
+  /** For a thing on the user's own desk, its slot and the item in it. */
+  desk?: { slot: string; item: string };
 }
 
 /** A thing drawn in the lounge or among the desks, and what to let go of when it goes. */
@@ -2343,7 +2347,12 @@ export class OfficeScene {
     const people = this.gifts === null ? [] : [...this.seated.values()]
       .filter(seat => !seat.person.you)
       .map((seat): Pickable => ({ object: seat.character.root, target: `person.${seat.person.id}` }));
-    const shown = [...this.pickables, ...people].filter(pickable => drawnInScene(pickable.object));
+    // What the user put on their own desk, to take it off there; not while a click walks them somewhere.
+    const own = this.roaming.active ? [] : [...this.seated.values()]
+      .filter(seat => seat.person.you)
+      .flatMap(seat => boughtParts(seat.desk, seat.person.desk))
+      .map(({ key, item, object }): Pickable => ({ object, target: `desk.${key}`, desk: { slot: key, item } }));
+    const shown = [...this.pickables, ...people, ...own].filter(pickable => drawnInScene(pickable.object));
     if (shown.length === 0) return null;
     this.aim(clientX, clientY);
     for (const hit of this.raycaster.intersectObjects(shown.map(pickable => pickable.object), true)) {
@@ -2354,6 +2363,7 @@ export class OfficeScene {
         const person = this.seated.get(found.target.slice('person.'.length))?.person ?? null;
         return { target: found.target, act: null, thing: null, person };
       }
+      if (found.desk) return { target: found.target, act: null, thing: null, desk: found.desk };
       const thing = found.thing !== undefined ? this.things.find(t => t.id === found.thing) ?? null : null;
       const act = thing ? (canWater(thing.item) ? 'water' : null) : actOf(found.target);
       return { target: found.target, act, thing, side: thing?.item === WHITEBOARD ? this.faceAt(thing.id, hit.point) : undefined };

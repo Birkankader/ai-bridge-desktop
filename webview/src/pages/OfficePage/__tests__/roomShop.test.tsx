@@ -68,6 +68,20 @@ describe('the menu of a click in the room', () => {
   const actions = { onAct: vi.fn(), onMove: vi.fn(), onPutAway: vi.fn() };
   const at = { x: 10, y: 20 };
 
+  it("takes a thing off the user's own desk, but not one only tried there", () => {
+    const pick: RoomPick = { target: 'desk.mousepad', act: null, thing: null, desk: { slot: 'mousepad', item: 'mousepad.leopard.blue' }, ...at };
+    const onTakeOff = vi.fn();
+    const menu = (equipped: Record<string, string>, blocked: string | null = null) =>
+      roomMenuEntries(pick, 'ada', null, blocked, t, actions, null, null, null, null, { equipped, onTakeOff });
+    const entries = menu({ mousepad: 'mousepad.leopard.blue' });
+    expect(entries.map(entry => entry.id)).toEqual(['desk', 'desk.takeOff']);
+    (entries[1] as { onSelect: () => void }).onSelect();
+    expect(onTakeOff).toHaveBeenCalledWith('mousepad', 'mousepad.leopard.blue');
+    expect(menu({ mousepad: 'mousepad.leopard.blue' }, 'not connected')[1]).toMatchObject({ disabled: true, title: 'not connected' });
+    expect(menu({})).toEqual([]);
+    expect(roomMenuEntries(pick, 'ada', null, null, t, actions)).toEqual([]);
+  });
+
   it('offers what can be done at a window, the cooler and a plant', () => {
     for (const [target, act] of [['window.1', 'watch'], ['cooler', 'drink'], ['plant.back', 'water']] as const) {
       const pick: RoomPick = { target, act, thing: null, ...at };

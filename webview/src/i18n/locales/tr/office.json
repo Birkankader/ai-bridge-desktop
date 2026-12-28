@@ -525,7 +525,7 @@
       "capReached": "Bir günde sayılan en fazla token'a ulaştınız. Yarın yeniden sayılır."
     },
     "arrange": "Masamı düzenle",
-    "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür.",
+    "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür. Birini masadan kaldırmak için odada üzerine tıklayın.",
     "filter": "Neler gösterilsin",
     "all": "Tümü",
     "newYear": "Yılbaşı",
@@ -549,6 +549,17 @@
       "owned": "Sizin"
     },
     "yours": "Sizin",
+    "color": "Renk",
+    "colorHint": "Rengini istediğiniz zaman ücretsiz değiştirebilirsiniz.",
+    "colors": {
+      "brown": "Kahverengi",
+      "gray": "Gri",
+      "pink": "Pembe",
+      "purple": "Mor",
+      "blue": "Mavi",
+      "green": "Yeşil",
+      "red": "Kırmızı"
+    },
     "adminOnly": "Yönetici",
     "adminOnlyHint": "Buna yalnızca ofis yöneticisi sahip olabilir.",
     "price": "{{price}} token",
@@ -611,6 +622,7 @@
       },
       "mousepad": {
         "basic": "Mousepad",
+        "leopard": "Leopar mousepad",
         "deskmat": "Masa matı",
         "rgb": "RGB masa matı"
       },

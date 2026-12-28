@@ -6,7 +6,8 @@ import { AdminCrown } from './AdminCrown';
 import { CampaignCards, DiscountBadge, Price } from './Campaigns';
 import { formatTokens, type FairPlay, type OfficeShop, type ShopItem } from './officeTypes';
 import { MAX_COPY } from './room/deskKeys';
-import { deskCount, takeOffKey, type DeskSpot } from './room/deskSpots';
+import { deskCount, shownColor, takeOffKey, type DeskSpot } from './room/deskSpots';
+import { coatOf, colorsOf, inColor } from './room/itemColors';
 import { DESK_SLOTS, itemSlot, type DeskSlot } from './room/items';
 import type { DeskPlace } from './room/places';
 import { drawThumbnails, keptThumbnail } from './room/thumbnails';
@@ -23,6 +24,9 @@ interface Props {
   locale: string;
   selected: ShopItem | null;
   onSelect: (item: ShopItem | null) => void;
+  /** The colour chosen for the chosen item while none of it is on the desk; null is its own look. */
+  color?: string | null;
+  onColor?: (color: string) => void;
   buy: (item: string, spot?: DeskSpot | null) => Promise<ShopOutcome>;
   equip: (slot: string, item: string | null, place?: DeskPlace | null) => Promise<ShopOutcome>;
   /**
@@ -95,6 +99,47 @@ export function deskStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
   if (onDesk > 0) return 'equipped';
   if (owned > 0) return 'owned';
   return affordable(shop, item) ? 'affordable' : 'short';
+}
+
+/** The colours of an item that both the office server keeps and this app can draw. */
+export function shopColors(item: ShopItem): string[] {
+  const drawn = colorsOf(item.id);
+  return (item.colors ?? []).filter(color => drawn.includes(color));
+}
+
+/** The colours a thing comes in, each a round piece of its cloth, the chosen one ringed. */
+function ColorPicker({ item, value, disabled, onChange }: {
+  item: ShopItem;
+  value: string;
+  disabled: boolean;
+  onChange: (color: string) => void;
+}) {
+  const { t } = useTranslation('office');
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('shop.color')}>
+        {shopColors(item).map(color => {
+          const { ground, heart, ring } = coatOf(item.id, color);
+          return (
+            <button
+              key={color}
+              type="button"
+              aria-pressed={color === value}
+              aria-label={t(`shop.colors.${color}`)}
+              title={t(`shop.colors.${color}`)}
+              disabled={disabled}
+              onClick={() => onChange(color)}
+              className={`h-7 w-7 rounded-full border transition-shadow ${color === value
+                ? 'border-surface-base ring-2 ring-accent-primary'
+                : 'border-border-subtle hover:ring-1 hover:ring-border-default'}`}
+              style={{ background: `radial-gradient(circle, ${heart} 0 26%, ${ring} 28% 46%, ${ground} 48%)` }}
+            />
+          );
+        })}
+      </div>
+      <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.colorHint')}</p>
+    </div>
+  );
 }
 
 /** The mark on a thing the office server sells only to an office admin. */
@@ -179,7 +224,7 @@ export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string 
  * the room, bought after a second click, put on the desk (worn) or taken off. Every purchase is the
  * office server's; this only asks.
  */
-export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange, area = 'desk', spot }: Props) {
+export function ShopPanel({ shop, connected, night, locale, selected, onSelect, color = null, onColor, buy, equip, onArrange, area = 'desk', spot }: Props) {
   const { t } = useTranslation('office');
   const wear = area === 'wear';
   // The words of the clothes shop where they differ from the desk's.
@@ -189,7 +234,13 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const items = useMemo(() => (wear ? wearableItems(shop) : drawableItems(shop)), [shop, wear]);
-  const ids = useMemo(() => items.map(item => item.id), [items]);
+  // A thing in colours is pictured in the one on the desk, or the one being chosen.
+  const equipped = shop?.equipped;
+  const pictured = (item: ShopItem) => (shopColors(item).length > 0
+    ? inColor(item.id, shownColor(item.id, equipped ?? {}, selected?.id === item.id ? color : null))
+    : item.id);
+  const idsKey = [...new Set(items.flatMap(item => [item.id, pictured(item)]))].join(' ');
+  const ids = useMemo(() => idsKey.split(' ').filter(Boolean), [idsKey]);
   const [pictures, setPictures] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -259,14 +310,23 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
     if (!wear) onSelect(null);
     return text;
   };
-  const onBuy = (item: ShopItem) => act(() => (!wear && spot ? buy(item.id, spot) : buy(item.id)), () => placed(t(say('bought'), { name: name(item.id) })));
+  // The colour of the chosen item: of the one on the desk, else the one chosen here.
+  const shade = selected ? shownColor(selected.id, shop.equipped, color) : null;
+  const onBuy = (item: ShopItem) => act(() => (!wear && spot ? buy(inColor(item.id, shade), spot) : buy(inColor(item.id, shade))), () => placed(t(say('bought'), { name: name(item.id) })));
   const onPut = (item: ShopItem) => act(() => (!wear && spot?.place
-    ? equip(spot.slot, item.id, spot.place)
-    : equip(!wear && spot ? spot.slot : item.slot, item.id)), () => placed(t(say('put'), { name: name(item.id) })));
+    ? equip(spot.slot, inColor(item.id, shade), spot.place)
+    : equip(!wear && spot ? spot.slot : item.slot, inColor(item.id, shade))), () => placed(t(say('put'), { name: name(item.id) })));
   const onTakeOff = (item: ShopItem) => act(() => equip((wear ? null : takeOffKey(item.id, shop.equipped)) ?? item.slot, null), () => {
     onSelect(null);
     return t(say('takenOff'), { name: name(item.id) });
   });
+  // One on the desk changes its colour there and stays chosen, to try the next colour; one that is not
+  // yet there is only shown in it.
+  const onPaint = (item: ShopItem, next: string) => {
+    onColor?.(next);
+    const key = takeOffKey(item.id, shop.equipped);
+    if (key && shop.equipped[key] !== inColor(item.id, next)) void act(() => equip(key, inColor(item.id, next)), () => null);
+  };
 
   return (
     <section aria-labelledby="office-shop-title" className="flex min-h-0 flex-col gap-3">
@@ -305,7 +365,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
           const state = wear ? itemStanding(shop, item) : deskStanding(shop, item);
           const count = wear ? 0 : deskCount(item.id, shop.owned, shop.copies, shop.equipped).owned;
           const chosen = selected?.id === item.id;
-          const picture = pictures[item.id];
+          const picture = pictures[pictured(item)] ?? pictures[item.id];
           return (
             <li key={item.id}>
               <button
@@ -346,6 +406,9 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
             <p className="m-0 min-w-0 truncate text-sm font-semibold text-text-primary">{name(selected.id)}</p>
             <p className="m-0 shrink-0 text-xs tabular-nums text-text-secondary">{t(`shop.slots.${selected.slot}`)}</p>
           </div>
+          {shopColors(selected).length > 0 && (
+            <ColorPicker item={selected} value={shade ?? colorsOf(selected.id)[0]} disabled={busy} onChange={next => onPaint(selected, next)} />
+          )}
           {(offer ? offer.takeOff : standing === 'equipped') && (
             <Button variant="line" size="md" className="w-full" disabled={busy} onClick={() => void onTakeOff(selected)}>
               {t(say('takeOff'))}

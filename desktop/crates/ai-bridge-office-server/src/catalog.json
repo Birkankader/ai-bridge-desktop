@@ -14,6 +14,7 @@
     { "id": "mouse.gaming", "slot": "mouse", "price": 12000000, "name": "Oyuncu mouse'u" },
     { "id": "mouse.trackball", "slot": "mouse", "price": 14000000, "name": "Trackball" },
     { "id": "mousepad.basic", "slot": "mousepad", "price": 3000000, "name": "Mousepad" },
+    { "id": "mousepad.leopard", "slot": "mousepad", "price": 8000000, "colors": ["brown", "gray", "pink", "purple", "blue", "green", "red"], "name": "Leopar mousepad" },
     { "id": "mousepad.deskmat", "slot": "mousepad", "price": 10000000, "name": "Masa matı" },
     { "id": "mousepad.rgb", "slot": "mousepad", "price": 25000000, "name": "RGB masa matı" },
     { "id": "lamp.globe", "slot": "lamp", "price": 10000000, "name": "Küre lamba" },

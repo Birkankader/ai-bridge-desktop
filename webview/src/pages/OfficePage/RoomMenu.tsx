@@ -8,6 +8,7 @@ import { discountOf, formatTokens, giftBlock, type OfficePerson, type RoomThing,
 import { FOOSBALL_ITEM, type FoosballMatch, type InviteBlock } from './foosball/foosball';
 import type { ActKind } from './room/acts';
 import type { OfficeGift } from './room/gifts';
+import { splitColor } from './room/itemColors';
 import type { RoomPick } from './room/OfficeScene';
 import { MOST_BALLS, SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
 import { ruleOf } from './room/uses';
@@ -76,6 +77,13 @@ export interface WalkMenu {
   onBoard?: (id: number, side: BoardSide) => void;
 }
 
+/** What a click on a thing on the user's own desk offers. */
+export interface DeskMenu {
+  /** Per slot, what the office server has on the user's desk: a thing only tried there is not theirs to take off. */
+  equipped: Readonly<Record<string, string>>;
+  onTakeOff: (slot: string, item: string) => void;
+}
+
 interface Props {
   pick: RoomPick;
   /** The user's own person id, if they are in the room. */
@@ -95,6 +103,8 @@ interface Props {
   foosball?: FoosballMenu | null;
   /** Walking up to things to use and carry them. */
   walk?: WalkMenu | null;
+  /** Taking things off the user's own desk; null while there is no shop. */
+  desk?: DeskMenu | null;
   /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
   onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
@@ -283,6 +293,28 @@ function walkEntries(pick: RoomPick, me: string | null, walk: WalkMenu, t: (key:
   return entries;
 }
 
+/** The entries for a thing on the user's own desk: what it is, and taking it off. */
+function deskEntries(
+  { slot, item }: { slot: string; item: string },
+  blocked: string | null,
+  desk: DeskMenu | null | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): RailMenuEntry[] {
+  if (!desk || desk.equipped[slot] !== item) return [];
+  const id = splitColor(item).item;
+  return [
+    { id: 'desk', caption: t('menu.yours', { name: t(`shop.items.${id}`, { defaultValue: id }) }) },
+    {
+      id: 'desk.takeOff',
+      label: t('shop.takeOff'),
+      icon: <ArchiveBoxArrowDownIcon className="h-4 w-4" />,
+      disabled: blocked !== null,
+      title: blocked ?? undefined,
+      onSelect: () => desk.onTakeOff(slot, item),
+    },
+  ];
+}
+
 /** The entries of the menu of a click in the room, as plain data: what was clicked and what can be done. */
 export function roomMenuEntries(
   pick: RoomPick,
@@ -295,7 +327,9 @@ export function roomMenuEntries(
   music?: MusicMenu | null,
   foosball?: FoosballMenu | null,
   walk?: WalkMenu | null,
+  desk?: DeskMenu | null,
 ): RailMenuEntry[] {
+  if (pick.desk) return deskEntries(pick.desk, blocked, desk, t);
   if (pick.target === 'jukebox') return musicEntries(music, blocked, t);
   if (pick.person) {
     const call = callEntries(pick.person, me, blocked, foosball, t);
@@ -354,11 +388,11 @@ export function roomMenuEntries(
 
 /**
  * The small menu at a click in the room: watch outside, drink water, water a plant, walk up to a thing
- * to use or carry it, move one's own thing, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
+ * to use or carry it, move one's own thing, take something off one's desk, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, walk = null, onDecorate, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, walk = null, desk = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball, walk);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball, walk, desk);
   if (items.length === 0) return null;
   const label = pick.person ? t(gifts ? 'gifts.menuLabel' : 'menu.person', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;

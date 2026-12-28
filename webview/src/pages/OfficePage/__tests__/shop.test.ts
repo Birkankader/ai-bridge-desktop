@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enOffice from '../../../i18n/locales/en/office.json';
 import trOffice from '../../../i18n/locales/tr/office.json';
-import { buildDesk, deskKey, PLACES } from '../room/desk';
+import { boughtParts, buildDesk, deskKey, PLACES } from '../room/desk';
+import { deskCount, shownColor, takeOffKey } from '../room/deskSpots';
+import { colorsOf, inColor, ITEM_COLORS, splitColor } from '../room/itemColors';
 import { buildItem, defaultPart, DESK_SLOTS, ITEMS, itemSlot, type DeskSlot, type ItemContext } from '../room/items';
 import { lookOf } from '../room/look';
 import { DAY, Geometries, Materials } from '../room/materials';
@@ -15,7 +17,7 @@ import { readWear, WEAR_SLOTS, wearSlot } from '../room/wear';
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 
 /** The office server's own catalog: the ids it sells are the ids this app must draw. */
-const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; price: number; area?: string; lasts?: number }[] };
+const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; price: number; area?: string; lasts?: number; colors?: string[] }[] };
 /** What the server sells for a desk, what for the office, what to wear, and what to send someone. */
 const deskCatalog = catalog.items.filter(item => item.area === undefined);
 const roomCatalog = catalog.items.filter(item => item.area === 'room');
@@ -189,7 +191,50 @@ describe('the shop catalog and the desk', () => {
     }
   });
 
+  it('draws every colour the office server keeps a thing in, in the same order, and names it', () => {
+    const colored = Object.fromEntries(catalog.items.filter(item => item.colors).map(item => [item.id, item.colors]));
+    expect(Object.fromEntries(Object.keys(ITEM_COLORS).map(id => [id, colorsOf(id)]))).toEqual(colored);
+    const looks = new Set<string>();
+    for (const [id, colors] of Object.entries(colored)) {
+      for (const color of colors!) {
+        for (const strings of [enOffice, trOffice]) expect(lookup(strings, `shop.colors.${color}`), color).toEqual(expect.any(String));
+        const shown = inColor(id, color);
+        expect(itemSlot(shown), shown).toBe(itemSlot(id));
+        const tones: string[] = [];
+        buildItem(shown, context())!.object.traverse(node => {
+          if (node instanceof THREE.Mesh) tones.push((node.material as THREE.MeshStandardMaterial).color.getHexString());
+        });
+        looks.add(tones.join());
+      }
+      expect(looks.size, id).toBe(colors!.length);
+      looks.clear();
+    }
+  });
+
+  it('keeps one id for a thing in its first colour, and counts a thing whatever its colour', () => {
+    expect(inColor('mousepad.leopard', 'brown')).toBe('mousepad.leopard');
+    expect(inColor('mousepad.leopard', null)).toBe('mousepad.leopard');
+    expect(inColor('lamp.arm', 'blue')).toBe('lamp.arm');
+    expect(splitColor('mousepad.leopard.blue')).toEqual({ item: 'mousepad.leopard', color: 'blue' });
+    const desk = { mousepad: 'mousepad.leopard.blue', 'mousepad.2': 'mousepad.leopard.red' };
+    expect(deskCount('mousepad.leopard', ['mousepad.leopard'], { 'mousepad.leopard': 1 }, desk)).toEqual({ owned: 2, onDesk: 2 });
+    expect(takeOffKey('mousepad.leopard', desk)).toBe('mousepad.2');
+    expect(shownColor('mousepad.leopard', desk, 'green')).toBe('red');
+    expect(shownColor('mousepad.leopard', {}, 'green')).toBe('green');
+    expect(deskKey(desk)).not.toBe(deskKey({ ...desk, mousepad: 'mousepad.leopard' }));
+  });
+
+  it("tells what someone bought for their desk from what every desk has", () => {
+    const items = { mousepad: 'mousepad.leopard.blue', 'plant.2': 'plant.cactus', lamp: 'plant.cactus', deco: 'deco.unicorn' };
+    const desk = buildDesk(lookOf('someone'), items, 7, { palette: DAY, materials, geometries, screens });
+    expect(boughtParts(desk, items).map(({ key, item }) => [key, item])).toEqual([['mousepad', 'mousepad.leopard.blue'], ['plant.2', 'plant.cactus']]);
+    expect(boughtParts(desk, undefined)).toEqual([]);
+  });
+
   it('knows nothing of ids it does not sell', () => {
+    expect(itemSlot('lamp.arm.blue')).toBeNull();
+    // A colour of a newer version is drawn in the thing's own look.
+    expect(buildItem('mousepad.leopard.plaid', context())).not.toBeNull();
     expect(itemSlot('monitor.hologram')).toBeNull();
     expect(itemSlot('toString')).toBeNull();
     expect(buildItem('constructor', context())).toBeNull();

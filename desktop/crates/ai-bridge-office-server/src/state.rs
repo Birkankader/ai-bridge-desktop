@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{BoardView, Boards};
 use crate::campaigns::{self, Campaign, CampaignView};
-use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
+use crate::catalog::{split_color, split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
 use crate::foosball::{Foosball, FoosballView};
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
@@ -235,7 +235,8 @@ pub struct Wallet {
     /// from the file while there are none, so a wallet without copies is written as before them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub copies: BTreeMap<String, u32>,
-    /// Per slot, the owned item on the desk. A slot without one shows the desk as it was.
+    /// Per slot, the owned item on the desk, with its color when it is not in its first
+    /// (`mousepad.leopard.purple`). A slot without one shows the desk as it was.
     #[serde(default)]
     pub equipped: BTreeMap<String, String>,
     /// Per day, how many of the day's `credited` tokens counted: what the rules of fair play let
@@ -1429,7 +1430,7 @@ impl State {
         !self.is_admin(user)
             && self
                 .catalog
-                .item(item)
+                .item(split_color(item).0)
                 .is_some_and(crate::catalog::Item::admin_only)
     }
 
@@ -1500,16 +1501,14 @@ impl State {
     /// their figure. Without a slot it goes in its own, and an item owned already is refused. With a
     /// slot (its own, or for a desk's thing one of its copy slots) a desk's thing owned already is
     /// bought once more, as a copy; it goes in that slot, replacing what was there, and with a place
-    /// stands there.
+    /// stands there. The item may name one of its colors: it is then put on in it.
     pub fn buy(&mut self, buy: &Buy) -> Result<(), Refusal> {
         if !self.knows(&buy.user, &buy.install) {
             return Err(Refusal::UnknownInstall);
         }
-        let item = self
-            .catalog
-            .item(&buy.item)
-            .cloned()
-            .ok_or(Refusal::UnknownItem)?;
+        let (id, color) = split_color(&buy.item);
+        let item = self.catalog.item(id).cloned().ok_or(Refusal::UnknownItem)?;
+        let put_on = item.in_color(color).ok_or(Refusal::UnknownItem)?;
         if !item.area.equips() {
             return Err(Refusal::WrongArea);
         }
@@ -1558,7 +1557,7 @@ impl State {
         } else {
             wallet.owned.insert(item.id.clone());
         }
-        wallet.equipped.insert(slot.clone(), item.id);
+        wallet.equipped.insert(slot.clone(), put_on);
         if let Some(place) = buy.place {
             self.put_place(&buy.user, &slot, place);
         }
@@ -1568,7 +1567,9 @@ impl State {
     }
 
     /// Puts an owned item on the caller's desk or figure, or takes a slot's item off. A desk's thing
-    /// may stand in its own slot and its copy slots, in as many of them as the caller owns of it.
+    /// may stand in its own slot and its copy slots, in as many of them as the caller owns of it. One
+    /// that comes in colors is put on in the color the item names, so the same slot again in another
+    /// color changes its color.
     pub fn equip(&mut self, equip: &Equip) -> Result<(), Refusal> {
         if !self.knows(&equip.user, &equip.install) {
             return Err(Refusal::UnknownInstall);
@@ -1589,7 +1590,9 @@ impl State {
             }
             return Ok(());
         };
+        let (id, color) = split_color(id);
         let item = self.catalog.item(id).ok_or(Refusal::UnknownItem)?;
+        let put_on = item.in_color(color).ok_or(Refusal::UnknownItem)?;
         if !item.area.equips() {
             // A gift's slot (`drink`) may share a desk slot's name; nothing is ever put on in it.
             return Err(Refusal::UnknownSlot);
@@ -1611,18 +1614,18 @@ impl State {
             .get_mut(&equip.user)
             .filter(|wallet| wallet.owned.contains(id))
             .ok_or(Refusal::NotOwned)?;
-        // The other slots that hold it already: one more than the caller owns is one not theirs.
+        // The other slots that hold it already, in any color: one more than the caller owns is one not theirs.
         let elsewhere = wallet
             .equipped
             .iter()
-            .filter(|(slot, held)| *held == id && **slot != equip.slot)
+            .filter(|(slot, held)| split_color(held).0 == id && **slot != equip.slot)
             .count();
         if elsewhere >= wallet.count_of(id) as usize {
             return Err(Refusal::NotOwned);
         }
         let mut changed = false;
-        if wallet.equipped.get(&equip.slot) != Some(id) {
-            wallet.equipped.insert(equip.slot.clone(), id.clone());
+        if wallet.equipped.get(&equip.slot) != Some(&put_on) {
+            wallet.equipped.insert(equip.slot.clone(), put_on);
             changed = true;
         }
         if let Some(place) = equip.place {
@@ -3421,6 +3424,66 @@ mod tests {
         assert!(state.shop_for("a").equipped.is_empty());
         assert!(row(&state.answer("a", T0), "a").unwrap().desk.is_none());
         assert_eq!(state.shop_for("a").owned.len(), 2, "taking off keeps it");
+    }
+
+    #[test]
+    fn a_thing_in_colors_is_bought_once_and_changes_color_for_nothing() {
+        let mut state = rich_office();
+        assert_eq!(
+            state.buy(&buy("a", "i1", "mousepad.leopard.plaid")),
+            Err(Refusal::UnknownItem)
+        );
+        state
+            .buy(&buy("a", "i1", "mousepad.leopard.purple"))
+            .unwrap();
+        let shop = state.shop_for("a");
+        assert_eq!(shop.owned, ["mousepad.leopard"]);
+        assert_eq!(shop.equipped["mousepad"], "mousepad.leopard.purple");
+        let spent = shop.wallet.spent;
+        assert_eq!(
+            state.buy(&buy("a", "i1", "mousepad.leopard.blue")),
+            Err(Refusal::Owned),
+            "another color is not another thing"
+        );
+
+        let paint = |state: &mut State, slot: &str, item: &str| {
+            state.equip(&equip("a", "i1", slot, Some(item)))
+        };
+        paint(&mut state, "mousepad", "mousepad.leopard.blue").unwrap();
+        assert_eq!(
+            row(&state.answer("b", T0), "a")
+                .unwrap()
+                .desk
+                .as_ref()
+                .unwrap()["mousepad"],
+            "mousepad.leopard.blue",
+            "everyone sees the new color"
+        );
+        paint(&mut state, "mousepad", "mousepad.leopard.brown").unwrap();
+        assert_eq!(
+            state.shop_for("a").equipped["mousepad"],
+            "mousepad.leopard",
+            "the first color is the thing's own id"
+        );
+        assert_eq!(
+            paint(&mut state, "mousepad", "mousepad.leopard.plaid"),
+            Err(Refusal::UnknownItem)
+        );
+        assert_eq!(
+            paint(&mut state, "mousepad.2", "mousepad.leopard.red"),
+            Err(Refusal::NotOwned),
+            "a second color on the desk needs a second one"
+        );
+        assert_eq!(state.shop_for("a").wallet.spent, spent);
+
+        // Bought once more, in a color of its own.
+        state
+            .buy(&buy_in("a", "mousepad.leopard.red", "mousepad.2", None))
+            .unwrap();
+        let shop = state.shop_for("a");
+        assert_eq!(shop.copies["mousepad.leopard"], 1);
+        assert_eq!(shop.equipped["mousepad"], "mousepad.leopard");
+        assert_eq!(shop.equipped["mousepad.2"], "mousepad.leopard.red");
     }
 
     /// `a` in the room with a day's ceiling of tokens to spend at a hundredth of the prices, and `b`

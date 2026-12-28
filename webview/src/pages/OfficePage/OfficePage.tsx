@@ -61,7 +61,8 @@ import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
 import { isCopy, type DeskKey } from './room/deskKeys';
 import { deskOutline } from './room/deskOutlines';
-import { deskSpot, type DeskSpot } from './room/deskSpots';
+import { deskSpot, shownColor, type DeskSpot } from './room/deskSpots';
+import { splitColor } from './room/itemColors';
 import { compactArrangement, sameArrangement, type DeskArrangement, type DeskPlace } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
 import { playingAt, songOf, waitingAt, type Song } from './room/music';
@@ -196,6 +197,12 @@ export function OfficePage() {
   const [tab, setTab] = useState<AsideTab>('office');
   const [shopArea, setShopArea] = useState<ShopArea>('desk');
   const [preview, setPreview] = useState<ShopItem | null>(null);
+  // The colour chosen for it, when it comes in colours and none stands on the desk yet.
+  const [previewColor, setPreviewColor] = useState<string | null>(null);
+  const choosePreview = useCallback((item: ShopItem | null) => {
+    setPreview(item);
+    setPreviewColor(null);
+  }, []);
   const [lookDraft, setLookDraft] = useState<LookChoice | null>(null);
   // Arranging the user's own desk: whether it is on, the room's handle on it, what stands on it, which
   // thing is chosen, where everything stands now, and what was just kept until the view says it too.
@@ -268,13 +275,14 @@ export function OfficePage() {
       return offer.room && (offer.buy !== null || offer.putOn) ? preview : null;
     })()
     : preview;
+  const triedColor = tried && shop ? shownColor(tried.id, shop.equipped, previewColor) : null;
   // In the shop the chosen item stands on the user's own desk (or is worn by their figure) until they
   // choose another; on the figure tab the user's own figure wears the look being edited.
   // What was kept goes first, so a thing tried at a place of the desk keeps it.
   const shown = useMemo(() => {
     const base = kept ? withArrangement(people, kept) : people;
-    return tab === 'shop' && shopArea !== 'room' ? withPreview(base, tried, spot) : tab === 'look' ? withLook(base, lookDraft) : base;
-  }, [people, tried, spot, lookDraft, tab, shopArea, kept]);
+    return tab === 'shop' && shopArea !== 'room' ? withPreview(base, tried, spot, triedColor) : tab === 'look' ? withLook(base, lookDraft) : base;
+  }, [people, tried, triedColor, spot, lookDraft, tab, shopArea, kept]);
   const me = mine?.id ?? null;
   const savedArrangement = mine?.arrangement;
   // A server that keeps arrangements, and the user in its room. Losing the connection for a while ends
@@ -512,6 +520,15 @@ export function OfficePage() {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }, [placeRoomItem, t]);
+  const takeOffDesk = useCallback(async (slot: string, item: string) => {
+    try {
+      const outcome = await equipItem(slot, null);
+      if (outcome.refused) toast.error(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+      else toast.success(t('shop.takenOff', { name: t(`shop.items.${splitColor(item).item}`) }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [equipItem, t]);
   const canWrite = board !== null;
   const onPick = useCallback((pick: RoomPick | null) => {
     // Walked up to, a whiteboard opens at once.
@@ -764,6 +781,7 @@ export function OfficePage() {
                 board: canWrite,
                 onBoard: (id, side) => setOpenBoard({ id, side }),
               }}
+              desk={shop ? { equipped: shop.equipped, onTakeOff: (slot, item) => void takeOffDesk(slot, item) } : null}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
             />
@@ -913,7 +931,9 @@ export function OfficePage() {
                   night={isDark}
                   locale={locale}
                   selected={preview}
-                  onSelect={setPreview}
+                  onSelect={choosePreview}
+                  color={previewColor}
+                  onColor={setPreviewColor}
                   buy={buyItem}
                   equip={equipItem}
                   spot={spot}

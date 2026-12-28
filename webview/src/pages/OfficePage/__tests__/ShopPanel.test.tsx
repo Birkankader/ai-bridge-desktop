@@ -47,6 +47,42 @@ function renderPanel(change: Partial<Parameters<typeof ShopPanel>[0]> = {}) {
   return { props, ...render(<ShopPanel {...props} />) };
 }
 
+const PAD: ShopItem = { id: 'mousepad.leopard', slot: 'mousepad', price: 8_000_000, colors: ['brown', 'purple', 'blue', 'plaid'] };
+
+describe('ShopPanel colours', () => {
+  it('buys a thing in the colour chosen for it, offering only colours it can draw', async () => {
+    const { props } = renderPanel({ shop: shop({ items: [PAD] }), selected: PAD, color: 'purple', onColor: vi.fn() });
+    expect(screen.getByRole('button', { name: 'Purple' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('group', { name: 'Colour' }).querySelectorAll('button')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
+    expect(props.onColor).toHaveBeenCalledWith('blue');
+    expect(props.equip).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy for 8M tokens' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    await waitFor(() => expect(props.buy).toHaveBeenCalledWith('mousepad.leopard.purple'));
+  });
+
+  it('changes the colour of the one on the desk at once and keeps it chosen', async () => {
+    const { props } = renderPanel({
+      shop: shop({ items: [PAD], owned: [PAD.id], equipped: { mousepad: 'mousepad.leopard.blue' } }),
+      selected: PAD,
+      onColor: vi.fn(),
+    });
+    expect(screen.getByRole('button', { name: 'Blue' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Blue' }));
+    expect(props.equip).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Brown' }));
+    await waitFor(() => expect(props.equip).toHaveBeenCalledWith('mousepad', 'mousepad.leopard'));
+    expect(props.onSelect).not.toHaveBeenCalled();
+    expect(props.buy).not.toHaveBeenCalled();
+  });
+
+  it('offers no colours for a thing of one look', () => {
+    renderPanel({ selected: LAVA });
+    expect(screen.queryByRole('group', { name: 'Colour' })).toBeNull();
+  });
+});
+
 describe('ShopPanel', () => {
   it('lists only items this app can draw, in the order of the desk', () => {
     expect(drawableItems(shop()).map(item => item.id)).toEqual(['monitor.wide', 'lamp.lava', 'deco.duck']);

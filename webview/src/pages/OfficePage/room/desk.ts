@@ -61,6 +61,14 @@ export const PLACES: Readonly<Record<DeskSlot, { x: number; z: number; turn: num
 /** How high a thing stands on a mat: the mouse, and on a desk mat the keyboard too. */
 const MAT_THICKNESS = 0.004;
 
+/** What someone put on their desk from the shop, each with its key and what is drawn; not what every desk has. */
+export function boughtParts(desk: Pick<Desk, 'parts'>, items: DeskItems | undefined): { key: DeskKey; item: string; object: THREE.Object3D }[] {
+  return [...desk.parts].flatMap(([key, object]) => {
+    const item = items?.[key];
+    return item && itemSlot(item) === baseSlot(key) ? [{ key, item, object }] : [];
+  });
+}
+
 /** A key that changes exactly when the desk would look different: its things, or where they stand. */
 export function deskKey(items: DeskItems | undefined, arrangement?: DeskArrangement): string {
   const things = items ? deskKeys(items).map(key => {

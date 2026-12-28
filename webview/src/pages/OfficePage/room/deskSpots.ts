@@ -1,5 +1,6 @@
 import { PLACES, type DeskItems } from './desk';
 import { baseSlot, deskKeys, MAX_COPY } from './deskKeys';
+import { splitColor } from './itemColors';
 import { itemSlot, type DeskSlot } from './items';
 import { clampPlace, EDGE, HALF_DEPTH, HALF_WIDTH, roundPlace, turnedFootprint, type DeskArrangement, type DeskPlace, type Footprint } from './places';
 
@@ -103,10 +104,10 @@ export function deskSpot(
   return place ? { slot: key, place } : null;
 }
 
-/** How many of an item the user has, the first and its copies, and how many of them stand on the desk. */
+/** How many of an item the user has, the first and its copies, and how many of them stand on the desk, in any colour. */
 export function deskCount(item: string, owned: readonly string[], copies: Readonly<Record<string, number>> | undefined, equipped: DeskItems): { owned: number; onDesk: number } {
   const slot = itemSlot(item);
-  const onDesk = Object.entries(equipped).filter(([key, id]) => id === item && slot !== null && baseSlot(key) === slot).length;
+  const onDesk = Object.entries(equipped).filter(([key, id]) => splitColor(id).item === item && slot !== null && baseSlot(key) === slot).length;
   return { owned: (owned.includes(item) ? 1 : 0) + Math.max(0, Math.floor(copies?.[item] ?? 0)), onDesk };
 }
 
@@ -114,6 +115,15 @@ export function deskCount(item: string, owned: readonly string[], copies: Readon
 export function takeOffKey(item: string, equipped: DeskItems): string | null {
   const slot = itemSlot(item);
   if (!slot) return null;
-  const keys = deskKeys(equipped).filter(key => baseSlot(key) === slot && equipped[key] === item);
+  const keys = deskKeys(equipped).filter(key => baseSlot(key) === slot && splitColor(equipped[key] ?? '').item === item);
   return keys.length > 0 ? keys[keys.length - 1] : null;
+}
+
+/**
+ * The colour the shop shows an item in: of the one on the desk that Take off would take, which is also the
+ * one a new colour paints; else the colour chosen for it (`wanted`). Null is its own look.
+ */
+export function shownColor(item: string, equipped: DeskItems, wanted: string | null): string | null {
+  const key = takeOffKey(item, equipped);
+  return key ? splitColor(equipped[key]).color : wanted;
 }

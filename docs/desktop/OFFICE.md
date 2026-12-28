@@ -398,7 +398,9 @@ asks again every two minutes, so the office opens by itself when the admin opens
   (`/v1/gift`): buying it is `wrongArea`, putting it on a desk, wearing or arranging it `unknownSlot`.
   While a campaign makes something cheaper, `price` is what it costs now and `was` what it costs without the
   campaign; an app that does not know `was` still shows and pays the right price. `"season": "newyear"` marks
-  the things made for New Year, absent for the rest.
+  the things made for New Year, absent for the rest. `"colors": ["brown", "purple", …]` marks a desk's thing
+  that comes in colors, absent for the rest: it is bought once and put on in any of them
+  ([below](#post-v1shopequip)).
 - `campaigns`: the campaigns that run now ([Campaigns](#campaigns)), absent while none does. Each has its
   `id`, its `name`, `until` (its last day, `YYYY-MM-DD`, absent while it has none), `percent` (0 when it only
   gives things), `spent` (the caller's tokens spent while it ran) and `freebies`: `{ "item": "deco.snowglobe",
@@ -469,6 +471,13 @@ copy): putting it in one more is `notOwned`. An optional `place`, checked as for
 slot's place in the caller's arrangement; it is `400` with `"item": null` and for a slot to wear.
 Taking a copy slot's item off forgets that slot's place too; the own slot's place stays, for the next
 thing put there.
+
+An item with `colors` is put on in one of them as `<item>.<color>` (`mousepad.leopard.purple`), here and as
+the `item` of a buy; its own id is its first color, and naming that one is kept as the own id. Putting it in
+the slot it is in, in another color, changes the color and costs nothing. `owned`, `copies` and the price
+know only the item's own id, so one in another color is still the same item: a second one on the desk needs
+a copy. `equipped` and everyone's `desk` carry the id with the color; an app from before colors does not
+know the item and leaves its slot as it was. A color the item does not come in is `unknownItem`.
 
 `item` and `slot` are 1 to 48 characters of lower-case letters, digits and `.`; anything else is `400`. A
 request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<code>" }`:
@@ -1001,7 +1010,7 @@ other server, client or file knows them.
   credit.
 - **What it costs.** The items and their prices in tokens are compiled into the server
   (`ai-bridge-office-server/src/catalog.json`): ten slots (monitor, keyboard, mouse, mouse pad, lamp, plant,
-  drink, sound, ornament, gadget) and seventy-three items, from a 2-million-token coffee to a 150-million-token row
+  drink, sound, ornament, gadget) and seventy-four items, from a 2-million-token coffee to a 150-million-token row
   of three monitors, chosen for someone whose built-in agent uses about 10 million tokens on a busy day.
   `--price-percent` scales every price (100 means as listed; 50 halves them, 200 doubles them; 1 to 10000,
   never below one token). An item owned is the person's for good. A desk's thing may be owned more than
@@ -1470,7 +1479,9 @@ buy and put-on buttons are off with a line that says the desk has no room for it
 on it is no longer sold. Bought or put on, a desk's thing is let go of, so the shop does not try one
 more beside it, and it stands at its place at once, though the shop's answer carries no arrangement and
 the next presence brings the place. The list counts what the user has (`×2`), and **Take off the desk**
-takes the last copy off first. A server without copies is asked as before: one of each, a thing in a slot replacing
+takes the last copy off first. A thing that comes in colours (the leopard mouse pad, `room/itemColors.ts`)
+shows them under its name: a colour chosen before it is bought or put on is only tried, and one chosen while
+it stands on the desk is kept at once (`EQUIP_OFFICE_ITEM` for the same slot), the last copy's first. A server without copies is asked as before: one of each, a thing in a slot replacing
 what stood there.
 
 The Figure
@@ -1510,7 +1521,10 @@ A click (a press that moves less than 6 pixels and lets go within 0.7 seconds, s
 on a window, the water cooler, one of the two big plants in the corners or a thing of the office opens a
 small menu there (`RoomMenu`): **Look outside**, **Drink water** or **Water the plant**, for everything else what one
 does with it and **Carry**, which get the user's figure up to do it ([Walking about](#walking-about)), and for the
-user's own thing **Move** and **Put away**. The pointer becomes a hand over what can be clicked.
+user's own thing **Move** and **Put away**. A click on something the user bought that stands on their own
+desk offers **Take off the desk** (`EQUIP_OFFICE_ITEM` with a null item, as the shop's button does), so
+clearing a desk needs no visit to the shop; what every desk starts with, and a thing only being tried there,
+offer nothing. The pointer becomes a hand over what can be clicked.
 While the office is not connected, the user is not in the room, or a thing is being placed or the desk
 arranged, the item is shown dimmed with the reason.
 

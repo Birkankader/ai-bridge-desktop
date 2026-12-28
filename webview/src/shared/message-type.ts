@@ -1509,7 +1509,9 @@ export enum MessageType {
    * inbound webview→backend. Put an owned item `{ slot, item, place? }` on this user's desk, in its
    * own slot or a copy slot (in no more slots than the user owns of it, else `notOwned`), or with
    * `item` null take the slot's item off (a copy slot's place goes with it). `place` (`{ x, z, turn }`,
-   * only with an item) is where it stands. ACK and ERROR as BUY_OFFICE_ITEM.
+   * only with an item) is where it stands. An item that comes in colors (`colors` in the shop) is put
+   * on in one as `<item>.<color>`, here and in BUY_OFFICE_ITEM: the same slot again in another color
+   * changes its color, for nothing. ACK and ERROR as BUY_OFFICE_ITEM.
    */
   EQUIP_OFFICE_ITEM = 'EQUIP_OFFICE_ITEM',
   /**

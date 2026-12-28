@@ -10,6 +10,7 @@ import { readChoice, type LookChoice } from './room/look';
 import { readRoomPlace, type RoomPlace } from './room/lounge';
 import { readMusic, type MusicBox } from './room/music';
 import type { DeskSpot } from './room/deskSpots';
+import { inColor } from './room/itemColors';
 import { readArrangement, type DeskArrangement } from './room/places';
 import { readSnowmen, type Snowman } from './room/snowman';
 import { isWearSlot, readWear, type Wear } from './room/wear';
@@ -87,6 +88,8 @@ export interface ShopItem {
   lasts?: number;
   /** `admin` for a thing the office server sells only to an office admin, and lists only for one; absent for everyone's. */
   only?: 'admin';
+  /** The colours it may be shown in, changed for nothing, the first its own look; absent for a thing of one look. */
+  colors?: string[];
 }
 
 /** Something a campaign gives for nothing, once a person. */
@@ -512,6 +515,7 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
       only: item.only === 'admin' ? 'admin' as const : undefined,
       was: isNumber(item.was) && item.was > item.price ? item.was : undefined,
       season: item.season === 'newyear' ? 'newyear' as const : undefined,
+      colors: Array.isArray(item.colors) ? item.colors.filter(color => typeof color === 'string') : undefined,
     }));
   const wallet = {
     earned: isNumber(shop.wallet.earned) ? shop.wallet.earned : 0,
@@ -633,9 +637,9 @@ export function withArrangement(people: OfficePerson[], arrangement: DeskArrange
 /**
  * The people with one item tried on the user's own desk, or on their figure for clothes, as the shop
  * previews it: on the desk where it would go (`spot`: its slot, or a copy of it at a free place), in
- * its slot when not given.
+ * its slot when not given, and in `color` when it comes in colours.
  */
-export function withPreview(people: OfficePerson[], preview: ShopItem | null, spot?: DeskSpot | null): OfficePerson[] {
+export function withPreview(people: OfficePerson[], preview: ShopItem | null, spot?: DeskSpot | null, color?: string | null): OfficePerson[] {
   if (!preview) return people;
   if (preview.area === 'wear') {
     return people.map(person => (person.you ? { ...person, wear: { ...person.wear, [preview.slot]: preview.id } } : person));
@@ -643,7 +647,7 @@ export function withPreview(people: OfficePerson[], preview: ShopItem | null, sp
   const key = spot?.slot ?? preview.slot;
   const place = spot?.place;
   return people.map(person => (person.you
-    ? { ...person, desk: { ...person.desk, [key]: preview.id }, arrangement: place ? { ...person.arrangement, [key]: place } : person.arrangement }
+    ? { ...person, desk: { ...person.desk, [key]: inColor(preview.id, color) }, arrangement: place ? { ...person.arrangement, [key]: place } : person.arrangement }
     : person));
 }
 
