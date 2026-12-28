@@ -230,6 +230,8 @@ check "... once" test "$(grep -c 'desktop/organization/agents/acme-build.md' <<<
 
 echo "-- AI_BRIDGE_ORGANIZATION=none is a build that carries none, as a release is"
 # script-test runs with the environment every command of build.sh gets, so a test script can print it.
+# The values this checkout's own desktop/organization/ gave the outer script-test are not the example's.
+unset "${!AI_BRIDGE_ORG_@}"
 printf 'env | grep -c "^AI_BRIDGE_ORG_"\nexit 0\n' > "$ORG/scripts/test/alpha.test.sh"
 cp "$ORG/scripts/test/alpha.test.sh" "$ORG/scripts/test/beta.test.sh"
 OUT="$(cd "$ORG" && bash ./scripts/build.sh script-test 2>&1)"
