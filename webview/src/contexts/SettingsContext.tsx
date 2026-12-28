@@ -11,6 +11,7 @@ import { isGlobalOnlySetting, isShadowedByProject } from '@/utils/settingsScope'
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { paletteTokens, readPalette, themeBase } from '@/theme/customTheme';
+import { sceneThemeOf, sceneTokens } from '@/theme/sceneThemes';
 import { applyDensity } from '@/utils/density';
 import { checked } from '@/utils/checked';
 
@@ -212,13 +213,14 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const theme = settings[SettingKey.THEME];
   const palette = settings[SettingKey.CUSTOM_THEME];
   const base = themeBase(theme, palette);
+  const scene = settings[SettingKey.SCENE_THEME]?.id;
   useLayoutEffect(() => {
-    if (theme !== ThemeMode.CUSTOM) return;
+    if (theme !== ThemeMode.CUSTOM && theme !== ThemeMode.SCENE) return;
     const { style } = document.documentElement;
-    const tokens = paletteTokens(readPalette(palette));
+    const tokens = theme === ThemeMode.SCENE ? sceneTokens(sceneThemeOf({ id: scene })) : paletteTokens(readPalette(palette));
     for (const [name, color] of Object.entries(tokens)) style.setProperty(name, color);
     return () => { for (const name of Object.keys(tokens)) style.removeProperty(name); };
-  }, [theme, palette]);
+  }, [theme, palette, scene]);
 
   // Apply theme to <html> element. Toggles `.dark` class based on theme setting.
   // - LIGHT: explicit light, no `.dark` class

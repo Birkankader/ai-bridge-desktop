@@ -21,6 +21,8 @@ import { WhatsNewHost } from '../WhatsNew/WhatsNewHost';
 import { BugReportHost } from '../BugReport/BugReportHost';
 import { OfficeFoosballProvider } from '@/pages/OfficePage/foosball/OfficeFoosball';
 import { OfficeMusicProvider } from '@/pages/OfficePage/OfficeMusic';
+import { SceneBackground } from '@/theme/SceneBackground';
+import { useSceneTheme } from '@/theme/useSceneTheme';
 import { OfficeNoticeHost } from '@/pages/OfficePage/OfficeNotice';
 import { CHAT_MIN_PX } from '@/pages/ChatPage/panels/BottomPanelHost';
 import { SIDE_DEFAULT_PX, useSideDockWidth } from '@/pages/ChatPage/panels/panelState';
@@ -213,6 +215,7 @@ export function AppShell() {
   // rail is away. Every other screen gets a thin bar for it, except settings,
   // whose own header row carries the toggle (SettingsHeader).
   // The Teams page and the board draw their own header row too, like settings.
+  const scene = useSceneTheme();
   const settingsRoute = isSettingsRoute(here) || isTeamsRoute(here) || isBoardRoute(here);
 
   return (
@@ -229,6 +232,8 @@ export function AppShell() {
           // (the composer at the top of the window, the rail cut off). `clip` never scrolls.
           className="relative flex h-full w-full overflow-clip bg-surface-base text-text-primary"
         >
+          {/* The office draws a room of its own: the scene stands still behind it. */}
+          {scene && <SceneBackground theme={scene.theme} motion={scene.motion && !here.startsWith('/office')} lowResource={scene.lowResource} />}
           {narrow && drawerOpen && (
             <div
               aria-hidden="true"
@@ -242,7 +247,7 @@ export function AppShell() {
             {/* A colleague's call to foosball, and the match, reach the user on any page too. */}
             <OfficeFoosballProvider>
             <SessionRail onWidthChange={setRailWidth} />
-            <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
+            <div ref={mainRef} data-shell-page={onChatRoute ? 'chat' : 'page'} className="relative flex min-w-0 flex-1 flex-col">
               {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
               {/* The title bar of every screen without a header of its own (the project
                   first screen and the no-project page). The toggle is there while the

@@ -190,7 +190,7 @@ async fn auto_install_enabled(services: &Services) -> bool {
 
 /// The work an automatic install must not cut off, if any is running: what makes a click wait
 /// (background tasks never given up), a pull request the Board reviews or explains, a program in a
-/// shell of the terminal panel. The shells are looked at last: it is the one look that asks the system.
+/// shell of the terminal panel or a command of the user's there. The shells are looked at last: it is the one look that asks the system.
 pub(super) async fn work_in_the_way(services: &Services) -> Option<Work> {
     if let Some(reason) = busy_reason(services, false) {
         return Some(Work::Busy(reason.as_str()));
@@ -199,6 +199,9 @@ pub(super) async fn work_in_the_way(services: &Services) -> Option<Work> {
         || services.atlassian_explanations.explaining() > 0
     {
         return Some(Work::PullRequestReview);
+    }
+    if services.terminals.runs_command() {
+        return Some(Work::Terminal);
     }
     let shells = services.terminals.shell_pids();
     if !shells.is_empty() && crate::terminal::programs::running_in(&shells).await > 0 {

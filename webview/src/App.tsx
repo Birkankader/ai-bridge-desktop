@@ -27,6 +27,7 @@ import { useWindowChrome } from './hooks/useWindowChrome';
 import { useWindowDrag } from './hooks/useWindowDrag';
 import { useWindowTheme } from './hooks/useWindowTheme';
 import { useWindowReady } from './hooks/useWindowReady';
+import { useTerminalOutput } from './pages/ChatPage/panels/terminalStore';
 import { installBrowserGuards } from './utils/browserGuard';
 import { installTooltipLayer } from './utils/tooltipLayer';
 import 'katex/dist/katex.min.css';
@@ -66,6 +67,8 @@ function AppContent() {
   useWindowDrag(windowChrome?.decorated === false);
   useWindowTheme();
   useWindowReady();
+  // The user's shells print on behind every page.
+  useTerminalOutput();
   // No browser keys, no browser focus ring on a mouse press, no navigation from
   // a dropped file.
   useEffect(() => installBrowserGuards(), []);

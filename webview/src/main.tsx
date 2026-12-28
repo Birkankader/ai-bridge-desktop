@@ -15,6 +15,7 @@ import './index.css';
 import './theme/modern-technical.css';
 import './styles/workbench.css';
 import './styles/atmosphere.css';
+import './styles/scene.css';
 import './styles/board.css';
 import './styles/board-review.css';
 import './styles/board-findings.css';

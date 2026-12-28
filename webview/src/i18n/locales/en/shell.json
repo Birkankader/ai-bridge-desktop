@@ -107,6 +107,21 @@
     "newChat": "New chat",
     "project": "Project"
   },
+  "tabs": {
+    "label": "Open chats",
+    "menu": "Tab",
+    "close": "Close tab",
+    "closeNamed": "Close the tab {{title}}",
+    "closeOthers": "Close other tabs",
+    "more_one": "{{count}} more open chat",
+    "more_other": "{{count}} more open chats"
+  },
+  "yourTurn": {
+    "title": "Your turn",
+    "label_one": "Your turn, {{count}} chat",
+    "label_other": "Your turn, {{count}} chats",
+    "hint": "Go to the chat that waits for you"
+  },
   "window": {
     "minimize": "Minimize",
     "maximize": "Maximize",

@@ -5,7 +5,8 @@
 //! ```text
 //! ~/.ai-bridge/projects.json
 //!   { "favoritePaths": ["/Users/me/app"], "projectMeta": [{ "path": "...", "name": "...", "description": "..." }],
-//!     "addedProjects": [{ "path": "...", "addedAt": "..." }], "hiddenPaths": ["..."] }
+//!     "addedProjects": [{ "path": "...", "addedAt": "..." }], "hiddenPaths": ["..."],
+//!     "projectCommands": [{ "path": "...", "commands": [{ "id": "...", "name": "...", "command": "..." }] }] }
 //! ```
 //!
 //! Most of the project list is derived from where chats are stored (`~/.claude/projects` belongs to
@@ -14,6 +15,7 @@
 //! the projects that have chats. Keys written by a version that knew more than this one are kept on
 //! every write.
 
+use super::commands::{checked, ProjectCommand, MAX_COMMANDS};
 use super::working_dir::is_same_working_dir;
 use crate::settings::atomic_json::{read_json_for_update, update_json_file, JsonRead};
 use serde::Serialize;
@@ -252,6 +254,33 @@ fn session_marks_of(file: &Map<String, Value>) -> SessionMarks {
             .filter(|at| !at.is_empty())
             .map(str::to_owned),
     }
+}
+
+/// The user's commands of one folder in a `projectCommands` list.
+fn commands_of(list: Option<&Value>, path: &str) -> Vec<ProjectCommand> {
+    list.and_then(Value::as_array)
+        .and_then(|entries| {
+            entries
+                .iter()
+                .find(|entry| names_folder(entry, path))?
+                .get("commands")?
+                .as_array()
+        })
+        .map(|commands| {
+            commands
+                .iter()
+                .filter_map(ProjectCommand::from_value)
+                .take(MAX_COMMANDS)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn names_folder(entry: &Value, path: &str) -> bool {
+    entry
+        .get("path")
+        .and_then(Value::as_str)
+        .is_some_and(|known| is_same_working_dir(known, path))
 }
 
 /// The stored pins and aliases of one `projects.json`.
@@ -592,6 +621,86 @@ impl<'a> ProjectsStore<'a> {
         }
     }
 
+    /// The commands the user keeps for one folder.
+    pub async fn read_commands(&self, path: &str) -> Vec<ProjectCommand> {
+        match self.read_for_display().await {
+            Some(map) => commands_of(map.get("projectCommands"), path),
+            None => Vec::new(),
+        }
+    }
+
+    /// Keep one more command for a folder, after the ones it has. Answers the folder's commands as
+    /// they now stand, or why nothing was kept.
+    pub async fn add_command(
+        &self,
+        path: &str,
+        name: &str,
+        command: &str,
+    ) -> Result<Vec<ProjectCommand>, String> {
+        let (name, command) = checked(name, command)?;
+        self.change_commands(path, |commands| {
+            if commands.len() >= MAX_COMMANDS {
+                return Err(format!("A project keeps at most {MAX_COMMANDS} commands"));
+            }
+            commands.push(ProjectCommand {
+                id: uuid::Uuid::new_v4().to_string(),
+                name: name.clone(),
+                command: command.clone(),
+            });
+            Ok(())
+        })
+        .await
+    }
+
+    /// Forget one command of a folder. One that is gone already is not an error.
+    pub async fn delete_command(
+        &self,
+        path: &str,
+        id: &str,
+    ) -> Result<Vec<ProjectCommand>, String> {
+        self.change_commands(path, |commands| {
+            commands.retain(|command| command.id != id);
+            Ok(())
+        })
+        .await
+    }
+
+    async fn change_commands(
+        &self,
+        path: &str,
+        change: impl Fn(&mut Vec<ProjectCommand>) -> Result<(), String>,
+    ) -> Result<Vec<ProjectCommand>, String> {
+        let mut result: Result<Vec<ProjectCommand>, String> = Ok(Vec::new());
+        let outcome = update_json_file(self.file, |mut current| {
+            let before = commands_of(current.get("projectCommands"), path);
+            let mut commands = before.clone();
+            if let Err(reason) = change(&mut commands) {
+                result = Err(reason);
+                return Ok(None);
+            }
+            result = Ok(commands.clone());
+            if commands == before {
+                return Ok(None);
+            }
+            let mut entries: Vec<Value> = match current.get("projectCommands") {
+                Some(Value::Array(entries)) => entries.clone(),
+                _ => Vec::new(),
+            };
+            entries.retain(|entry| !names_folder(entry, path));
+            if !commands.is_empty() {
+                entries.push(serde_json::json!({ "path": path, "commands": commands }));
+            }
+            current.insert("projectCommands".into(), Value::Array(entries));
+            Ok(Some(current))
+        })
+        .await;
+        if outcome.is_ok() {
+            result
+        } else {
+            Err("The commands could not be saved".into())
+        }
+    }
+
     /// Set (or clear) one project's alias and description, reporting the full overlay as it now
     /// stands. Clearing both fields removes the entry rather than leaving an empty shell behind.
     pub async fn set_project_meta(
@@ -672,6 +781,50 @@ mod tests {
 
     fn stored(file: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    // ── commands ─────────────────────────────────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn commands_belong_to_their_folder_and_leave_the_rest_of_the_file_alone() {
+        let (_dir, file) = fixture();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"favoritePaths":["/a"],"later":1}"#).unwrap();
+        let store = ProjectsStore::new(&file);
+        let one = store.add_command("/a", " Test ", "npm test").await.unwrap();
+        assert_eq!((one[0].name.as_str(), one.len()), ("Test", 1));
+        store.add_command("/b", "Build", "make").await.unwrap();
+        let two = store.add_command("/a", "Lint", "eslint .").await.unwrap();
+        assert_eq!(two.len(), 2);
+        assert_eq!(store.read_commands("/b").await[0].command, "make");
+        let left = store.delete_command("/a", &one[0].id).await.unwrap();
+        assert_eq!(left, two[1..]);
+        // Nothing left means no entry, and what the file held besides is still there.
+        store.delete_command("/a", &left[0].id).await.unwrap();
+        let file = stored(&file);
+        assert_eq!(file["projectCommands"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            (&file["favoritePaths"][0], &file["later"]),
+            (&json!("/a"), &json!(1))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_command_that_cannot_be_kept_is_refused_and_an_unreadable_file_is_not_written() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        assert!(store.add_command("/a", "Test", "a\nb").await.is_err());
+        for index in 0..MAX_COMMANDS {
+            store
+                .add_command("/a", &format!("c{index}"), "x")
+                .await
+                .unwrap();
+        }
+        assert!(store.add_command("/a", "more", "x").await.is_err());
+        std::fs::write(&file, "{ broken").unwrap();
+        assert!(store.add_command("/a", "Test", "x").await.is_err());
+        assert!(store.read_commands("/a").await.is_empty());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ broken");
     }
 
     // ── chat marks ────────────────────────────────────────────────────────────────────────

@@ -13,6 +13,8 @@ export interface RailMenuItem {
   icon?: ReactNode;
   /** The quiet word at the far side: a time, a count. */
   meta?: string;
+  /** The command line the item runs, at the far side in the code font; a long one is cut. */
+  code?: string;
   /** Other words people use for it, English and Turkish: the command palette finds the item by them. */
   keywords?: string;
   /** A real `disabled` button: dimmed, and the arrow keys skip it. */
@@ -198,6 +200,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
     >
       {item.icon && <span aria-hidden="true" className={`grid shrink-0 ${item.checked ? 'text-text-link' : 'text-text-secondary'}`}>{item.icon}</span>}
       <span className="min-w-0 flex-1">{item.label}</span>
+      {item.code && <code dir="ltr" title={item.code} className="max-w-[16rem] shrink-0 truncate ps-3 text-caption text-text-tertiary">{item.code}</code>}
       {item.meta && <span className="shrink-0 ps-3 text-label text-text-secondary">{item.meta}</span>}
       {/* The space is kept on every switch, so the labels do not move when one turns on. */}
       {item.checked !== undefined && (

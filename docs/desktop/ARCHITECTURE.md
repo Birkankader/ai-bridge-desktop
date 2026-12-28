@@ -655,7 +655,7 @@ copy). The final plugin release note, which the user publishes, points to the de
   - `used`: the last `REPORT_USER_ACTIVITY`, which a window sends at most once a minute on a key, pointer or wheel
     (`useReportUserActivity` in `AppUpdateProvider`, a paired device's page included).
   - `worked`: the last tick that found work. Work is any `busy_reason` (background tasks counted, never given up), a
-    Board review that is reading a pull request, or a program other than a shell under a shell of the terminal panel
+    Board review that is reading a pull request, or a program other than a shell under a shell of the terminal panel, or a project's command running there
     (`terminal::programs`: a Toolhelp snapshot on Windows, `ps` elsewhere; a list that cannot be read counts as busy).
   The last look before the installer, after the download, refuses an automatic install when the person came back after
   it started or work is in the way. It then pushes `{ phase: 'postponed' }`, which puts the window's banner back to its

@@ -26,4 +26,20 @@ describe('theme cards', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Same as all projects' }));
     await waitFor(() => expect(panel.resetToGlobal.mock.calls.map(call => call[0])).toEqual(['customTheme', 'theme']));
   });
+
+  it('offers the live scenes under their theme, and whether they move', () => {
+    panel.updateSetting.mockClear();
+    panel.scopeSettings = { theme: ThemeMode.DARK };
+    const { rerender } = render(<ThemeRow />);
+    expect(screen.queryByRole('radiogroup', { name: 'Live scenes' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Live scene' }));
+    expect(panel.updateSetting).toHaveBeenCalledWith('theme', 'scene');
+    panel.scopeSettings = { theme: ThemeMode.SCENE, sceneTheme: { id: 'campfire', motion: true } };
+    rerender(<ThemeRow />);
+    expect(screen.getByRole('radio', { name: 'Campfire' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Koi pond' }));
+    expect(panel.updateSetting).toHaveBeenCalledWith('sceneTheme', { id: 'koi-pond', motion: true });
+    fireEvent.click(screen.getByRole('switch', { name: 'Move the scene' }));
+    expect(panel.updateSetting).toHaveBeenCalledWith('sceneTheme', { id: 'campfire', motion: false });
+  });
 });

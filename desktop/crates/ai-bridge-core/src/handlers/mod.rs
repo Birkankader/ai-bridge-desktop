@@ -652,6 +652,18 @@ pub fn register_all(router: &mut Router) {
         )
         .register(MessageType::SET_PROJECT_META, projects::set_project_meta)
         .register(
+            MessageType::GET_PROJECT_COMMANDS,
+            projects::get_project_commands,
+        )
+        .register(
+            MessageType::ADD_PROJECT_COMMAND,
+            projects::add_project_command,
+        )
+        .register(
+            MessageType::DELETE_PROJECT_COMMAND,
+            projects::delete_project_command,
+        )
+        .register(
             MessageType::PREVIEW_DELETE_PROJECT,
             projects::preview_delete_project,
         )

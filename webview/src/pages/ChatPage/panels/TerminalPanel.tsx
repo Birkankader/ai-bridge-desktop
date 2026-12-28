@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ComponentType,
 } from 'react';
@@ -21,6 +20,18 @@ import {
   setPanelOpen,
   usePanelOpen,
 } from './panelState';
+import {
+  activeTerminalOf,
+  closeTerminal,
+  isOpening,
+  openTerminal,
+  registerTerminal,
+  selectTerminal,
+  terminalErrorOf,
+  terminalsOf,
+  useTerminals,
+  type TerminalTab,
+} from './terminalStore';
 import { createTerminalWrites } from './terminalWrites';
 import type { XtermViewProps } from './XtermView';
 
@@ -37,55 +48,29 @@ function loadXterm(): Promise<{ default: XtermComponent }> {
   return xtermLoader;
 }
 
-/** The most early output kept per terminal while its xterm instance is loading. */
-const MAX_BACKLOG = 256 * 1024;
-/** How much of that cap is kept from the beginning (the cursor query and the prompt). */
-const BACKLOG_HEAD = 64 * 1024;
-
-interface TerminalTab {
-  id: string;
-  title: string;
-}
-
-interface OpenAnswer {
-  status?: string;
-  error?: string;
-  terminal?: { id?: string; title?: string };
-}
-
-interface OutputPayload {
-  terminalId?: string;
-  data?: string;
-  exitCode?: number | null;
-}
-
 /**
  * The user's own terminal panel: tabs of real shells in the project folder.
  *
  * These shells are the user's, not the agent's: they are not sandboxed and the
- * model never sees them. A panel that is closed stays mounted (hidden) so its
- * scrollback and its shells survive across reopens; the shells end when the
- * window does, or when the tab is closed.
+ * model never sees them. The shells and what they printed are kept in
+ * `terminalStore`, so they go on while the panel is closed, another page is open
+ * or a chat of another project is on screen; the panel draws the ones of this
+ * chat's folder. They end when the window does, or when the tab is closed.
  */
 export function TerminalPanel() {
   const { t } = useTranslation('chat');
-  const { send, sendRaw, subscribe } = useBridgeContext();
+  const { send, sendRaw } = useBridgeContext();
   const { settings } = useSettings();
   const { isDark } = useThemeContext();
   const chrome = useWindowChrome();
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
   const open = usePanelOpen('terminal');
 
-  const [tabs, setTabs] = useState<TerminalTab[]>([]);
-  const [active, setActive] = useState<string | null>(null);
-  const [exited, setExited] = useState<Record<string, number | null>>({});
-  const [error, setError] = useState<string | null>(null);
+  const terminals = useTerminals();
+  const tabs = terminalsOf(terminals, workingDir);
+  const active = activeTerminalOf(terminals, workingDir);
+  const error = terminalErrorOf(terminals, workingDir);
   const [height, setHeight] = useState(() => readPanelHeight('terminal'));
-  const writers = useRef(new Map<string, (data: string) => void>());
-  // Output that arrived before xterm mounted (the shell's first prompt, and anything
-  // typed while the lazy chunk loads) waits here instead of being thrown away.
-  const backlog = useRef(new Map<string, string>());
-  const opening = useRef(false);
   const [Xterm, setXterm] = useState<XtermComponent | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -117,95 +102,14 @@ export function TerminalPanel() {
     [send],
   );
 
-  const openTerminal = useCallback(async () => {
-    if (!workingDir || opening.current) return;
-    opening.current = true;
-    setError(null);
-    try {
-      const answer = await send<OpenAnswer>(MessageType.TERMINAL_OPEN, {
-        workingDir,
-        cols: 80,
-        rows: 24,
-      });
-      const id = answer?.terminal?.id;
-      if (answer?.status !== 'ok' || !id) {
-        setError(answer?.error || t('terminal.openFailed'));
-        return;
-      }
-      setTabs((current) => [
-        ...current,
-        { id, title: answer.terminal?.title || t('terminal.title') },
-      ]);
-      setActive(id);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('terminal.openFailed'));
-    } finally {
-      opening.current = false;
-    }
+  const openShell = useCallback(() => {
+    if (workingDir) void openTerminal(send, workingDir, t('terminal.openFailed'));
   }, [send, t, workingDir]);
 
-  // The first opening of the panel starts a shell; a project change starts over.
+  // The panel starts a shell where the folder has none, unless a command is on its way there.
   useEffect(() => {
-    if (open && tabs.length === 0) void openTerminal();
-  }, [open, tabs.length, openTerminal]);
-
-  // A different project is a different terminal: the old shells belong to the
-  // folder they were opened in, so they end rather than silently follow the chat.
-  const tabsRef = useRef<TerminalTab[]>([]);
-  useEffect(() => {
-    tabsRef.current = tabs;
-  }, [tabs]);
-  const project = useRef(workingDir);
-  useEffect(() => {
-    if (project.current === workingDir) return;
-    project.current = workingDir;
-    for (const tab of tabsRef.current) {
-      void send(MessageType.TERMINAL_CLOSE, { terminalId: tab.id }).catch(() => undefined);
-      writes.forget(tab.id);
-      backlog.current.delete(tab.id);
-    }
-    setTabs([]);
-    setActive(null);
-    setExited({});
-  }, [workingDir, send, writes]);
-
-  useEffect(() => {
-    return subscribe(MessageType.TERMINAL_OUTPUT, (message) => {
-      const payload = (message.payload ?? {}) as OutputPayload;
-      const id = payload.terminalId;
-      if (!id) return;
-      if (typeof payload.data === 'string' && payload.data) {
-        const write = writers.current.get(id);
-        if (write) write(payload.data);
-        else {
-          const queued = (backlog.current.get(id) ?? '') + payload.data;
-          // Past the cap, keep the beginning (the console's cursor query and the prompt)
-          // and the most recent output; only the middle is dropped.
-          const overflow = queued.length - MAX_BACKLOG;
-          backlog.current.set(
-            id,
-            overflow <= 0
-              ? queued
-              : queued.slice(0, BACKLOG_HEAD) + queued.slice(queued.length - (MAX_BACKLOG - BACKLOG_HEAD)),
-          );
-        }
-      }
-      if (payload.exitCode !== undefined && payload.exitCode !== null) {
-        setExited((current) => ({ ...current, [id]: payload.exitCode ?? null }));
-      }
-    });
-  }, [subscribe]);
-
-  const register = useCallback((id: string, write: ((data: string) => void) | null) => {
-    if (write) {
-      writers.current.set(id, write);
-      const queued = backlog.current.get(id);
-      backlog.current.delete(id);
-      if (queued) write(queued);
-    } else {
-      writers.current.delete(id);
-    }
-  }, []);
+    if (open && workingDir && tabs.length === 0 && !isOpening(workingDir)) openShell();
+  }, [open, workingDir, tabs.length, openShell]);
 
   const onInput = useCallback(
     (id: string, data: string) => {
@@ -221,23 +125,17 @@ export function TerminalPanel() {
     [sendRaw],
   );
 
-  const closeTab = useCallback(
-    (id: string) => {
-      void send(MessageType.TERMINAL_CLOSE, { terminalId: id }).catch(() => undefined);
-      writers.current.delete(id);
-      writes.forget(id);
-      backlog.current.delete(id);
-      const next = tabs.filter((tab) => tab.id !== id);
-      setTabs(next);
-      if (active === id) setActive(next[0]?.id ?? null);
-      if (next.length === 0) setPanelOpen('terminal', false);
-      setExited((current) => {
-        const { [id]: _gone, ...rest } = current;
-        return rest;
-      });
-    },
-    [active, send, tabs, writes],
-  );
+  const closeTab = (id: string) => {
+    writes.forget(id);
+    if (tabs.length === 1) setPanelOpen('terminal', false);
+    closeTerminal(send, id);
+  };
+
+  /** What the shell of a tab is doing, for its tooltip. */
+  const hintOf = (tab: TerminalTab) => [
+    tab.run?.command ?? tab.title,
+    tab.exitCode === undefined ? '' : t('terminal.exitedCode', { code: String(tab.exitCode) }),
+  ].filter(Boolean).join('\n');
 
   const closePanel = useCallback(() => setPanelOpen('terminal', false), []);
 
@@ -264,16 +162,16 @@ export function TerminalPanel() {
                   type="button"
                   role="tab"
                   aria-selected={active === tab.id}
-                  onClick={() => setActive(tab.id)}
+                  onClick={() => { if (workingDir) selectTerminal(workingDir, tab.id); }}
                   className="max-w-[10rem] truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-                  title={
-                    exited[tab.id] === undefined
-                      ? tab.title
-                      : t('terminal.exitedCode', { code: String(exited[tab.id]) })
-                  }
+                  title={hintOf(tab)}
                 >
-                  {tab.title}
-                  {exited[tab.id] !== undefined && <span aria-hidden> ·</span>}
+                  {tab.title || t('terminal.title')}
+                  {tab.exitCode !== undefined && (
+                    <span aria-hidden className={!tab.run ? '' : tab.exitCode === 0 ? 'text-state-success-fg' : 'text-state-error-fg'}>
+                      {!tab.run ? ' ·' : tab.exitCode === 0 ? ' ✓' : ' ✕'}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -288,7 +186,7 @@ export function TerminalPanel() {
             ))}
             <button
               type="button"
-              onClick={() => void openTerminal()}
+              onClick={openShell}
               aria-label={t('terminal.newTab')}
               title={t('terminal.newTab')}
               className="rounded p-0.5 text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
@@ -321,7 +219,8 @@ export function TerminalPanel() {
               {t('terminal.loading')}
             </p>
           ) : (
-            tabs.map((tab) => (
+            // The shells of other folders keep their emulator too, out of sight.
+            terminals.tabs.map((tab) => (
               <div
                 key={tab.id}
                 data-terminal-id={tab.id}
@@ -332,10 +231,10 @@ export function TerminalPanel() {
                   dark={isDark}
                   fontSize={fontSize}
                   platform={chrome?.platform ?? null}
-                  workingDir={workingDir}
+                  workingDir={tab.workingDir}
                   onInput={onInput}
                   onResize={onResize}
-                  register={register}
+                  register={registerTerminal}
                 />
               </div>
             ))

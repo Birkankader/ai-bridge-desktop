@@ -337,7 +337,7 @@ html.ledger header[data-page-header] h1 {
   letter-spacing: -0.016em;
   line-height: 1.2;
 }
-html.ledger .workbench-shell-header > div:nth-child(2) { gap: 12px; }
+html.ledger .workbench-shell-header > div:nth-child(2):not([data-chat-tabs]) { gap: 12px; }
 /* The project, a tag in the record's face. */
 html.ledger .workbench-shell-header > div:nth-child(2) > span[data-no-window-drag] {
   display: inline-flex;
@@ -354,9 +354,9 @@ html.ledger .workbench-shell-header > div:nth-child(2) > span[data-no-window-dra
   font-stretch: 87.5%;
   line-height: 1;
 }
-/* The tools: squares of 32px in the muted colour; a pressed one is the ink. */
+/* The tools: squares of 32px in the muted colour; a pressed one is the ink. A button with words keeps its own size. */
 html.ledger .workbench-shell-header > div:nth-child(3) { gap: 4px; padding-inline: 8px; }
-html.ledger .workbench-shell-header > div:nth-child(3) > button {
+html.ledger .workbench-shell-header > div:nth-child(3) > button:not([data-words]) {
   display: grid;
   place-items: center;
   width: 32px;
@@ -366,11 +366,11 @@ html.ledger .workbench-shell-header > div:nth-child(3) > button {
   color: rgb(var(--text-tertiary-rgb));
   transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
 }
-html.ledger .workbench-shell-header > div:nth-child(3) > button[aria-pressed='true'] { color: rgb(var(--text-primary-rgb)); }
-html.ledger .workbench-shell-header > div:nth-child(3) > button svg { width: 16px; height: 16px; transition: translate 0.35s var(--ledger-ease); }
+html.ledger .workbench-shell-header > div:nth-child(3) > button:not([data-words])[aria-pressed='true'] { color: rgb(var(--text-primary-rgb)); }
+html.ledger .workbench-shell-header > div:nth-child(3) > button:not([data-words]) svg { width: 16px; height: 16px; transition: translate 0.35s var(--ledger-ease); }
 @media (hover: hover) {
-  html.ledger .workbench-shell-header > div:nth-child(3) > button:hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
-  html.ledger .workbench-shell-header > div:nth-child(3) > button:hover svg { translate: 0 -1px; }
+  html.ledger .workbench-shell-header > div:nth-child(3) > button:not([data-words]):hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+  html.ledger .workbench-shell-header > div:nth-child(3) > button:not([data-words]):hover svg { translate: 0 -1px; }
 }
 /* The window's own controls: quiet until the pointer comes. */
 html.ledger [data-window-controls] { margin-inline-start: 4px; }

@@ -1,0 +1,42 @@
+/* A live scene as the theme (theme/SceneBackground.tsx): the scene is behind the whole window, a veil
+   in the theme's background colour lies over it, and each part of the shell adds a layer of its own:
+   the bars and the rail `--scene-panel`, the page people read on `--scene-page`. The numbers are the
+   theme's (theme/sceneThemes.ts), where a test holds the text on them to its contrast. No
+   backdrop blur: it would be drawn again for every frame of the scene. */
+.scene-layer { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.scene-layer > canvas { display: block; width: 100%; height: 100%; }
+.scene-tiles { image-rendering: pixelated; }
+.scene-layer::after { content: ''; position: absolute; inset: 0; background-color: rgb(var(--surface-base-rgb) / var(--scene-veil, 1)); }
+
+html.scene body, html.scene [data-app-shell] { background-color: transparent; }
+/* A surface in the page's colour that would only hide the scene: the layer under it is enough. */
+html.scene .scene-through, html.scene .workbench-composer-wrap { background-color: transparent; }
+
+html.scene [data-app-shell] > nav:not(.fixed) { background-color: rgb(var(--surface-sunken-rgb) / var(--scene-panel)); }
+html.scene [data-shell-page] {
+  --page-layer: rgb(var(--surface-base-rgb) / var(--scene-page));
+  background-color: var(--page-layer);
+}
+/* A conversation is as thick as any page where its words are, and clears towards the sides of a wide window. */
+html.scene [data-shell-page='chat'] {
+  --page-side: rgb(var(--surface-base-rgb) / calc(var(--scene-panel) * 0.35));
+  background-color: transparent;
+  background-image: linear-gradient(to right,
+    var(--page-side), var(--page-layer) max(0px, calc(50% - 450px)),
+    var(--page-layer) min(100%, calc(50% + 450px)), var(--page-side));
+}
+/* Beside the open side dock the words are no longer in the middle. */
+html.scene [data-shell-page='chat']:has([data-panel-host='right']:not(.hidden)) { --page-side: var(--page-layer); }
+/* A chat that has not begun has little to read: the scene is what the screen shows. */
+html.scene [data-shell-page='chat']:has(.workbench-empty) {
+  --page-layer: rgb(var(--surface-base-rgb) / var(--scene-welcome));
+  --page-side: transparent;
+}
+/* A shade of the background around the words, over a bright piece of the scene. */
+html.scene .workbench-empty { text-shadow: 0 0 2px rgb(var(--surface-base-rgb)), 0 0 8px rgb(var(--surface-base-rgb)); }
+/* The messages end under the bar, which no longer hides them. */
+html.scene [data-chat-scroll] { clip-path: inset(var(--scene-bar, 44px) 0 0); }
+html.scene.ledger { --scene-bar: 48px; }
+html.scene .workbench-shell-header:has([data-chat-tabs]) { background-color: rgb(var(--text-primary-rgb) / 0.07); }
+html.scene .chat-tab[data-selected] { background-color: rgb(var(--surface-base-rgb) / 0.88); }
+html.scene .chat-tab[data-selected]::before, html.scene .chat-tab[data-selected]::after { content: none; }

@@ -24,7 +24,8 @@ function darkSurface(color: string): boolean {
 
 export function themeBase(theme: ThemeMode, palette?: Palette): ThemeMode {
   if (theme === ThemeMode.CUSTOM) return darkSurface(readPalette(palette).background) ? ThemeMode.DARK : ThemeMode.LIGHT;
-  return theme === ThemeMode.MODERN_TECHNICAL ? ThemeMode.DARK : theme;
+  // Every live scene has a dark palette.
+  return theme === ThemeMode.MODERN_TECHNICAL || theme === ThemeMode.SCENE ? ThemeMode.DARK : theme;
 }
 
 function mix(hex: string, target: number, amount: number): string {

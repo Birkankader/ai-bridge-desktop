@@ -107,6 +107,21 @@
     "newChat": "Yeni sohbet",
     "project": "Proje"
   },
+  "tabs": {
+    "label": "Açık sohbetler",
+    "menu": "Sekme",
+    "close": "Sekmeyi kapat",
+    "closeNamed": "{{title}} sekmesini kapat",
+    "closeOthers": "Diğer sekmeleri kapat",
+    "more_one": "{{count}} açık sohbet daha",
+    "more_other": "{{count}} açık sohbet daha"
+  },
+  "yourTurn": {
+    "title": "Sıra sizde",
+    "label_one": "Sıra sizde, {{count}} sohbet",
+    "label_other": "Sıra sizde, {{count}} sohbet",
+    "hint": "Sizi bekleyen sohbete git"
+  },
   "window": {
     "minimize": "Simge durumuna küçült",
     "maximize": "Ekranı kapla",

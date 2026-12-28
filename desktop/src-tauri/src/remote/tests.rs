@@ -676,7 +676,7 @@ async fn a_page_that_loads_again_ends_the_shells_of_the_one_before() {
     let shell = rig
         .services
         .terminals
-        .open(&connection, &folder, None, 80, 24)
+        .open(&connection, &folder, None, None, 80, 24)
         .unwrap();
     let id = shell["id"].as_str().unwrap().to_owned();
     let alive = || rig.services.terminals.write(&connection, &id, "").is_ok();

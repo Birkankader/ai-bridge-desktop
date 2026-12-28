@@ -27,7 +27,7 @@
         try { stored = JSON.parse(localStorage.getItem('ai-bridge-settings') || 'null'); }
         catch (e) { /* Unavailable cache: follow the operating system. */ }
         var savedTheme = stored && stored.theme;
-        var explicitThemes = ['light', 'dark', 'modern-technical'];
+        var explicitThemes = ['light', 'dark', 'modern-technical', 'scene'];
         var resolved = explicitThemes.indexOf(savedTheme) !== -1 ? savedTheme
           : prefersDark ? 'dark' : 'light';
         var customBackground;

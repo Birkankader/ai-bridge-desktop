@@ -451,7 +451,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'dil arayüz language interface türkçe english uiLanguage ingilizce turkish display program olsun ekran yazı çeviri çevir translate translation locale lang tercüme yabancı anlamıyorum' },
   { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, settingKey: SettingKey.THEME, scoped: true,
     label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
-    keywords: 'tema renk koyu açık önizleme özel custom preview accent palette dark light color theme karanlık gece aydınlık mod modu mode night siyah beyaz ekran göz gözümü yoruyor olsun parlak görünüm appearance kişiselleştirme skin arkaplan background zemin alıyor ağrıyor black white' },
+    keywords: 'manzara canlı hareketli arka plan duvar kağıdı scene live wallpaper background animated yağmur orman piksel tema renk koyu açık önizleme özel custom preview accent palette dark light color theme karanlık gece aydınlık mod modu mode night siyah beyaz ekran göz gözümü yoruyor olsun parlak görünüm appearance kişiselleştirme skin arkaplan background zemin alıyor ağrıyor black white' },
   { id: 'font-size', category: 'appearance', kind: 'row', component: FontSizeRow, settingKey: SettingKey.FONT_SIZE, scoped: true,
     label: 'appearance.theme.fontSize.label', description: 'appearance.theme.fontSize.description',
     keywords: 'yazı boyutu font size küçük orta büyük small medium large büyüt küçült zoom fontSize ufacık okuyamıyorum harf level punto minik ufak text metin ölçek scale yakınlaştır göremiyorum seçemiyorum kocaman ekran bigger okunmuyor karakter iri tipi uzaklaştır' },

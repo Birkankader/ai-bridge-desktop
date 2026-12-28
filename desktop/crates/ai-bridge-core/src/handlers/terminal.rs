@@ -38,7 +38,8 @@ fn dimension(request: &Envelope, key: &str, fallback: u16) -> u16 {
         .unwrap_or(fallback)
 }
 
-/// `TERMINAL_OPEN { workingDir, cols, rows }`: one shell of the user's own.
+/// `TERMINAL_OPEN { workingDir, cols, rows, command? }`: one shell of the user's own, or with
+/// `command` one line the user chose, run by that shell.
 pub(super) async fn open(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(working_dir) = request.payload_non_empty_str("workingDir") else {
         ack_error(&ctx, &request, "workingDir is required");
@@ -57,6 +58,7 @@ pub(super) async fn open(ctx: Ctx, request: Envelope) -> HandlerResult {
         &ctx.connection,
         working_dir,
         shell.as_deref(),
+        request.payload_non_empty_str("command"),
         dimension(&request, "cols", 80),
         dimension(&request, "rows", 24),
     ) {

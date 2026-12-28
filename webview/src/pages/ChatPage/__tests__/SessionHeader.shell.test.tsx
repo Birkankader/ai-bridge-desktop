@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AppShellContext, type AppShellValue } from '@/components/AppShell/AppShellContext';
@@ -24,6 +25,7 @@ vi.mock('@/hooks/useChatHarness', () => ({ agentName: () => 'Claude', useChatHar
 // The controls on the right have their own suites and providers.
 vi.mock('../ChatInput/ModelTag', () => ({ ModelTag: () => <span data-testid="model-tag" /> }));
 vi.mock('../SessionHeader/MoreMenu', () => ({ MoreMenu: () => <span data-testid="more" /> }));
+vi.mock('../SessionHeader/CommandsButton', () => ({ CommandsButton: () => <span data-testid="commands" /> }));
 vi.mock('../SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => <span data-testid="board" /> }));
 
 import { SessionHeader } from '../SessionHeader';
@@ -38,7 +40,7 @@ function inShell(children: ReactNode, over: Partial<AppShellValue> = {}) {
     railVisible: true, narrow: false, toggleRail: vi.fn(), showRail: vi.fn(), hideRail: vi.fn(),
     railId: 'rail', projects: projects(), ...over,
   };
-  render(<AppShellContext.Provider value={value}>{children}</AppShellContext.Provider>);
+  render(<MemoryRouter><AppShellContext.Provider value={value}>{children}</AppShellContext.Provider></MemoryRouter>);
   return value;
 }
 

@@ -53,6 +53,7 @@ import { shortcutMatches } from '@/shortcuts/registry';
 import { letGoOfField } from '@/pages/SettingsPage/common/letGoOfField';
 import { isTerminalTarget } from '@/utils/browserGuard';
 import { useRunningSessions } from './useRunningSessions';
+import { NEXT_WAITING_EVENT, nextWaiting } from './waitingChats';
 import { pinPlace, useSessionMarks, type PinPlace } from './useSessionMarks';
 import { RailPinnedChats, pinnedRows } from './RailPinnedChats';
 import { RailModeSwitch, knownChatDir, lastCodePlace, rememberChatDir, rememberCodePlace } from './RailModeSwitch';
@@ -547,6 +548,36 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
 
   // What the chats of each environment are doing, so a closed one still tells.
   const mapping = workspaces?.sessions;
+
+  // "Your turn": the next chat that waits for the user, wherever it lives, from the header's button
+  // and from its key on every page. The terminal panel's shell keeps its keys.
+  const openNextWaiting = () => {
+    const id = nextWaiting(running, onChatRoute ? currentSessionId : null);
+    const session = id === null ? undefined : running.get(id);
+    if (id === null || !session) return;
+    const { workingDir: dir } = session;
+    const home = environmentOfChat(environments, { workingDir: dir, workspaceId: mapping?.[id] }, includeNested);
+    navigate(home ? environmentChatHref(home, id, dir) : withWorkingDir(sessionToPath(id), dir));
+    closeIfDrawer();
+  };
+  const openNextWaitingRef = useRef(openNextWaiting);
+  openNextWaitingRef.current = openNextWaiting;
+  useEffect(() => {
+    const open = () => openNextWaitingRef.current();
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!shortcutMatches('next-waiting', e) || isTerminalTarget(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      letGoOfField();
+      open();
+    };
+    window.addEventListener(NEXT_WAITING_EVENT, open);
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener(NEXT_WAITING_EVENT, open);
+      window.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
   const activityByKey = useMemo(() => {
     const activity = new Map<string, Exclude<RailSessionStatus, null>>();
     const note = (key: string, status: Exclude<RailSessionStatus, null>) => {

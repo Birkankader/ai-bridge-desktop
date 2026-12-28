@@ -21,6 +21,15 @@ its tools are new.
 AI Bridge modifications and release preparation: 2026-09-08, Birkan Kader.
 This software is distributed under GNU AGPL v3 without warranty.
 
+## Live scenes from Claude Terminal
+
+The live scenes of the theme (`webview/src/theme/scenes/`, and the colours in
+`webview/src/theme/sceneThemes.ts`) are from
+[Claude Terminal](https://github.com/Sterll/claude-terminal), Copyright (C) 2026
+Yanis Benyacine, under the GNU General Public License version 3, whose text is in
+`webview/src/theme/scenes/LICENSE`. They were changed for AI Bridge on 2026-12-28.
+Section 13 of both licences lets them be one program with AI Bridge.
+
 ## From a JetBrains plugin to a desktop app
 
 AI Bridge began as a JetBrains plugin (Kotlin, a JCEF web view and a Node.js

@@ -24,8 +24,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 const FLUSH_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 /// The largest single output message.
 const MAX_PUSH: usize = 64 * 1024;
-/// Terminals one window may keep open.
-pub const MAX_PER_WINDOW: usize = 8;
+/// Shells one window may have running, of all its projects together. One that ended does not count.
+pub const MAX_PER_WINDOW: usize = 16;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -38,6 +38,8 @@ struct Terminal {
     process: Arc<dyn PtyProcess>,
     batch: Arc<Batch>,
     exited: Arc<Mutex<Option<i32>>>,
+    /// It runs one command of the user's and ends with it.
+    runs_command: bool,
 }
 
 /// The text waiting to be sent, and whether the shell ended.
@@ -86,12 +88,14 @@ impl Terminals {
         }
     }
 
-    /// Open one shell in `working_dir` for `connection`.
+    /// Open one shell in `working_dir` for `connection`. With `command` the shell runs that one line
+    /// of the user's and ends with its exit code, instead of waiting for them to type.
     pub fn open(
         &self,
         connection: &str,
         working_dir: &str,
         shell_setting: Option<&str>,
+        command: Option<&str>,
         cols: u16,
         rows: u16,
     ) -> Result<Value, String> {
@@ -109,17 +113,24 @@ impl Terminals {
             let terminals = lock(&self.terminals);
             if terminals
                 .values()
-                .filter(|terminal| terminal.connection == connection)
+                .filter(|terminal| {
+                    terminal.connection == connection && lock(&terminal.exited).is_none()
+                })
                 .count()
                 >= MAX_PER_WINDOW
             {
-                return Err(format!("At most {MAX_PER_WINDOW} terminals per window"));
+                return Err(format!(
+                    "At most {MAX_PER_WINDOW} running terminals per window"
+                ));
             }
         }
-        let (program, args) = shell(shell_setting)?;
+        let (program, args) = match command {
+            Some(command) => shell_running(shell_setting, command)?,
+            None => shell(shell_setting).map(|(program, args)| (program, PtyArgs::list(args)))?,
+        };
         let process = self.module.spawn(
             &program,
-            PtyArgs::list(args),
+            args,
             PtySpawnOptions {
                 cols: cols.max(2),
                 rows: rows.max(2),
@@ -160,6 +171,7 @@ impl Terminals {
             process,
             batch,
             exited,
+            runs_command: command.is_some(),
         };
         spawn_flusher(
             Arc::clone(&self.sink),
@@ -252,6 +264,14 @@ impl Terminals {
             .collect()
     }
 
+    /// Whether a command the user started is still running, of any window. It counts whatever it is:
+    /// a shell may have replaced itself with the program, or run a script of its own.
+    pub fn runs_command(&self) -> bool {
+        lock(&self.terminals)
+            .values()
+            .any(|terminal| terminal.runs_command && lock(&terminal.exited).is_none())
+    }
+
     /// The app is quitting: no shell outlives it.
     pub fn shutdown(&self) {
         let all: Vec<Terminal> = {
@@ -341,6 +361,75 @@ fn shell(setting: Option<&str>) -> Result<(String, Vec<String>), String> {
             std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
             Vec::new(),
         ))
+    }
+}
+
+/// How a shell is given one line to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShellKind {
+    Cmd,
+    PowerShell,
+    Posix,
+}
+
+fn shell_kind(program: &str) -> Option<ShellKind> {
+    let name = Path::new(program).file_stem()?.to_str()?.to_lowercase();
+    Some(match name.as_str() {
+        "cmd" => ShellKind::Cmd,
+        "powershell" | "pwsh" => ShellKind::PowerShell,
+        "sh" | "bash" | "zsh" | "dash" | "ksh" | "fish" => ShellKind::Posix,
+        _ => return None,
+    })
+}
+
+/// The program and arguments that run one command line and end with its exit code.
+///
+/// The configured shell runs it when it is one whose option for that is known. Otherwise Windows
+/// uses `cmd.exe`, not the PowerShell an interactive terminal starts: Windows PowerShell finds
+/// `npm.ps1` before `npm.cmd` and its default policy refuses scripts, and it does not know `&&`.
+fn shell_running(setting: Option<&str>, command: &str) -> Result<(String, PtyArgs), String> {
+    let configured = setting.map(str::trim).filter(|value| !value.is_empty());
+    let known = match configured {
+        Some(_) => {
+            let (program, _) = shell(configured)?;
+            shell_kind(&program).map(|kind| (program, kind))
+        }
+        None => None,
+    };
+    let (program, kind) = known.unwrap_or_else(|| {
+        if cfg!(windows) {
+            let cmd = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into());
+            (cmd, ShellKind::Cmd)
+        } else {
+            std::env::var("SHELL")
+                .ok()
+                .filter(|shell| shell_kind(shell) == Some(ShellKind::Posix))
+                .map_or(("/bin/sh".into(), ShellKind::Posix), |shell| {
+                    (shell, ShellKind::Posix)
+                })
+        }
+    });
+    Ok((program, run_args(kind, command)))
+}
+
+fn run_args(kind: ShellKind, command: &str) -> PtyArgs {
+    let list = |args: &[&str]| args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+    match kind {
+        // A line with quotes must reach cmd unescaped (see `PtyArgs::verbatim_last`, whose outer
+        // pair of quotes is taken off again). A line without them goes as an ordinary argument,
+        // in which cmd still expands `%NAME%`.
+        ShellKind::Cmd if command.contains('"') => PtyArgs {
+            list: list(&["/d", "/s", "/c", &format!("\"{command}\"")]),
+            verbatim_last: true,
+        },
+        ShellKind::Cmd => PtyArgs::list(list(&["/d", "/s", "/c", command])),
+        // On a line of its own, so a comment at the end of the command does not swallow it.
+        ShellKind::PowerShell => PtyArgs::list(list(&[
+            "-NoLogo",
+            "-Command",
+            &format!("{command}\nexit $LASTEXITCODE"),
+        ])),
+        ShellKind::Posix => PtyArgs::list(list(&["-c", command])),
     }
 }
 

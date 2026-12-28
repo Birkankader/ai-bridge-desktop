@@ -54,13 +54,24 @@ export function environmentInitials(name: string): string {
  * stays its name alone.
  */
 function EnvironmentTile({ environment, several }: { environment: Environment; several: boolean }) {
-  const color = IDENTITY_COLORS[hashOf(environment.mainProject.toLowerCase()) % IDENTITY_COLORS.length];
+  return (
+    <ProjectTile
+      name={environment.name}
+      dir={environment.mainProject}
+      className={`h-[20px] w-[20px] rounded-[6px] text-caption ${several ? 'shadow-[2px_-2px_0_0_rgb(var(--border-default-rgb))]' : ''}`}
+    />
+  );
+}
+
+/** The tile alone, for wherever a project is shown by its face (a chat's tab too). */
+export function ProjectTile({ name, dir, className }: { name: string; dir: string; className: string }) {
+  const color = IDENTITY_COLORS[hashOf(dir.toLowerCase()) % IDENTITY_COLORS.length];
   return (
     <span
       aria-hidden="true"
       data-rail-environment-tile={color}
-      data-initials={environmentInitials(environment.name)}
-      className={`relative grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px] text-caption font-bold leading-none tracking-[0.02em] before:content-[attr(data-initials)] ${IDENTITY_TILE_CLASS[color]} ${several ? 'shadow-[2px_-2px_0_0_rgb(var(--border-default-rgb))]' : ''}`}
+      data-initials={environmentInitials(name)}
+      className={`relative grid shrink-0 place-items-center font-bold leading-none tracking-[0.02em] before:content-[attr(data-initials)] ${IDENTITY_TILE_CLASS[color]} ${className}`}
     />
   );
 }

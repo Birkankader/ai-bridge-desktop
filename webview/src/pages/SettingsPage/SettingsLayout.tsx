@@ -51,7 +51,7 @@ export function SettingsLayout({ category }: { category: SettingsCategory }) {
   const content = 'workbench-settings-content workbench-settings-column';
 
   return (
-    <div className="workbench-settings flex h-full flex-col bg-surface-base">
+    <div className="scene-through workbench-settings flex h-full flex-col bg-surface-base">
       <SettingsHeader category={category} query={query.trim()} onClear={clear} />
       {/* Always there, so a screen reader hears what a search found as it changes. */}
       <p role="status" className="sr-only">

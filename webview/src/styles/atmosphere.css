@@ -105,6 +105,58 @@
   pointer-events: none;
   background-image: linear-gradient(to right, transparent, rgb(var(--border-default-rgb)) 12%, rgb(var(--border-default-rgb)) 60%, transparent);
 }
+/* The chats as a browser's tabs: the bar is a step off the page, and the tab of the chat on screen is
+   the page's own colour, open at its foot, so the two are one. The colour is mixed from the theme's
+   page and text, so it holds in every theme. */
+.workbench-shell-header:has([data-chat-tabs]) {
+  background-color: color-mix(in srgb, rgb(var(--surface-base-rgb)) 90%, rgb(var(--text-primary-rgb)));
+}
+.workbench-shell-header:has([data-chat-tabs])::after { background-image: none; background-color: rgb(var(--border-default-rgb)); }
+.chat-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 240px;
+  min-width: 112px;
+  height: 36px;
+  border-radius: 10px 10px 0 0;
+  touch-action: none;
+}
+/* The hover of a tab behind: a soft key inside its place. */
+.chat-tab:not([data-selected])::before {
+  content: '';
+  position: absolute;
+  inset: 3px 3px 5px;
+  border-radius: 8px;
+  pointer-events: none;
+  transition: background-color 0.12s var(--ease-out);
+}
+.chat-tab:not([data-selected]):hover::before { background-color: rgb(var(--text-primary-rgb) / 0.08); }
+/* A short line parts two tabs behind; none stands beside the open tab or a hovered one. */
+.chat-tab:not([data-selected])::after {
+  content: '';
+  position: absolute;
+  inset-block: 10px 12px;
+  inset-inline-end: 0;
+  width: 1px;
+  background-color: rgb(var(--text-primary-rgb) / 0.18);
+}
+.chat-tab:has(+ [data-selected])::after, .chat-tab:has(+ :hover)::after, .chat-tab:hover::after { opacity: 0; }
+/* Over the bar's own line, with a foot curved out on each side. */
+.chat-tab[data-selected] { z-index: 1; background-color: rgb(var(--surface-base-rgb)); box-shadow: inset 0 2px 0 rgb(var(--accent-primary-rgb)); }
+.chat-tab[data-selected]::before, .chat-tab[data-selected]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+.chat-tab[data-selected]::before { left: -8px; background-image: radial-gradient(circle at 0 0, transparent 7.5px, rgb(var(--surface-base-rgb)) 8px); }
+.chat-tab[data-selected]::after { right: -8px; background-image: radial-gradient(circle at 100% 0, transparent 7.5px, rgb(var(--surface-base-rgb)) 8px); }
+.chat-tab[data-carried] { opacity: 0.85; cursor: grabbing; }
+.chat-tab[data-carried] * { cursor: grabbing; }
+
 [data-window-controls] button { transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out); }
 
 /* ---------- The composer: the deck ---------- */

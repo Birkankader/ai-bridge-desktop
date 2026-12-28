@@ -10,7 +10,7 @@ const tr = i18n.getFixedT('tr', 'settings');
  */
 const QUERIES: Array<[query: string, ...ids: string[]]> = [
   // How it looks and reads
-  ['koyu tema', 'theme'], ['karanlık mod', 'theme'], ['gece modu', 'theme'], ['dark mode', 'theme'], ['açık tema', 'theme'],
+  ['koyu tema', 'theme'], ['karanlık mod', 'theme'], ['gece modu', 'theme'], ['dark mode', 'theme'], ['açık tema', 'theme'], ['canlı manzara', 'theme'], ['hareketli arka plan', 'theme'], ['live wallpaper', 'theme'],
   ['yazı boyutu', 'font-size'], ['yazıyı büyüt', 'font-size'], ['font büyütme', 'font-size'], ['harfler küçük', 'font-size'], ['font size', 'font-size'],
   ['dil değiştir', 'ui-language'], ['ingilizce yap', 'ui-language'], ['dili türkçe', 'ui-language'], ['change language', 'ui-language'],
   ['uzun satırlar', 'soft-wrap'], ['satır kaydırma', 'soft-wrap'], ['soft wrap', 'soft-wrap'], ['defter', 'ledger-view'], ['sohbet düzeni', 'ledger-view'],

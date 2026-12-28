@@ -720,7 +720,7 @@ export function OfficePage() {
   const today = view ? view.today.input + view.today.output : 0;
 
   return (
-    <div className="flex h-full flex-col bg-surface-base">
+    <div className="scene-through flex h-full flex-col bg-surface-base">
       <PageHeader back title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">

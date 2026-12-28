@@ -1415,6 +1415,41 @@
     "tool": "Tool: {{name}}",
     "result": "Result"
   },
+  "commands": {
+    "title": "Commands",
+    "hint": "Run a command of this project",
+    "where": "The output opens in the Terminal panel",
+    "none": "No commands were found in this project",
+    "add": "Add a command…",
+    "addOrDelete": "Add or delete commands…",
+    "running": "{{name}} running",
+    "passed": "{{name}} finished",
+    "failed": "{{name}} failed",
+    "test_passed": "{{name}} passed",
+    "test_failed": "{{name}} failed",
+    "do": {
+      "test": "Test",
+      "build": "Build",
+      "start": "Start the app",
+      "lint": "Check the code"
+    },
+    "kind": {
+      "test": "Tests",
+      "build": "Build",
+      "start": "App",
+      "lint": "Code check"
+    },
+    "loadFailed": "The commands could not be read.",
+    "saveFailed": "The change was not saved.",
+    "dialog": "Commands of this project",
+    "name": "Name",
+    "namePlaceholder": "Test",
+    "command": "Command",
+    "runsAsYou": "It runs in the project folder with your own permissions, only when you click it.",
+    "deleteNamed": "Delete {{name}}",
+    "close": "Close",
+    "save": "Add"
+  },
   "terminal": {
     "addToChat": "Add to chat",
     "linkHint": "Ctrl or Cmd and click to open",

@@ -10,6 +10,7 @@ import { insertIntoComposer } from '../ChatInput/composerEvents';
 import { resolveFilePath } from '../message-renderers/utils/tokenizeMessagePaths';
 import { terminalLinkProvider, terminalSelectionForChat, type TerminalLinkTarget } from './terminalLinks';
 import { registerTerminalPaste, setTerminalSelection } from './terminalSelection';
+import type { TerminalWriter } from './terminalStore';
 
 const DARK = {
   background: '#0b0b0d',
@@ -64,7 +65,7 @@ export interface XtermViewProps {
    * Registers the writer for this terminal's output; called with null when the
    * view goes away, so a late push never writes into a disposed terminal.
    */
-  register: (terminalId: string, write: ((data: string) => void) | null) => void;
+  register: (terminalId: string, write: TerminalWriter | null) => void;
 }
 
 /**
@@ -145,7 +146,12 @@ export default function XtermView({
     // Subscribe before the first fit: fitting resizes the terminal, which is what tells the
     // host the shell's real size. The shell starts at 80x24, so without this the first fit
     // was never sent and ConPTY stayed 80 columns wide.
-    const input = term.onData((data) => onInput(terminalId, data));
+    // Output that is drawn a second time holds the console's old questions (where is the cursor?);
+    // the emulator answers them again, and the shell would read the answer as typing.
+    let replaying = 0;
+    const input = term.onData((data) => {
+      if (replaying === 0) onInput(terminalId, data);
+    });
     const resize = term.onResize(({ cols, rows }) => onResize(terminalId, cols, rows));
     const selection = term.onSelectionChange(() => {
       const text = term.getSelection();
@@ -212,7 +218,14 @@ export default function XtermView({
       return true;
     });
     terminal.current = term;
-    register(terminalId, (data) => term.write(data));
+    register(terminalId, (data, replay) => {
+      if (!replay) {
+        term.write(data);
+        return;
+      }
+      replaying += 1;
+      term.write(data, () => { replaying -= 1; });
+    });
     registerTerminalPaste(terminalId, (text) => term.paste(text));
     const observer = new ResizeObserver(() => {
       fitNow();

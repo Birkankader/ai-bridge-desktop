@@ -108,12 +108,12 @@ describe('rebinding', () => {
       'new-chat': 'Mod+C',
       'new-window': 'Mod+B',
       'toggle-rail': 7,
-      'search-chats': 'Mod+Shift+J',
+      'search-chats': 'Mod+Shift+Y',
     });
     expect(shortcutCombo('new-chat')).toBe('Mod+N');
     expect(shortcutCombo('new-window')).toBe('Mod+Shift+N');
     expect(shortcutCombo('toggle-rail')).toBe('Mod+B');
-    expect(shortcutCombo('search-chats')).toBe('Mod+Shift+J');
+    expect(shortcutCombo('search-chats')).toBe('Mod+Shift+Y');
     setShortcutOverrides(null);
     expect(shortcutCombo('search-chats')).toBe('Mod+Shift+K');
   });

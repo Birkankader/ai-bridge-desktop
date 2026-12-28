@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { AppShellContext, type AppShellValue } from '@/components/AppShell/AppShellContext';
 import type { ProjectsList } from '@/hooks/useProjectsList';
 import type { ChatWorkspace } from '@/workspaces/types';
@@ -17,6 +18,8 @@ vi.mock('@/contexts/WorkingDirContext', () => {
   return { useWorkingDirOrNull: () => ctx, useWorkingDir: () => ctx };
 });
 vi.mock('@/contexts/WorkspacesContext', () => ({ useChatWorkspace: () => hoisted.chat }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: false }) }));
+vi.mock('../SessionHeader/CommandsButton', () => ({ CommandsButton: () => <span /> }));
 vi.mock('../SessionHeader/MoreMenu', () => ({ MoreMenu: () => <span /> }));
 vi.mock('../SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => <span /> }));
 
@@ -38,7 +41,7 @@ const workspace = (hidden = false): ChatWorkspace => ({
   projects: buildProjects(['D:\\Projects\\ai-bridge', 'D:\\Projects\\personel-website']),
 });
 
-const renderHeader = () => render(<AppShellContext.Provider value={shell}><ShellHeader /></AppShellContext.Provider>);
+const renderHeader = () => render(<MemoryRouter><AppShellContext.Provider value={shell}><ShellHeader /></AppShellContext.Provider></MemoryRouter>);
 
 beforeEach(() => {
   hoisted.chat = null;

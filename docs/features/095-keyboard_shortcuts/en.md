@@ -6,7 +6,7 @@ Settings › Keyboard shortcuts lists the app's keys.
 
 Click the key on a row and press the new one. Escape cancels. A row whose key you changed has its own **Reset**, and **Reset all**, there while any key is changed, puts every key back.
 
-These can be changed: command palette, new chat, new window, search chats, the sidebar, settings, find in the chat, the terminal panel, the subtasks, going to the message box, the Changes tab, the panels, the previous and the next chat in the sidebar, sending the terminal selection to the chat, mentioning a file, the message box's commands, switching model, the next model, and stopping and starting a new chat (`/clear`).
+These can be changed: command palette, new chat, new window, search chats, the sidebar, settings, find in the chat, the terminal panel, the subtasks, going to the message box, the Changes tab, the panels, the previous and the next chat in the sidebar, the chat that waits for you, the next and the previous tab, closing a tab, sending the terminal selection to the chat, mentioning a file, the message box's commands, switching model, the next model, and stopping and starting a new chat (`/clear`).
 
 Hints on screen, such as the one on the sidebar's search row, follow your choice.
 

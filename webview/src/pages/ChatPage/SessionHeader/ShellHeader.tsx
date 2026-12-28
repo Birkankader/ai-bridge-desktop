@@ -1,9 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { ChatTabs } from './ChatTabs';
+import { CommandsButton } from './CommandsButton';
 import { MoreMenu } from './MoreMenu';
 import { PanelsButton } from './PanelsButton';
 import { TaskBoardButton } from './TaskBoardButton';
+import { YourTurnButton } from './YourTurnButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { useAppShell } from '@/components/AppShell/AppShellContext';
+import { useRunningSessions } from '@/components/AppShell/useRunningSessions';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
@@ -13,15 +17,21 @@ import { displayNameOf } from '@/hooks/useProjectsList';
 import { isSameWorkingDir, workingDirName } from '@/shared';
 import { WindowControls } from '@/components/AppShell/WindowControls';
 import { useTranslation } from '@/i18n';
+import { useElementWidth } from '@/hooks/useElementWidth';
 import { useSessionParent } from '@/hooks/useSessionParent';
 import { useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore';
 
+/** Below this width the buttons with words keep their icons only. */
+const COMPACT_PX = 900;
+/** Below this one (a phone) the project's commands are left out: the title needs the room. */
+const NARROW_PX = 480;
+
 /**
  * The top of the conversation column inside the app shell (board 2A's title
- * row, minus the window buttons the operating system draws), in the page's own
- * colour with no rule under it (Claude Desktop-like layout, 5 Nov 2026): the
- * session's title at the start, a quiet chip naming the project, and at the end the button of the
- * panels, the subtasks of a built-in chat once it has any, and the ⋮ menu with the
+ * row, minus the window buttons the operating system draws): the open chats as a
+ * browser's tabs (where they have no room, the session's title and a quiet chip naming the
+ * project), and at the end the way to a chat that waits for the user, the project's
+ * commands, the button of the panels, the subtasks of a built-in chat once it has any, and the ⋮ menu with the
  * chat's tools. The model is a chip in the composer's bottom row now, where
  * board 2A puts it.
  *
@@ -53,7 +63,12 @@ export function ShellHeader() {
   const folderless = useSettingsOrNull()?.chatWithoutFolder;
   // No list holds a child chat, so its title comes from the task it runs.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
-  const title = currentSession?.title || childChat?.title || t('header.newChat');
+  const knownTitle = currentSession?.title || childChat?.title || '';
+  const title = knownTitle || t('header.newChat');
+  const running = useRunningSessions();
+  const header = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(header);
+  const compact = width > 0 && width < COMPACT_PX;
   // An open review sits at the window's edge beside this row, so the window's buttons are on it.
   const reviewOpen = useReviewSheetRequest() !== null;
   const projectName = useMemo(() => {
@@ -63,11 +78,11 @@ export function ShellHeader() {
   }, [projects, projectMeta, workingDirectory]);
 
   return (
-    <div data-window-drag className="workbench-shell-header flex h-full items-center gap-2 bg-surface-base ps-3 pe-0">
+    <div ref={header} data-window-drag className="workbench-shell-header flex h-full items-center gap-2 bg-surface-base ps-3 pe-0">
       <div className="flex shrink-0 items-center empty:hidden">
         {(!railVisible || narrow) && <RailToggleButton />}
       </div>
-      <div className="flex min-w-0 flex-1 items-center justify-start gap-2.5">
+      <ChatTabs title={knownTitle} running={running}>
         <h1 className="m-0 min-w-0 truncate text-title font-medium leading-tight" title={title}>{title}</h1>
         {listedWorkspace && (
           <button type="button" onClick={showEnvironment}
@@ -91,8 +106,12 @@ export function ShellHeader() {
             {projectName}
           </button>
         )}
-      </div>
+      </ChatTabs>
       <div className="flex shrink-0 items-center justify-end gap-1">
+        <YourTurnButton running={running} onScreen={currentSessionId} compact={compact} />
+        {workingDirectory && !folderless && !(width > 0 && width < NARROW_PX) && (
+          <CommandsButton key={workingDirectory} workingDir={workingDirectory} compact={compact} />
+        )}
         <PanelsButton />
         <TaskBoardButton />
         <MoreMenu />

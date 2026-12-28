@@ -8,6 +8,8 @@ const ACTIVE_STATES: ReadonlySet<RuntimeTask['state']> = new Set(['queued', 'sta
 export interface RunningSession {
   status: Exclude<RailSessionStatus, null>;
   workingDir: string;
+  /** When the task was started, in milliseconds. */
+  createdAt: number;
 }
 
 /**
@@ -51,7 +53,7 @@ export function useRunningSessions(): ReadonlyMap<string, RunningSession> {
       if (!ACTIVE_STATES.has(task.state)) continue;
       const waiting = (task.native?.pendingPermissionCount ?? 0) > 0;
       if (waiting || !running.has(task.sessionId)) {
-        running.set(task.sessionId, { status: waiting ? 'waiting' : 'running', workingDir: task.workingDir });
+        running.set(task.sessionId, { status: waiting ? 'waiting' : 'running', workingDir: task.workingDir, createdAt: task.createdAt });
       }
     }
     return running;

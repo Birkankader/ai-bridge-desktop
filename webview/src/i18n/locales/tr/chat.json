@@ -1418,6 +1418,41 @@
     "tool": "Araç: {{name}}",
     "result": "Sonuç"
   },
+  "commands": {
+    "title": "Komutlar",
+    "hint": "Bu projenin bir komutunu çalıştır",
+    "where": "Çıktı Terminal panelinde açılır",
+    "none": "Bu projede komut bulunamadı",
+    "add": "Komut ekle…",
+    "addOrDelete": "Komut ekle veya sil…",
+    "running": "{{name}} çalışıyor",
+    "passed": "{{name}} bitti",
+    "failed": "{{name}} başarısız",
+    "test_passed": "{{name}} geçti",
+    "test_failed": "{{name}} başarısız",
+    "do": {
+      "test": "Test",
+      "build": "Derle",
+      "start": "Uygulamayı başlat",
+      "lint": "Kodu denetle"
+    },
+    "kind": {
+      "test": "Test",
+      "build": "Derleme",
+      "start": "Uygulama",
+      "lint": "Kod denetimi"
+    },
+    "loadFailed": "Komutlar okunamadı.",
+    "saveFailed": "Değişiklik kaydedilmedi.",
+    "dialog": "Bu projenin komutları",
+    "name": "Ad",
+    "namePlaceholder": "Test",
+    "command": "Komut",
+    "runsAsYou": "Proje klasöründe, sizin yetkilerinizle ve yalnızca siz tıklayınca çalışır.",
+    "deleteNamed": "{{name}} komutunu sil",
+    "close": "Kapat",
+    "save": "Ekle"
+  },
   "terminal": {
     "addToChat": "Sohbete ekle",
     "linkHint": "Açmak için Ctrl veya Cmd ile tıklayın",

@@ -24,6 +24,10 @@ export type ShortcutId =
   | 'toggle-panels'
   | 'previous-chat'
   | 'next-chat'
+  | 'next-waiting'
+  | 'next-tab'
+  | 'previous-tab'
+  | 'close-tab'
   | 'send-terminal-selection'
   | 'mention-file'
   | 'command-panel'
@@ -47,6 +51,10 @@ export const SHORTCUTS: ReadonlyArray<{ id: ShortcutId; combo: string }> = [
   { id: 'toggle-panels', combo: 'Mod+J' },
   { id: 'previous-chat', combo: 'Mod+PageUp' },
   { id: 'next-chat', combo: 'Mod+PageDown' },
+  { id: 'next-waiting', combo: 'Mod+Shift+J' },
+  { id: 'next-tab', combo: 'Mod+Tab' },
+  { id: 'previous-tab', combo: 'Mod+Shift+Tab' },
+  { id: 'close-tab', combo: 'Mod+W' },
   { id: 'send-terminal-selection', combo: 'Mod+Shift+L' },
   { id: 'mention-file', combo: 'Mod+P' },
   { id: 'command-panel', combo: 'Mod+Shift+P' },

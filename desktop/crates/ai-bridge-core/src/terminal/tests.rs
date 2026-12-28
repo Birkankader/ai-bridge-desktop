@@ -126,7 +126,7 @@ fn output_is_batched_to_the_window_that_owns_the_terminal() {
     let (sink, module, terminals) = fixture();
     let dir = project();
     let opened = terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .unwrap();
     let id = opened["id"].as_str().unwrap().to_owned();
     let pty = lock(&module.last).clone().unwrap();
@@ -146,7 +146,7 @@ fn a_window_closing_kills_the_shells_it_owned() {
     let (_sink, module, terminals) = fixture();
     let dir = project();
     let opened = terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .unwrap();
     let id = opened["id"].as_str().unwrap().to_owned();
     let pty = lock(&module.last).clone().unwrap();
@@ -161,7 +161,7 @@ fn another_window_cannot_type_into_or_close_this_terminal() {
     let (_sink, module, terminals) = fixture();
     let dir = project();
     let opened = terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .unwrap();
     let id = opened["id"].as_str().unwrap().to_owned();
     let pty = lock(&module.last).clone().unwrap();
@@ -179,7 +179,7 @@ fn a_resize_reaches_the_shell() {
     let (_sink, module, terminals) = fixture();
     let dir = project();
     let opened = terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .unwrap();
     let id = opened["id"].as_str().unwrap().to_owned();
     let pty = lock(&module.last).clone().unwrap();
@@ -195,12 +195,12 @@ fn a_configured_shell_must_be_an_installed_absolute_program() {
     // A bare name or a missing program cannot become the shell of a real terminal.
     for configured in ["definitely-not-a-shell", "powershell"] {
         let error = terminals
-            .open("w1", working, Some(configured), 80, 24)
+            .open("w1", working, Some(configured), None, 80, 24)
             .expect_err("an uninstalled shell must be refused");
         assert!(error.contains("terminalShell"), "{error}");
     }
     // No terminal was left behind by the refusals, and the platform default still works.
-    assert!(terminals.open("w1", working, None, 80, 24).is_ok());
+    assert!(terminals.open("w1", working, None, None, 80, 24).is_ok());
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn the_shell_starts_in_a_path_it_can_print() {
     let (_sink, module, terminals) = fixture();
     let dir = project();
     terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .unwrap();
     let cwd = lock(&module.cwd)
         .clone()
@@ -229,15 +229,15 @@ fn a_window_may_keep_a_bounded_number_of_terminals() {
     let dir = project();
     for _ in 0..MAX_PER_WINDOW {
         terminals
-            .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+            .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
             .unwrap();
     }
     assert!(terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 80, 24)
         .is_err());
     // Another window is a different budget.
     assert!(terminals
-        .open("w2", dir.path().to_str().unwrap(), None, 80, 24)
+        .open("w2", dir.path().to_str().unwrap(), None, None, 80, 24)
         .is_ok());
 }
 
@@ -252,7 +252,7 @@ fn the_first_command_of_a_real_shell_keeps_its_first_character() {
     let terminals = Arc::new(Terminals::new(Arc::clone(&sink) as Arc<dyn Sink>));
     let dir = project();
     let opened = terminals
-        .open("w1", dir.path().to_str().unwrap(), None, 120, 30)
+        .open("w1", dir.path().to_str().unwrap(), None, None, 120, 30)
         .unwrap();
     let id = opened["id"].as_str().unwrap().to_owned();
 
@@ -327,4 +327,92 @@ fn the_first_command_of_a_real_shell_keeps_its_first_character() {
         "the file holds the echoed word: {:?}",
         String::from_utf8_lossy(&bytes)
     );
+}
+
+#[test]
+fn each_shell_is_given_a_command_line_its_own_way() {
+    assert_eq!(
+        run_args(ShellKind::Cmd, "npm run test").list,
+        ["/d", "/s", "/c", "npm run test"]
+    );
+    let quoted = run_args(ShellKind::Cmd, r#"echo "a b""#);
+    assert!(quoted.verbatim_last);
+    assert_eq!(quoted.list.last().unwrap(), r#""echo "a b"""#);
+    assert!(run_args(ShellKind::PowerShell, "npm test")
+        .list
+        .last()
+        .unwrap()
+        .ends_with("\nexit $LASTEXITCODE"));
+    assert_eq!(run_args(ShellKind::Posix, "make").list, ["-c", "make"]);
+    assert_eq!(shell_kind("/usr/bin/zsh"), Some(ShellKind::Posix));
+    assert_eq!(shell_kind("/usr/bin/nu"), None);
+}
+
+/// What an automatic update waits for: a command counts while it runs, a shell at its prompt does not.
+#[test]
+fn a_running_command_counts_and_a_shell_does_not() {
+    let (_sink, _module, terminals) = fixture();
+    let dir = project();
+    let path = dir.path().to_str().unwrap();
+    terminals.open("w1", path, None, None, 80, 24).unwrap();
+    assert!(!terminals.runs_command());
+    let opened = terminals
+        .open("w1", path, None, Some("npm test"), 80, 24)
+        .unwrap();
+    assert!(terminals.runs_command());
+    assert!(terminals.close("w1", opened["id"].as_str().unwrap()));
+    assert!(!terminals.runs_command());
+}
+
+/// The real thing: the line runs in the project's folder and its exit code comes back.
+#[test]
+fn a_command_ends_with_its_own_exit_code() {
+    let dir = project();
+    std::fs::write(dir.path().join("here.txt"), "x").unwrap();
+    let (look, fail) = if cfg!(windows) {
+        (
+            "if exist here.txt (exit 0) else (exit 9)",
+            "echo \"a b\" && exit 3",
+        )
+    } else {
+        ("test -f here.txt", "echo \"a b\" && exit 3")
+    };
+    for (command, expected) in [(look, 0), (fail, 3)] {
+        let sink = Arc::new(RecordingSink::default());
+        let terminals = Terminals::new(sink.clone());
+        let opened = terminals
+            .open(
+                "w1",
+                dir.path().to_str().unwrap(),
+                None,
+                Some(command),
+                80,
+                24,
+            )
+            .unwrap();
+        let id = opened["id"].as_str().unwrap().to_owned();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let mut answered = false;
+        let code = loop {
+            let (code, asked) = {
+                let messages = lock(&sink.messages);
+                let payloads = || messages.iter().filter_map(|(_, m)| m.payload.as_ref());
+                (
+                    payloads().find_map(|p| p["exitCode"].as_i64()),
+                    payloads().any(|p| p["data"].as_str().is_some_and(|d| d.contains("\x1b[6n"))),
+                )
+            };
+            // The console holds the program back until its emulator says where the cursor is.
+            if asked && !answered {
+                answered = true;
+                let _ = terminals.write("w1", &id, "\x1b[1;1R");
+            }
+            if code.is_some() || std::time::Instant::now() > deadline {
+                break code;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        };
+        assert_eq!(code, Some(expected), "{command}");
+        assert!(!terminals.runs_command(), "it ended");
+    }
 }

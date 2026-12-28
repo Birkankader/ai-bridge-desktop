@@ -476,8 +476,10 @@ export enum MessageType {
   OPEN_TERMINAL = 'OPEN_TERMINAL',
   /**
    * Open one shell of the user's own in a project folder, owned by the window
-   * that asked: `{ workingDir, cols, rows }`. ACK `{ status: 'ok', terminal }`
-   * with `{ id, shell, title }`, or `{ status: 'error', error }`. This is the
+   * that asked: `{ workingDir, cols, rows, command? }`. ACK `{ status: 'ok', terminal }`
+   * with `{ id, shell, title }`, or `{ status: 'error', error }`. With `command` (one
+   * line the user chose in the Commands menu) the shell runs it and ends with its exit
+   * code, which the last TERMINAL_OUTPUT carries. This is the
    * user typing on their own machine, never an agent tool: no sandbox and not
    * visible to the model. inbound webview→backend
    */
@@ -617,6 +619,25 @@ export enum MessageType {
    * the updated overlay comes back on the ACK.
    */
   SET_PROJECT_META = 'SET_PROJECT_META',
+  /**
+   * The commands of a project for the chat header's Commands menu: `{ workingDir }`.
+   * ACK `{ status, commands, found }`: `commands` are the user's own (`{ id, name,
+   * command }`, kept in projects.json), `found` what the project's build files suggest
+   * (`{ kind: 'test' | 'build' | 'start' | 'lint', command }`). Runs nothing; a command
+   * runs only when the user clicks it (TERMINAL_OPEN). inbound webview→backend.
+   */
+  GET_PROJECT_COMMANDS = 'GET_PROJECT_COMMANDS',
+  /**
+   * Keep one more command of the user's own for a project: `{ workingDir, name, command }`.
+   * ACK `{ status, commands, error? }` with the project's commands as they now stand.
+   * inbound webview→backend.
+   */
+  ADD_PROJECT_COMMAND = 'ADD_PROJECT_COMMAND',
+  /**
+   * Forget one command of the user's own: `{ workingDir, id }`. ACK like
+   * ADD_PROJECT_COMMAND. inbound webview→backend.
+   */
+  DELETE_PROJECT_COMMAND = 'DELETE_PROJECT_COMMAND',
   /**
    * Put a folder `{ path }` on the project list, with or without chats, and take
    * it off the hidden list. inbound webview→backend; ACK `{ status, projects, error? }`

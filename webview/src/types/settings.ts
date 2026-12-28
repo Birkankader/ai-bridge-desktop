@@ -81,6 +81,7 @@ export enum SettingKey {
   // LIGHT/DARK keep our own palette.
   THEME = 'theme',
   CUSTOM_THEME = 'customTheme',
+  SCENE_THEME = 'sceneTheme',
   FONT_SIZE = 'fontSize',
   UI_DENSITY = 'uiDensity',
   // Whole-interface scale driven by CmdOrCtrl +/- and CmdOrCtrl + wheel.
@@ -182,6 +183,8 @@ export enum ThemeMode {
   DARK = 'dark',
   MODERN_TECHNICAL = 'modern-technical',
   CUSTOM = 'custom',
+  /** A live scene behind the window, named by {@link SettingKey.SCENE_THEME}. */
+  SCENE = 'scene',
 }
 
 /**
@@ -236,6 +239,7 @@ export interface SettingsState {
   [SettingKey.NODE_PATH]: string | null;
   [SettingKey.THEME]: ThemeMode;
   [SettingKey.CUSTOM_THEME]: { background: string; accent: string };
+  [SettingKey.SCENE_THEME]: { id: string; motion: boolean };
   [SettingKey.FONT_SIZE]: number;
   [SettingKey.UI_DENSITY]: 'compact' | 'comfortable';
   [SettingKey.ZOOM_LEVEL]: number;
@@ -296,6 +300,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,
   [SettingKey.CUSTOM_THEME]: { background: '#202534', accent: '#a7a4ff' },
+  [SettingKey.SCENE_THEME]: { id: 'neon-rain', motion: true },
   // Small, the first of the Appearance row's sizes.
   [SettingKey.FONT_SIZE]: 12,
   [SettingKey.UI_DENSITY]: 'compact',

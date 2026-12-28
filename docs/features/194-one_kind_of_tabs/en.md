@@ -28,4 +28,4 @@ Every row of tabs now works the same way from the keyboard, where most of them d
 
 - No tab was added, removed or renamed, and what each one shows is unchanged.
 - **Subagents**, **Skills** and **Teams** stay links, because each is a page of its own; they only take the look.
-- The terminal panel's shell tabs, each with its own close button, keep their own row.
+- The terminal panel's shell tabs and the [open chats](../237-chat_tabs_your_turn_and_commands/en.md) in the top bar, each with its own close button, keep their own rows.

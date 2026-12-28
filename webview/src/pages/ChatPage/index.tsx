@@ -508,7 +508,7 @@ function ChatPageContent() {
 
   return (
     <ChatHarnessContext.Provider value={harness}>
-    <div ref={pageRef} className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
+    <div ref={pageRef} className="scene-through flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
       data-ledger-welcome={ledger && mergedMessages.length === 0 && !childChat ? '' : undefined}
       style={boardEnd > 0 || sideDockWidth > 0
         ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd }
@@ -516,7 +516,7 @@ function ChatPageContent() {
       {/* This root fills the box it is given: the app shell's main area, or the window when there
           is no shell. (It used to be fixed to the viewport, which put it under the session rail.) */}
       {/* The transcript starts below the toolbar. */}
-      <div className="absolute inset-x-0 top-0 bg-surface-base z-30" style={{ height: headerHeight }}>
+      <div className="scene-through absolute inset-x-0 top-0 bg-surface-base z-30" style={{ height: headerHeight }}>
         <SessionHeader />
       </div>
 
@@ -534,7 +534,7 @@ function ChatPageContent() {
           EntryFrame) is clipped by the transcript and scrolls with it. Unpositioned, such a
           piece took the wrapper outside as its containing block, sat at its place far down the
           conversation and gave the shell an overflow that scrollIntoView then scrolled. */}
-      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript relative flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base" style={{ paddingTop: headerHeight }}>
+      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="scene-through workbench-transcript relative flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base" style={{ paddingTop: headerHeight }}>
         {/* The conversation column: centred, 880px at most with the gutters (848px of content). */}
         <div className="mx-auto flex w-full max-w-column flex-1 flex-col">
           {/* The open question is drawn as the card below, so its tool call is
@@ -631,7 +631,7 @@ function ChatPageContent() {
         {/* Named so a collapsed review can sit clear of it: the review is drawn
             in a portal and cannot see this from where it is, so it measures it.
             See CHAT_FOOTER_ID. */}
-        <div id={CHAT_FOOTER_ID} className="relative shrink-0 w-full z-10 bg-surface-base">
+        <div id={CHAT_FOOTER_ID} className="scene-through relative shrink-0 w-full z-10 bg-surface-base">
           {!ledger && <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />}
           {showScrollButton && (
               <button

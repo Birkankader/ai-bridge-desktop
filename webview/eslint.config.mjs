@@ -61,6 +61,11 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
+    // The scenes of another project, kept as they came (src/theme/scenes/LICENSE).
+    files: ['src/theme/scenes/*.js'],
+    rules: { 'prefer-const': 'off', '@typescript-eslint/no-unused-vars': 'off' },
+  },
+  {
     // Build tool configs run in Node.
     files: ['*.config.{js,ts}'],
     languageOptions: { globals: globals.node },

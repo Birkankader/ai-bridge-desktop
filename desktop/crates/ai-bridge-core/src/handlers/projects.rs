@@ -4,8 +4,8 @@
 use super::fields;
 use crate::projects::working_dir::{plain_working_dir, working_dir_name};
 use crate::projects::{
-    get_projects_list, merge_projects, project_sessions_path, ProjectDeletion, ProjectEntry,
-    ProjectsStore,
+    get_projects_list, merge_projects, project_sessions_path, ProjectCommand, ProjectDeletion,
+    ProjectEntry, ProjectsStore,
 };
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
@@ -200,6 +200,87 @@ pub(super) async fn set_project_meta(ctx: Ctx, request: Envelope) -> HandlerResu
             ),
         ]),
     );
+    Ok(())
+}
+
+/// `{ status: 'ok', commands }` with the folder's commands as they now stand, or why not.
+fn ack_commands(ctx: &Ctx, request: &Envelope, result: Result<Vec<ProjectCommand>, String>) {
+    ctx.ack(
+        request,
+        match result {
+            Ok(commands) => fields([
+                ("status", "ok".into()),
+                (
+                    "commands",
+                    serde_json::to_value(commands).unwrap_or_default(),
+                ),
+            ]),
+            Err(error) => fields([("status", "error".into()), ("error", error.into())]),
+        },
+    );
+}
+
+/// `GET_PROJECT_COMMANDS { workingDir }`: the user's own commands of the folder, and the ones its
+/// build files suggest (`found`). Reads only; no command runs.
+pub(super) async fn get_project_commands(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(dir) = request.payload_non_empty_str("workingDir") else {
+        ack_commands(&ctx, &request, Err("workingDir is required".into()));
+        return Ok(());
+    };
+    let projects_file = ctx.services.paths.projects_file();
+    let commands = ProjectsStore::new(&projects_file).read_commands(dir).await;
+    let folder = std::path::PathBuf::from(dir);
+    let found = tokio::task::spawn_blocking(move || crate::projects::commands::detect(&folder))
+        .await
+        .unwrap_or_default();
+    ctx.ack(
+        &request,
+        fields([
+            ("status", "ok".into()),
+            (
+                "commands",
+                serde_json::to_value(commands).unwrap_or_default(),
+            ),
+            ("found", serde_json::to_value(found).unwrap_or_default()),
+        ]),
+    );
+    Ok(())
+}
+
+/// `ADD_PROJECT_COMMAND { workingDir, name, command }`: keep one more command of the user's own.
+pub(super) async fn add_project_command(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let projects_file = ctx.services.paths.projects_file();
+    let result = match request.payload_non_empty_str("workingDir") {
+        Some(dir) => {
+            ProjectsStore::new(&projects_file)
+                .add_command(
+                    dir,
+                    request.payload_str("name").unwrap_or(""),
+                    request.payload_str("command").unwrap_or(""),
+                )
+                .await
+        }
+        None => Err("workingDir is required".into()),
+    };
+    ack_commands(&ctx, &request, result);
+    Ok(())
+}
+
+/// `DELETE_PROJECT_COMMAND { workingDir, id }`: forget one of them.
+pub(super) async fn delete_project_command(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let projects_file = ctx.services.paths.projects_file();
+    let result = match (
+        request.payload_non_empty_str("workingDir"),
+        request.payload_non_empty_str("id"),
+    ) {
+        (Some(dir), Some(id)) => {
+            ProjectsStore::new(&projects_file)
+                .delete_command(dir, id)
+                .await
+        }
+        _ => Err("workingDir and id are required".into()),
+    };
+    ack_commands(&ctx, &request, result);
     Ok(())
 }
 

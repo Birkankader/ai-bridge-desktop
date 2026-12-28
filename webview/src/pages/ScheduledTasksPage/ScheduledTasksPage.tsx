@@ -475,7 +475,7 @@ export function ScheduledTasksPage() {
   }, [adding, count]);
 
   return (
-    <div className="flex h-full flex-col bg-surface-base">
+    <div className="scene-through flex h-full flex-col bg-surface-base">
       <PageHeader back title={t('title')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-5 py-6">

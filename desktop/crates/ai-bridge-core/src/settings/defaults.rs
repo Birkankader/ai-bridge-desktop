@@ -78,8 +78,9 @@ pub fn is_global_only_key(key: &str) -> bool {
 pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("cliPath", "null", "Claude CLI executable path (null = auto-detect)"),
     ("nodePath", "null", "Node.js executable path. Not used by AI Bridge Desktop (it starts the CLI itself); kept so a settings file shared with an older version still reads"),
-    ("theme", r#""system""#, "Color theme: system, light, dark, modern-technical or custom."),
+    ("theme", r#""system""#, "Color theme: system, light, dark, modern-technical, scene or custom."),
     ("customTheme", r##"{"background":"#202534","accent":"#a7a4ff"}"##, "Background and accent colors for the custom theme."),
+    ("sceneTheme", r#"{"id":"neon-rain","motion":true}"#, "The live scene behind the window for the scene theme, and whether it moves."),
     ("fontSize", "12", "Font size (8~32)"),
     ("uiDensity", r#""compact""#, "Interface density: compact or comfortable (larger control targets)"),
     ("ledgerView", "false", "The Ledger view: a redesigned interface in which every line stands beside its record, and Alt shows the record underneath. false = the classic interface. Global only: a project file never switches it"),

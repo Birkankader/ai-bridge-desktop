@@ -33,19 +33,19 @@ export function roomMotion(input: { reduced: boolean; lowResource: boolean; play
 }
 
 /** Whether Play anyway is on; a storage that cannot be read means no. */
-export function readPlayAnyway(storage: Pick<Storage, 'getItem'> | undefined = safeStorage()): boolean {
+export function readPlayAnyway(storage: Pick<Storage, 'getItem'> | undefined = safeStorage(), key = MOTION_KEY): boolean {
   try {
-    return storage?.getItem(MOTION_KEY) === PLAY;
+    return storage?.getItem(key) === PLAY;
   } catch {
     return false;
   }
 }
 
 /** Keeps Play anyway on or takes it away; a storage that refuses keeps it for this visit only. */
-export function writePlayAnyway(play: boolean, storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = safeStorage()): void {
+export function writePlayAnyway(play: boolean, storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = safeStorage(), key = MOTION_KEY): void {
   try {
-    if (play) storage?.setItem(MOTION_KEY, PLAY);
-    else storage?.removeItem(MOTION_KEY);
+    if (play) storage?.setItem(key, PLAY);
+    else storage?.removeItem(key);
   } catch {
     // Private or full storage: the choice lasts until the page closes.
   }
@@ -64,7 +64,7 @@ export function isWindowsClient(userAgent = typeof navigator === 'undefined' ? '
   return /windows/i.test(userAgent);
 }
 
-function usePrefersReducedMotion(): boolean {
+export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches);

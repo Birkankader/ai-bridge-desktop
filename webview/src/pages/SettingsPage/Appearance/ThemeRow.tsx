@@ -6,7 +6,9 @@ import { SettingKey, ThemeMode } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 import { readPalette } from '@/theme/customTheme';
+import { readSceneSetting, sceneThemeOf } from '@/theme/sceneThemes';
 import { RadioCard } from './RadioCard';
+import { ScenePicker, ScenePicture } from './ScenePicker';
 import { ThemePreview } from './ThemePreview';
 
 const KEY = 'appearance.theme.colorTheme';
@@ -20,17 +22,20 @@ export function ThemeRow() {
   const { settings, scopeSettings, updateSetting, scope, resetToGlobal } = useSettings();
   const value = scopeSettings.theme ?? (scope === 'project' ? undefined : ThemeMode.SYSTEM);
   const palette = readPalette(scopeSettings.customTheme ?? (scope === 'project' ? settings.customTheme : undefined));
+  const sceneSetting = readSceneSetting(scopeSettings.sceneTheme ?? (scope === 'project' ? settings.sceneTheme : undefined));
   const modes = [
     [ThemeMode.SYSTEM, t(`${KEY}.systemOs`)],
     [ThemeMode.LIGHT, t(`${KEY}.light`)],
     [ThemeMode.DARK, t(`${KEY}.dark`)],
     [ThemeMode.MODERN_TECHNICAL, 'Modern Technical'],
+    [ThemeMode.SCENE, t(`${KEY}.scene`)],
     [ThemeMode.CUSTOM, t(`${KEY}.custom`)],
   ] as const;
   const inEffect = settings.theme ?? ThemeMode.SYSTEM;
   const nameInEffect = modes.find(([mode]) => mode === inEffect)?.[1] ?? inEffect;
   const inherit = async () => {
     if (scopeSettings.customTheme !== undefined) await resetToGlobal(SettingKey.CUSTOM_THEME);
+    if (scopeSettings.sceneTheme !== undefined) await resetToGlobal(SettingKey.SCENE_THEME);
     await resetToGlobal(SettingKey.THEME);
   };
 
@@ -49,10 +54,14 @@ export function ThemeRow() {
           {modes.map(([mode, label]) => (
             <RadioCard key={mode} name={group} value={mode} label={label} checked={value === mode}
               onChoose={() => void updateSetting(SettingKey.THEME, mode)}>
-              <ThemePreview mode={mode} palette={palette} />
+              {mode === ThemeMode.SCENE ? <ScenePicture theme={sceneThemeOf(sceneSetting)} /> : <ThemePreview mode={mode} palette={palette} />}
             </RadioCard>
           ))}
         </div>
+        {value === ThemeMode.SCENE && (
+          <ScenePicker value={sceneSetting} lowResource={settings.lowResourceMode === true}
+            onChange={(next) => void updateSetting(SettingKey.SCENE_THEME, next)} />
+        )}
         {value === ThemeMode.CUSTOM && (
           <div className="mt-3 flex flex-wrap gap-3">
             {(['background', 'accent'] as const).map(key => (

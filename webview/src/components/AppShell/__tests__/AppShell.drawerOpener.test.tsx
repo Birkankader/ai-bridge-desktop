@@ -37,7 +37,9 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDirOrNull: () => ({ workingDirectory: '/home/me/proj' }),
   useWorkingDir: () => ({ workingDirectory: '/home/me/proj' }),
 }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: false }) }));
 // The controls on the right of the header have their own suites.
+vi.mock('@/pages/ChatPage/SessionHeader/CommandsButton', () => ({ CommandsButton: () => null }));
 vi.mock('@/pages/ChatPage/SessionHeader/MoreMenu', () => ({ MoreMenu: () => null }));
 vi.mock('@/pages/ChatPage/SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => null }));
 

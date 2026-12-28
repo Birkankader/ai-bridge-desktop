@@ -23,7 +23,7 @@ export function TeamsPage() {
   const ledger = useLedgerView();
 
   return (
-    <div className="flex h-full flex-col bg-surface-base">
+    <div className="scene-through flex h-full flex-col bg-surface-base">
       <TeamsHeader tab={tab} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <UpdateBanner />
