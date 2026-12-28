@@ -8,7 +8,7 @@ import { useOffice } from '@/pages/OfficePage/useOffice';
  * one built into this version.
  */
 export function OfficeServerRow() {
-  const { t } = useTranslation(['settings', 'office']);
+  const { t, i18n } = useTranslation(['settings', 'office']);
   const { view, update } = useOffice();
   const custom = view?.customUrl ?? '';
   const [draft, setDraft] = useState(custom);
@@ -54,6 +54,11 @@ export function OfficeServerRow() {
       <p className="mt-1 min-h-4 text-xs text-text-tertiary">
         {view && (builtIn ? t('office:settings.server.builtIn', { url: builtIn }) : t('office:settings.server.noBuiltIn'))}
       </p>
+      {typeof view?.organizationAt === 'number' && (
+        <p className="mt-1 text-xs text-text-tertiary">
+          {t('office:settings.server.organization', { date: new Date(view.organizationAt).toLocaleDateString(i18n.language) })}
+        </p>
+      )}
       {state === 'saved' && <p role="status" className="mt-1 text-xs text-text-secondary">{t('office:settings.server.saved')}</p>}
       {state === 'error' && <p role="alert" className="mt-1 text-xs text-state-error-fg">{reason}</p>}
     </SettingRow>

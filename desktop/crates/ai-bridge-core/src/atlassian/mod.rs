@@ -80,15 +80,11 @@ impl Product {
         Self::ALL.into_iter().find(|product| product.id() == id)
     }
 
-    /// The address used while the user has neither saved nor cleared one: the servers of the
-    /// organization this build is made for ([`crate::organization`]), so a new install there needs
-    /// only the tokens. Empty in a build for no organization, which reads as no address.
-    pub fn default_url(self) -> &'static str {
-        match self {
-            Product::Jira => crate::organization::JIRA_URL,
-            Product::Bitbucket => crate::organization::BITBUCKET_URL,
-            Product::Confluence => crate::organization::CONFLUENCE_URL,
-        }
+    /// The address used while the user has neither saved nor cleared one, and whether the office
+    /// server gave it: the servers of the organization ([`crate::organization::server_of`]), so a new
+    /// install there needs only the tokens. Empty without one, which reads as no address.
+    pub fn default_url(self) -> (String, bool) {
+        crate::organization::server_of(self)
     }
 }
 
@@ -167,6 +163,9 @@ pub struct Atlassian {
     store: Mutex<Option<Arc<dyn CredentialStore>>>,
     /// One writer at a time, so two settings actions cannot interleave their read and write.
     gate: Mutex<()>,
+    /// In a unit test, whose build is an organization's, the Jira address an office server gave.
+    #[cfg(test)]
+    given_jira: Mutex<Option<String>>,
 }
 
 impl Atlassian {
@@ -179,6 +178,8 @@ impl Atlassian {
             path: path.to_path_buf(),
             store: Mutex::new(None),
             gate: Mutex::new(()),
+            #[cfg(test)]
+            given_jira: Mutex::new(None),
         }
     }
 
@@ -217,11 +218,30 @@ impl Atlassian {
     /// The address of one product: the one the file names, none when the user cleared it (`null`,
     /// or a value that is not a valid address), else the default. A file that cannot be read never
     /// reaches here, so it never turns into the default either.
-    fn url_in(value: &Value, product: Product) -> Option<String> {
+    fn url_in(&self, value: &Value, product: Product) -> Option<String> {
+        self.address_in(value, product).map(|(url, _)| url)
+    }
+
+    /// [`Self::url_in`], and whether the office server gave the address: nobody at this computer
+    /// typed it.
+    fn address_in(&self, value: &Value, product: Product) -> Option<(String, bool)> {
         match value[product.id()].get("url") {
-            None => server_url(product.default_url()),
-            Some(url) => url.as_str().and_then(server_url),
+            None => {
+                let (url, given) = self.default_url(product);
+                Some((server_url(&url)?, given))
+            }
+            Some(url) => Some((url.as_str().and_then(server_url)?, false)),
         }
+    }
+
+    fn default_url(&self, product: Product) -> (String, bool) {
+        #[cfg(test)]
+        if let Some(url) = lock(&self.given_jira).clone() {
+            if product == Product::Jira {
+                return (url, true);
+            }
+        }
+        product.default_url()
     }
 
     /// The file for a save that needs a connected product. A file that cannot be read connects
@@ -234,11 +254,12 @@ impl Atlassian {
     /// One product's object in the file, made when the product has an address but no object yet
     /// (the default address writes nothing until the user saves something for it).
     fn connected_entry<'a>(
+        &self,
         body: &'a mut Value,
         product: Product,
         missing: &str,
     ) -> Result<&'a mut Map<String, Value>, String> {
-        if Self::url_in(body, product).is_none() {
+        if self.url_in(body, product).is_none() {
             return Err(missing.to_owned());
         }
         if !body[product.id()].is_object() {
@@ -247,7 +268,77 @@ impl Atlassian {
         Ok(body[product.id()].as_object_mut().unwrap())
     }
 
+    /// The token for a request to the product's address. One saved for another server is never sent
+    /// to an address the office server gave: that address can change with nobody at this computer
+    /// having looked at it.
     fn token(&self, product: Product) -> Result<Option<String>, String> {
+        let token = self.stored_token(product)?;
+        Ok(token.filter(|_| {
+            self.read()
+                .is_ok_and(|file| !self.token_is_for_another(&file, product))
+        }))
+    }
+
+    /// Whether the address is the office server's and the token was saved for another server (or for
+    /// nobody knows which, until [`Self::bind_tokens`]).
+    fn token_is_for_another(&self, file: &Value, product: Product) -> bool {
+        match self.address_in(file, product) {
+            Some((url, true)) => {
+                let origin = origin(&url);
+                origin.is_none() || file["tokenFor"][product.id()].as_str() != origin.as_deref()
+            }
+            _ => false,
+        }
+    }
+
+    /// The office server just gave addresses. A token this computer saved before tokens knew their
+    /// server (an organization build of 0.105 or older, whose address was the organization's too)
+    /// belongs to the address that is there now; any other token keeps the server it has.
+    pub fn bind_tokens(&self) -> Result<(), String> {
+        let _guard = lock(&self.gate);
+        let mut file = self.read()?;
+        let mut bound = false;
+        for product in Product::ALL {
+            let unbound = file["tokenFor"][product.id()].is_null();
+            if unbound && matches!(self.stored_token(product), Ok(Some(_))) {
+                bound |= self.note_server_of_token(&mut file, product);
+            }
+        }
+        if bound {
+            self.write(&file)?;
+        }
+        Ok(())
+    }
+
+    /// Writes into `file` which server the product's token is for: the one of its address now, or none
+    /// without an address. Whether that changed anything.
+    fn note_server_of_token(&self, file: &mut Value, product: Product) -> bool {
+        let origin = self.url_in(file, product).as_deref().and_then(origin);
+        if file["tokenFor"][product.id()].as_str() == origin.as_deref() {
+            return false;
+        }
+        match origin {
+            Some(origin) => {
+                if !file["tokenFor"].is_object() {
+                    file["tokenFor"] = json!({});
+                }
+                file["tokenFor"][product.id()] = json!(origin);
+            }
+            None => Self::forget_server_of_token(file, product),
+        }
+        true
+    }
+
+    fn forget_server_of_token(file: &mut Value, product: Product) {
+        if let Some(servers) = file["tokenFor"].as_object_mut() {
+            servers.remove(product.id());
+            if servers.is_empty() {
+                file.as_object_mut().unwrap().remove("tokenFor");
+            }
+        }
+    }
+
+    fn stored_token(&self, product: Product) -> Result<Option<String>, String> {
         if self.store_has_secrets() {
             let store = self.store().ok_or("This host has no secret store")?;
             return store
@@ -289,9 +380,17 @@ impl Atlassian {
             // the servers stay disconnected until the user saves one.
             let url = notice
                 .is_none()
-                .then(|| Self::url_in(&file, product))
+                .then(|| self.url_in(&file, product))
                 .flatten();
             let mut entry = json!({"url":url,"hasToken":has_token});
+            // There is a token, and it stays where it is: the address the office server gives now is
+            // another server's.
+            if !has_token
+                && self.token_is_for_another(&file, product)
+                && matches!(self.stored_token(product), Ok(Some(_)))
+            {
+                entry["tokenForAnotherServer"] = json!(true);
+            }
             match product {
                 Product::Jira => {
                     let board = Self::board_view(&file);
@@ -359,7 +458,7 @@ impl Atlassian {
             .as_object()
             .ok_or("The board settings must be an object.")?;
         let mut body = self.connected_file(NO_JIRA)?;
-        let jira = Self::connected_entry(&mut body, Product::Jira, NO_JIRA)?;
+        let jira = self.connected_entry(&mut body, Product::Jira, NO_JIRA)?;
         if let Some(value) = changes.get("jql") {
             match value {
                 Value::Null => {
@@ -484,7 +583,7 @@ impl Atlassian {
         }
         let jql = jira::jql_or_default(Some(jql))?;
         let mut body = self.connected_file(NO_JIRA)?;
-        let jira = Self::connected_entry(&mut body, Product::Jira, NO_JIRA)?;
+        let jira = self.connected_entry(&mut body, Product::Jira, NO_JIRA)?;
         let queries = jira.entry("queries").or_insert_with(|| json!([]));
         if !queries.is_array() {
             *queries = json!([]);
@@ -557,7 +656,7 @@ impl Atlassian {
         const NO_BITBUCKET: &str =
             "Add the Bitbucket address in Settings › Jira, Bitbucket & Office first.";
         let mut body = self.connected_file(NO_BITBUCKET)?;
-        let bitbucket = Self::connected_entry(&mut body, Product::Bitbucket, NO_BITBUCKET)?;
+        let bitbucket = self.connected_entry(&mut body, Product::Bitbucket, NO_BITBUCKET)?;
         if enabled {
             bitbucket.remove("autoReview");
         } else {
@@ -569,13 +668,13 @@ impl Atlassian {
 
     /// The address of one product's server, when it is connected. Its token is not looked up.
     pub fn address(&self, product: Product) -> Option<String> {
-        Self::url_in(&self.read().ok()?, product)
+        self.url_in(&self.read().ok()?, product)
     }
 
     /// What a request to one product needs right now, or why there is nothing to ask.
     pub fn server(&self, product: Product) -> Result<Server, String> {
         let file = self.read()?;
-        let base = Self::url_in(&file, product).ok_or_else(|| {
+        let base = self.url_in(&file, product).ok_or_else(|| {
             format!(
                 "{} is not connected: add its address in Settings › Jira, Bitbucket & Office.",
                 product.name()
@@ -632,12 +731,19 @@ impl Atlassian {
                 if self.store_has_secrets() {
                     let store = self.store().ok_or("This host has no secret store")?;
                     store.set(&Self::target(product), secret)?;
+                    // A file that cannot be read stays as it is: only an address replaces it.
+                    if let Ok(mut body) = self.read() {
+                        if self.note_server_of_token(&mut body, product) {
+                            self.write(&body)?;
+                        }
+                    }
                 } else {
                     let mut body = self.writable();
                     if !body["tokens"].is_object() {
                         body["tokens"] = json!({});
                     }
                     body["tokens"][product.id()] = json!(secret);
+                    self.note_server_of_token(&mut body, product);
                     self.write(&body)?;
                 }
             }
@@ -645,8 +751,15 @@ impl Atlassian {
                 if self.store_has_secrets() {
                     let store = self.store().ok_or("This host has no secret store")?;
                     store.delete(&Self::target(product))?;
+                    if let Ok(mut body) = self.read() {
+                        if !body["tokenFor"][product.id()].is_null() {
+                            Self::forget_server_of_token(&mut body, product);
+                            self.write(&body)?;
+                        }
+                    }
                 } else {
                     let mut body = self.writable();
+                    Self::forget_server_of_token(&mut body, product);
                     if let Some(tokens) = body["tokens"].as_object_mut() {
                         tokens.remove(product.id());
                         if tokens.is_empty() {
@@ -695,6 +808,12 @@ impl Atlassian {
         }
         Ok(())
     }
+}
+
+/// The server of an address: its scheme, host and port.
+fn origin(url: &str) -> Option<String> {
+    let origin = url::Url::parse(url).ok()?.origin();
+    origin.is_tuple().then(|| origin.ascii_serialization())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

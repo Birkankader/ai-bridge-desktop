@@ -37,6 +37,7 @@ use crate::chat::{self, Chat};
 use crate::config::AdminSecret;
 use crate::foosball;
 use crate::moderation::{self, Act, Rules};
+use crate::organization::{self, Organization};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
 use crate::roam;
 use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
@@ -341,6 +342,8 @@ enum Route {
     RoomSwitch,
     /// Writes on a whiteboard of the office, wipes a note off or reports one.
     Board,
+    /// The organization's settings, for an app that has another version of them.
+    Organization,
     Roam,
     Gift,
     MusicCoin,
@@ -371,6 +374,7 @@ enum Route {
     AdminCampaignRemove,
     AdminFoosball,
     AdminBoard,
+    AdminOrganization,
     AdminPassword,
 }
 
@@ -437,6 +441,7 @@ impl Route {
             "/v1/interact" => Some(Route::Interact),
             "/v1/snowman" => Some(Route::Snowman),
             "/v1/board" => Some(Route::Board),
+            "/v1/organization" => Some(Route::Organization),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -457,6 +462,7 @@ impl Route {
             "/admin/campaigns/remove" => Some(Route::AdminCampaignRemove),
             "/admin/foosball" => Some(Route::AdminFoosball),
             "/admin/board" => Some(Route::AdminBoard),
+            "/admin/organization" => Some(Route::AdminOrganization),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -468,14 +474,14 @@ impl Route {
             Route::Chat | Route::ChatWait => Takes::Post,
             Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
             Route::Gift | Route::Snowman | Route::Board => Takes::Post,
-            Route::RoomSwitch | Route::Roam => Takes::Post,
+            Route::RoomSwitch | Route::Roam | Route::Organization => Takes::Post,
             Route::MusicCoin | Route::MusicPlay => Takes::Post,
             Route::FoosballStart | Route::FoosballAccept => Takes::Post,
             Route::FoosballLeave | Route::FoosballFrame => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
             Route::AdminPerson | Route::AdminSettings | Route::AdminMusic => Takes::Get,
             Route::AdminLogin | Route::AdminCampaigns => Takes::Both,
-            Route::AdminFoosball | Route::AdminBoard => Takes::Both,
+            Route::AdminFoosball | Route::AdminBoard | Route::AdminOrganization => Takes::Both,
             Route::AdminCampaignSwitch | Route::AdminCampaignRemove => Takes::Post,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
@@ -618,6 +624,13 @@ where
             };
             whiteboard(office, peer, &body)
         }
+        Route::Organization => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            organization_settings(office, peer, &body)
+        }
         Route::Health => json_answer(
             StatusCode::OK,
             &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
@@ -641,6 +654,7 @@ where
         | Route::AdminCampaignRemove
         | Route::AdminFoosball
         | Route::AdminBoard
+        | Route::AdminOrganization
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -764,12 +778,34 @@ where
         Access::Login => return redirect("/admin/login"),
         Access::Forbidden(reason) => return error(StatusCode::FORBIDDEN, reason),
     };
+    let mut files = Vec::new();
     let fields = if posted {
-        let body = match read_body(request).await {
+        // Only the page of the organization's settings has a form that uploads files.
+        let uploads = route == Route::AdminOrganization;
+        let boundary = request
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(organization::boundary)
+            .filter(|_| uploads)
+            .map(str::to_owned);
+        let limit = if uploads {
+            organization::MAX_UPLOAD
+        } else {
+            MAX_BODY
+        };
+        let body = match read_body_within(request, limit).await {
             Ok(body) => body,
             Err(answer) => return answer,
         };
-        let fields = auth::form_fields(&body);
+        let fields = match boundary {
+            Some(boundary) => {
+                let (fields, uploaded) = organization::parts(&body, &boundary);
+                files = uploaded;
+                fields
+            }
+            None => auth::form_fields(&body),
+        };
         if !same_token(auth::field(&fields, "csrf").unwrap_or_default(), &csrf) {
             warn!(%peer, ?route, "an admin form without its token was refused");
             return error(
@@ -863,6 +899,13 @@ where
         }
         Route::AdminFoosball if posted => set_foosball(office, peer, &fields, now),
         Route::AdminBoard if posted => change_board(office, peer, &fields, now),
+        Route::AdminOrganization if posted => {
+            change_organization(office, peer, &fields, &files, now)
+        }
+        Route::AdminOrganization => html_answer(
+            StatusCode::OK,
+            admin::organization_page(office.state().organization(), &csrf, session, &notice),
+        ),
         Route::AdminBoard => {
             let (rules, notes) = office.state().board_admin(now.ms);
             html_answer(
@@ -1178,6 +1221,76 @@ fn set_foosball(
 /// `POST /admin/board`, what `do` says: `rules` saves whether one may write (a box that was not ticked
 /// means no) and the admin's own words, one a line; `remove` and `keep` settle the note `id`; `wipe`
 /// clears every whiteboard.
+/// The organization's settings as the admin left them, for an app of someone the office knows.
+fn organization_settings(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    // Who asks, and nothing else: the fields of a leave.
+    let asked = match protocol::parse_leave(body) {
+        Ok(asked) => asked,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let state = office.state();
+    if !state.knows(&asked.user, &asked.install) {
+        return refused(Refusal::UnknownInstall);
+    }
+    if state.is_banned(&asked.user) {
+        return refused(Refusal::Banned);
+    }
+    debug!(user = %asked.user, install = %asked.install, %peer, "took the organization's settings");
+    json_answer(
+        StatusCode::OK,
+        &json!({
+            "protocol": PROTOCOL,
+            "version": state.organization_version,
+            "organization": state.organization(),
+        }),
+    )
+}
+
+/// What the page of the organization's settings sends: files, the form's values, an agent to remove
+/// or everything to forget.
+fn change_organization(
+    office: &Office,
+    peer: SocketAddr,
+    fields: &[(String, String)],
+    files: &[organization::Upload],
+    now: Now,
+) -> Answer {
+    let what = auth::field(fields, "do").unwrap_or_default();
+    let result = {
+        let mut state = office.state();
+        let old = state.organization().clone();
+        let new = match what {
+            "upload" => old.with_files(files),
+            "save" => old.with_form(fields).map(|new| (new, Vec::new())),
+            "remove-agent" => {
+                let name = auth::field(fields, "agent").unwrap_or_default();
+                let mut new = old;
+                new.agents.retain(|agent| agent.name != name);
+                Ok((new, Vec::new()))
+            }
+            "wipe" => Ok((Organization::default(), Vec::new())),
+            _ => Err("Böyle bir işlem yok.".to_owned()),
+        };
+        new.map(|(new, left_out)| (state.set_organization(new, now.ms), left_out))
+    };
+    let (kind, text) = match result {
+        Err(reason) => ("err", reason),
+        Ok((changed, left_out)) => {
+            let mut text = if changed {
+                "Kaydedildi. Uygulamalar yarım dakika içinde alır.".to_owned()
+            } else {
+                "Değişen bir şey yok.".to_owned()
+            };
+            if !left_out.is_empty() {
+                text.push_str(&format!(" Alınmayanlar: {}.", left_out.join(", ")));
+            }
+            ("ok", text)
+        }
+    };
+    info!(what, kind, %peer, "admin changed the organization's settings");
+    redirect(&noticed("/admin/organization", kind, &text))
+}
+
 fn change_board(
     office: &Office,
     peer: SocketAddr,
@@ -2061,9 +2174,18 @@ fn arrange(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     }
 }
 
-/// Reads a whole body of at most `MAX_BODY` bytes within `BODY_TIMEOUT`. A body announced larger is
-/// refused before a byte of it is read.
+/// The body of every request but the admin's upload: [`read_body_within`] `MAX_BODY`.
 async fn read_body<B>(request: Request<B>) -> Result<Bytes, Answer>
+where
+    B: Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    read_body_within(request, MAX_BODY).await
+}
+
+/// Reads a whole body of at most `most` bytes within `BODY_TIMEOUT`. A body announced larger is
+/// refused before a byte of it is read.
+async fn read_body_within<B>(request: Request<B>, most: usize) -> Result<Bytes, Answer>
 where
     B: Body<Data = Bytes>,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
@@ -2073,14 +2195,14 @@ where
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
-    if announced.is_some_and(|length| length > MAX_BODY as u64) {
-        return Err(too_large());
+    if announced.is_some_and(|length| length > most as u64) {
+        return Err(too_large(most));
     }
-    let limited = Limited::new(request.into_body(), MAX_BODY);
+    let limited = Limited::new(request.into_body(), most);
     match tokio::time::timeout(BODY_TIMEOUT, limited.collect()).await {
         Err(_) => Err(error(StatusCode::REQUEST_TIMEOUT, "the body took too long")),
         Ok(Ok(collected)) => Ok(collected.to_bytes()),
-        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => Err(too_large()),
+        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => Err(too_large(most)),
         Ok(Err(e)) => Err(error(
             StatusCode::BAD_REQUEST,
             &format!("the body could not be read: {e}"),
@@ -2088,10 +2210,10 @@ where
     }
 }
 
-fn too_large() -> Answer {
+fn too_large(most: usize) -> Answer {
     error(
         StatusCode::PAYLOAD_TOO_LARGE,
-        &format!("the body is larger than {MAX_BODY} bytes"),
+        &format!("the body is larger than {most} bytes"),
     )
 }
 

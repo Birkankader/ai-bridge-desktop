@@ -1514,6 +1514,13 @@ export enum MessageType {
   /** outbound backend→webview, to every window. The office's view changed; the payload is GET_OFFICE's. */
   OFFICE_CHANGED = 'OFFICE_CHANGED',
   /**
+   * outbound backend→webview, to every window. The office's server gave other settings of the
+   * organization (the gateway a new profile starts on, the Jira, Bitbucket and Confluence addresses,
+   * the agents), or has none any more: what a page shows of them is asked for again. The payload is
+   * empty.
+   */
+  ORGANIZATION_CHANGED = 'ORGANIZATION_CHANGED',
+  /**
    * inbound webview→backend. Buy `{ item, slot?, place? }` from the office's shop with this user's
    * tokens; the server puts it on their desk. Without `slot` it goes in its own slot and an item owned
    * already is refused (`owned`). With `slot` (the item's own, or for a desk's thing one of its copy

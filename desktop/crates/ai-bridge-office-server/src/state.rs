@@ -20,6 +20,7 @@ use crate::chat::Interaction;
 use crate::foosball::{Foosball, FoosballView};
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
 use crate::music::{MusicView, Play, Song};
+use crate::organization::Organization;
 use crate::protocol::{
     day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage,
     MAX_ARRANGEMENT_ENTRIES, PROTOCOL,
@@ -839,6 +840,9 @@ pub struct PresenceAnswer {
     /// says this server keeps them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardView>,
+    /// The version of the organization's settings, which an app then asks for at
+    /// `/v1/organization`; empty while there are none. Its presence says this server gives them.
+    pub organization: String,
     /// Who walks about the office freely, and whether everyone may carry its things. Its presence says
     /// this server lets people walk about.
     pub roam: RoamView,
@@ -1031,6 +1035,9 @@ struct FileIn {
     /// Added with writing on the whiteboard; a file without it has the default rules and no notes.
     #[serde(default)]
     boards: Boards,
+    /// Added with the organization's settings; a file without it has none.
+    #[serde(default)]
+    organization: Organization,
 }
 
 #[derive(Serialize)]
@@ -1061,6 +1068,7 @@ struct FileOut<'a> {
     next_campaign: u64,
     foosball: &'a Foosball,
     boards: &'a Boards,
+    organization: &'a Organization,
 }
 
 /// The whole state of the office.
@@ -1113,6 +1121,9 @@ pub struct State {
     pub(crate) foosball: Foosball,
     /// What people wrote on the whiteboards, and what the admin set for them.
     pub(crate) boards: Boards,
+    /// What the apps of the office start with, as the admin uploaded it, and its version.
+    pub(crate) organization: Organization,
+    pub(crate) organization_version: String,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
     /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
@@ -1200,6 +1211,8 @@ impl State {
             next_campaign,
             foosball: file.foosball.checked(),
             boards: file.boards.checked(),
+            organization_version: file.organization.version(),
+            organization: file.organization,
             day: String::new(),
             snow: Snow::default(),
             roaming: Roaming::default(),
@@ -1248,6 +1261,7 @@ impl State {
             next_campaign: self.next_campaign,
             foosball: &self.foosball,
             boards: &self.boards,
+            organization: &self.organization,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -2263,6 +2277,7 @@ impl State {
             snowmen: None,
             plow: None,
             board: self.board_for(caller, now),
+            organization: self.organization_version.clone(),
             roam: self.roam_view(now),
         }
     }

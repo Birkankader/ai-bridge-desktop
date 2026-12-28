@@ -31,7 +31,7 @@ use crate::Paths;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
 
 /// One agent file is read up to this many bytes; a longer file is refused, not cut.
 const MAX_AGENT_FILE: usize = 32 * 1024;
@@ -99,32 +99,36 @@ const BUNDLED: &[(&str, &str)] = &[
     ("test-writer", include_str!("bundled/agents/test-writer.md")),
 ];
 
-/// The agents the app ships: its own ([`BUNDLED`]) and those of the organization the build is made
-/// for ([`crate::organization::AGENTS`]), in the order of their names. A name the app uses itself is
-/// never taken from the organization.
-static SHIPPED: LazyLock<Vec<(&'static str, &'static str)>> =
-    LazyLock::new(|| shipped(BUNDLED, crate::organization::AGENTS));
+/// The agents the app ships: its own ([`BUNDLED`]) and those of the organization
+/// ([`crate::organization::agents`], which the office server can change while the app runs), in the
+/// order of their names. A name the app uses itself is never taken from the organization.
+fn shipped() -> Vec<(String, String)> {
+    with_organization(BUNDLED, crate::organization::agents())
+}
 
-fn shipped(
-    own: &[(&'static str, &'static str)],
-    organization: &[(&'static str, &'static str)],
-) -> Vec<(&'static str, &'static str)> {
-    let mut all = own.to_vec();
+fn with_organization(
+    own: &[(&str, &str)],
+    organization: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    let mut all = own
+        .iter()
+        .map(|(name, text)| ((*name).to_owned(), (*text).to_owned()))
+        .collect::<Vec<_>>();
     all.extend(
         organization
-            .iter()
+            .into_iter()
             .filter(|(name, _)| !own.iter().any(|(taken, _)| taken == name)),
     );
-    all.sort_by_key(|(name, _)| *name);
+    all.sort_by(|a, b| a.0.cmp(&b.0));
     all
 }
 
 /// One of the organization's own agents, which a chat offers only in its projects.
 fn organization_agent(name: &str) -> bool {
     !BUNDLED.iter().any(|(own, _)| *own == name)
-        && crate::organization::AGENTS
+        && crate::organization::agents()
             .iter()
-            .any(|(theirs, _)| *theirs == name)
+            .any(|(theirs, _)| theirs == name)
 }
 
 /// One usable agent, read from its file for one turn or one launch.
@@ -147,7 +151,8 @@ pub struct AgentFile {
 pub struct Agents {
     dir: PathBuf,
     state: PathBuf,
-    bundled: &'static [(&'static str, &'static str)],
+    /// Whether the app's own agents are offered too ([`shipped`]).
+    bundled: bool,
     gate: Mutex<()>,
 }
 
@@ -216,8 +221,8 @@ impl Listed {
 
 /// The names of the agents the app ships, in the order they are offered.
 #[cfg(test)]
-pub(crate) fn bundled_names() -> Vec<&'static str> {
-    SHIPPED.iter().map(|(name, _)| *name).collect()
+pub(crate) fn bundled_names() -> Vec<String> {
+    shipped().into_iter().map(|(name, _)| name).collect()
 }
 
 fn name_problem(name: &str) -> bool {
@@ -351,7 +356,7 @@ impl Agents {
         Agents {
             dir: data_dir.join("agents"),
             state: data_dir.join("native-agents.json"),
-            bundled: SHIPPED.as_slice(),
+            bundled: true,
             gate: Mutex::new(()),
         }
     }
@@ -360,8 +365,16 @@ impl Agents {
     #[cfg(test)]
     pub(crate) fn without_bundled(self) -> Self {
         Agents {
-            bundled: &[],
+            bundled: false,
             ..self
+        }
+    }
+
+    fn shipped(&self) -> Vec<(String, String)> {
+        if self.bundled {
+            shipped()
+        } else {
+            Vec::new()
         }
     }
 
@@ -446,13 +459,13 @@ impl Agents {
             }
         }
         // The app's own come last, so the user's files and plugins win a name and the budget.
-        for (name, text) in self.bundled {
-            if listed.iter().any(|file| file.name == *name) {
+        for (name, text) in self.shipped() {
+            if listed.iter().any(|file| file.name == name) {
                 continue;
             }
-            if let Some(agent) = parse(name, text) {
+            if let Some(agent) = parse(&name, &text) {
                 listed.push(Listed {
-                    name: (*name).to_owned(),
+                    name,
                     problem: None,
                     agent: Some(agent),
                     source: Source::App,
@@ -694,7 +707,7 @@ mod tests {
         assert_eq!(notice, None);
         let listed = agents.list();
         let rows = listed["agents"].as_array().unwrap();
-        assert_eq!(rows.len(), SHIPPED.len());
+        assert_eq!(rows.len(), shipped().len());
         assert!(rows
             .iter()
             .all(|row| row["bundled"] == json!(true) && row["enabled"] == json!(true)));
@@ -714,7 +727,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let agents = Agents::at(home.path());
         let name = "acme-desk-build";
-        assert!(bundled_names().contains(&name));
+        assert!(bundled_names().contains(&name.to_owned()));
         assert!(agents.enabled(name, Some(home.path())).is_err());
         // The app's own agents are offered everywhere.
         assert!(agents.enabled("debugger", Some(home.path())).is_ok());
@@ -732,13 +745,14 @@ mod tests {
     #[test]
     fn an_organization_never_takes_a_name_the_app_uses() {
         let own = [("debugger", "own"), ("refactorer", "own")];
-        let theirs = [("debugger", "theirs"), ("acme", "theirs")];
+        let agent = |name: &str, text: &str| (name.to_owned(), text.to_owned());
+        let theirs = vec![agent("debugger", "theirs"), agent("acme", "theirs")];
         assert_eq!(
-            shipped(&own, &theirs),
+            with_organization(&own, theirs),
             [
-                ("acme", "theirs"),
-                ("debugger", "own"),
-                ("refactorer", "own")
+                agent("acme", "theirs"),
+                agent("debugger", "own"),
+                agent("refactorer", "own")
             ]
         );
     }
@@ -755,7 +769,7 @@ mod tests {
         let agents = Agents::at(home.path());
         let listed = agents.list();
         let rows = listed["agents"].as_array().unwrap();
-        assert_eq!(rows.len(), SHIPPED.len());
+        assert_eq!(rows.len(), shipped().len());
         let mine = rows
             .iter()
             .find(|row| row["name"] == "gis-crs-reviewer")
@@ -766,7 +780,7 @@ mod tests {
         // The user's file is offered first, and the app's own follow without it.
         let (offered, _) = agents.for_delegation(None);
         assert_eq!(offered[0].name, "gis-crs-reviewer");
-        assert_eq!(offered.len(), SHIPPED.len());
+        assert_eq!(offered.len(), shipped().len());
         let reviewer = agents.enabled("gis-crs-reviewer", None).unwrap();
         assert_eq!(reviewer.instructions, "my own reviewer");
         assert!(!reviewer.read_only);
@@ -792,7 +806,7 @@ mod tests {
         assert!(!home.path().join("agents").exists());
         let (offered, notice) = agents.for_delegation(None);
         assert!(!names(&offered).contains(&"gis-web-mapping"));
-        assert_eq!(offered.len(), SHIPPED.len() - 1);
+        assert_eq!(offered.len(), shipped().len() - 1);
         assert_eq!(notice, None);
         // The model is not told it exists: the same answer as a name that was never there.
         assert_eq!(

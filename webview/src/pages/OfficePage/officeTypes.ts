@@ -217,6 +217,8 @@ export interface OfficeView {
   /** Whether a presence says the user is away and what their calendar holds; absent from a core before it. */
   shareStatus?: boolean;
   builtInUrl: string;
+  /** When the organization's settings came from the office's server; null without any, absent from a core before them. */
+  organizationAt?: number | null;
   informed: boolean;
   notice: string | null;
   me: { id: string; name: string; state: 'working' | 'idle' };

@@ -63,6 +63,24 @@ describe('when the first-run setup is offered', () => {
     expect(wizard()).toBeInTheDocument();
   });
 
+  it('goes on at the key when the office gives the gateway meanwhile, but never over a typed address', () => {
+    const start = 'https://gateway.default/api/v1/chat/completions';
+    const given = { ...empty, endpoint: start, defaultEndpoint: start, model: 'Acme-Large',
+      profiles: [{ id: 'default', endpoint: start, hasApiKey: false }] };
+    const { rerender } = render(<NativeSetupWizard onClose={vi.fn()} />);
+    provider.data = given;
+    rerender(<NativeSetupWizard onClose={vi.fn()} />);
+    expect(screen.getByLabelText('API key')).toBeInTheDocument();
+    cleanup();
+
+    provider.data = empty;
+    const typed = render(<NativeSetupWizard onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://mine' } });
+    provider.data = given;
+    typed.rerender(<NativeSetupWizard onClose={vi.fn()} />);
+    expect(screen.getByLabelText('Endpoint URL')).toHaveValue('https://mine');
+  });
+
   it('never reaches a Claude Code user, whatever the provider file holds', () => {
     mount('claude');
     expect(wizard()).toBeNull();

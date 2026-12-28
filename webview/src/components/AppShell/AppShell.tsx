@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Route, isBoardRoute, isSettingsRoute, isTeamsRoute, pathToRoute } from '@/router/routes';
 import { useDismissableLayer } from '../Dialog';
 import { useInert } from '../useInert';
+import { useOrganizationChanges } from '@/hooks/useOrganizationChanges';
 import { useProjectsList } from '@/hooks/useProjectsList';
 import {
   AppShellContext,
@@ -101,6 +102,7 @@ function typedInRail(railId: string): HTMLInputElement | null {
  * not remembered.
  */
 export function AppShell() {
+  useOrganizationChanges();
   const location = useLocation();
   const here = pathToRoute(location.pathname);
   const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;

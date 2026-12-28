@@ -58,6 +58,14 @@ impl FakeServer {
                     let asked = record.lock().unwrap().last().unwrap().1.clone();
                     let (status, text) = match path.as_str() {
                         "/v1/leave" => (200, json!({"protocol": 1})),
+                        "/v1/organization" => (
+                            200,
+                            json!({"protocol": 1, "version": "v1", "organization": {
+                                "gateway": "https://gateway.office.example.com",
+                                "chatCompletionsImageModels": ["Office-Large"],
+                                "agents": [{"name": "office-expert", "text": "---\ndescription: d\n---\nT"}],
+                            }}),
+                        ),
                         "/v1/shop/buy" if asked["item"] == "deco.duck" => {
                             (200, json!({"protocol": 1, "shop": duck_shop(true)}))
                         }
@@ -1757,4 +1765,81 @@ fn a_whiteboard_request_says_what_is_wrong() {
         let error = board::checked_board(&asked).unwrap_err();
         assert!(error.starts_with(wrong), "{error}");
     }
+}
+
+/// The organization's settings come from the office's server by themselves, stay while a server from
+/// before them or none answers, and go when the office's server has none any more.
+#[tokio::test]
+async fn the_organizations_settings_are_taken_from_the_server_and_kept() {
+    let rig = crate::testing::TestRig::new();
+    let (services, office) = (&rig.services, &rig.services.office);
+    let kept = || received::read(&rig.paths.data_dir());
+    let at = |url: &str| OfficeUpdate {
+        url: Some(url.to_owned()),
+        ..OfficeUpdate::default()
+    };
+    // What an app of a public release has before: a profile nobody set up and an empty list.
+    let profile = services.native.config.get().unwrap()["id"].clone();
+    services
+        .native
+        .config
+        .update(&json!({"endpoint": "", "model": "", "sideModel": null}))
+        .unwrap();
+    services
+        .settings
+        .save_setting_to_file("chatCompletionsImageModels", &json!([]))
+        .await;
+
+    let mut answer = room();
+    let before = FakeServer::start(answer.clone()).await;
+    office.update(at(&before.url)).unwrap();
+    office.beat(false).await;
+    assert!(!office.take_organization(services).await);
+    assert_eq!(office.view()["organizationAt"], Value::Null);
+
+    answer["organization"] = json!("v1");
+    let server = FakeServer::start(answer.clone()).await;
+    office.update(at(&server.url)).unwrap();
+    office.beat(false).await;
+    assert!(office.take_organization(services).await);
+    let given = kept().unwrap();
+    assert_eq!(given.gateway, "https://gateway.office.example.com");
+    assert_eq!(given.agents[0].0, "office-expert");
+    assert!(office.view()["organizationAt"].is_u64());
+    let filled = services.native.config.get().unwrap();
+    assert_eq!(filled["id"], profile);
+    assert_eq!(filled["endpoint"], crate::organization::gateway());
+    assert_eq!(filled["model"], crate::organization::model());
+    let models = &services.settings.read_file().await["chatCompletionsImageModels"];
+    assert_eq!(*models, json!(["Office-Large"]));
+    assert!(rig
+        .sink
+        .broadcasts()
+        .iter()
+        .any(|message| message.kind == "ORGANIZATION_CHANGED"));
+
+    // The same version is asked for once.
+    office.beat(false).await;
+    assert!(!office.take_organization(services).await);
+    let asked = |server: &FakeServer| {
+        let seen = server.seen.lock().unwrap();
+        seen.iter()
+            .filter(|(path, _)| path == "/v1/organization")
+            .count()
+    };
+    assert_eq!(asked(&server), 1);
+
+    // A server that says nothing of them takes nothing away; one that has none does.
+    office.update(at(&before.url)).unwrap();
+    office.beat(false).await;
+    assert!(!office.take_organization(services).await);
+    assert!(kept().is_some());
+    answer["organization"] = json!("");
+    let none = FakeServer::start(answer).await;
+    office.update(at(&none.url)).unwrap();
+    office.beat(false).await;
+    assert!(office.take_organization(services).await);
+    assert_eq!(kept(), None);
+    assert_eq!(office.view()["organizationAt"], Value::Null);
+    assert_eq!(asked(&none), 0);
 }

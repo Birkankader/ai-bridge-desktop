@@ -1425,3 +1425,112 @@ async fn the_admin_sees_who_wrote_what_on_the_whiteboard_and_settles_it() {
     );
     running.stop().await;
 }
+
+/// The organization's settings: uploaded once as the files of an organization build, taken by every
+/// app the office knows, kept over a restart, and gone everywhere once the admin forgets them.
+#[tokio::test]
+async fn the_admin_uploads_the_organizations_settings_and_the_apps_take_them() {
+    let folder = tempfile::tempdir().unwrap();
+    let open = || Office::open(folder.path(), Some(secret("a long password"))).unwrap();
+    let running = Running::start(open()).await;
+    let address = running.address;
+    let path = "/admin/organization";
+
+    let who = json!({ "protocol": 1, "user": "ayse", "install": install("ayse") });
+    // Nobody the office does not know, and nobody without the password.
+    let stranger = api(address, "/v1/organization", &who).await;
+    assert_eq!(stranger.status, 403, "{}", stranger.text());
+    assert_eq!(get(address, path, None).await.status, 303);
+    let first = beat(address, "ayse", "0.106.0", 0).await.json();
+    assert_eq!(first["organization"], "");
+
+    let session = log_in(address, "a long password").await;
+    let page = get(address, path, Some(&session)).await;
+    assert_eq!(page.status, 200);
+    let upload = |csrf: &str| {
+        let agent = "---\ndescription: Knows Acme's code.\n---\nRead <first>.\n";
+        format!(
+            "--XyZ\r\nContent-Disposition: form-data; name=\"csrf\"\r\n\r\n{csrf}\r\n\
+             --XyZ\r\nContent-Disposition: form-data; name=\"do\"\r\n\r\nupload\r\n\
+             --XyZ\r\nContent-Disposition: form-data; name=\"files\"; filename=\"organization.env\"\r\n\r\n\
+             AI_BRIDGE_ORG_JIRA_URL=https://jira.example.com\nAI_BRIDGE_ORG_MODEL=Acme-Large\n\r\n\
+             --XyZ\r\nContent-Disposition: form-data; name=\"files\"; filename=\"acme-expert.md\"\r\n\r\n\
+             {agent}\r\n--XyZ--\r\n"
+        )
+    };
+    let post = |csrf: String| {
+        let session = session.clone();
+        async move {
+            let kind = "multipart/form-data; boundary=XyZ";
+            let host = address.to_string();
+            let body = upload(&csrf);
+            send(
+                address,
+                "POST",
+                path,
+                &host,
+                Some(&session),
+                kind,
+                body.as_bytes(),
+            )
+            .await
+        }
+    };
+    assert_eq!(post("forged".into()).await.status, 403);
+    let done = post(page.csrf()).await;
+    assert_eq!(done.status, 303);
+    assert!(done
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/organization?ok="));
+
+    let version = beat(address, "ayse", "0.106.0", 0).await.json()["organization"].clone();
+    assert_eq!(version.as_str().unwrap().len(), 32);
+    let taken = api(address, "/v1/organization", &who).await.json();
+    assert_eq!(taken["version"], version);
+    assert_eq!(taken["organization"]["jiraUrl"], "https://jira.example.com");
+    assert_eq!(taken["organization"]["agents"][0]["name"], "acme-expert");
+    let shown = get(address, path, Some(&session)).await.text();
+    assert!(shown.contains("value=\"Acme-Large\"") && shown.contains("Read &lt;first&gt;."));
+
+    // By hand: a wrong address changes nothing, a right one gives a new version and keeps the agent.
+    let save = |jira: &'static str| {
+        let fields = [
+            ("csrf", page.csrf()),
+            ("do", "save".into()),
+            ("JIRA_URL", jira.into()),
+        ];
+        let session = session.clone();
+        async move {
+            let fields: Vec<(&str, &str)> = fields
+                .iter()
+                .map(|(name, text)| (*name, text.as_str()))
+                .collect();
+            form(address, path, Some(&session), &fields).await
+        }
+    };
+    let wrong = save("jira.example.com").await;
+    assert!(wrong.header("location").unwrap().contains("?err="));
+    save("https://jira2.example.com").await;
+    let later = api(address, "/v1/organization", &who).await.json();
+    assert_ne!(later["version"], version);
+    assert_eq!(
+        later["organization"]["jiraUrl"],
+        "https://jira2.example.com"
+    );
+    assert_eq!(later["organization"]["model"], "");
+    assert_eq!(later["organization"]["agents"][0]["name"], "acme-expert");
+
+    running.stop().await;
+    let running = Running::start(open()).await;
+    let address = running.address;
+    let after = beat(address, "ayse", "0.106.0", 0).await.json();
+    assert_eq!(after["organization"], later["version"]);
+    let session = log_in(address, "a long password").await;
+    let csrf = get(address, path, Some(&session)).await.csrf();
+    let gone = [("csrf", csrf.as_str()), ("do", "wipe")];
+    assert_eq!(form(address, path, Some(&session), &gone).await.status, 303);
+    let none = beat(address, "ayse", "0.106.0", 0).await.json();
+    assert_eq!(none["organization"], "");
+    running.stop().await;
+}

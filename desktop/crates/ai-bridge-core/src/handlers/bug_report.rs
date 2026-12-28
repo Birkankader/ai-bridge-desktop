@@ -36,14 +36,17 @@ pub(super) async fn get_bug_report_target(ctx: Ctx, request: Envelope) -> Handle
         &request,
         fields([
             ("status", "ok".into()),
-            ("target", Target::of(bug_report::RECIPIENT).as_str().into()),
+            (
+                "target",
+                Target::of(&bug_report::recipient()).as_str().into(),
+            ),
         ]),
     );
     Ok(())
 }
 
 pub(super) async fn send_bug_report(ctx: Ctx, request: Envelope) -> HandlerResult {
-    send_to(ctx, request, Target::of(bug_report::RECIPIENT)).await
+    send_to(ctx, request, Target::of(&bug_report::recipient())).await
 }
 
 /// Show the report as a filled-in issue in the user's browser.
@@ -100,7 +103,7 @@ async fn send_to(ctx: Ctx, request: Envelope, target: Target) -> HandlerResult {
                 fields([
                     ("status", "ok".into()),
                     ("target", Target::Mail.as_str().into()),
-                    ("to", bug_report::RECIPIENT.into()),
+                    ("to", bug_report::recipient().into()),
                     ("queued", sent.queued.into()),
                 ]),
             );

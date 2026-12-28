@@ -161,6 +161,9 @@ export function AtlassianConnectionPanel({ product, children }: { product: Atlas
         >
           {outcome.text}
         </p>}
+        {server?.tokenForAnotherServer && <p role="status" className="mt-1.5 text-xs text-state-warning-fg">
+          {t('integrations.tokenForAnotherServer', { product: name })}
+        </p>}
         {hasToken && data && <p className="mt-1.5 text-xs text-text-tertiary">
           {t(`native.credentialLocation.${data.tokenLocation}`)}
         </p>}

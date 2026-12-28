@@ -25,6 +25,7 @@ use crate::campaigns::{
 use crate::catalog::{Area, Catalog, Season};
 use crate::moderation::{AdminDetail, Flag, LogEntry, Rules};
 use crate::music::Song;
+use crate::organization::{self, Organization};
 use crate::scene::{day_name, Scene, ThemeChoice, MAX_TALK_MINUTES};
 use crate::songs::{length_text, MAX_SONGS, MAX_SONG_TEXT};
 use crate::state::{AdminPerson, AdminView, Ranked, RoomState, State};
@@ -229,7 +230,7 @@ fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
 /// whether there is one to log out of.
 fn nav(csrf: &str, session: bool) -> String {
     let mut out = String::from(
-        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/campaigns\">Kampanyalar</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/foosball\">Langırt</a><a href=\"/admin/board\">Beyaz tahta</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/campaigns\">Kampanyalar</a><a href=\"/admin/music\">Müzik kutusu</a><a href=\"/admin/foosball\">Langırt</a><a href=\"/admin/board\">Beyaz tahta</a><a href=\"/admin/organization\">Kurum ayarları</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
     );
     if session {
         let _ = write!(
@@ -1079,6 +1080,94 @@ pub fn board_page(
          <input type=\"hidden\" name=\"do\" value=\"wipe\">\
          <button>Bütün notları sil</button></form>\n</section>",
     );
+    foot(&mut page);
+    page
+}
+
+/// The organization's settings (`GET /admin/organization`): the files that bring them, every value to
+/// look at and change by hand, the agents and what forgets it all (`POST /admin/organization`).
+pub fn organization_page(
+    settings: &Organization,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let mut page = String::with_capacity(16 * 1024);
+    head(
+        &mut page,
+        "Kurum ayarları · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+    let form = |what: &str, more: &str| {
+        format!(
+            "<form method=\"post\" action=\"/admin/organization\"{more}>\
+             <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+             <input type=\"hidden\" name=\"do\" value=\"{what}\">",
+            escape(csrf)
+        )
+    };
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Kurum ayarları</h2>\n\
+         <p>Buraya bir kez yüklediğiniz ayarları ofise bağlı her uygulama kendiliğinden alır; kimseye dosya kopyalatmanız gerekmez. Kişinin uygulamada kendi yazdığı adres ve ayarlar değişmez.</p>\
+         <p class=\"hint\">Anahtar, şifre ya da token yüklemeyin: burada onlar için yer yoktur, herkes kendisininkini uygulamada girer. Bu ayarları ofise bağlanabilen herkes görebilir.</p>\n\
+         {}\
+         <p><label>Dosyalar (<code>organization.env</code> ve <code>agents</code> klasöründeki <code>.md</code> dosyaları; birden çok seçilebilir)<br>\
+         <input type=\"file\" name=\"files\" accept=\".env,.md\" multiple required></label></p>\
+         <button>Yükle</button></form>\n\
+         <p class=\"hint\"><code>organization.env</code> aşağıdaki alanların hepsini yeniden doldurur. Aynı adlı ajan yenisiyle değişir, diğerleri kalır.</p>\n</section>",
+        form("upload", " enctype=\"multipart/form-data\""),
+    );
+
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Değerler</h2>\n{}",
+        form("save", "")
+    );
+    for (name, label, hint) in organization::FIELDS {
+        let _ = write!(
+            page,
+            "<p><label>{}<br><input type=\"text\" name=\"{name}\" value=\"{}\" size=\"60\"></label></p>",
+            escape(label),
+            escape(&settings.shown(name)),
+        );
+        if !hint.is_empty() {
+            let _ = write!(page, "<p class=\"hint\">{}</p>", escape(hint));
+        }
+    }
+    page.push_str("<button>Kaydet</button></form>\n</section>\n");
+
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Kurumun ajanları <small>{}</small></h2>",
+        settings.agents.len()
+    );
+    if settings.agents.is_empty() {
+        page.push_str("<p class=\"empty\">Henüz ajan yok.</p>\n");
+    }
+    for agent in &settings.agents {
+        let _ = writeln!(
+            page,
+            "<details><summary>{}</summary><textarea readonly rows=\"12\">\n{}</textarea>\
+             {}<input type=\"hidden\" name=\"agent\" value=\"{}\"><button class=\"small danger\">Bu ajanı sil</button></form></details>",
+            escape(&agent.name),
+            escape(&agent.text),
+            form("remove-agent", " class=\"row\""),
+            escape(&agent.name),
+        );
+    }
+    page.push_str("</section>\n");
+    if !settings.is_empty() {
+        let _ = writeln!(
+            page,
+            "<section class=\"card\">\n<h2>Hepsini sil</h2>\n\
+             <p class=\"hint\">Uygulamalar buradan aldıkları ayarları da bırakır.</p>\n\
+             {}<button class=\"danger\">Kurum ayarlarını sil</button></form>\n</section>",
+            form("wipe", "")
+        );
+    }
     foot(&mut page);
     page
 }

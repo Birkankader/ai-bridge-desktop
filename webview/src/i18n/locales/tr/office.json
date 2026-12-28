@@ -440,6 +440,7 @@
   "settings": {
     "server": {
       "builtIn": "Boş bırakırsanız bu sürümün kendi adresi kullanılır: {{url}}",
+      "organization": "Kurumunuzun ayarları bu sunucudan alındı: {{date}}. Kendi yazdıklarınız değişmez.",
       "noBuiltIn": "Bu sürümün kendi adresi yok; ofise bağlanmak için bir adres girin.",
       "placeholder": "http://ofis-pc:7420",
       "saved": "Kaydedildi."

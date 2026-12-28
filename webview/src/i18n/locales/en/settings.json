@@ -1252,6 +1252,7 @@
     "bitbucketTokenDescription": "Made in Bitbucket under Manage account › HTTP access tokens.",
     "confluenceTokenDescription": "Made in Confluence behind your profile picture, on the page Personal Access Tokens.",
     "tokenStored": "Token saved. Type to replace it",
+    "tokenForAnotherServer": "Your organization's {{product}} address has changed. Your saved token belongs to the old server and is not sent to the new one; paste a token again.",
     "tokenMissing": "Paste a token",
     "clearToken": "Clear",
     "test": "Test connection",

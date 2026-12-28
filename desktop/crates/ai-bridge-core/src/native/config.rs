@@ -69,18 +69,18 @@ const DISCOVERY_FIELDS: [&str; 7] = [
     "headers",
     "oauth",
 ];
-/// The model a new profile starts with and the list offers when the gateway cannot say: the one of
-/// the organization the build is made for ([`crate::organization::MODEL`]), empty in a build for no
-/// organization, where the user picks one. Visible in the field and always editable.
+/// The model a new profile starts with and the list offers when the gateway cannot say is the
+/// organization's ([`crate::organization::model`]), empty without one, where the user picks one; its
+/// side model ([`crate::organization::side_model`]) is the cheaper sibling on the same gateway, for
+/// titles, commit messages and other small requests. The gateway a new profile starts on is the
+/// organization's too ([`crate::organization::gateway`]), so a new install there needs only a key;
+/// without one the setup starts at the endpoint. All of them are visible in their fields and always
+/// editable. These are the unit tests' values.
+#[cfg(test)]
 pub const DEFAULT_MODEL: &str = crate::organization::MODEL;
-/// The side model a new profile starts with: the cheaper sibling of [`DEFAULT_MODEL`] on the same
-/// gateway, for titles, commit messages and other small requests; none when it is empty. Editable and
-/// clearable like the rest.
+#[cfg(test)]
 pub const DEFAULT_SIDE_MODEL: &str = crate::organization::SIDE_MODEL;
-/// The gateway a new profile starts on: the one of the organization the build is made for
-/// ([`crate::organization::GATEWAY`]), so a new install there needs only a key, and empty in a build
-/// for no organization, where the setup starts at the endpoint. Visible in the field and always
-/// editable, like the model.
+#[cfg(test)]
 pub const DEFAULT_ENDPOINT: &str = crate::organization::GATEWAY;
 /// The models a new profile starts with for `search_code` and for the composer's microphone, on
 /// that gateway, and the language spoken into it. Each can be cleared like any other.
@@ -243,7 +243,7 @@ impl Profile {
     }
 }
 
-/// A model the build names, or none.
+/// A model the organization names, or none.
 fn named(model: &str) -> Option<&str> {
     (!model.is_empty()).then_some(model)
 }
@@ -254,16 +254,31 @@ fn named(model: &str) -> Option<&str> {
 ///
 /// Nor does it name a `contextWindow`: that field is the user's own number (`contextWindowSource`
 /// `user`) and would outrank the gateway's for every model the profile is moved to. The window of
-/// [`DEFAULT_MODEL`] is the build's ([`crate::organization::window_of`]) when nothing names one.
+/// the organization's model is known ([`crate::organization::window_of`]) when nothing names one.
 ///
 /// Nor a `reasoningEffort`: a new profile asked for `high` until 0.98, and a thinking model then
 /// thought for seconds before the shortest answer. The model's own default is the start now.
 fn empty_profile(id: &str, name: &str) -> Value {
-    let mut profile = json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]});
-    if let Some(side) = named(DEFAULT_SIDE_MODEL) {
+    let mut profile = json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":crate::organization::gateway(),"model":crate::organization::model(),"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]});
+    if let Some(side) = named(&crate::organization::side_model()) {
         profile["sideModel"] = json!(side);
     }
     profile
+}
+
+/// Puts a profile without an endpoint on `gateway`, and names the models it names none of.
+fn start_on(profile: &mut Value, gateway: &str, model: &str, side_model: &str) -> bool {
+    if gateway.is_empty() {
+        return false;
+    }
+    profile["endpoint"] = json!(gateway);
+    if profile["model"].as_str().unwrap_or("").is_empty() {
+        profile["model"] = json!(model);
+        if let Some(side) = named(side_model).filter(|_| profile["sideModel"].is_null()) {
+            profile["sideModel"] = json!(side);
+        }
+    }
+    true
 }
 
 /// A positive token count from a number or a numeric string, in the range a limit can be.
@@ -313,7 +328,7 @@ fn capabilities_of(entry: &Value) -> ModelCapabilities {
 }
 
 /// The window a profile uses and where it comes from: the user, else the gateway, else the default
-/// for [`DEFAULT_MODEL`]. Nothing at all is an unknown window.
+/// for the organization's model. Nothing at all is an unknown window.
 fn effective_window(profile: &Value, known: &ModelCapabilities) -> Option<(i64, &'static str)> {
     profile["contextWindow"]
         .as_i64()
@@ -976,7 +991,7 @@ impl ProviderConfig {
             "profiles": profiles,
             // The endpoint a new profile starts on, so the first-run setup can tell that address,
             // which nobody typed, from a setup the user began.
-            "defaultEndpoint": DEFAULT_ENDPOINT,
+            "defaultEndpoint": crate::organization::gateway(),
         });
         // The active profile is also mirrored at the top level: it is the selection a new chat
         // starts from, and older callers read it there. The values are the selected entry of
@@ -1128,6 +1143,34 @@ impl ProviderConfig {
             self.forget_models(&target);
         }
         Ok(self.public(value))
+    }
+    /// The office server gave the organization's gateway: a profile that has no endpoint and no key yet
+    /// starts on it, with the organization's models where it names none. One that has an endpoint keeps
+    /// it. Whether anything changed.
+    pub fn fill_from_organization(&self) -> Result<bool, String> {
+        let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
+        // Without a file every answer is made from the organization's values already.
+        if !self.path.is_file() {
+            return Ok(true);
+        }
+        let mut value = self.read()?;
+        let mut changed = false;
+        for profile in value["profiles"].as_array_mut().into_iter().flatten() {
+            let untouched = profile["endpoint"].as_str() == Some("")
+                && profile["protocol"] == "openai_chat_completions"
+                && self.public_profile(profile)["hasApiKey"] == false;
+            changed |= untouched
+                && start_on(
+                    profile,
+                    &crate::organization::gateway(),
+                    &crate::organization::model(),
+                    &crate::organization::side_model(),
+                );
+        }
+        if changed {
+            self.write(&value)?;
+        }
+        Ok(changed)
     }
     /// Move a key that is already in the file into Windows Credential Manager, which is the one
     /// action that ever removes it from the file: write, read back, compare, and only then rewrite
@@ -1289,7 +1332,7 @@ impl ProviderConfig {
             .unwrap_or_default()
     }
     /// The limits a turn's budget may use beyond the user's setting: what the gateway said for this
-    /// model, else the default for [`DEFAULT_MODEL`]. Never asks anything.
+    /// model, else the default for the organization's model. Never asks anything.
     pub fn model_limits(&self, profile: &Profile) -> ModelLimits {
         let known = self.known_capabilities(&profile.id, &profile.public);
         ModelLimits {
@@ -1529,7 +1572,7 @@ impl ProviderConfig {
         self.sign_in.begin(&id, &profile, flow).await
     }
     /// `GET_NATIVE_MODELS`: the list as the pickers show it. When the gateway cannot give one, the
-    /// list holds [`DEFAULT_MODEL`], or nothing in a build that has none, and `error` says why, in the
+    /// list holds the organization's model, or nothing without one, and `error` says why, in the
     /// gateway's words where it gave any.
     /// The model field stays free text either way. Only an unknown profile is an error.
     pub async fn model_list(&self, id: Option<&str>, refresh: bool) -> Result<Value, String> {
@@ -1537,7 +1580,8 @@ impl ProviderConfig {
         Ok(match self.models(id, refresh).await {
             Ok(models) => json!({"models":models,"source":"gateway"}),
             Err(error) => {
-                let models = named(DEFAULT_MODEL).into_iter().collect::<Vec<_>>();
+                let model = crate::organization::model();
+                let models = named(&model).into_iter().collect::<Vec<_>>();
                 json!({"models":models,"source":"default","error":error})
             }
         })

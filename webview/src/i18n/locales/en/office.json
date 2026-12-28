@@ -440,6 +440,7 @@
   "settings": {
     "server": {
       "builtIn": "Left empty, this version's own address is used: {{url}}",
+      "organization": "Your organization's settings came from this server on {{date}}. What you set yourself stays yours.",
       "noBuiltIn": "This version has no address of its own; enter one to join the office.",
       "placeholder": "http://office-pc:7420",
       "saved": "Saved."

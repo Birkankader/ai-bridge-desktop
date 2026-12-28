@@ -14,6 +14,7 @@ pub mod config;
 pub mod foosball;
 pub mod moderation;
 pub mod music;
+pub mod organization;
 pub mod protocol;
 pub mod roam;
 pub mod scene;

@@ -9,6 +9,11 @@ export interface AtlassianServer {
   /** The saved address with its context path and no trailing slash, or null. */
   url: string | null;
   hasToken: boolean;
+  /**
+   * A token is stored, for another server than the address the office's server gave since: it is not
+   * sent there, and the user has to enter one again. Absent otherwise.
+   */
+  tokenForAnotherServer?: boolean;
 }
 
 /**

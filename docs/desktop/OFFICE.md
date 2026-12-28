@@ -92,7 +92,7 @@ User decision, 2026-12-24 (Turkish, paraphrased): the whiteboard is written on o
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, half of each price going to the one it is for, one after another to a desk and within limits. Keeps the snowmen people build while the room is dressed for the New Year, in memory only (`src/snow.rs`). Passes chat lines and what people do in the room between the people in the room, in memory only, and where the figures are that walk about (`src/roam.rs`). Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, half of each price going to the one it is for, one after another to a desk and within limits. Keeps the snowmen people build while the room is dressed for the New Year, in memory only (`src/snow.rs`). Passes chat lines and what people do in the room between the people in the room, in memory only, and where the figures are that walk about (`src/roam.rs`). Keeps the rules of fair play and decides which tokens count. Keeps the organization's settings its admin uploaded, for every app to take (`src/organization.rs`). Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
 | Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look, arrangement, gifts and snowmen for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office, a gift, a lamp turned on or off, where the user walks and what they do to a snowman on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
 | Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it and walking about in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
@@ -191,6 +191,9 @@ keeps it in memory for half an hour at most, so that a client that comes back fo
 writes it to disk or a log. While the office is on the app asks the server for what the others say, and
 keeps the lines of the last half hour in memory for the Office page; nothing of the chat is written to
 disk, and a line is never logged.
+
+When the server has settings of the organization that this computer does not have, or others than it has, the
+app asks for them with the login name and the install id, and nothing else ([below](#post-v1organization)).
 
 Never sent: the text of the app's chats with an agent, prompts, file or project names, models, endpoints,
 keys.
@@ -369,6 +372,8 @@ Answer `200`:
   `board` the number of the thing it is written on, `pen` `black`, `blue`, `red` or `green`, `erasable`
   whether the caller may wipe it off (absent when not). A note is left out for the one who reported it, for
   everyone once two people did, and while its writer is closed out of the office.
+- `organization`: the version of the organization's settings the server has, `""` when it has none, absent from
+  a server from before them. An app that keeps another version asks for them with `POST /v1/organization`.
 
 A person the admin closed the office to gets `403` with `code` `banned` instead, and so on every other
 request; nothing of their presence or usage is taken. The app then shows nothing of the room, says so, and
@@ -847,6 +852,20 @@ or written with signs; and the words of a hidden note cannot be written again. N
 seven days. They belong to their whiteboard: carried it takes them along, put away they wait with it, and they
 go when it is gone. A server older than this answers `404` with no `code`.
 
+### `POST /v1/organization`
+
+`{ "protocol": 1, "user": "bkader", "install": "…" }` →
+`200 { "protocol": 1, "version": "<32 hex digits>", "organization": { … } }`: the settings of the organization as
+its admin uploaded them, for an install that is in the office (`403` for one it does not know or a person closed
+out). Every key is always there, empty when it was not given: `gateway`, `model`, `sideModel`, `modelWindow`
+(tokens, `0` for none), `chatCompletionsImageModels`, `jiraUrl`, `bitbucketUrl`, `confluenceUrl`, `bugReportTo`,
+`agentProjects`, `agentMarkers` and `agents` (`name` and `text`, the whole Markdown file). They are the values of
+an organization build (AGENTS.md "Organization builds") without the office's own address. `version` follows from
+them alone, so the same settings uploaded again are asked for by nobody.
+
+There is no key, token or password among them, and the server takes none: a line of the uploaded file it does not
+know is named to the admin and not kept.
+
 ### `POST /v1/leave`
 
 `{ "protocol": 1, "user": "bkader", "install": "…" }` → `200 { "protocol": 1 }`. Forgets the install's
@@ -883,6 +902,8 @@ runs the office: the room with names, everything of every person, and a way to s
 | `GET /admin/board` | The whiteboards (**Beyaz tahta**): whether people may write, the admin's own words that do not go on them, and every note with who wrote it, when and who reported it, the reported ones first |
 | `POST /admin/board` | `do` is `rules` (`on`, and `words`, one a line, at most 300), `remove` or `keep` with the note's `id` (keeping clears its reports, so everyone sees it again), or `wipe` for every note |
 | `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
+| `GET /admin/organization` | The organization's settings (**Kurum ayarları**): what is there now, an upload and a form for each value |
+| `POST /admin/organization` | `do` is `upload` (`multipart/form-data`: `organization.env`, which replaces every value, and `.md` files, each adding or replacing the agent of its name; 512 KiB together), `save` (the form's values), `remove-agent` (`agent`: its name) or `wipe` |
 | `POST /admin/password` | A new admin password, with the current one |
 
 **Who gets in.** With an admin password set, only a browser that logged in with it, from anywhere. Without
@@ -1255,6 +1276,17 @@ that has no `office-server-v<ver>` yet.
 - `office.json` that cannot be read means off with a notice in Settings, never rewritten until the user
   changes something. `office-usage.json` that cannot be read is kept as `office-usage.json.bad` and
   counting starts again.
+- The organization's settings (`Office::take_organization`, after every presence): when the answer's
+  `organization` is another version than the one in `~/.ai-bridge/organization.json`, the app asks for them, keeps
+  the answer as it came and uses it at once (`organization::received`); `""` removes the file, no field at all (an
+  older server) changes nothing, and a version that could not be taken is asked for again after five minutes. The
+  build's own values come first and the user's before both. Then a provider profile without endpoint and key
+  starts on the gateway, a `chatCompletionsImageModels` that is empty or was the server's becomes the new list, and
+  `ORGANIZATION_CHANGED` tells every window to ask again for what it shows. The office is plain HTTP, so its answer
+  is read with the app's own limits (an address must be one a user could save, a broken value is left out), and a
+  saved Jira, Bitbucket or Confluence token is never sent to an address that came this way unless it was saved for
+  that server (`tokenFor` in `atlassian.json`); the panel then asks for a token again. The gateway of a profile
+  that has one is never moved. The view's `organizationAt` is when they came, shown under **Office server**.
 - The built-in address is `office::BUILT_IN_URL`, the `AI_BRIDGE_ORG_OFFICE_URL` of an organization's build
   (AGENTS.md "Organization builds"). While it is empty and the user has set none, nothing is sent and the page
   says there is no server. The user's own address is in `office.json` on that computer only, so with no built-in

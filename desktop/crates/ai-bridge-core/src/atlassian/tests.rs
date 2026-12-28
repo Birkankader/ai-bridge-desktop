@@ -3359,3 +3359,64 @@ fn atlassian_tools_finds_a_tool_by_words_and_lists_every_name() {
     assert!(missing.contains("jira_issue needs key"), "{missing}");
     assert!(unwrap_run(&catalogue, &json!({"tool":"jira_issue","arguments":"[1]"})).is_err());
 }
+
+/// An address the office server gave can change with nobody at this computer having looked at it, so
+/// a token goes only to the server it was saved for.
+#[test]
+fn a_saved_token_never_follows_an_address_the_office_server_gave() {
+    for kind in [
+        CredentialStoreKind::WindowsCredentialManager,
+        CredentialStoreKind::File,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let (atlassian, store) = store_at(dir.path(), kind);
+        let give = |url: &str| {
+            *atlassian.given_jira.lock().unwrap() = Some(url.to_owned());
+            atlassian.bind_tokens().unwrap();
+        };
+        let token = || atlassian.server(Product::Jira).unwrap().token;
+
+        give("https://jira.example.com/jira");
+        let view = atlassian.set_token(Product::Jira, Some("pat-123")).unwrap();
+        assert_eq!(view["jira"]["hasToken"], true);
+        assert_eq!(token().as_deref(), Some("pat-123"));
+        // Another path on the same server is the same server.
+        give("https://jira.example.com");
+        assert_eq!(token().as_deref(), Some("pat-123"));
+
+        for other in [
+            "https://jira.evil.example.com",
+            "http://jira.example.com",
+            "https://jira.example.com:8443",
+        ] {
+            give(other);
+            assert_eq!(token(), None, "{other}");
+            let view = atlassian.view();
+            assert_eq!(view["jira"]["hasToken"], false);
+            assert_eq!(view["jira"]["tokenForAnotherServer"], true);
+        }
+        // The user's own address is their own word, and so is a token saved for the new server.
+        atlassian
+            .update(Product::Jira, Some("https://jira2.example.com"))
+            .unwrap();
+        assert_eq!(token().as_deref(), Some("pat-123"));
+
+        // A token from before tokens knew their server belongs to the first address given.
+        let dir = tempfile::tempdir().unwrap();
+        let (old, _) = store_at(dir.path(), kind);
+        old.set_token(Product::Jira, Some("pat-old")).unwrap();
+        let mut file = old.read().unwrap();
+        file.as_object_mut().unwrap().remove("tokenFor");
+        old.write(&file).unwrap();
+        *old.given_jira.lock().unwrap() = Some("https://jira.example.com".into());
+        assert_eq!(old.server(Product::Jira).unwrap().token, None);
+        old.bind_tokens().unwrap();
+        assert!(old.server(Product::Jira).unwrap().token.is_some());
+        *old.given_jira.lock().unwrap() = Some("https://jira.evil.example.com".into());
+        old.bind_tokens().unwrap();
+        assert_eq!(old.server(Product::Jira).unwrap().token, None);
+        old.set_token(Product::Jira, None).unwrap();
+        assert!(old.read().unwrap().get("tokenFor").is_none());
+        drop(store);
+    }
+}

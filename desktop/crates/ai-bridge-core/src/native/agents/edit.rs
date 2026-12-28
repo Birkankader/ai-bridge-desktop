@@ -386,7 +386,7 @@ impl Agents {
         }) {
             return json!({"source": "plugin", "plugin": found.plugin});
         }
-        if self.bundled.iter().any(|(bundled, _)| *bundled == name) {
+        if self.shipped().iter().any(|(shipped, _)| shipped == name) {
             return json!({"source": "app"});
         }
         Value::Null
@@ -445,10 +445,10 @@ impl Agents {
             }
             Source::App => {
                 let text = self
-                    .bundled
-                    .iter()
-                    .find(|(bundled, _)| *bundled == name)
-                    .map(|(_, text)| (*text).to_owned());
+                    .shipped()
+                    .into_iter()
+                    .find(|(shipped, _)| shipped == name)
+                    .map(|(_, text)| text);
                 let sha256 = text
                     .as_deref()
                     .map(|text| frontmatter::digest(text.as_bytes()));

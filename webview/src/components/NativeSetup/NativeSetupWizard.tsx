@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from '@/i18n';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
 import { PROVIDER_PRESETS } from '@/pages/SettingsPage/Model/providerPresets';
@@ -77,7 +77,7 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
   const data = fresh ?? provider;
   // The address a new profile starts on was typed by nobody but is the company's gateway: the setup
   // keeps it and starts at the key, with a way back to change it.
-  const [prefilled] = useState(() => Boolean(provider.defaultEndpoint) && provider.endpoint === provider.defaultEndpoint);
+  const [prefilled, setPrefilled] = useState(() => Boolean(provider.defaultEndpoint) && provider.endpoint === provider.defaultEndpoint);
   const [endpointEdited, setEndpointEdited] = useState(false);
   const skipsEndpoint = prefilled && !endpointEdited;
   const [step, setStep] = useState<1 | 2 | 3>(prefilled ? 2 : 1);
@@ -96,6 +96,18 @@ function WizardSteps({ provider, onClose, className }: { provider: NativeProvide
   const testRun = useRef(0);
   const fieldId = useId();
   const hintId = `${fieldId}-hint`;
+
+  // The office's server gave the organization's gateway while the setup waits for an address nobody has
+  // begun to type: it goes on at the key.
+  const given = data.defaultEndpoint && data.endpoint === data.defaultEndpoint ? data.endpoint : '';
+  const waiting = !prefilled && step === 1 && endpoint.trim() === '';
+  useEffect(() => {
+    if (!given || !waiting) return;
+    setPrefilled(true);
+    setEndpoint(given);
+    setModel(data.model ?? '');
+    setStep(2);
+  }, [given, waiting, data.model]);
 
   const profileId = data.id;
   const offered = chatModels(listed, data, model);

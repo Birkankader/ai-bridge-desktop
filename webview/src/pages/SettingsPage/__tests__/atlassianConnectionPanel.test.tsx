@@ -43,6 +43,12 @@ describe('Jira, Bitbucket and Confluence connections', () => {
     expect(send).toHaveBeenCalledWith(MessageType.TEST_ATLASSIAN_CONNECTION, { product: 'confluence' });
   });
 
+  it('says that a token saved for the old server is not sent to the one the office gave', async () => {
+    send.mockResolvedValue({ ...empty, jira: { ...empty.jira, url: 'https://jira2.example.com', tokenForAnotherServer: true } });
+    renderPanel(<JiraConnectionPanel />);
+    expect(await screen.findByText(/Your saved token belongs to the old server/)).toBeInTheDocument();
+  });
+
   it('saves the address on blur and the token write-only, then tests on request', async () => {
     let view: AtlassianConnections = empty;
     send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {

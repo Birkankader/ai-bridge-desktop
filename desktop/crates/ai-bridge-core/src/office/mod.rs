@@ -42,6 +42,7 @@ pub mod identity;
 pub mod roam;
 pub mod usage;
 
+use crate::organization::received;
 use crate::paths::Paths;
 use crate::protocol::{now_ms, MessageType};
 use crate::services::Services;
@@ -56,6 +57,9 @@ use tokio::sync::Notify;
 /// ([`crate::organization::OFFICE_URL`]), so a new computer finds the office by itself. Empty in a
 /// build that names none: then nothing is sent and the page says there is no server.
 pub const BUILT_IN_URL: &str = crate::organization::OFFICE_URL;
+
+/// When a version of the organization's settings that could not be taken is asked for again.
+const ORGANIZATION_RETRY: Duration = Duration::from_secs(5 * 60);
 
 pub const FILE_NAME: &str = "office.json";
 const NOTICE: &str = "office.json cannot be read. The office is off until you change it here.";
@@ -283,6 +287,14 @@ struct Inner {
     counts_unattended: bool,
     /// The last view sent to the windows, without its clock fields.
     pushed: Option<Value>,
+    /// The version of the organization's settings the server's last answer named, until
+    /// [`Office::take_organization`] looked at it: `Some("")` when it has none, `None` from a server
+    /// that knows of none.
+    organization_told: Option<String>,
+    /// The version of the settings this computer keeps and when they came.
+    organization: Option<(String, u64)>,
+    /// A version that could not be taken, and when to ask for it again.
+    organization_retry: Option<(String, Instant)>,
     /// The number the host shows on the app's icon now ([`Host::show_badge`](crate::host::Host::show_badge)).
     badge: u64,
 }
@@ -342,6 +354,7 @@ struct PresenceAnswer {
     snowmen: Value,
     board: Value,
     roam: Value,
+    organization: Option<String>,
     now: Option<u64>,
     every: u64,
 }
@@ -406,6 +419,7 @@ impl Office {
         let id = identity::person_id(&login);
         let name = identity::clean_name(&login);
         let phase = initial_phase(&config);
+        let organization = received::read(&data_dir).map(|kept| (kept.version, kept.at));
         Self {
             book: Mutex::new(usage::Book::open(&data_dir)),
             data_dir,
@@ -439,6 +453,9 @@ impl Office {
                 leaving: None,
                 counts_unattended: false,
                 pushed: None,
+                organization_told: None,
+                organization,
+                organization_retry: None,
                 badge: 0,
             }),
             wake: Notify::new(),
@@ -597,6 +614,14 @@ impl Office {
         view.insert("snowmen".into(), inner.snowmen.clone());
         view.insert("board".into(), inner.board.clone());
         view.insert("roam".into(), inner.roam.clone());
+        // When this server's settings of the organization came; null while there are none.
+        view.insert(
+            "organizationAt".into(),
+            inner
+                .organization
+                .as_ref()
+                .map_or(Value::Null, |(_, at)| (*at).into()),
+        );
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -817,6 +842,7 @@ impl Office {
                 inner.snowmen = answer.snowmen;
                 inner.board = answer.board;
                 inner.roam = answer.roam;
+                inner.organization_told = answer.organization;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
@@ -833,6 +859,84 @@ impl Office {
                     Duration::from_secs(DEFAULT_EVERY).saturating_mul(1 << inner.failures.min(4));
                 wait.min(MAX_BACKOFF)
             }
+        }
+    }
+
+    /// Takes the organization's settings the server has and this computer does not, or drops them when
+    /// it has none any more (`organization::received`). Whether anything changed; then every page
+    /// asks again for what it shows of them.
+    pub async fn take_organization(&self, services: &Services) -> bool {
+        let told = {
+            let mut inner = self.lock();
+            let Some(told) = inner.organization_told.take() else {
+                return false;
+            };
+            let kept = inner.organization.as_ref().map(|(version, _)| version);
+            let waits = matches!(&inner.organization_retry,
+                Some((version, until)) if *version == told && Instant::now() < *until);
+            if kept.map_or("", String::as_str) == told || waits {
+                return false;
+            }
+            told
+        };
+        let before = received::read(&self.data_dir);
+        let taken = if told.is_empty() {
+            received::forget(&self.data_dir).map(|()| None)
+        } else {
+            self.organization_of_server().await.map(Some)
+        };
+        let taken = match taken {
+            Ok(taken) => taken,
+            Err(error) => {
+                tracing::warn!(%error, "the organization's settings could not be taken from the office server");
+                self.lock().organization_retry = Some((told, Instant::now() + ORGANIZATION_RETRY));
+                return false;
+            }
+        };
+        tracing::info!(
+            version = told,
+            "the organization's settings came from the office server"
+        );
+        {
+            let mut inner = self.lock();
+            inner.organization_retry = None;
+            inner.organization = taken.as_ref().map(|new| (new.version.clone(), new.at));
+        }
+        if let Err(error) = services.atlassian.bind_tokens() {
+            tracing::warn!(%error, "the saved tokens could not be tied to their servers");
+        }
+        if let Err(error) = services.native.config.fill_from_organization() {
+            tracing::warn!(%error, "the organization's gateway could not be put into the profile");
+        }
+        // The settings file holds a list of its own from the first start on, so an empty one, or the
+        // one the server gave before, takes the new one.
+        let models = |given: &Option<received::Received>| match given {
+            Some(given) => crate::organization::listed(&given.image_models),
+            None => json!([]),
+        };
+        let (old, new) = (models(&before), models(&taken));
+        let key = "chatCompletionsImageModels";
+        let set = services.settings.read_file().await.get(key).cloned();
+        if old != new && set.is_none_or(|set| set == json!([]) || set == old) {
+            services.settings.save_setting_to_file(key, &new).await;
+        }
+        services.broadcast(MessageType::ORGANIZATION_CHANGED, Map::new());
+        services.atlassian_reviews.look_now();
+        true
+    }
+
+    async fn organization_of_server(&self) -> Result<received::Received, String> {
+        let (url, answer) = self
+            .ask("/v1/organization", json!({}))
+            .await?
+            .map_err(|refused| refused.reason)?;
+        let version = answer["version"].as_str().unwrap_or_default();
+        let organization = answer.get("organization").filter(|given| given.is_object());
+        match organization {
+            Some(given) if !version.is_empty() => {
+                received::keep(&self.data_dir, &url, version, now_ms(), given)
+            }
+            _ => Err(WRONG_ANSWER.to_owned()),
         }
     }
 
@@ -1374,6 +1478,9 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         snowmen,
         board,
         roam,
+        // A server from before the organization's settings says nothing of them, and what this computer
+        // has stays.
+        organization: answer["organization"].as_str().map(str::to_owned),
         now: answer["now"].as_u64(),
         every,
     })
@@ -1393,6 +1500,7 @@ pub async fn run(services: Arc<Services>) {
         office.read_calendar_if_due();
         let began = tokio::time::Instant::now();
         let delay = office.beat(now_working).await;
+        office.take_organization(&services).await;
         office.push_if_changed(&services);
         office.tell_of_foosball(&services).await;
         if watching {

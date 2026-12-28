@@ -287,6 +287,8 @@ impl Services {
         let conversation_search = ConversationSearch::new(&connections);
         let annotations = ConversationAnnotationStore::in_data_dir(&paths.data_dir());
         let remote = crate::remote::RemoteAccess::new(&paths, Arc::clone(&sink));
+        // What the office server gave before; everything below asks for it as it is needed.
+        crate::organization::received::load(&paths);
         let office = Arc::new(crate::office::Office::new(&paths, &app.version));
         let mail = Arc::new(crate::mail::Mail::new(
             &paths,

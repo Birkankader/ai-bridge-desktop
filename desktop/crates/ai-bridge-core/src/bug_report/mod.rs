@@ -1,8 +1,8 @@
 //! Bug reports: what the form in the window sends (`SEND_BUG_REPORT`) becomes one mail to
-//! [`RECIPIENT`], sent from the user's own Outlook account, with the app's version, the system and
+//! [`recipient`], sent from the user's own Outlook account, with the app's version, the system and
 //! the ends of the logs attached when the user leaves that on.
 //!
-//! A build made for no organization has no address. There the same form becomes a public issue on
+//! Without an organization there is no address. There the same form becomes a public issue on
 //! GitHub that waits in the user's browser, filled in, for them to create ([`issue`]).
 //!
 //! The mail goes out the way the team's `pr-watch` scripts send theirs: through Outlook's COM
@@ -20,9 +20,13 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// Where every report goes: the address of the organization the build is made for
-/// ([`crate::organization::BUG_REPORT_TO`]). Empty in a build for no organization, whose reports
-/// become issues on GitHub ([`Target::of`]).
+/// Where every report goes: the organization's address ([`crate::organization::bug_report_to`]), the
+/// build's or the one the office server gave. Empty without one, and then reports become issues on
+/// GitHub ([`Target::of`]).
+pub fn recipient() -> String {
+    crate::organization::bug_report_to()
+}
+#[cfg(test)]
 pub const RECIPIENT: &str = crate::organization::BUG_REPORT_TO;
 
 /// Where the reports of a build go.
@@ -474,7 +478,7 @@ pub async fn log_attachments(logs_dir: &Path) -> Vec<Attachment> {
     attachments
 }
 
-/// The mail `report` becomes: to [`RECIPIENT`], with the user's files and, when asked, the ends
+/// The mail `report` becomes: to [`recipient`], with the user's files and, when asked, the ends
 /// of the logs.
 pub async fn mail(report: &Report, environment: &Environment, logs_dir: &Path) -> Mail {
     let mut attachments = report.attachments.clone();
@@ -482,7 +486,7 @@ pub async fn mail(report: &Report, environment: &Environment, logs_dir: &Path) -
         attachments.extend(log_attachments(logs_dir).await);
     }
     Mail {
-        to: RECIPIENT.to_owned(),
+        to: recipient(),
         subject: subject(report),
         body: body(report, environment, &attachments),
         attachments,

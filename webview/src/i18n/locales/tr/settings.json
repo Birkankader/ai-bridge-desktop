@@ -1252,6 +1252,7 @@
     "bitbucketTokenDescription": "Bitbucket'ta Manage account › HTTP access tokens altında oluşturulur.",
     "confluenceTokenDescription": "Confluence'ta profil resminizin arkasındaki Personal Access Tokens sayfasında oluşturulur.",
     "tokenStored": "Token kayıtlı. Değiştirmek için yazın",
+    "tokenForAnotherServer": "Kurumunuzun {{product}} adresi değişti. Kayıtlı token eski sunucuya ait olduğu için yenisine gönderilmiyor; tokenı yeniden yapıştırın.",
     "tokenMissing": "Token yapıştırın",
     "clearToken": "Temizle",
     "test": "Bağlantıyı test et",
