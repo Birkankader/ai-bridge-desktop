@@ -61,6 +61,8 @@ const teams = vi.hoisted(() => ({
   error: vi.fn(),
 }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContextOrNull: () => ({ send: teams.send }) }));
+const mail = vi.hoisted(() => ({ view: null as null | { supported: boolean } }));
+vi.mock('@/pages/MailPage/useMail', () => ({ useMail: () => mail }));
 const chatTasks = vi.hoisted(() => ({ isNative: false, openPanel: vi.fn() }));
 vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => ({ isNative: chatTasks.isNative }) }));
 vi.mock('@/contexts/WorkflowStateContext', () => ({ useWorkflowStateOrNull: () => ({ openPanel: chatTasks.openPanel }) }));
@@ -440,6 +442,20 @@ describe('the command palette', () => {
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(mocks.run).toHaveBeenCalledWith('new-chat');
+  });
+
+  it('lists the mail only where an Outlook can be read', async () => {
+    await i18n.loadNamespaces('mail');
+    const listed = () => {
+      open();
+      fireEvent.change(box(), { target: { value: 'outlook' } });
+      const rows = screen.queryAllByRole('option').map(row => row.textContent ?? '');
+      cleanup();
+      return rows.some(row => row.includes('Open the mail summaries'));
+    };
+    expect(listed()).toBe(false);
+    mail.view = { supported: true };
+    try { expect(listed()).toBe(true); } finally { mail.view = null; }
   });
 
   it('Escape closes without running anything', () => {

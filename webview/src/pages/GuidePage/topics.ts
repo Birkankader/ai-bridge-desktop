@@ -7,6 +7,7 @@ import {
   ClockIcon,
   CommandLineIcon,
   DevicePhoneMobileIcon,
+  EnvelopeIcon,
   FlagIcon,
   FolderOpenIcon,
   GlobeAltIcon,
@@ -51,6 +52,7 @@ export type GuideAction =
   | { kind: 'teams'; tab: 'teams' | 'agents' | 'skills' }
   | { kind: 'board' }
   | { kind: 'scheduled' }
+  | { kind: 'mail' }
   | { kind: 'palette' }
   /** `topics.<id>.draft` goes into the composer of a new chat; nothing is sent. */
   | { kind: 'draft' };
@@ -82,6 +84,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'goal', section: 'more', icon: FlagIcon },
   { id: 'scheduled', section: 'more', icon: ClockIcon, action: { kind: 'scheduled' } },
   { id: 'board', section: 'more', icon: ViewColumnsIcon, action: { kind: 'board' } },
+  { id: 'mail', section: 'more', icon: EnvelopeIcon, action: { kind: 'mail' } },
   { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'web-search' } },
   { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'mcp-servers' } },
   { id: 'hooks', section: 'more', icon: BoltIcon, action: { kind: 'settings', route: Route.SETTINGS_PLUGINS, settingId: 'hooks' } },

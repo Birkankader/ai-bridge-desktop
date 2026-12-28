@@ -26,6 +26,7 @@ import { openBoard } from '@/utils/openBoard';
 import { openGuide } from '@/utils/openGuide';
 import { openOffice } from '@/utils/openOffice';
 import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
+import { useMail } from '@/pages/MailPage/useMail';
 import { openBugReport } from '@/components/BugReport/bugReport';
 import { isRemotePage } from '@/config/environment';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
@@ -84,7 +85,7 @@ function useSettingItems(): PaletteItem[] {
 
 /** The items, built from what the app can already do. Nothing here is an action of its own. */
 function usePaletteItems(): PaletteItem[] {
-  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams', 'office', 'voice']);
+  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams', 'office', 'voice', 'mail']);
   const { keyboardRegistry, sections } = useCommandPaletteRegistry();
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
   // Only a chat on the built-in agent has a task board.
@@ -98,6 +99,7 @@ function usePaletteItems(): PaletteItem[] {
   // Read once: nothing in the chat changes its menu while the palette has the keyboard.
   const [chatMenu] = useState(chatMenuItems);
   const settingItems = useSettingItems();
+  const hasMail = useMail().view?.supported ?? false;
   // The teams are read when the palette opens (its body exists only while open); a team is one entry each.
   const send = useBridgeContextOrNull()?.send;
   const [teams, setTeams] = useState<NativeTeamTemplate[]>([]);
@@ -137,6 +139,10 @@ function usePaletteItems(): PaletteItem[] {
     // Outlook on the computer sends a report, so a paired device has no form to open.
     if (!isRemotePage()) {
       list.push({ id: 'report-bug', group: actions, ...named('shell:palette.reportBug'), keywords: 'bug report issue problem error mail outlook hata bildir böcek sorun posta', run: () => openBugReport() });
+    }
+    // Mail is read from classic Outlook, which only Windows has.
+    if (hasMail) {
+      list.push({ id: 'mail', group: pages, ...named('mail:palette'), keywords: 'mail email inbox outlook answer reply summary posta eposta e-posta gelen kutusu özet cevap yanıt', run: () => navigate(withWorkingDir(routeToPath(Route.MAIL))) });
     }
     // It uses the computer the app runs on, in front of whoever sits there.
     if (hasVoiceControl()) {
@@ -217,7 +223,7 @@ function usePaletteItems(): PaletteItem[] {
       });
     });
     return list;
-  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, chatMenu, hasBoard, openScheduled, openTasks, hasWhatsNew, navigate, settingItems, teams, startBlock, startTeamChat]);
+  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, chatMenu, hasBoard, openScheduled, openTasks, hasWhatsNew, hasMail, navigate, settingItems, teams, startBlock, startTeamChat]);
 }
 
 /**

@@ -120,6 +120,12 @@
       "how": "First give each of them an address and a personal access token in Settings › $t(settings:nav.integrations). Then open $t(shell:rail.board) in the sidebar, under New chat. There, / takes you to the filter of the cards or the search of the pull requests.",
       "try": "Open $t(shell:rail.board)"
     },
+    "mail": {
+      "title": "Know which mails wait for your answer",
+      "body": "While AI Bridge is open it can look at your Outlook inbox every few minutes: each new mail gets a summary of a sentence or two, and a notification tells you when one waits for your answer. It never sends anything.",
+      "how": "Open $t(shell:rail.mail) under New chat in the sidebar and turn it on. Outlook (classic) has to be open on this Windows computer, and the text of new mail goes to the model you chose to be summed up.",
+      "try": "Open $t(shell:rail.mail)"
+    },
     "web": {
       "title": "Let it look things up on the web",
       "body": "The built-in agent can search the web and read pages, and its reply cites what it used. It needs no key: free services are asked in turn until you choose one yourself or turn search off.",

@@ -143,6 +143,7 @@ export function GuidePage() {
       case 'teams': openTeams({ tab: action.tab }); break;
       case 'board': openBoard(); break;
       case 'scheduled': navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))); break;
+      case 'mail': navigate(withWorkingDir(routeToPath(Route.MAIL))); break;
       case 'palette': window.dispatchEvent(new CustomEvent(TOGGLE_COMMAND_PALETTE_EVENT)); break;
       case 'draft': startWith(() => setPendingComposerText(t(`topics.${topic.id}.draft`), true)); break;
     }

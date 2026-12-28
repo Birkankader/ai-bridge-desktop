@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, act, cleanup } from '@testing-library/react';
+import { i18n } from '@/i18n';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { SessionMetaDto } from '@/dto';
@@ -37,6 +38,8 @@ const navigateToSession = vi.fn();
 const resetToNewSession = vi.fn();
 const railSearchBridge = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}), isConnected: true }));
 const railSearchSend = railSearchBridge.send;
+const mail = vi.hoisted(() => ({ view: null as null | { supported: boolean; waiting: number } }));
+vi.mock('@/pages/MailPage/useMail', () => ({ useMail: () => mail }));
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContextOrNull: () => railSearchBridge,
   useBridgeContext: () => railSearchBridge,
@@ -616,6 +619,24 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     fireEvent.click(screen.getByRole('button', { name: 'Subagents & skills' }));
     expect(screen.getByRole('button', { name: 'Subagents & skills' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Jira & PRs' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('has a row for the mail where Outlook can be read, with how many mails wait for an answer', async () => {
+    await i18n.loadNamespaces('mail');
+    mail.view = { supported: true, waiting: 2 };
+    try {
+      renderRail({}, false, undefined, '/sessions/new');
+      const page = document.querySelector<HTMLElement>('[data-rail-page="mail"]')!;
+      expect(page.querySelector('.sr-only')).toHaveTextContent('2 mails wait for your answer');
+      fireEvent.click(page);
+      expect(page).toHaveAttribute('aria-current', 'page');
+      cleanup();
+      mail.view = { supported: false, waiting: 0 };
+      renderRail({}, false, undefined, '/sessions/new');
+      expect(document.querySelector('[data-rail-page="mail"]')).toBeNull();
+    } finally {
+      mail.view = null;
+    }
   });
 
   it.each(['/agents', '/skills', '/teams', '/teams/t1'])('keeps the Subagents & skills row current at %s', (path) => {

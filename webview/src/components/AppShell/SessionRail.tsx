@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, MagnifyingGlassIcon, MicrophoneIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, EnvelopeIcon, MagnifyingGlassIcon, MicrophoneIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -20,6 +20,7 @@ import { otherAgentLabel } from '@/hooks/useChatHarness';
 import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
 import { chatMentionsOf, chatUnreadOf, mentionLabel, unreadLabel } from '@/pages/OfficePage/officeTypes';
 import { useOffice } from '@/pages/OfficePage/useOffice';
+import { useMail } from '@/pages/MailPage/useMail';
 import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
 import type { SessionMetaDto } from '@/dto';
 import { useAppShell, useSessionActivity } from './AppShellContext';
@@ -101,7 +102,7 @@ const LIST_ROWS = '[data-rail-session],[data-rail-match],[data-rail-environment]
  * visible here.
  */
 export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number) => void } = {}) {
-  const { t } = useTranslation(['shell', 'office', 'voice']);
+  const { t } = useTranslation(['shell', 'office', 'voice', 'mail']);
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
   // The office chat's lines said while no Office page was in view, on the Office row.
@@ -109,6 +110,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const { view: office } = useOffice();
   const officeUnread = chatUnreadOf(office);
   const officeMentions = chatMentionsOf(office);
+  // The mails that wait for the user's answer, on the Mail row, which is there where Outlook can be read.
+  const { view: mail } = useMail();
   const shell = useAppShell();
   const { railVisible, narrow, hideRail, showRail, railId, projects: projectsList } = shell;
   const { projects, homeDir, userName, projectMeta, favoritePaths, isLoading: projectsLoading, loadFailed } = projectsList;
@@ -844,12 +847,13 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         </button>
 
         {/* The pages that belong to no chat, a row each under New chat: the tasks
-            that run on a timer, the Jira board and the Teams area, which opens on its
-            Agents tab and whose row stays current on every tab and in its editors.
+            that run on a timer, the Jira board, the mail and the Teams area, which opens on
+            its Agents tab and whose row stays current on every tab and in its editors.
             Each opens in this window and keeps its project in the query. */}
         {[
           { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS, unread: 0 },
           { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD, unread: 0 },
+          ...(mail?.supported ? [{ id: 'mail', route: Route.MAIL, label: t('rail.mail'), Icon: EnvelopeIcon, current: here === Route.MAIL, unread: mail.waiting }] : []),
           { id: 'teams', route: Route.AGENTS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here), unread: 0 },
           { id: 'office', route: Route.OFFICE, label: t('office:rail'), Icon: BuildingOffice2Icon, current: here === Route.OFFICE, unread: officeUnread },
         ].map(({ id, route, label, Icon, current, unread }) => (
@@ -873,7 +877,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             ) : unread > 0 && (
               <span data-rail-unread className="shrink-0 rounded-full bg-accent-primary-subtle px-[7px] text-caption font-semibold leading-[18px] tabular-nums text-accent-primary-hover">
                 <span aria-hidden="true">{unreadLabel(unread)}</span>
-                <span className="sr-only">{t('office:railUnread', { count: unread })}</span>
+                <span className="sr-only">{t(id === 'mail' ? 'mail:railWaiting' : 'office:railUnread', { count: unread })}</span>
               </span>
             )}
           </button>

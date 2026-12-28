@@ -50,6 +50,7 @@ pub mod harness;
 pub mod host;
 pub mod image_proxy;
 pub mod images;
+pub mod mail;
 pub mod mcp;
 pub mod native;
 pub mod notes;

@@ -122,6 +122,9 @@ pub struct Services {
     /// The office: who of the office's AI Bridge users is at their desk, and the token leaderboard
     /// (`~/.ai-bridge/office.json`; docs/desktop/OFFICE.md).
     pub office: Arc<crate::office::Office>,
+    /// Mail: the user's Outlook inbox read and summed up for them (`~/.ai-bridge/mail.json`), off
+    /// until they turn it on.
+    pub mail: Arc<crate::mail::Mail>,
     pub app: AppInfo,
     /// The projects each window asked about, so their settings stay watched exactly as long as a
     /// window needs them.
@@ -279,6 +282,10 @@ impl Services {
         let annotations = ConversationAnnotationStore::in_data_dir(&paths.data_dir());
         let remote = crate::remote::RemoteAccess::new(&paths, Arc::clone(&sink));
         let office = Arc::new(crate::office::Office::new(&paths, &app.version));
+        let mail = Arc::new(crate::mail::Mail::new(
+            &paths,
+            Arc::new(crate::mail::outlook::OutlookInbox),
+        ));
         let background = BackgroundTasks::new(Arc::clone(&sink), &connections);
         let terminals = Arc::new(crate::terminal::Terminals::new(Arc::clone(&sink)));
         {
@@ -404,6 +411,7 @@ impl Services {
             install_gate,
             rewinds,
             office,
+            mail,
             app,
             project_watches,
             #[cfg(test)]
@@ -534,6 +542,8 @@ impl Services {
         tokio::spawn(crate::handlers::watch_pull_requests(Arc::clone(self)));
         // The office: a presence every few seconds while it is on, nothing sent while it is off.
         tokio::spawn(crate::office::run(Arc::clone(self)));
+        // The user's mail: read every few minutes while they have it on, nothing while it is off.
+        tokio::spawn(crate::handlers::watch_mail(Arc::clone(self)));
         // The speech models of voice control, when they are not on this computer yet.
         self.voice_control.keep_speech();
         // The one automatic update check of this run (it does nothing when the setting is off or

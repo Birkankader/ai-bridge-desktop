@@ -88,6 +88,8 @@ export enum Route {
   GUIDE = 'guide',
   // The office: everyone on the same office server at their desks, and the token leaderboard. Global too.
   OFFICE = 'office',
+  // The mail: what came into the user's Outlook inbox, summed up, and what waits for an answer. Global too.
+  MAIL = 'mail',
   SETTINGS = 'settings',
   // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
@@ -218,6 +220,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   [Route.OFFICE]: {
     path: '/office',
     label: 'Office',
+    icon: null,
+  },
+  [Route.MAIL]: {
+    path: '/mail',
+    label: 'Mail',
     icon: null,
   },
   [Route.SWITCH_ACCOUNT]: {
@@ -601,11 +608,11 @@ export function isSettingsRoute(route: Route): boolean {
 }
 
 /**
- * Whether this is the Jira board, the scheduled tasks, the guide or the office: a page that belongs
- * to no project and draws its own header, like settings.
+ * Whether this is the Jira board, the scheduled tasks, the guide, the office or the mail: a page that
+ * belongs to no project and draws its own header, like settings.
  */
 export function isBoardRoute(route: Route): boolean {
-  return route === Route.BOARD || route === Route.SCHEDULED_TASKS || route === Route.GUIDE || route === Route.OFFICE;
+  return route === Route.BOARD || route === Route.SCHEDULED_TASKS || route === Route.GUIDE || route === Route.OFFICE || route === Route.MAIL;
 }
 
 /** The paths of the small windows over other programs: they show one page and need no project. */

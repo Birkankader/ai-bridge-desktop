@@ -574,6 +574,11 @@ impl TestRig {
         let mailer = Arc::new(RecordingMailer::default());
         let unshared = Arc::get_mut(&mut services).expect("services are not shared yet");
         unshared.bug_report_mailer = mailer.clone();
+        // Nor a read of the inbox of whoever runs the tests.
+        unshared.mail = Arc::new(crate::mail::Mail::new(
+            &paths,
+            Arc::new(crate::mail::tests::NoInbox),
+        ));
         edit(unshared);
         // What `Services::start` sets, which a test does not run. Last: from here on the services
         // are shared.

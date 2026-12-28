@@ -1675,6 +1675,32 @@ export enum MessageType {
    */
   OFFICE_CHAT = 'OFFICE_CHAT',
 
+  // -- Mail (the Outlook inbox summed up) --
+  /**
+   * inbound webview→backend. The user's mail as the app read it from classic Outlook: ACK
+   * `{ supported, enabled, everyMinutes, notice, status: { phase, error, checkedAt }, waiting, mails,
+   * model }`. `phase` is `off`, `waiting` (not checked yet), `checking`, `ok`, `noOutlook` (it is not
+   * running), `noModel` or `failed`; `waiting` is how many mails wait for the user's answer; `mails` is
+   * newest first, each `{ id, received, from, subject, summary?, needsReply, ask?, due?, private,
+   * answered, done, gone }`, empty while mail is off; `model` `{ name, host }` is where the text of a
+   * mail goes, null when no provider profile can be used. The text of a mail is never in it.
+   */
+  GET_MAIL = 'GET_MAIL',
+  /**
+   * inbound webview→backend. Turn mail on or off, or say how often it is read: `{ enabled?,
+   * everyMinutes? }` (5 to 240). Off deletes the summaries. ACK is the view of GET_MAIL; ERROR says
+   * why it did not change.
+   */
+  UPDATE_MAIL = 'UPDATE_MAIL',
+  /** inbound webview→backend. Read the inbox now. ACK is the view of GET_MAIL; what is found follows as MAIL_CHANGED. */
+  CHECK_MAIL = 'CHECK_MAIL',
+  /** inbound webview→backend. The user says a mail needs no answer any more, or takes that back: `{ id, done }`. ACK is the view of GET_MAIL. */
+  SET_MAIL_DONE = 'SET_MAIL_DONE',
+  /** inbound webview→backend. Show a mail of the list in Outlook's own window: `{ id }`. ACK `{ opened }`, false while Outlook is not running. Refused from a paired device. */
+  OPEN_MAIL = 'OPEN_MAIL',
+  /** outbound backend→webview, to every window. The mail changed; the payload is GET_MAIL's. */
+  MAIL_CHANGED = 'MAIL_CHANGED',
+
   // -- Starting with the computer --
   /**
    * inbound webview→backend. Whether the app starts when the user signs in to the computer: ACK

@@ -38,6 +38,7 @@ const ScheduledTasksPage = createDeferredView<Record<string, never>>(() => impor
 const BoardPage = createDeferredView<Record<string, never>>(() => import('./pages/BoardPage').then(module => ({ default: module.BoardPage })));
 const GuidePage = createDeferredView<Record<string, never>>(() => import('./pages/GuidePage').then(module => ({ default: module.GuidePage })));
 const OfficePage = createDeferredView<Record<string, never>>(() => import('./pages/OfficePage').then(module => ({ default: module.OfficePage })));
+const MailPage = createDeferredView<Record<string, never>>(() => import('./pages/MailPage').then(module => ({ default: module.MailPage })));
 const SystemDictationPage = createDeferredView<Record<string, never>>(() => import('./pages/SystemDictationPage').then(module => ({ default: module.SystemDictationPage })));
 const VoiceCardPage = createDeferredView<Record<string, never>>(() => import('./pages/VoiceControlPage/VoiceCardPage').then(module => ({ default: module.VoiceCardPage })));
 const VoiceControlPage = createDeferredView<Record<string, never>>(() => import('./pages/VoiceControlPage').then(module => ({ default: module.VoiceControlPage })));
@@ -118,6 +119,8 @@ function AppContent() {
           <Route path="/guide" element={<GuidePage />} />
           {/* The office: the room of everyone on the office server, and the leaderboard. Global too. */}
           <Route path="/office" element={<OfficePage />} />
+          {/* The mail: the user's Outlook inbox summed up, and what waits for an answer. Global too. */}
+          <Route path="/mail" element={<MailPage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />

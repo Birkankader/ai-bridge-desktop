@@ -1,0 +1,67 @@
+{
+  "title": "$t(shell:rail.mail)",
+  "railWaiting_one": "{{count}} e-posta yanıtınızı bekliyor",
+  "railWaiting_other": "{{count}} e-posta yanıtınızı bekliyor",
+  "palette": "E-posta özetlerini aç",
+  "unsupported": "E-postalar klasik Outlook'tan okunur, bu yüzden yalnızca Windows bilgisayarda çalışır.",
+  "connectModel": "Model bağla",
+  "intro": {
+    "title": "Gelen kutunuzun özeti",
+    "body": "AI Bridge açık olduğu sürece birkaç dakikada bir Outlook gelen kutunuza bakar, her yeni e-postayı bir iki cümleyle özetler ve yanıtınızı bekleyen bir şey varsa bildirimle haber verir.",
+    "reads": "Bu bilgisayarda açık olan Outlook'un (klasik) gelen kutusunu okur. İlk seferde son 24 saatin e-postalarına bakar.",
+    "goesTo": "Her yeni e-postanın metni özetlenmek için {{host}} adresindeki {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
+    "goesToModel": "Her yeni e-postanın metni özetlenmek için {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
+    "noModel": "Her yeni e-postanın metni özetlenmek için bağladığınız modele gider. Henüz bağlı bir model yok.",
+    "private": "Özel, gizli ya da korumalı işaretli e-postalar yalnızca listelenir, metinleri okunmaz.",
+    "neverSends": "Hiçbir e-postayı yanıtlamaz, taşımaz ya da silmez. AI Bridge e-postaları değil, özetlerini iki hafta boyunca bu bilgisayarda tutar.",
+    "turnOn": "Aç"
+  },
+  "status": {
+    "checking": "Gelen kutusu okunuyor…",
+    "checked": "Son okuma: {{when}}",
+    "waiting": "Gelen kutusu birazdan okunacak.",
+    "never": "Gelen kutusu henüz okunmadı.",
+    "noOutlook": "Outlook (klasik) bu bilgisayarda açık değil. Açtığınızda gelen kutusu okunur.",
+    "noModel": "E-postaları özetleyecek bir model yok: {{reason}}",
+    "failed": "Gelen kutusu sonuna kadar okunamadı, yeniden denenecek: {{reason}}"
+  },
+  "every": {
+    "label": "Gelen kutusu ne sıklıkla okunsun",
+    "minutes_one": "Her dakika",
+    "minutes_other": "{{count}} dakikada bir",
+    "hours_one": "Saatte bir",
+    "hours_other": "{{count}} saatte bir"
+  },
+  "checkNow": "Şimdi oku",
+  "turnOff": "Kapat",
+  "off": {
+    "title": "E-posta kapatılsın mı?",
+    "message": "Gelen kutusu artık okunmaz ve buradaki özetler silinir. Outlook'ta hiçbir şey değişmez.",
+    "confirm": "Kapat"
+  },
+  "waiting": {
+    "title": "Yanıtınızı bekleyenler",
+    "none": "Yanıtınızı bekleyen e-posta yok."
+  },
+  "others": {
+    "title": "Diğer e-postalar",
+    "more_one": "{{count}} tane daha göster",
+    "more_other": "Daha fazla göster ({{count}})"
+  },
+  "nobody": "Gönderen bilinmiyor",
+  "noSubject": "Konu yok",
+  "private": "Özel işaretli olduğu için okunmadı.",
+  "noSummary": "Model bu e-postayı özetlemedi.",
+  "ask": "İstenen:",
+  "due": "Son tarih:",
+  "open": "Outlook'ta aç",
+  "openFailed": "Outlook bu bilgisayarda açık değil. Açıp yeniden deneyin.",
+  "done": "Tamam",
+  "doneHint": "E-postayı bu listeden kaldırır. Outlook'ta hiçbir şey değişmez.",
+  "undone": "Bekleyenlere geri al",
+  "mark": {
+    "answered": "Yanıtladınız",
+    "done": "Tamam olarak işaretlendi",
+    "gone": "Artık gelen kutusunda değil"
+  }
+}

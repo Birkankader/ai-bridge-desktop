@@ -795,6 +795,8 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             // setup, its prompt about a program sending mail); without an address for reports the
             // computer's browser opens.
             MessageType::SEND_BUG_REPORT,
+            // Outlook shows the mail in a window of its own.
+            MessageType::OPEN_MAIL,
         ],
         "desktop",
         "This opens something on the computer running AI Bridge, so it is refused from a paired device.",

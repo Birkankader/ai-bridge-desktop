@@ -1,0 +1,67 @@
+{
+  "title": "$t(shell:rail.mail)",
+  "railWaiting_one": "{{count}} mail waits for your answer",
+  "railWaiting_other": "{{count}} mails wait for your answer",
+  "palette": "Open the mail summaries",
+  "unsupported": "Mail is read from classic Outlook, so it works only on a Windows computer.",
+  "connectModel": "Connect a model",
+  "intro": {
+    "title": "Your inbox, summed up",
+    "body": "While AI Bridge is open it looks at your Outlook inbox every few minutes, sums up each new mail in a sentence or two and tells you with a notification when one waits for your answer.",
+    "reads": "It reads the inbox of the Outlook (classic) that is open on this computer. The first time, that is the mail of the last 24 hours.",
+    "goesTo": "The text of each new mail goes to {{model}} at {{host}} to be summed up. Turn this on only if your mail may be sent there.",
+    "goesToModel": "The text of each new mail goes to {{model}} to be summed up. Turn this on only if your mail may be sent there.",
+    "noModel": "The text of each new mail goes to the model you connect, to be summed up. None is connected yet.",
+    "private": "Mail marked private, confidential or protected is only listed; its text is not read.",
+    "neverSends": "It never answers, moves or deletes a mail. AI Bridge keeps the summaries on this computer for two weeks, not the mails.",
+    "turnOn": "Turn on"
+  },
+  "status": {
+    "checking": "Reading the inbox…",
+    "checked": "Last read: {{when}}",
+    "waiting": "The inbox is read in a moment.",
+    "never": "The inbox has not been read yet.",
+    "noOutlook": "Outlook (classic) is not open on this computer. The inbox is read once you open it.",
+    "noModel": "No model can sum up the mail: {{reason}}",
+    "failed": "The inbox was not read to the end and is tried again: {{reason}}"
+  },
+  "every": {
+    "label": "How often the inbox is read",
+    "minutes_one": "Every minute",
+    "minutes_other": "Every {{count}} minutes",
+    "hours_one": "Every hour",
+    "hours_other": "Every {{count}} hours"
+  },
+  "checkNow": "Read now",
+  "turnOff": "Turn off",
+  "off": {
+    "title": "Turn mail off?",
+    "message": "The inbox is not read any more and the summaries here are deleted. Nothing changes in Outlook.",
+    "confirm": "Turn off"
+  },
+  "waiting": {
+    "title": "Waiting for your answer",
+    "none": "No mail waits for your answer."
+  },
+  "others": {
+    "title": "Other mail",
+    "more_one": "Show {{count}} more",
+    "more_other": "Show more ({{count}})"
+  },
+  "nobody": "Unknown sender",
+  "noSubject": "No subject",
+  "private": "Marked private, so it was not read.",
+  "noSummary": "The model gave no summary of this mail.",
+  "ask": "Asked:",
+  "due": "By:",
+  "open": "Open in Outlook",
+  "openFailed": "Outlook is not open on this computer. Open it and try again.",
+  "done": "Done",
+  "doneHint": "Takes the mail off this list. Nothing changes in Outlook.",
+  "undone": "Back to waiting",
+  "mark": {
+    "answered": "You answered it",
+    "done": "Marked done",
+    "gone": "No longer in the inbox"
+  }
+}

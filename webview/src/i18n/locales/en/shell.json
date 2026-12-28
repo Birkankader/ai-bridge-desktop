@@ -33,6 +33,7 @@
     "chats": "Chats",
     "scheduledTasks": "Scheduled tasks",
     "board": "Jira & PRs",
+    "mail": "Mail",
     "guide": "Guide",
     "tasksRunning": "{{count}} running",
     "tasksDone": "{{count}} done",

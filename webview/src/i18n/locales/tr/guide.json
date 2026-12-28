@@ -120,6 +120,12 @@
       "how": "Önce Ayarlar › $t(settings:nav.integrations) sayfasında her birine bir adres ve kişisel erişim token'ı verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki $t(shell:rail.board) sayfasını açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "$t(shell:rail.board) sayfasını aç"
     },
+    "mail": {
+      "title": "Hangi e-postaların yanıt beklediğini bil",
+      "body": "AI Bridge açık olduğu sürece birkaç dakikada bir Outlook gelen kutunuza bakabilir: her yeni e-postayı bir iki cümleyle özetler, biri yanıtınızı bekliyorsa bildirimle haber verir. Hiçbir şey göndermez.",
+      "how": "Kenar çubuğunda Yeni sohbet'in altındaki $t(shell:rail.mail) sayfasını açın ve orada açık duruma getirin. Bu Windows bilgisayarda Outlook'un (klasik) açık olması gerekir; yeni e-postaların metni özetlenmek için seçtiğiniz modele gider.",
+      "try": "$t(shell:rail.mail) sayfasını aç"
+    },
     "web": {
       "title": "Web'de araştırsın",
       "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Anahtar gerekmez: siz bir hizmet seçene ya da aramayı kapatana kadar ücretsiz hizmetler sırayla denenir.",

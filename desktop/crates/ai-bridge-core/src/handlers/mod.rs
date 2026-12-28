@@ -28,6 +28,7 @@ mod git;
 mod harness;
 mod host_actions;
 mod logging;
+mod mail;
 mod mcp;
 mod native;
 mod office;
@@ -55,6 +56,7 @@ use crate::router::{Ctx, Router};
 use serde_json::{Map, Value};
 
 pub(crate) use atlassian_reviews::watch_pull_requests;
+pub(crate) use mail::watch_mail;
 pub(crate) use scheduled::scheduled_sender;
 
 /// Register every handler this build has. Mirrors the `switch` of `handlers/index.ts`.
@@ -942,6 +944,12 @@ pub fn register_all(router: &mut Router) {
             MessageType::INTERACT_IN_OFFICE,
             office_chat::interact_in_office,
         )
+        // mail: the Outlook inbox summed up, and what waits for an answer
+        .register(MessageType::GET_MAIL, mail::get_mail)
+        .register(MessageType::UPDATE_MAIL, mail::update_mail)
+        .register(MessageType::CHECK_MAIL, mail::check_mail)
+        .register(MessageType::SET_MAIL_DONE, mail::set_mail_done)
+        .register(MessageType::OPEN_MAIL, mail::open_mail)
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(
             MessageType::GET_BROWSER_BRIDGE_SETUP,

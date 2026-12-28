@@ -33,6 +33,7 @@
     "chats": "Sohbetler",
     "scheduledTasks": "Zamanlanmış görevler",
     "board": "Jira ve PR'lar",
+    "mail": "E-posta",
     "guide": "Rehber",
     "tasksRunning": "{{count}} çalışıyor",
     "tasksDone": "{{count}} bitti",
