@@ -120,6 +120,12 @@
       "how": "Önce Ayarlar › $t(settings:nav.integrations) sayfasında her birine bir adres ve kişisel erişim token'ı verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki $t(shell:rail.board) sayfasını açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "$t(shell:rail.board) sayfasını aç"
     },
+    "explain": {
+      "title": "Başkasının yaptığı bir geliştirmeyi anla",
+      "body": "Yerleşik ajan pull request'in dalını okur ve bölüm bölüm anlatır: ne değişti ve neden, önce bilinmesi gereken kelimeler, kodun izlediği yol adım adım ve önceki haliyle yan yana, kararlar ve riskler, sonunda kısa bir sınav. Her bölümde soru sorabilirsiniz. Gösterilen kodu model yazmaz, uygulama daldan okur.",
+      "how": "$t(shell:rail.board) sayfasının ikinci sekmesinde bir pull request açıp Anlat'ı seçin. Listelerde olmayan, örneğin merge edilmiş bir pull request için adresini oradaki aramaya yapıştırın. Anlatım bu bilgisayarda kalır; Dosya olarak kaydet onu ekip arkadaşlarınız için tek bir HTML dosyası yapar.",
+      "try": "$t(shell:rail.board) sayfasını aç"
+    },
     "changelog": {
       "title": "Her sürümün changelog'u siz çalışırken yazılsın",
       "body": "Uygulama bir dalı izler ve her geliştirme dala girdikten kısa süre sonra bir madde yazar. Sürüm commit'i gelince neyin gideceğini işaretler, gereken maddeyi başka sözlerle yeniden yazdırır, kalanını tek sayfa olarak Confluence'a gönderirsiniz.",

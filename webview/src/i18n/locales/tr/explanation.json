@@ -1,0 +1,208 @@
+{
+  "label": "#{{id}} numaralı pull request'in anlatımı",
+  "back": "Geri",
+  "close": "Kapat",
+  "more": "Diğer",
+  "stop": "Durdur",
+  "loading": "Anlatım aranıyor…",
+  "next": "Sıradaki: {{name}}",
+  "finish": "Okudum",
+  "finished": "Anlatımın tamamını okudunuz.",
+  "leftOut_one": "Modelin andığı bir yer kodda bulunamadı, bu yüzden gösterilmiyor.",
+  "leftOut_other": "Modelin andığı {{count}} yer kodda bulunamadı, bu yüzden gösterilmiyor.",
+  "fallback": "Dal okunamadı, bu anlatım yalnızca diff'ten yazıldı:",
+  "chapter": {
+    "overview": "Özet",
+    "concepts": "Önce bilinmesi gerekenler",
+    "flows": "Nasıl çalışıyor",
+    "decisions": "Kararlar ve riskler",
+    "quiz": "Kısa sınav"
+  },
+  "head": {
+    "made": "{{when}} anlatıldı",
+    "minutes_one": "{{count}} dakikalık okuma",
+    "minutes_other": "{{count}} dakikalık okuma",
+    "source": {
+      "agent": "dalın kodundan",
+      "model": "yalnızca diff'ten"
+    }
+  },
+  "contents": {
+    "label": "Bölümler",
+    "read": "{{total}} bölümden {{done}} tanesi okundu",
+    "isRead": "okundu",
+    "minutes_one": "{{count}} dk",
+    "minutes_other": "{{count}} dk",
+    "writing": "yazılıyor",
+    "waiting": "sırada",
+    "missing": "eksik",
+    "running": "Kalan bölümler yazılıyor. Okumaya devam edebilirsiniz."
+  },
+  "source": {
+    "description": "açıklamadan",
+    "issue": "Jira kaydından",
+    "commits": "commit'lerden",
+    "comments": "yorumlardan",
+    "code": "yazılı değil, koddan çıkarıldı"
+  },
+  "code": {
+    "show": "Kodu göster",
+    "new": "değişti",
+    "old": "eski kod",
+    "same": "değişmedi",
+    "showInDiff": "Diff'te göster",
+    "lines": "{{path}}, {{range}} satırları"
+  },
+  "overview": {
+    "why": "Neden yapıldı",
+    "changes": "Ne değişti",
+    "before": "Önce",
+    "now": "Şimdi",
+    "new": "Yeni",
+    "flows": "Kodun izlediği yol",
+    "files_one": "{{count}} değişen dosya",
+    "files_other": "{{count}} değişen dosya",
+    "unsure": "Kesin olmayanlar"
+  },
+  "file": {
+    "new": "yeni",
+    "deleted": "silindi",
+    "renamed": "adı değişti"
+  },
+  "concepts": {
+    "intro": "Bu değişikliğin bilindiğini varsaydığı kelimeler ve fikirler. Bildiklerinizi atlayabilirsiniz.",
+    "here": "Bu değişiklikte",
+    "detail": "Ayrıntısı",
+    "kind": {
+      "domain": "alan bilgisi",
+      "technology": "teknoloji",
+      "pattern": "kalıp",
+      "project": "bu proje"
+    }
+  },
+  "flow": {
+    "steps": "Adımlar",
+    "starts": "Ne başlatıyor",
+    "input": "Ne alıyor",
+    "output": "Ne veriyor",
+    "side": "Gösterilecek kod",
+    "now": "Şimdi",
+    "before": "Önce",
+    "both": "İkisi",
+    "hasBefore": "Eskiden başka türlü yapılıyordu",
+    "previous": "Önceki adım",
+    "next": "Sonraki adım",
+    "kind": {
+      "start": "başlangıç",
+      "read": "okuma",
+      "process": "işlem",
+      "decision": "karar",
+      "external": "dış çağrı",
+      "write": "yazma",
+      "end": "bitiş"
+    }
+  },
+  "decisions": {
+    "title": "Neden böyle yapıldı",
+    "choice": "Seçilen",
+    "reason": "Nedeni",
+    "alternative": "Alternatifi",
+    "cost": "Bedeli",
+    "risks": "Ne ters gidebilir",
+    "handled": "Koddaki önlem",
+    "unhandled": "Kodda buna karşı bir önlem yok.",
+    "questions": "Kıdemli bir geliştirici ne sorardı",
+    "questionsHint": "Önce kendi cevabınızı düşünün, sonra soruyu açın."
+  },
+  "quiz": {
+    "intro_one": "Okuduklarınız üzerine {{count}} soru. Cevaplarınızı sizden başka kimse görmez.",
+    "intro_other": "Okuduklarınız üzerine {{count}} soru. Cevaplarınızı sizden başka kimse görmez.",
+    "score": "{{right}} doğru, {{total}} sorudan {{answered}} tanesi cevaplandı",
+    "right": "Doğru",
+    "wrong": "Doğru değil",
+    "again": "Yeniden dene",
+    "yourAnswer": "Cevabınız",
+    "check": "Cevabımı değerlendir",
+    "checking": "Değerlendiriliyor…",
+    "show": "Cevabı göster",
+    "expected": "İyi bir cevap şunu söyler",
+    "verdict": {
+      "right": "Doğru",
+      "partly": "Kısmen doğru",
+      "wrong": "Doğru değil"
+    },
+    "tasks": "Kod üzerinde uygulama",
+    "tasksHint": "Dalın bir kopyasında yapılacak küçük işler.",
+    "taskAnswer": "Nasıl yapılacağını göster"
+  },
+  "ask": {
+    "title": "Anlaşılmayan bir yer mi var?",
+    "label": "Bu bölüm hakkındaki sorunuz",
+    "placeholder": "Bu bölüm hakkında sorun…",
+    "send": "Sor",
+    "waiting": "Değişikliğe bakılıyor…"
+  },
+  "start": {
+    "title": "Pull request anlatımı",
+    "text": "Yerleşik ajan dalı okur ve değişikliği adım adım anlatır; diff'ten kendiniz çıkarmak zorunda kalmazsınız.",
+    "againTitle": "Yeniden anlat",
+    "againText": "Yeni anlatım bunun yerine geçer. Sorduğunuz sorular kalır.",
+    "parts": {
+      "overview": "Ne değişti ve neden, tek sayfada",
+      "concepts": "Kodu okumak için gereken kelimeler ve fikirler",
+      "flows": "Kodun izlediği yol adım adım, önce ve şimdi",
+      "decisions": "Neden böyle yapıldı ve ne ters gidebilir",
+      "quiz": "Aklınızda ne kaldığını gösteren kısa sorular"
+    },
+    "focus": "Özellikle anlamak istediğiniz bir şey var mı? (isteğe bağlı)",
+    "focusPlaceholder": "Örneğin: eski kütüphane neden değiştirildi, hatalar artık nasıl ele alınıyor",
+    "start": "Anlat",
+    "again": "Yeniden anlat",
+    "againMenu": "Yeniden anlat…",
+    "retry": "Yeniden dene",
+    "cancel": "Vazgeç",
+    "failed": "Anlatım yazılamadı:",
+    "note": "Birkaç dakika sürer. Kod yalnızca okunur: hiçbir şey değiştirilmez, Bitbucket'a hiçbir şey gönderilmez."
+  },
+  "writing": {
+    "title": "Anlatılıyor",
+    "reading": "Pull request okunuyor.",
+    "size_one": "{{count}} dosya, +{{added}} −{{removed}}",
+    "size_other": "{{count}} dosya, +{{added}} −{{removed}}",
+    "leave": "Önce özet gelir; kalanı yazılırken onu okuyabilirsiniz. Bu sayfayı kapatabilirsiniz: hazır olunca bir bildirim gelir."
+  },
+  "step": {
+    "pullRequest": "Pull request okunuyor",
+    "fetch": "Dal alınıyor",
+    "checkout": "Okunacak kopya hazırlanıyor",
+    "overview": "Özet yazılıyor",
+    "concepts": "Bilinmesi gerekenler yazılıyor",
+    "flows": "Kod takip ediliyor",
+    "decisions": "Kararlar ve riskler çıkarılıyor",
+    "quiz": "Sorular yazılıyor"
+  },
+  "missing": {
+    "stopped": "Anlatım durdurulduğu için bu bölüm yazılmadı.",
+    "text": "Bu bölüm yazılamadı.",
+    "write": "Bu bölümü yaz",
+    "writing": "Bu bölüm yazılıyor…",
+    "waiting": "Bu bölüm, yazılmakta olanlardan sonra gelecek."
+  },
+  "stale": {
+    "text": "Bu yazıldıktan sonra dala yeni commit'ler geldi."
+  },
+  "export": {
+    "save": "Dosya olarak kaydet",
+    "hint": "Her tarayıcıda açılan tek bir HTML dosyası olarak kaydedin ve ekiple paylaşın",
+    "saved": "Kaydedildi: {{path}}",
+    "file": "anlatim",
+    "asked": "Sorulan sorular",
+    "foot": "Pull request'ten bir yapay zeka modeli tarafından yazıldı, {{date}}. Gösterilen kod depodan okundu."
+  },
+  "remove": {
+    "menu": "Bu anlatımı sil",
+    "title": "Anlatım silinsin mi?",
+    "message": "Anlatım ve onun üzerine sorduğunuz sorular bu bilgisayardan silinir. Bitbucket'a dokunulmaz.",
+    "confirm": "Sil"
+  }
+}

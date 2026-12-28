@@ -1,0 +1,208 @@
+{
+  "label": "Explanation of pull request #{{id}}",
+  "back": "Back",
+  "close": "Close",
+  "more": "More",
+  "stop": "Stop",
+  "loading": "Looking for an explanation…",
+  "next": "Next: {{name}}",
+  "finish": "I have read it",
+  "finished": "You have read the whole explanation.",
+  "leftOut_one": "One place in the code that the model named is not there, so it is not shown.",
+  "leftOut_other": "{{count}} places in the code that the model named are not there, so they are not shown.",
+  "fallback": "The branch could not be read, so this was written from the diff alone:",
+  "chapter": {
+    "overview": "Overview",
+    "concepts": "What to know first",
+    "flows": "How it runs",
+    "decisions": "Decisions and risks",
+    "quiz": "Check yourself"
+  },
+  "head": {
+    "made": "explained {{when}}",
+    "minutes_one": "{{count}} minute to read",
+    "minutes_other": "{{count}} minutes to read",
+    "source": {
+      "agent": "from the branch's code",
+      "model": "from the diff alone"
+    }
+  },
+  "contents": {
+    "label": "Chapters",
+    "read": "{{done}} of {{total}} chapters read",
+    "isRead": "read",
+    "minutes_one": "{{count}} min",
+    "minutes_other": "{{count}} min",
+    "writing": "being written",
+    "waiting": "later",
+    "missing": "missing",
+    "running": "The rest is being written. You can read on."
+  },
+  "source": {
+    "description": "from the description",
+    "issue": "from the Jira issue",
+    "commits": "from the commits",
+    "comments": "from the comments",
+    "code": "written nowhere, read from the code"
+  },
+  "code": {
+    "show": "Show the code",
+    "new": "changed",
+    "old": "old code",
+    "same": "not changed",
+    "showInDiff": "Show in the diff",
+    "lines": "{{path}}, lines {{range}}"
+  },
+  "overview": {
+    "why": "Why",
+    "changes": "What changed",
+    "before": "Before",
+    "now": "Now",
+    "new": "New",
+    "flows": "Follow the code",
+    "files_one": "{{count}} changed file",
+    "files_other": "{{count}} changed files",
+    "unsure": "Not certain"
+  },
+  "file": {
+    "new": "new",
+    "deleted": "deleted",
+    "renamed": "renamed"
+  },
+  "concepts": {
+    "intro": "The words and ideas this change takes for granted. The ones you know can be skipped.",
+    "here": "In this change",
+    "detail": "More on it",
+    "kind": {
+      "domain": "the field",
+      "technology": "technology",
+      "pattern": "pattern",
+      "project": "this project"
+    }
+  },
+  "flow": {
+    "steps": "Steps",
+    "starts": "Starts with",
+    "input": "Takes",
+    "output": "Gives",
+    "side": "Which code to show",
+    "now": "Now",
+    "before": "Before",
+    "both": "Both",
+    "hasBefore": "Was done another way before",
+    "previous": "Previous step",
+    "next": "Next step",
+    "kind": {
+      "start": "start",
+      "read": "reads",
+      "process": "works out",
+      "decision": "decides",
+      "external": "calls outside",
+      "write": "writes",
+      "end": "end"
+    }
+  },
+  "decisions": {
+    "title": "Why it was built this way",
+    "choice": "Chosen",
+    "reason": "Because",
+    "alternative": "Instead of",
+    "cost": "It costs",
+    "risks": "What can go wrong",
+    "handled": "What the code does about it",
+    "unhandled": "The code does nothing about it.",
+    "questions": "What somebody senior would ask",
+    "questionsHint": "Think of your own answer first, then open the question."
+  },
+  "quiz": {
+    "intro_one": "{{count}} question on what you have read. Nobody else sees your answers.",
+    "intro_other": "{{count}} questions on what you have read. Nobody else sees your answers.",
+    "score": "{{right}} right, {{answered}} of {{total}} answered",
+    "right": "Right",
+    "wrong": "Not right",
+    "again": "Try again",
+    "yourAnswer": "Your answer",
+    "check": "Check my answer",
+    "checking": "Checking…",
+    "show": "Show the answer",
+    "expected": "What a good answer says",
+    "verdict": {
+      "right": "Right",
+      "partly": "Partly right",
+      "wrong": "Not right"
+    },
+    "tasks": "Try it in the code",
+    "tasksHint": "Small things to do on a checkout of the branch.",
+    "taskAnswer": "Show how"
+  },
+  "ask": {
+    "title": "Something not clear?",
+    "label": "Your question on this chapter",
+    "placeholder": "Ask about this chapter…",
+    "send": "Ask",
+    "waiting": "Looking at the change…"
+  },
+  "start": {
+    "title": "Have this pull request explained",
+    "text": "The built-in agent reads the branch and explains the change step by step, so you do not have to work it out from the diff.",
+    "againTitle": "Explain it again",
+    "againText": "The new explanation takes the place of this one. The questions you asked stay.",
+    "parts": {
+      "overview": "What changed and why, on one page",
+      "concepts": "The words and ideas needed to read the code",
+      "flows": "The path through the code step by step, before and now",
+      "decisions": "Why it was done this way and what can go wrong",
+      "quiz": "Short questions that show what stuck"
+    },
+    "focus": "Is there something you want to understand above all? (optional)",
+    "focusPlaceholder": "For example: why the old library was replaced, and how errors are handled now",
+    "start": "Explain",
+    "again": "Explain again",
+    "againMenu": "Explain again…",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "failed": "The explanation could not be written:",
+    "note": "It takes a few minutes. The code is only read: nothing is changed, and nothing goes to Bitbucket."
+  },
+  "writing": {
+    "title": "Explaining",
+    "reading": "The pull request is being read.",
+    "size_one": "{{count}} file, +{{added}} −{{removed}}",
+    "size_other": "{{count}} files, +{{added}} −{{removed}}",
+    "leave": "The overview comes first and can be read while the rest is written. You can close this page: a notification tells you when it is ready."
+  },
+  "step": {
+    "pullRequest": "Reading the pull request",
+    "fetch": "Fetching the branch",
+    "checkout": "Preparing a copy to read",
+    "overview": "Writing the overview",
+    "concepts": "Writing what to know first",
+    "flows": "Following the code",
+    "decisions": "Working out decisions and risks",
+    "quiz": "Writing the questions"
+  },
+  "missing": {
+    "stopped": "This chapter was not written, because the explanation was stopped.",
+    "text": "This chapter could not be written.",
+    "write": "Write this chapter",
+    "writing": "This chapter is being written…",
+    "waiting": "This chapter comes after the ones being written."
+  },
+  "stale": {
+    "text": "The branch has new commits since this was written."
+  },
+  "export": {
+    "save": "Save as a file",
+    "hint": "Save as one HTML file that opens in any browser, to share with the team",
+    "saved": "Saved: {{path}}",
+    "file": "explanation",
+    "asked": "Questions asked",
+    "foot": "Written by an AI model from the pull request, {{date}}. The code shown was read from the repository."
+  },
+  "remove": {
+    "menu": "Delete this explanation",
+    "title": "Delete this explanation?",
+    "message": "The explanation and the questions you asked on it are removed from this computer. Bitbucket is not touched.",
+    "confirm": "Delete"
+  }
+}

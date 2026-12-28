@@ -22,6 +22,10 @@ import {
   writePullRequestSort,
   type PullRequestSort,
 } from './boardFilter';
+import { pullRequestNamed } from './explanation/chapters';
+import { ExplainedList, NamedPullRequest, explanationMatches } from './explanation/ExplainedList';
+import { ExplanationPage } from './explanation/ExplanationPage';
+import { useExplanations } from './explanation/useExplanations';
 import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestTalk } from './PullRequestTalk';
 import { PullRequestView } from './PullRequestView';
@@ -319,6 +323,9 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   // A comment under a row opens its pull request on the activity; the row, on its changes.
   const [openOn, setOpenOn] = useState<'changes' | 'activity'>('changes');
   const openAt = (ref: PullRequestRef, on: 'changes' | 'activity' = 'changes') => { setOpenOn(on); setOpen(ref); };
+  // Read from the list or by its address, without opening the pull request first.
+  const [explaining, setExplaining] = useState<PullRequestRef | null>(null);
+  const explanations = useExplanations(connected);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<PullRequestSort>(readPullRequestSort);
   const searchField = useRef<HTMLInputElement>(null);
@@ -341,7 +348,10 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   const autoReview = reviews.data?.autoReview ?? false;
   const usual = useMemo(() => usualDurations(reviews.data?.reviews), [reviews.data?.reviews]);
   useAutoReview(listed, connected && reviews.data !== undefined && autoReview);
-  const words = useMemo(() => wordsOf(search), [search]);
+  const named = useMemo(() => pullRequestNamed(search, url), [search, url]);
+  // The address of one pull request filters nothing away: it is offered above the lists.
+  const words = useMemo(() => (named ? [] : wordsOf(search)), [named, search]);
+  const explained = useMemo(() => (explanations.data ?? []).filter(each => explanationMatches(each, words)), [explanations.data, words]);
   const reviewed = reviews.data?.reviews;
   const arrange = useMemo(() => (list: BitbucketPullRequest[] | undefined) => sortPullRequests(
     (list ?? []).filter(pullRequest => pullRequestMatches(pullRequest, words)),
@@ -395,6 +405,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
             onChange={event => setSearch(event.target.value)}
             onKeyDown={event => {
               if (event.key === 'Escape' && search) { event.preventDefault(); setSearch(''); }
+              if (event.key === 'Enter' && named) { event.preventDefault(); openAt(named); }
             }}
             aria-label={t('prs.search.label')}
             placeholder={t('prs.search.placeholder')}
@@ -420,10 +431,13 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
           />
         </div>
       </div>
+      {named && <NamedPullRequest pullRequest={named} onOpen={() => openAt(named)} onExplain={() => setExplaining(named)} />}
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-x-5 gap-y-6 overflow-y-auto px-4 py-4">
         <List title={t('prs.toReview')} query={toReview} values={toReviewShown} filtering={words.length > 0} reviews={reviewed} onOpen={ref => openAt(ref)} usual={usual} rows={3} />
         <List title={t('prs.mine')} query={mine} values={mineShown} filtering={words.length > 0} reviews={reviewed} onOpen={ref => openAt(ref)} onOpenTalk={ref => openAt(ref, 'activity')} usual={usual} rows={2} />
         {open && <PullRequestView key={reviewKey(open)} pullRequest={open} initialTab={openOn} onClose={() => setOpen(null)} />}
+        <ExplainedList explanations={explained} onOpen={setExplaining} />
+        {explaining && <ExplanationPage key={reviewKey(explaining)} pullRequest={explaining} onClose={() => setExplaining(null)} />}
       </div>
     </>
   );

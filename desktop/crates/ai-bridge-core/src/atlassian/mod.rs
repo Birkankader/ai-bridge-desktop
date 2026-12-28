@@ -24,6 +24,8 @@ pub mod attachments;
 pub mod bitbucket;
 pub mod client;
 pub mod confluence;
+pub mod explanation_parts;
+pub mod explanations;
 pub mod jira;
 pub mod remote;
 pub mod review_repos;

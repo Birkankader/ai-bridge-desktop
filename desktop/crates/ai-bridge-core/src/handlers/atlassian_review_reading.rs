@@ -291,7 +291,7 @@ fn issue_text(issue: &Value) -> String {
 
 /// The comments people made on the pull request, each with its place and its replies. A reply has
 /// an activity of its own too; it is told under the comment it answers.
-fn comments_text(activities: &Value) -> String {
+pub(super) fn comments_text(activities: &Value) -> String {
     let mut out = String::new();
     let mut told = 0;
     let mut seen = std::collections::HashSet::new();
@@ -559,7 +559,7 @@ pub(super) fn review_system(role: Role, reviewer: Option<&str>) -> String {
 }
 
 /// A commit hash as Bitbucket gives one.
-fn commit_hash(value: &Value) -> Option<&str> {
+pub(super) fn commit_hash(value: &Value) -> Option<&str> {
     value.as_str().filter(|hash| {
         (7..=64).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit())
     })
@@ -774,7 +774,7 @@ pub(super) fn agent_turn_options(checkout: &Path, limit: Duration) -> CommandOpt
 /// One turn of the reviewing agent, and the result object it printed. A turn stopped at its time
 /// limit (`--max-time`) still prints its result, with the chat's id, so the chat can be asked for
 /// its answer; one the outer limit had to kill printed none, and its error says so.
-async fn agent_turn(
+pub(super) async fn agent_turn(
     program: &Path,
     checkout: &Path,
     args: Vec<String>,

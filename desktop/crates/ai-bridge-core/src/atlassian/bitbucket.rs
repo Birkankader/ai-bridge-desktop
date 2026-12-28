@@ -944,14 +944,20 @@ fn is_review(value: &Value) -> bool {
     value.get("comments").is_some_and(Value::is_array)
 }
 
-/// The JSON object of a reviewer's reply. Usually the reply is that object, maybe in a code fence
-/// or after a sentence. When the words around it have braces of their own, or the reply holds
-/// several objects, it is the last object that has a review's keys.
+/// The JSON object of a reviewer's reply ([`reply_object`]): the last object that has a review's
+/// keys.
 pub fn review_json(reply: &str) -> Option<Value> {
+    reply_object(reply, &is_review)
+}
+
+/// The JSON object a model was asked for, out of its reply. Usually the reply is that object, maybe
+/// in a code fence or after a sentence. When the words around it have braces of their own, or the
+/// reply holds several objects, it is the last object that `fits`.
+pub fn reply_object(reply: &str, fits: &dyn Fn(&Value) -> bool) -> Option<Value> {
     if let (Some(start), Some(end)) = (reply.find('{'), reply.rfind('}')) {
         if start < end {
             if let Ok(value) = serde_json::from_str::<Value>(&reply[start..=end]) {
-                if is_review(&value) {
+                if fits(&value) {
                     return Some(value);
                 }
             }
@@ -963,7 +969,7 @@ pub fn review_json(reply: &str) -> Option<Value> {
         let start = from + offset;
         let mut values = serde_json::Deserializer::from_str(&reply[start..]).into_iter::<Value>();
         match values.next() {
-            Some(Ok(value)) if is_review(&value) => {
+            Some(Ok(value)) if fits(&value) => {
                 found = Some(value);
                 from = start + values.byte_offset().max(1);
             }
@@ -980,7 +986,7 @@ const REVIEW_CHECKOUT: &str = super::review_repos::CHECKOUT_PREFIX;
 /// backticks around it, `/` between its folders, no `:12`, `:12:5`, `:12-20` or `#L12` at its end,
 /// nothing up to the review's checkout folder before it (an agent that names a file by where it
 /// read it), and no `./` or `/` before it.
-fn reviewer_path(raw: &str) -> (String, Option<u64>) {
+pub(super) fn reviewer_path(raw: &str) -> (String, Option<u64>) {
     let path = raw
         .trim()
         .trim_matches(|c| c == '`' || c == '"' || c == '\'')

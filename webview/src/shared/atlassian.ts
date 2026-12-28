@@ -792,3 +792,148 @@ export interface BitbucketReviewsAnswer {
    */
   atOnce?: number;
 }
+
+/** The parts of an explanation, in the order they are written and read. */
+export type BitbucketExplanationPart = 'overview' | 'concepts' | 'flows' | 'decisions' | 'quiz';
+
+/** A place in code. The app read these lines itself, the new side from the branch, the old one from the diff. */
+export interface ExplanationPlace {
+  path: string;
+  side: 'new' | 'old';
+  from: number;
+  to: number;
+  lines: Array<{ n: number; text: string; change?: 'added' | 'removed' }>;
+  /** What the model says about single lines, by their number. */
+  notes?: Array<{ line: number; text: string }>;
+}
+
+/** Where a reason is written down; `code` when nobody wrote it and it is the model's own reading. */
+export type ExplanationReasonSource = 'description' | 'issue' | 'commits' | 'comments' | 'code';
+
+export interface ExplanationOverview {
+  headline: string;
+  summary: string;
+  why?: string;
+  whySource?: ExplanationReasonSource;
+  changes?: Array<{ topic: string; before?: string; after: string; code?: ExplanationPlace[] }>;
+  files?: Array<{ path: string; kind: 'new' | 'deleted' | 'renamed' | 'changed'; added: number; removed: number; was?: string; role?: string }>;
+  /** The flows to explain, by name: each is a page of its own once it is written. */
+  flows?: Array<{ name: string; about?: string }>;
+  unsure?: string[];
+}
+
+export type ExplanationStepKind = 'start' | 'read' | 'process' | 'decision' | 'external' | 'write' | 'end';
+
+export interface ExplanationStep {
+  title: string;
+  text: string;
+  kind: ExplanationStepKind;
+  code?: ExplanationPlace[];
+  /** How the step was done before the change, with the old code. */
+  before?: { text: string; code?: ExplanationPlace[] };
+}
+
+export interface ExplanationFlow {
+  name: string;
+  goal?: string;
+  starts?: string;
+  input?: string;
+  output?: string;
+  steps: ExplanationStep[];
+}
+
+export interface ExplanationConcept {
+  term: string;
+  simple: string;
+  detail?: string;
+  here?: string;
+  kind: 'domain' | 'technology' | 'pattern' | 'project';
+  code?: ExplanationPlace[];
+}
+
+export interface ExplanationDecisions {
+  decisions?: Array<{ title: string; choice?: string; reason: string; reasonSource: ExplanationReasonSource; alternative?: string; cost?: string; code?: ExplanationPlace[] }>;
+  /** `handled` is absent when the code does nothing about it. */
+  risks?: Array<{ title: string; text: string; handled?: string; code?: ExplanationPlace[] }>;
+  questions?: Array<{ question: string; answer: string; code?: ExplanationPlace[] }>;
+}
+
+export interface ExplanationChoice {
+  type: 'choice';
+  question: string;
+  options: Array<{ text: string; right: boolean; why?: string }>;
+  code?: ExplanationPlace[];
+}
+
+export interface ExplanationOpenQuestion {
+  type: 'open';
+  question: string;
+  expected: string;
+  code?: ExplanationPlace[];
+}
+
+export interface ExplanationQuiz {
+  questions?: Array<ExplanationChoice | ExplanationOpenQuestion>;
+  tasks?: Array<{ title: string; text: string; answer?: string; code?: ExplanationPlace[] }>;
+}
+
+/** The app's explanation of a pull request, as `~/.ai-bridge/atlassian-explanations/` keeps it. */
+export interface BitbucketExplanation {
+  key: string;
+  title?: string | null;
+  author?: string | null;
+  from?: string | null;
+  to?: string | null;
+  /** The commit that was explained. */
+  commit?: string | null;
+  /** Absent while it is being written. */
+  explainedAt?: string;
+  durationMs?: number;
+  language?: string;
+  focus?: string;
+  /** `agent`: it read the branch; `model`: the diff alone, and `fallback` says why. */
+  source?: 'agent' | 'model';
+  fallback?: string;
+  parts: {
+    overview?: ExplanationOverview;
+    concepts?: { concepts: ExplanationConcept[] };
+    flows?: { flows: ExplanationFlow[] };
+    decisions?: ExplanationDecisions;
+    quiz?: ExplanationQuiz;
+  };
+  /** Why a part is not there, or not whole; `stopped` when the user stopped the run. */
+  missing?: Partial<Record<BitbucketExplanationPart, string>>;
+  /** How many places in code the model named that are not there; they are not shown. */
+  leftOut?: number;
+  questions?: Array<{ id: string; question: string; answer: string; place?: string; askedAt?: string }>;
+}
+
+export type BitbucketExplanationStep = 'pullRequest' | 'fetch' | 'checkout' | BitbucketExplanationPart;
+
+/** Where the explanation of one pull request stands: `BITBUCKET_EXPLANATION_CHANGED` and the answers. */
+export interface BitbucketExplanationView {
+  key: string;
+  state: 'none' | 'explaining' | 'done' | 'failed';
+  /** What there is to read: the saved one, or the one being written once it has its overview. */
+  explanation: BitbucketExplanation | null;
+  since?: string;
+  step?: BitbucketExplanationStep;
+  stepSince?: string;
+  /** The parts this run writes. */
+  wanted?: BitbucketExplanationPart[];
+  source?: 'agent' | 'model';
+  flows?: { done: number; total: number };
+  diffStats?: { files: number; added: number; removed: number };
+  /** Why the last run left nothing to read. */
+  error?: string;
+}
+
+/** A saved explanation without its parts, as `GET_BITBUCKET_EXPLANATIONS` lists it. */
+export interface BitbucketExplanationSummary {
+  key: string;
+  title?: string | null;
+  author?: string | null;
+  commit?: string | null;
+  explainedAt?: string | null;
+  headline?: string | null;
+}

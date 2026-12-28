@@ -1,5 +1,6 @@
 import type { ComponentType, SVGProps } from 'react';
 import {
+  AcademicCapIcon,
   ArrowPathIcon,
   ArrowUturnLeftIcon,
   BoltIcon,
@@ -85,6 +86,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'goal', section: 'more', icon: FlagIcon },
   { id: 'scheduled', section: 'more', icon: ClockIcon, action: { kind: 'scheduled' } },
   { id: 'board', section: 'more', icon: ViewColumnsIcon, action: { kind: 'board' } },
+  { id: 'explain', section: 'more', icon: AcademicCapIcon, action: { kind: 'board' } },
   { id: 'changelog', section: 'more', icon: MegaphoneIcon, action: { kind: 'board', tab: 'changelog' } },
   { id: 'mail', section: 'more', icon: EnvelopeIcon, action: { kind: 'mail' } },
   { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS, settingId: 'web-search' } },

@@ -293,7 +293,7 @@
     "countFiltered": "{{shown}} of {{total}}",
     "search": {
       "label": "Search the pull requests",
-      "placeholder": "Search title, repository, branch or person",
+      "placeholder": "Search title, branch or person, or paste a PR's address",
       "clear": "Clear the search"
     },
     "sort": {
@@ -785,5 +785,14 @@
         "INPROGRESS": "running"
       }
     }
+  },
+  "explain": {
+    "open": "Explain",
+    "openHint": "Have the change explained step by step, with its code",
+    "running": "Being explained",
+    "read": "Read the explanation",
+    "named": "Pull request {{name}}",
+    "openNamed": "Open",
+    "list": "Explained pull requests"
   }
 }

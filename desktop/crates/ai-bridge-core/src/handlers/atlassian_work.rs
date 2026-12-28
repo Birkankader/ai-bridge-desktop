@@ -224,7 +224,7 @@ Reply with the message only, in Markdown, with no title line and no code fence a
 }
 
 /// A language's name as the window gave it (`Turkish`), when it reads as one.
-fn language_name(text: &str) -> Option<&str> {
+pub(super) fn language_name(text: &str) -> Option<&str> {
     let text = text.trim();
     let plain = text
         .chars()
@@ -1029,6 +1029,12 @@ pub(super) async fn export_pull_request_comments(ctx: Ctx, request: Envelope) ->
 
 /// The name the save dialog starts on: the webview's, without path separators, ending in `.pdf`.
 fn pdf_file_name(asked: Option<&str>) -> String {
+    export_file_name(asked, "pdf", "pull-request-comments")
+}
+
+/// A name for the save dialog to start on: the webview's (`asked`) without path separators, or
+/// `otherwise` when it says none, ending in `extension`.
+pub(super) fn export_file_name(asked: Option<&str>, extension: &str, otherwise: &str) -> String {
     let name: String = asked
         .unwrap_or("")
         .chars()
@@ -1040,15 +1046,12 @@ fn pdf_file_name(asked: Option<&str>) -> String {
         .collect();
     let name = name.trim().trim_matches('.');
     let stem = name
-        .strip_suffix(".pdf")
-        .or_else(|| name.strip_suffix(".PDF"))
+        .strip_suffix(&format!(".{extension}"))
+        .or_else(|| name.strip_suffix(&format!(".{}", extension.to_uppercase())))
         .unwrap_or(name)
         .trim();
-    if stem.is_empty() {
-        "pull-request-comments.pdf".into()
-    } else {
-        format!("{stem}.pdf")
-    }
+    let stem = if stem.is_empty() { otherwise } else { stem };
+    format!("{stem}.{extension}")
 }
 
 #[cfg(test)]

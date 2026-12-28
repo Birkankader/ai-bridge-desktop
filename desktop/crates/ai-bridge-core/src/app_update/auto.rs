@@ -189,13 +189,15 @@ async fn auto_install_enabled(services: &Services) -> bool {
 }
 
 /// The work an automatic install must not cut off, if any is running: what makes a click wait
-/// (background tasks never given up), a pull request review of the Board, a program in a shell of
-/// the terminal panel. The shells are looked at last: it is the one look that asks the system.
+/// (background tasks never given up), a pull request the Board reviews or explains, a program in a
+/// shell of the terminal panel. The shells are looked at last: it is the one look that asks the system.
 pub(super) async fn work_in_the_way(services: &Services) -> Option<Work> {
     if let Some(reason) = busy_reason(services, false) {
         return Some(Work::Busy(reason.as_str()));
     }
-    if services.atlassian_reviews.reviewing() > 0 {
+    if services.atlassian_reviews.reviewing() > 0
+        || services.atlassian_explanations.explaining() > 0
+    {
         return Some(Work::PullRequestReview);
     }
     let shells = services.terminals.shell_pids();

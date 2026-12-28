@@ -293,7 +293,7 @@
     "countFiltered": "{{total}} içinden {{shown}}",
     "search": {
       "label": "Pull request'lerde ara",
-      "placeholder": "Başlık, depo, dal ya da kişi ara",
+      "placeholder": "Başlık, dal, kişi ara ya da PR adresi yapıştır",
       "clear": "Aramayı temizle"
     },
     "sort": {
@@ -785,5 +785,14 @@
         "INPROGRESS": "çalışıyor"
       }
     }
+  },
+  "explain": {
+    "open": "Anlat",
+    "openHint": "Değişikliği koduyla birlikte adım adım anlattırın",
+    "running": "Anlatılıyor",
+    "read": "Anlatımı oku",
+    "named": "{{name}} pull request'i",
+    "openNamed": "Aç",
+    "list": "Anlatılan pull request'ler"
   }
 }

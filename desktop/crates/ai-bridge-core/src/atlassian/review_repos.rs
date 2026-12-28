@@ -332,6 +332,24 @@ impl RepoCopy {
         branch: &str,
         id: u64,
     ) -> Result<(), String> {
+        self.fetch_ref(origin, url, &format!("refs/heads/{branch}"), id)
+            .await
+    }
+
+    /// Fetch the pull request's own ref from the target repository, which Bitbucket Data Center
+    /// keeps when the branch itself is gone (a merged pull request whose branch was deleted).
+    pub async fn fetch_pull_request(&self, origin: &str, id: u64) -> Result<(), String> {
+        self.fetch_ref(origin, origin, &format!("refs/pull-requests/{id}/from"), id)
+            .await
+    }
+
+    async fn fetch_ref(
+        &self,
+        origin: &str,
+        url: &str,
+        source: &str,
+        id: u64,
+    ) -> Result<(), String> {
         let lock = lock_of(&self.path);
         let _held = lock.lock().await;
         self.ensure(origin).await?;
@@ -342,7 +360,7 @@ impl RepoCopy {
                 "--no-tags".into(),
                 "--quiet".into(),
                 url.to_owned(),
-                format!("+refs/heads/{branch}:{}", review_ref(id)),
+                format!("+{source}:{}", review_ref(id)),
             ],
             true,
         )

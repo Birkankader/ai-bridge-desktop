@@ -12,7 +12,7 @@ export function wordsOf(text: string): string[] {
 }
 
 /** Whether every word is somewhere in one of the texts. */
-function allIn(words: string[], texts: Array<string | null | undefined>): boolean {
+export function allIn(words: readonly string[], texts: Array<string | null | undefined>): boolean {
   if (words.length === 0) return true;
   const haystack = fold(texts.filter(Boolean).join('\n'));
   return words.every(word => haystack.includes(word));

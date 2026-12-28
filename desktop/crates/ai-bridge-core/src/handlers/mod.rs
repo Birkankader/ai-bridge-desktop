@@ -9,6 +9,8 @@
 mod aib_command;
 mod app_update;
 mod atlassian;
+mod atlassian_explanation_prompts;
+mod atlassian_explanations;
 mod atlassian_review_reading;
 mod atlassian_review_said;
 mod atlassian_review_team;
@@ -495,6 +497,34 @@ pub fn register_all(router: &mut Router) {
         )
         .register(MessageType::REVISE_CHANGELOG_ENTRY, changelog::revise_entry)
         .register(MessageType::SEND_CHANGELOG, changelog::send_changelog)
+        .register(
+            MessageType::EXPLAIN_BITBUCKET_PULL_REQUEST,
+            atlassian_explanations::explain_pull_request,
+        )
+        .register(
+            MessageType::STOP_BITBUCKET_EXPLANATION,
+            atlassian_explanations::stop_explanation,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_EXPLANATION,
+            atlassian_explanations::get_explanation,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_EXPLANATIONS,
+            atlassian_explanations::get_explanations,
+        )
+        .register(
+            MessageType::DELETE_BITBUCKET_EXPLANATION,
+            atlassian_explanations::delete_explanation,
+        )
+        .register(
+            MessageType::ASK_BITBUCKET_EXPLANATION,
+            atlassian_explanations::ask_explanation,
+        )
+        .register(
+            MessageType::EXPORT_BITBUCKET_EXPLANATION,
+            atlassian_explanations::export_explanation,
+        )
         .register(
             MessageType::UPDATE_JIRA_BOARD_VIEW,
             atlassian::update_board_view,

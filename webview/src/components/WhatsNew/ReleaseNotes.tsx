@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from 'react';
 /**
  * Release notes as the feed wrote them, drawn with the little Markdown they use: paragraphs,
  * `-`, `*` or numbered lists, headings, **bold**, *italic* and `code`. Everything else stays the
- * text it is. Voice control's card is drawn with it too.
+ * text it is. Voice control's card and a pull request's explanation are drawn with it too.
  *
  * Deliberately not the chat's Markdown: the notes come from the update feed, and here nothing in
  * them can become a link to follow, an image to fetch or markup to run.
@@ -53,7 +53,7 @@ export function parseNotes(notes: string): NoteBlock[] {
 const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
 
 /** Bold, italic and code inside one line of text. */
-function inline(text: string): ReactNode {
+export function inline(text: string): ReactNode {
   return text.split(INLINE).map((part, index) => {
     if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
       return <code key={index} dir="ltr" className="rounded bg-surface-sunken px-1 py-0.5 font-mono text-[0.9em]">{part.slice(1, -1)}</code>;

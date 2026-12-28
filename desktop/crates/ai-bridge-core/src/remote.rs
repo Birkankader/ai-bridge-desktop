@@ -744,6 +744,7 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::EXPORT_CHAT,
             MessageType::EXPORT_NATIVE_CHAT,
             MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
+            MessageType::EXPORT_BITBUCKET_EXPLANATION,
             MessageType::IMPORT_NATIVE_CHAT,
             MessageType::INSTALL_NATIVE_PLUGIN,
             MessageType::IMPORT_NATIVE_AGENT,

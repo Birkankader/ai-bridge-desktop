@@ -235,7 +235,7 @@ impl Reading<'_> {
 }
 
 /// A reason cut to [`FALLBACK_REASON`] characters.
-fn reason(error: &str) -> String {
+pub(super) fn reason(error: &str) -> String {
     let error = error.trim();
     if error.chars().count() <= FALLBACK_REASON {
         return error.to_owned();
@@ -629,7 +629,7 @@ fn same_outcome(before: &Value, after: &Value) -> bool {
 
 /// Whether the user reads the app in English. Anything else, a missing setting included, is
 /// Turkish, as the windows are.
-async fn english(services: &Services) -> bool {
+pub(super) async fn english(services: &Services) -> bool {
     services
         .settings
         .read_file()

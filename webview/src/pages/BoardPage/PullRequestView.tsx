@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, BookOpenIcon, CheckIcon, DocumentArrowDownIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { ArrowUturnLeftIcon, ChevronLeftIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
@@ -20,6 +20,8 @@ import { commentActivities } from './commentThreads';
 import { DiffView, anchorLabel, type DiffFocus } from './DiffView';
 import { anchorSide, choosableDrafts, openDrafts } from './draftList';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
+import { ExplanationPage } from './explanation/ExplanationPage';
+import { useExplanation } from './explanation/useExplanations';
 import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness, scoreOf, scoreTone } from './MergeReadiness';
@@ -165,6 +167,8 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   const [error, setError] = useState('');
   const [merging, setMerging] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [explaining, setExplaining] = useState(false);
+  const explained = useExplanation(pullRequest).data;
   const [focus, setFocus] = useState<DiffFocus | null>(null);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -524,6 +528,11 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
           <div className="board-pr-tabs flex flex-wrap items-center gap-2 px-5 py-2">
             <Tabs look={ledger ? 'underline' : 'segmented'} size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
             <span className="flex-1" />
+            {/* Reading comes before judging: a change nobody understands is explained from here. */}
+            <Button size="sm" onClick={() => setExplaining(true)} title={t('explain.openHint')} data-explain-open={explained?.state ?? 'none'}>
+              <BookOpenIcon width={14} height={14} aria-hidden="true" />
+              {t(explained?.state === 'explaining' ? 'explain.running' : explained?.explanation ? 'explain.read' : 'explain.open')}
+            </Button>
             {/* The chosen comments, drafts and failed builds go to a new chat in a clone, on the
                 pull request's branch: beside the tabs that hold them, in the row that stays in view.
                 On the Review drafts tab the foot bar has it. */}
@@ -647,6 +656,17 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
           review={kept}
           entries={entries}
           onClose={() => setExporting(false)}
+        />
+      )}
+      {explaining && (
+        <ExplanationPage
+          pullRequest={pullRequest}
+          onClose={() => setExplaining(false)}
+          onShowInDiff={place => {
+            setExplaining(false);
+            setFocus(previous => ({ ...place, seq: (previous?.seq ?? 0) + 1 }));
+            setTab('changes');
+          }}
         />
       )}
     </PullRequestFrame>
