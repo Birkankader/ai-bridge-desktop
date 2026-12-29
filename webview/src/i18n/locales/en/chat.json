@@ -1075,6 +1075,7 @@
     "review": "Review",
     "reviewLabel": "Review the changes in this conversation",
     "partial": "Counted from the loaded messages only. Earlier messages may have changed more files.",
+    "partialShort": "in loaded messages",
     "loadOlder": "Load earlier messages",
     "loadingOlder": "Loading earlier messages…",
     "loadOlderFailed": "Earlier messages could not be loaded: {{error}}"
@@ -1381,6 +1382,9 @@
     "files_other": "{{count}} changed files",
     "clean": "Nothing uncommitted",
     "openChanges": "Open the changes in Git",
+    "conversation": "In this chat",
+    "moreFiles_one": "{{count}} more file",
+    "moreFiles_other": "{{count}} more files",
     "openFiles": "Open the files of {{folder}}",
     "openBranch": "Branch {{branch}}: open the changes in Git",
     "conflicts_one": "{{count}} file has a conflict to resolve.",

@@ -3,6 +3,7 @@ import { openSessionChanges, type ReviewSessionView } from '@/components/ReviewS
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useTranslation } from '@/i18n';
 import { useLedgerView } from '@/hooks/useLedgerView';
+import { PartialChangesNote } from '../changes/changesActions';
 import { useChangesDockRequest } from '../changes/changesDock';
 import type { SessionFileChange } from '../changes/sessionChanges';
 import { ProjectUnavailable } from '../ProjectUnavailable';
@@ -30,7 +31,13 @@ const VIEWS: readonly ChangesView[] = ['conversation', 'turns', 'tree', 'history
  * is kept while the tab is hidden; the review's panes are not mounted then, and the Git view, which
  * keeps a commit message half written, runs no `git`.
  */
-export function ChangesPanel({ changes, projectUnavailable }: { projectUnavailable?: boolean; changes: readonly SessionFileChange[] }) {
+export function ChangesPanel({ changes, partial = false, loadOlder, projectUnavailable }: {
+  projectUnavailable?: boolean;
+  changes: readonly SessionFileChange[];
+  /** Older pages of the chat are not loaded, so `changes` may miss some. */
+  partial?: boolean;
+  loadOlder?: () => Promise<void>;
+}) {
   const { t } = useTranslation(['chat', 'review']);
   const ledger = useLedgerView();
   const open = usePanelOpen('changes');
@@ -114,15 +121,18 @@ export function ChangesPanel({ changes, projectUnavailable }: { projectUnavailab
           />
         )}
         {open && view !== 'tree' && view !== 'history' && (
-          <Suspense fallback={<p role="status" className="m-0 p-3 text-label text-text-secondary">{t('review:sheet.loading')}</p>}>
-            <ChangesReview
-              // A request selects its file again, even the one already on screen.
-              key={`${view}:${request?.key ?? 0}`}
-              changes={changes}
-              view={view}
-              focusPath={request && (request.view ?? 'conversation') === view ? request.focusPath : undefined}
-            />
-          </Suspense>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {partial && !none && <PartialChangesNote loadOlder={loadOlder} className="shrink-0 border-b border-border-subtle px-3 py-1 text-caption" />}
+            <Suspense fallback={<p role="status" className="m-0 p-3 text-label text-text-secondary">{t('review:sheet.loading')}</p>}>
+              <ChangesReview
+                // A request selects its file again, even the one already on screen.
+                key={`${view}:${request?.key ?? 0}`}
+                changes={changes}
+                view={view}
+                focusPath={request && (request.view ?? 'conversation') === view ? request.focusPath : undefined}
+              />
+            </Suspense>
+          </div>
         )}
       </PanelChrome>
     </div>

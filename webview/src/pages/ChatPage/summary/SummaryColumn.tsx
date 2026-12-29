@@ -22,7 +22,10 @@ import {
   type GitActionAnswer,
   type GitSummaryAnswer,
 } from '@/shared';
+import { ChangeStat, PartialChangesNote, useOpenChangedFile } from '../changes/changesActions';
 import { showChangesInDock } from '../changes/changesDock';
+import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
+import { basenameOf } from '../message-renderers/stepSummary';
 import { NativeProcessOutput } from '../message-renderers/components/NativeProcessOutput';
 import { openCanvasDocument } from '../panels/canvasStore';
 import { focusPanelsButton, setPanelOpen } from '../panels/panelState';
@@ -40,6 +43,9 @@ const PullRequestDialog = lazy(() => import('@/pages/BoardPage/PullRequestDialog
 const PUSH_TIMEOUT = 610_000;
 /** The documents named before the rest is a count: the Canvas tab lists them all. */
 const MAX_DOCUMENTS = 4;
+/** The files of the conversation named before the rest is a count: the Changes tab lists them all. */
+const MAX_FILES = 5;
+const NO_CHANGES: readonly SessionFileChange[] = [];
 
 const NUMBER = new Intl.NumberFormat();
 const ROW = 'flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-start text-label text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
@@ -151,6 +157,49 @@ function ChangesSection({ folder, summary }: { folder: string; summary: GitSumma
           <PullRequestDialog workingDir={folder} issueKey={null} onClose={() => { setDialog(false); announceGitTreeMoved(); }} />
         </Suspense>
       )}
+    </Section>
+  );
+}
+
+/**
+ * The files this conversation changed, in place of the bar above the composer: the ones waiting for
+ * an answer first. Nothing is drawn before the first.
+ */
+function ConversationSection({ changes, partial, loadOlder }: { changes: readonly SessionFileChange[]; partial: boolean; loadOlder?: () => Promise<void> }) {
+  const { t } = useTranslation('chat');
+  const openFile = useOpenChangedFile();
+  const total = useMemo(() => summarizeSessionChanges(changes), [changes]);
+  const files = useMemo(() => {
+    const kept = changes.filter((change) => change.status !== 'rejected');
+    return [...kept.filter((change) => change.status === 'pending'), ...kept.filter((change) => change.status !== 'pending')];
+  }, [changes]);
+  return (
+    <Section title={t('summary.conversation')}>
+      <button type="button" className={ROW} title={t('changes.reviewLabel')} onClick={() => showChangesInDock()}>
+        <span className="min-w-0 flex-1 truncate">{t('changes.summary', { count: total.files })}</span>
+        {total.pending > 0 && (
+          <span className="shrink-0 rounded-full bg-state-pending-bg px-1.5 text-caption font-semibold text-state-pending-fg">{t('changes.waiting', { count: total.pending })}</span>
+        )}
+        <ChangeStat added={total.added} removed={total.removed} />
+      </button>
+      {files.slice(0, MAX_FILES).map((change) => (
+        <button
+          key={change.path}
+          type="button"
+          className={`${ROW} ${change.status === 'pending' ? '!text-state-pending-fg' : '!text-text-secondary'}`}
+          title={change.status === 'pending' ? `${change.path}\n${t('changes.pending')}` : change.path}
+          onClick={() => openFile(change)}
+        >
+          <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-caption">{basenameOf(change.path)}</span>
+          <ChangeStat added={change.added} removed={change.removed} />
+        </button>
+      ))}
+      {files.length > MAX_FILES && (
+        <button type="button" className={`${ROW} !text-text-secondary`} onClick={() => showChangesInDock()}>
+          {t('summary.moreFiles', { count: files.length - MAX_FILES })}
+        </button>
+      )}
+      {partial && <PartialChangesNote loadOlder={loadOlder} className="px-1.5 text-caption" />}
     </Section>
   );
 }
@@ -295,14 +344,18 @@ function RunningSection({ sessionId }: { sessionId: string | null }) {
  * in the side dock, which takes its place until it is closed.
  *
  * `top` is where it starts, under the chat's header; `folders` are the chat's project first and
- * then the other folders of its environment.
+ * then the other folders of its environment. `changes` are the files the conversation changed,
+ * counted from the loaded messages only while `partial`.
  */
-export function SummaryColumn({ place, top, folders, sessionId, native }: {
+export function SummaryColumn({ place, top, folders, sessionId, native, changes = NO_CHANGES, partial = false, loadOlder }: {
   place: Exclude<SummaryPlace, null>;
   top: number;
   folders: readonly SummaryFolder[];
   sessionId: string | null;
   native: boolean;
+  changes?: readonly SessionFileChange[];
+  partial?: boolean;
+  loadOlder?: () => Promise<void>;
 }) {
   const { t } = useTranslation('chat');
   const [main, ...others] = folders;
@@ -337,6 +390,7 @@ export function SummaryColumn({ place, top, folders, sessionId, native }: {
         ? (
           <>
             <ChangesSection folder={main.path} summary={known} />
+            {changes.some((change) => change.status !== 'rejected') && <ConversationSection changes={changes} partial={partial} loadOlder={loadOlder} />}
             <ProjectSection folder={main} summary={known} others={others} />
           </>
         )

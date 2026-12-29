@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import toast from 'react-hot-toast';
 import { ChevronDownIcon, DocumentPlusIcon } from '@heroicons/react/20/solid';
-import { useReviewSheet } from '@/components/ReviewSheet';
-import { syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
 import { useGitStatus, useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { basenameOf, directoryOf } from '../message-renderers/stepSummary';
+import { ChangeStat, PartialChangesNote, useOpenChangedFile } from './changesActions';
 import { showChangesInDock } from './changesDock';
 import { summarizeSessionChanges, type SessionFileChange } from './sessionChanges';
 import { filesBeyondConversation } from './workingTreeChanges';
@@ -31,47 +29,6 @@ interface Props {
   loadOlder?: () => Promise<void>;
 }
 
-/** The note under the bar's first row while older pages are out, with the button that brings them. */
-function PartialRow({ loadOlder }: { loadOlder?: () => Promise<void> }) {
-  const { t } = useTranslation('chat');
-  const [loading, setLoading] = useState(false);
-  const load = async () => {
-    if (!loadOlder || loading) return;
-    setLoading(true);
-    try {
-      await loadOlder();
-    } catch (error) {
-      toast.error(t('changes.loadOlderFailed', { error: error instanceof Error ? error.message : String(error) }));
-    } finally {
-      setLoading(false);
-    }
-  };
-  return (
-    <div data-changes-partial className="flex min-h-[28px] items-center gap-[10px] border-t border-border-subtle px-[12px] py-[4px] text-body-sm text-text-secondary">
-      <span className="min-w-0 flex-1">{t('changes.partial')}</span>
-      {loadOlder && (
-        <button
-          type="button"
-          onClick={() => void load()}
-          disabled={loading}
-          className="shrink-0 rounded-md px-[6px] text-text-link hover:bg-surface-hover disabled:text-text-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-        >
-          {loading ? t('changes.loadingOlder') : t('changes.loadOlder')}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Stat({ added, removed, label }: { added: number; removed: number; label: string }) {
-  return (
-    <span dir="ltr" role="img" aria-label={label} className="inline-flex shrink-0 gap-[6px] font-mono text-label">
-      <span aria-hidden="true" className="text-state-success-fg">{`+${added}`}</span>
-      <span aria-hidden="true" className="text-state-error-fg">{`−${removed}`}</span>
-    </span>
-  );
-}
-
 /**
  * The slim bar above the composer (board 2A): how many files this conversation
  * has changed and by how many lines, with "Review" to open the Changes tab of
@@ -81,18 +38,20 @@ function Stat({ added, removed, label }: { added: number; removed: number; label
  * one opens the tab on that file. A file still waiting for an answer opens its
  * proposal in the review sheet instead, where it can be accepted or rejected.
  *
- * Under it, when a command ran, what else the working tree says differs: those files were never a
- * tool call, so only git knows them.
+ * It is one row until it is unfolded. The list then ends with what else the working tree says
+ * differs when a command ran: those files were never a tool call, so only git knows them.
  *
- * In a long chat whose older pages are not loaded, the count covers the loaded messages only, so a
- * row says so and loads the rest, as the export does; it never passes a part off as the whole.
+ * In a long chat whose older pages are not loaded, the count covers the loaded messages only: the
+ * row says so in two words, and the unfolded bar loads the rest, as the export does.
  *
- * Draws nothing until the agent has changed (or proposed to change) a file, or git lists one.
+ * The chat page draws it only while nothing at the chat's side lists the same files (the project
+ * summary, the side dock). Draws nothing until the agent has changed (or proposed to change) a
+ * file, or git lists one.
  */
 export function ChangesBar({ changes, askGit = false, partial = false, loadOlder }: Props) {
   const { t } = useTranslation('chat');
   const { t: tw } = useTranslation('workspaces');
-  const sheet = useReviewSheet();
+  const openFile = useOpenChangedFile();
   const listId = useId();
   const [open, setOpen] = useState(false);
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
@@ -109,11 +68,6 @@ export function ChangesBar({ changes, askGit = false, partial = false, loadOlder
     [chatWorkspace, files],
   );
   const acrossProjects = touched.length > 1;
-
-  // A review open beside the chat keeps up with it: the list moves, the view and the file stay.
-  useEffect(() => {
-    syncSessionChanges([...changes]);
-  }, [changes]);
 
   const { answer, reload } = useGitStatus(workingDirectory, false);
   // Read when the turn is over, and again when an edit lands, which moves the tree too.
@@ -149,20 +103,9 @@ export function ChangesBar({ changes, askGit = false, partial = false, loadOlder
     return (
       <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body">
         {workingTreeRow}
-        {partial && <PartialRow loadOlder={loadOlder} />}
       </div>
     );
   }
-
-  const openFile = (change: SessionFileChange) => {
-    if (change.status === 'pending') {
-      // The newest call for the file is the one still waiting.
-      const waiting = change.toolUseIds[change.toolUseIds.length - 1];
-      if (waiting) sheet.openProposal(waiting);
-      return;
-    }
-    showChangesInDock({ focusPath: change.path });
-  };
 
   return (
     <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body">
@@ -183,11 +126,8 @@ export function ChangesBar({ changes, askGit = false, partial = false, loadOlder
           {acrossProjects && touched.map(project => (
             <ProjectTag key={project.path} name={project.name} colorIndex={project.colorIndex} title={project.path} />
           ))}
-          <Stat
-            added={summary.added}
-            removed={summary.removed}
-            label={t('changes.statLabel', { added: summary.added, removed: summary.removed })}
-          />
+          <ChangeStat added={summary.added} removed={summary.removed} />
+          {partial && <span className="truncate text-label text-text-tertiary">{t('changes.partialShort')}</span>}
           {summary.pending > 0 && (
             <span className="shrink-0 rounded-full bg-state-pending-bg px-[8px] py-px text-label font-semibold text-state-pending-fg">
               {t('changes.waiting', { count: summary.pending })}
@@ -207,40 +147,40 @@ export function ChangesBar({ changes, askGit = false, partial = false, loadOlder
           {t('changes.review')}
         </button>
       </div>
-      {partial && <PartialRow loadOlder={loadOlder} />}
       {open && (
-        <ul id={listId} className="m-0 max-h-[160px] list-none overflow-y-auto border-t border-border-subtle p-0">
-          {files.map(change => {
-            const owner = acrossProjects && chatWorkspace ? projectOfFile(change.path, chatWorkspace.projects) : null;
-            return (
-            <li key={change.path}>
-              <button
-                type="button"
-                onClick={() => openFile(change)}
-                className="flex h-[32px] w-full items-center gap-[10px] px-[12px] text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
-              >
-                {owner && <ProjectTag name={owner.name} colorIndex={owner.colorIndex} title={owner.path} />}
-                <span dir="ltr" className="min-w-0 truncate">
-                  <b className="font-mono text-body-sm font-semibold">{basenameOf(change.path)}</b>
-                  <span className="ms-[8px] text-body-sm text-text-secondary">{directoryOf(change.path, owner?.path ?? workingDirectory)}</span>
-                </span>
-                <span className="ms-auto flex shrink-0 items-center gap-[10px]">
-                  {change.status === 'pending' && (
-                    <span className="text-label font-semibold text-state-pending-fg">{t('changes.pending')}</span>
-                  )}
-                  <Stat
-                    added={change.added}
-                    removed={change.removed}
-                    label={t('changes.statLabel', { added: change.added, removed: change.removed })}
-                  />
-                </span>
-              </button>
-            </li>
-            );
-          })}
-        </ul>
+        <section id={listId} data-changes-details className="border-t border-border-subtle">
+          <ul className="m-0 max-h-[160px] list-none overflow-y-auto p-0">
+            {files.map(change => {
+              const owner = acrossProjects && chatWorkspace ? projectOfFile(change.path, chatWorkspace.projects) : null;
+              return (
+              <li key={change.path}>
+                <button
+                  type="button"
+                  onClick={() => openFile(change)}
+                  className="flex h-[32px] w-full items-center gap-[10px] px-[12px] text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                >
+                  {owner && <ProjectTag name={owner.name} colorIndex={owner.colorIndex} title={owner.path} />}
+                  <span dir="ltr" className="min-w-0 truncate">
+                    <b className="font-mono text-body-sm font-semibold">{basenameOf(change.path)}</b>
+                    <span className="ms-[8px] text-body-sm text-text-secondary">{directoryOf(change.path, owner?.path ?? workingDirectory)}</span>
+                  </span>
+                  <span className="ms-auto flex shrink-0 items-center gap-[10px]">
+                    {change.status === 'pending' && (
+                      <span className="text-label font-semibold text-state-pending-fg">{t('changes.pending')}</span>
+                    )}
+                    <ChangeStat added={change.added} removed={change.removed} />
+                  </span>
+                </button>
+              </li>
+              );
+            })}
+          </ul>
+          {partial && (
+            <PartialChangesNote loadOlder={loadOlder} className="flex min-h-[28px] items-center gap-[10px] border-t border-border-subtle px-[12px] py-[4px] text-body-sm" />
+          )}
+          {workingTreeRow}
+        </section>
       )}
-      {workingTreeRow}
     </div>
   );
 }

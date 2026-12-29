@@ -530,6 +530,10 @@ function ChatPageContent() {
   // The summary stands where the side dock and the board do, while neither is open.
   const summary = useChatSummary({ page: pageRef, working: isStreaming, changes: sessionChanges, covered: boardShown });
   const summaryEnd = summary.place === 'beside' ? SUMMARY_WIDTH_PX : 0;
+  // What the conversation changed stands at the side, in the summary or the side dock; the bar over
+  // the composer is for a chat with neither.
+  const changesBar = summaryEnd === 0 && sideDockWidth === 0
+    && <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />;
 
   return (
     <ChatHarnessContext.Provider value={harness}>
@@ -650,7 +654,7 @@ function ChatPageContent() {
       <CanvasWatcher />
       </div>
 
-      <BottomPanelHost projectUnavailable={projectUnavailable} sessionId={currentSessionId} top={headerHeight} end={boardEnd} changes={sessionChanges} />
+      <BottomPanelHost projectUnavailable={projectUnavailable} sessionId={currentSessionId} top={headerHeight} end={boardEnd} changes={sessionChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
 
         {/* Input Area */}
         {/* Named so a collapsed review can sit clear of it: the review is drawn
@@ -673,8 +677,10 @@ function ChatPageContent() {
             {harness === 'native' && !childChat && <GoalStatusLine goal={goal} />}
             {harness === 'native' && !childChat && <UnattendedDeclines messages={mergedMessages} />}
             {harness === 'native' && !childChat && <IdleCompactionNotice messages={mergedMessages} />}
+            {/* Its key must differ from the queue's below: with two siblings of one key React leaves
+                copies behind that no click closes. */}
             {harness === 'native' && !childChat && currentSessionId && mergedMessages.length > 0 && (
-              <WhereWeLeftOff key={currentSessionId} sessionId={currentSessionId} messages={mergedMessages} active={isStreaming || waitingForUser} />
+              <WhereWeLeftOff key={`left-off:${currentSessionId}`} sessionId={currentSessionId} messages={mergedMessages} active={isStreaming || waitingForUser} />
             )}
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
@@ -683,11 +689,11 @@ function ChatPageContent() {
             {ledger ? (
               <div data-ledger-deck>
                 <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />
-                <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
+                {changesBar}
               </div>
-            ) : <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />}
+            ) : changesBar}
             {/* Right above the composer: these are its own sends, waiting their turn. */}
-            <QueueStatusBanner key={currentSessionId} />
+            <QueueStatusBanner key={`queue:${currentSessionId}`} />
           </div>
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
           {summary.folders.length > 0 && <ChatPlaceLine folder={summary.folders[0]} name={summary.environment} />}
@@ -696,7 +702,8 @@ function ChatPageContent() {
         </div>
 
       {summary.place && (
-        <SummaryColumn place={summary.place} top={headerHeight} folders={summary.folders} sessionId={currentSessionId} native={harness === 'native'} />
+        <SummaryColumn place={summary.place} top={headerHeight} folders={summary.folders} sessionId={currentSessionId} native={harness === 'native'}
+          changes={sessionChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
       )}
       {boardShown && <TaskBoard onClose={() => setBoardOpen(false, currentSessionId)} goal={goal} width={board.width} onWidth={board.setWidth}
         docked={board.docked} top={headerHeight} leadChat={childChat ? { rootSessionId: childChat.rootSessionId } : null} />}

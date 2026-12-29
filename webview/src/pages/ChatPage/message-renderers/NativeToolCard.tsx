@@ -98,10 +98,10 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
   const runActive = useChatStreamActiveOrNull();
   const unfinished = runActive === false && tool.status === 'running' && !awaitingApproval;
   const [toggled, setToggled] = useRememberedOpen(tool.toolCallId);
-  // A running command with output is open, so the work can be watched; it closes again when it ends
-  // well, unless the reader chose otherwise.
-  const watching = tool.status === 'running' && !unfinished && !!tool.liveOutput;
-  const expanded = toggled ?? (status === 'error' || status === 'declined' || watching);
+  // Every step starts closed, a failed one too: its line says so. A running command shows the last
+  // lines it printed under its line, so the work can be watched without opening it.
+  const expanded = toggled ?? false;
+  const watched = tool.status === 'running' && !unfinished ? tool.liveOutput : undefined;
   const preview = tool.preview ?? {};
   const path = nativeToolPath(tool);
   const command = text(preview.command) ?? text(tool.arguments.command) ?? '';
@@ -161,8 +161,8 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         bodyId={bodyId}
         onToggle={() => setToggled(!expanded)}
       />
-      {!expanded && !ledger && output && (
-        <OutputPeek text={output.stdout.trim() ? output.stdout : output.stderr} onOpen={() => setToggled(true)} />
+      {!expanded && !ledger && (output || watched) && (
+        <OutputPeek text={output ? (output.stdout.trim() ? output.stdout : output.stderr) : watched ?? ''} onOpen={() => setToggled(true)} />
       )}
       {expanded && <div id={bodyId} data-step-detail className="space-y-2 border-t border-border-default/50 px-3 py-2 ps-[2.25rem]">
         {/* The raw tool name and the whole path: what the line shortened. */}

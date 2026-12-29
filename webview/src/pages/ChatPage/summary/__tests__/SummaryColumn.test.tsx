@@ -12,12 +12,15 @@ vi.mock('@/api/bridge/BridgeClient', async (original) => ({
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => bridge }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ currentSessionId: 'chat-1' }) }));
 vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => tasks }));
+const sheet = vi.hoisted(() => ({ openProposal: vi.fn() }));
+vi.mock('@/components/ReviewSheet', () => ({ useReviewSheet: () => sheet }));
 vi.mock('@/pages/BoardPage/PullRequestDialog', () => ({
   PullRequestDialog: ({ workingDir }: { workingDir: string }) => <div role="dialog">{workingDir}</div>,
 }));
 
 import { resetChangesDock, useChangesDockRequest } from '../../changes/changesDock';
 import { openPanel, resetPanelLayout } from '../../panels/panelState';
+import type { SessionFileChange } from '../../changes/sessionChanges';
 import { ChatPlaceLine } from '../ChatPlaceLine';
 import { closeChangeExplanation, useChangeExplanation } from '../changeExplanation';
 import { refreshGitSummary, resetGitSummaries } from '../gitSummary';
@@ -63,12 +66,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-async function show(summary: Partial<GitSummaryAnswer>, folders = [PROJECT], native = true) {
+async function show(summary: Partial<GitSummaryAnswer>, folders = [PROJECT], native = true, chat: { changes?: SessionFileChange[]; partial?: boolean; loadOlder?: () => Promise<void> } = {}) {
   answers[PROJECT.path] = { ...base, ...summary };
   await act(async () => {
     await Promise.all(folders.map((folder) => refreshGitSummary(folder.path)));
   });
-  render(<SummaryColumn place="beside" top={44} folders={folders} sessionId="chat-1" native={native} />);
+  render(<SummaryColumn place="beside" top={44} folders={folders} sessionId="chat-1" native={native} {...chat} />);
   await act(async () => undefined);
 }
 const section = (name: string) => screen.queryByRole('region', { name });
@@ -89,6 +92,36 @@ describe('the summary beside the chat', () => {
     expect(dock()).toMatchObject({ action: 'review' });
     fireEvent.click(changes.getByRole('button', { name: 'Explain' }));
     expect(renderHook(() => useChangeExplanation()).result.current).toBe(PROJECT.path);
+  });
+
+  it('lists what the conversation changed, the waiting ones first, and opens each where it is reviewed', async () => {
+    const changed = (name: string, status: SessionFileChange['status'] = 'applied'): SessionFileChange => (
+      { path: `/work/shop/src/${name}`, added: 2, removed: 1, toolUseIds: [`call-${name}`], status });
+    const loadOlder = vi.fn(async () => undefined);
+    await show({ files: 9 }, [PROJECT], true, {
+      changes: [changed('a.ts'), changed('b.ts'), changed('c.ts'), changed('d.ts'), changed('e.ts'), changed('no.ts', 'rejected'), changed('wait.ts', 'pending')],
+      partial: true,
+      loadOlder,
+    });
+    const chat = within(section('In this chat')!);
+    expect(chat.getByText('6 files changed')).toBeInTheDocument();
+    expect(chat.getByText('1 waiting')).toBeInTheDocument();
+    expect(chat.queryByText('no.ts')).toBeNull();
+    expect(chat.getAllByText(/\.ts$/).map((file) => file.textContent)).toEqual(['wait.ts', 'a.ts', 'b.ts', 'c.ts', 'd.ts']);
+    expect(chat.getByRole('button', { name: '1 more file' })).toBeInTheDocument();
+
+    fireEvent.click(chat.getByText('wait.ts'));
+    expect(sheet.openProposal).toHaveBeenCalledExactlyOnceWith('call-wait.ts');
+    expect(openPanel()).toBeNull();
+    fireEvent.click(chat.getByRole('button', { name: 'Load earlier messages' }));
+    await waitFor(() => expect(loadOlder).toHaveBeenCalledTimes(1));
+    fireEvent.click(chat.getByText('a.ts'));
+    expect(dock()).toMatchObject({ focusPath: '/work/shop/src/a.ts' });
+  });
+
+  it('leaves the conversation out while it has changed no file', async () => {
+    await show({ files: 3 });
+    expect(section('In this chat')).toBeNull();
   });
 
   it('has nothing to press in a branch with nothing of its own', async () => {

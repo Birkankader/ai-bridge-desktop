@@ -37,10 +37,9 @@ function toneOf(status: ToolStatus): StepTone {
  * One tool call as a compact line (icon, verb, target, short result) that opens
  * to the renderer's full detail.
  *
- * Failed and declined calls open by default: what went wrong is the thing the
- * reader wants to see. Everything else starts closed, a command with the last
- * lines it printed under it; opening it shows exactly what the renderer always
- * showed. The detail is not mounted while closed, so
+ * Every step starts closed, a command with the last lines it printed under it. A
+ * failed or declined call does too: its line says so, and why. Opening a step
+ * shows exactly what the renderer always showed. The detail is not mounted while closed, so
  * a long transcript does not pay for diffs and outputs nobody has opened.
  */
 export function ToolStep({ toolUse, toolResult, status, children }: Props) {
@@ -53,7 +52,7 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
   const chatWorkspace = useChatWorkspace();
   const awaitingApproval = useAwaitingApprovalToolId() === toolUse.id;
   const [toggled, setToggled] = useRememberedOpen(toolUse.id);
-  const expanded = toggled ?? (status === 'error' || status === 'declined');
+  const expanded = toggled ?? false;
 
   // In a workspace the step names the project it acts in (a tag), and paths are
   // written relative to that project rather than to the main one.
@@ -101,7 +100,7 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
           <ProjectTag name={place.project.name} colorIndex={place.project.colorIndex} title={place.project.path} />
         )}
       />
-      {!expanded && !ledger && status === 'success' && toolResult && COMMAND_TOOLS.has(toolUse.name) && (
+      {!expanded && !ledger && (status === 'success' || status === 'error') && toolResult && COMMAND_TOOLS.has(toolUse.name) && (
         <OutputPeek text={toolResultText(toolResult)} onOpen={() => setToggled(true)} />
       )}
       {expanded && (

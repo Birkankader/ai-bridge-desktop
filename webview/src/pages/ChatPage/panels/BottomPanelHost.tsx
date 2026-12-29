@@ -111,9 +111,10 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
  *
  * `top` is where the side dock starts: under the chat's header. `end` is what already stands at
  * the chat's inline end (a docked task board), which the side dock sits beside. `changes` are the
- * files the conversation changed, as the changes bar above the composer counts them.
+ * files the conversation changed, as the changes bar above the composer counts them, from the
+ * loaded messages only while `partial`.
  */
-export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, projectUnavailable, sessionId }: { projectUnavailable?: boolean; sessionId?: string | null; top?: number; end?: number; changes?: readonly SessionFileChange[] }) {
+export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, partial, loadOlder, projectUnavailable, sessionId }: { projectUnavailable?: boolean; sessionId?: string | null; top?: number; end?: number; changes?: readonly SessionFileChange[]; partial?: boolean; loadOlder?: () => Promise<void> }) {
   const { t } = useTranslation('chat');
   const dock = usePanelDock();
   const open = useOpenPanel();
@@ -176,7 +177,7 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, projec
     >
       {shown && resize}
       {shown && <SideDockTabs open={open} changes={changes} />}
-      <ChangesPanel changes={changes} projectUnavailable={projectUnavailable} />
+      <ChangesPanel changes={changes} partial={partial} loadOlder={loadOlder} projectUnavailable={projectUnavailable} />
       <CanvasPanel />
       <NotesPanel />
       <TerminalPanel />

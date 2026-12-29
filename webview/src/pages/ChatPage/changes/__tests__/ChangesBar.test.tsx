@@ -45,6 +45,10 @@ describe('ChangesBar', () => {
     let finish: () => void = () => {};
     const loadOlder = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
     const { rerender } = render(<ChangesBar changes={[applied]} partial loadOlder={loadOlder} />);
+    // One row while folded: it only says that the count is of the loaded messages.
+    expect(screen.getByText('in loaded messages')).toBeInTheDocument();
+    expect(screen.queryByText(/Counted from the loaded messages only/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /1 file changed/ }));
     expect(screen.getByText(/Counted from the loaded messages only/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }));
@@ -129,6 +133,11 @@ describe('ChangesBar, what git says beyond the conversation', () => {
   it('adds a row for what no tool call edited, and leaves out what one did', async () => {
     const { container } = render(<ChangesBar changes={[applied]} askGit />);
 
+    await waitFor(() => expect(bridge.request).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    // Folded, the bar stays one row.
+    expect(row(container)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /1 file changed/ }));
     await waitFor(() => expect(row(container)).not.toBeNull());
     expect(row(container)?.getAttribute('title')).toBe('dist/out.js');
 

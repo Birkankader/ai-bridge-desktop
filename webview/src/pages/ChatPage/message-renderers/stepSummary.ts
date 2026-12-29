@@ -440,7 +440,14 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
   const path = nativeToolPath(tool);
   const shownPath = path ? projectRelativePath(path, workingDirectory) : '';
   const sentence = (verb: string) => refused ? `${verb}Base` : stepSentence(verb, status, awaitingApproval);
-  const outcome = () => refused ? { kind: 'notStarted' as const } : baseResult(status, clock, undefined, awaitingApproval);
+  // A failed step stays closed, so its line carries the reason the tool gave.
+  const reason = typeof tool.result === 'string' ? tool.result : field(tool.result, 'error');
+  const failure = truncate(firstLine(typeof reason === 'string' ? reason : ''), 140);
+  const outcome = (): StepResult => {
+    if (refused) return { kind: 'notStarted' };
+    const result = baseResult(status, clock, undefined, awaitingApproval);
+    return result.kind === 'failed' ? { kind: 'failed', detail: failure } : result;
+  };
   const base = (overrides: Partial<StepSummary>): StepSummary => ({
     icon: 'tool',
     sentence: sentence('generic'),
@@ -584,7 +591,7 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       let result = outcome();
       if (status === 'error') {
         const stderr = field(tool.result, 'stderr');
-        result = { kind: 'failed', detail: truncate(firstLine(typeof stderr === 'string' ? stderr : ''), 140) };
+        result = { kind: 'failed', detail: truncate(firstLine(typeof stderr === 'string' ? stderr : ''), 140) || failure };
       }
       return base({
         icon: 'terminal',

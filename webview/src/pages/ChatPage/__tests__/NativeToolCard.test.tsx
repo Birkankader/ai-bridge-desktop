@@ -74,6 +74,8 @@ describe('native tool card', () => {
       isError: true,
     }} />);
     expect(screen.getAllByText('cargo test').length).toBeGreaterThan(0);
+    expect(screen.getByText('Failed: test failed')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
     expect(screen.getByText('Failed')).toBeVisible();
   });
 
@@ -86,6 +88,7 @@ describe('native tool card', () => {
       result: { exitCode: 1, stderr: 'test failed' },
       isError: true,
     }} />);
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }));
     expect(writeText).toHaveBeenCalledWith('cargo test --workspace');
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
@@ -100,9 +103,9 @@ describe('native tool card', () => {
       result: status === 'done' ? { path: '/repo/src/a.ts' } : { error: 'declined' },
       isError: status !== 'done',
     }} />);
-    // A declined edit opens by itself, diff and all, and is no change of the conversation.
+    // A declined edit is no change of the conversation.
     const declined = edit('declined');
-    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
     expect(screen.queryByRole('button', { name: 'Open in Changes' })).toBeNull();
     declined.unmount();
     edit('done');
@@ -130,7 +133,8 @@ describe('native tool card', () => {
       result: { error: 'base changed' },
       isError: true,
     }} />);
-    const row = screen.getByRole('button', { expanded: true });
+    const row = screen.getByRole('button', { expanded: false });
+    expect(row.textContent).toContain('Failed: base changed');
     expect(row.textContent).toContain('Edit /repo/src/a.ts');
     expect(row.textContent).not.toContain('Edited');
     expect(screen.getAllByText(/Failed/).length).toBeGreaterThan(0);
@@ -229,12 +233,14 @@ describe('native tool card', () => {
       content: { exitCode: 0, success: true, stdout: 'whole stdout', stderr: 'whole stderr' },
     });
 
-    it('opens while the command runs and shows the output as it comes, cleaned', () => {
+    it('stays closed while the command runs, with the end of its output under the line, and shows it all when opened', () => {
       let messages = projectNativeEvent(started(), delta(2, '\x1b[32mCompiling\x1b[0m a\n'));
       const view = render(<NativeToolCard tool={toolOf(messages)} />);
-      expect(screen.getByRole('button', { expanded: true })).toBeVisible();
-      expect(screen.getByText(/Compiling a/)).toBeVisible();
+      const row = screen.getByRole('button', { expanded: false });
+      expect(view.container.querySelector('[data-output-peek]')).toHaveTextContent('Compiling a');
       expect(view.container.textContent).not.toContain('\x1b');
+      fireEvent.click(row);
+      expect(view.container.querySelector('[data-output-peek]')).toBeNull();
 
       messages = projectNativeEvent(messages, delta(3, 'warning\n', 'stderr'));
       messages = projectNativeEvent(messages, delta(4, 'Compiling b\n', 'stdout', 1234));
@@ -245,7 +251,7 @@ describe('native tool card', () => {
       expect(shown).toContain('Compiling b');
     });
 
-    it('closes when it ends well and shows the two streams when opened', () => {
+    it('is still closed when it ends and shows the two streams when opened', () => {
       let messages = projectNativeEvent(started(), delta(2, 'partial'));
       const view = render(<NativeToolCard tool={toolOf(messages)} />);
       messages = projectNativeEvent(messages, result(3));
@@ -257,13 +263,13 @@ describe('native tool card', () => {
       expect(view.container.textContent).not.toContain('partial');
     });
 
-    it('stays open if the reader opened it, and stays closed if the reader closed it', () => {
+    it('stays open if the reader opened it', () => {
       let messages = projectNativeEvent(started(), delta(2, 'output'));
       const view = render(<NativeToolCard tool={toolOf(messages)} />);
-      fireEvent.click(screen.getByRole('button', { expanded: true }));
-      messages = projectNativeEvent(messages, delta(3, ' more'));
+      fireEvent.click(screen.getByRole('button', { expanded: false }));
+      messages = projectNativeEvent(messages, result(3));
       view.rerender(<NativeToolCard tool={toolOf(messages)} />);
-      expect(screen.getByRole('button', { expanded: false })).toBeVisible();
+      expect(screen.getByRole('button', { expanded: true })).toBeVisible();
     });
 
     it('comes back the same from the journal after a reload', () => {

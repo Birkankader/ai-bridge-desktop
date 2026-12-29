@@ -27,18 +27,18 @@ const MAX_SHOWN_STEPS = 8;
  * which command ran and how it ended. The line above them counts the run ("Read 3
  * files, edited 4 files, ran 2 commands") and folds it away.
  *
- * It is open unless the reader folds it, so the work can be followed as it happens.
- * A long run draws its latest steps and says how many came before them; a click
- * brings those back. A group never claims the task succeeded: "completed" means only
+ * It is folded until the reader opens it, while it runs too: the line keeps count, and says
+ * when a call failed. An opened long run draws its latest steps and says how many came before
+ * them; a click brings those back. A group never claims the task succeeded: "completed" means only
  * that every call has a successful result.
  *
- * The reader's fold survives leaving the chat and coming back (`rememberedOpen`).
+ * The reader's choice survives leaving the chat and coming back (`rememberedOpen`).
  * Find in chat opens a group, all of it, when it reaches a match inside.
  */
 export function StepGroup({ summary, entryId, children, record }: Props) {
   const { t, i18n } = useTranslation('chat');
   const [choice, setChoice] = useRememberedOpen(entryId && `steps-${entryId}`);
-  const open = choice ?? true;
+  const open = choice ?? false;
   const [allChosen, setAllChosen] = useRememberedOpen(entryId && `steps-all-${entryId}`);
   const steps = Children.toArray(children);
   // The line that says how many are left out stands in for one step.

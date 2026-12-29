@@ -1078,6 +1078,7 @@
     "review": "İncele",
     "reviewLabel": "Bu sohbetteki değişiklikleri incele",
     "partial": "Yalnızca yüklenmiş mesajlardan sayıldı. Daha eski mesajlar başka dosyaları da değiştirmiş olabilir.",
+    "partialShort": "yüklenen mesajlarda",
     "loadOlder": "Eski mesajları yükle",
     "loadingOlder": "Eski mesajlar yükleniyor…",
     "loadOlderFailed": "Eski mesajlar yüklenemedi: {{error}}"
@@ -1384,6 +1385,9 @@
     "files_other": "{{count}} dosya değişti",
     "clean": "Commit bekleyen değişiklik yok",
     "openChanges": "Değişiklikleri Git görünümünde aç",
+    "conversation": "Bu sohbette",
+    "moreFiles_one": "{{count}} dosya daha",
+    "moreFiles_other": "{{count}} dosya daha",
     "openFiles": "{{folder}} dosyalarını aç",
     "openBranch": "{{branch}} dalı: değişiklikleri Git görünümünde aç",
     "conflicts_one": "{{count}} dosyada çözülecek çakışma var.",

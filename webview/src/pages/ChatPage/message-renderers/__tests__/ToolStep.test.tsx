@@ -64,18 +64,19 @@ describe('ToolStep', () => {
     expect(screen.getByRole('button')).toHaveTextContent(/Edited\s*a\.ts/);
   });
 
-  it('opens a failed call by itself and says it failed on the line', () => {
-    render(step(call('Bash', { command: 'make' }), result('Exit code 2\nboom', true)));
-    expect(screen.getByRole('button', { name: /Failed: Exit code 2/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('full detail of the call')).toBeInTheDocument();
+  it('keeps a failed call closed, with the failure on its line and the end of its output under it', () => {
+    const { container } = render(step(call('Bash', { command: 'make' }), result('Exit code 2\nboom', true)));
+    expect(screen.getByRole('button', { name: /Failed: Exit code 2/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('full detail of the call')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-output-peek]')).toHaveTextContent('boom');
   });
 
-  it('opens a declined call by itself and the reader can still close it', () => {
+  it('keeps a declined call closed, and the reader can open it', () => {
     render(step(call('Bash', { command: 'make' }), result(buildUserDeclinedContent(), true)));
     const toggle = screen.getByRole('button', { name: /Declined/ });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('says a call is running while its reply streams, and that it has no result once it stopped', () => {

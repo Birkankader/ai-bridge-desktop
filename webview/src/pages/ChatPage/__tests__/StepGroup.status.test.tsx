@@ -35,7 +35,7 @@ function running(name: string): LoadedMessageDto {
 }
 
 describe('StepGroup status', () => {
-  it('says running without asking for attention, and shows its steps while they run', () => {
+  it('says running without asking for attention, and stays folded while its steps run', () => {
     const message = command('running');
     render(
       <StepGroup summary={summarizeStepRun([message])}>
@@ -44,7 +44,7 @@ describe('StepGroup status', () => {
     );
     const group = document.querySelector('[data-step-group]') as HTMLElement;
     expect(group).toHaveAttribute('data-status', 'running');
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
     expect(screen.getByText('Ran 1 command')).toBeInTheDocument();
     expect(screen.getByText('Running')).toBeInTheDocument();
     expect(screen.queryByText(/failed/)).toBeNull();
@@ -65,16 +65,16 @@ describe('StepGroup status', () => {
       </StepGroup>,
     );
     expect(group).toHaveAttribute('data-status', 'failed');
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
     expect(screen.getByText('1 failed')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Ran 1 command'));
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
     rerender(
       <StepGroup summary={summarizeStepRun([running])}>
         <div>npm test</div>
       </StepGroup>,
     );
-    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('open');
   });
 
   describe('a long run', () => {

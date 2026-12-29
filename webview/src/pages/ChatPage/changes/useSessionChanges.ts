@@ -1,4 +1,5 @@
-import { useDeferredValue, useMemo, useRef } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
 import type { LoadedMessageDto } from '@/types';
 import { computeSessionChanges, type SessionFileChange } from './sessionChanges';
 
@@ -19,6 +20,8 @@ function same(left: readonly SessionFileChange[], right: readonly SessionFileCha
  * is equal: the bar and anything memoised on it stay put. The scan itself runs
  * at a lower priority than the frame that caused it.
  *
+ * A review open beside the chat keeps up with it: the list moves, the view and the file stay.
+ *
  * @param settled true when no reply is running or waiting, so a call that never
  *   got a result counts as rejected instead of pending
  */
@@ -27,5 +30,9 @@ export function useSessionChanges(messages: readonly LoadedMessageDto[], settled
   const computed = useMemo(() => computeSessionChanges(deferred, { settled }), [deferred, settled]);
   const kept = useRef(computed);
   if (kept.current !== computed && !same(kept.current, computed)) kept.current = computed;
-  return kept.current;
+  const changes = kept.current;
+  useEffect(() => {
+    syncSessionChanges([...changes]);
+  }, [changes]);
+  return changes;
 }

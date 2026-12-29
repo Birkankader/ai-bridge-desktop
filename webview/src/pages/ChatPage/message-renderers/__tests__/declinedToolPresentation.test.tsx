@@ -51,10 +51,14 @@ function okResult(text: string): LoadedMessageDto {
     } as unknown as LoadedMessageDto;
 }
 
+/** A step starts closed; what these tests read is its detail. */
+const open = () => screen.queryAllByRole('button', {expanded: false}).forEach((row) => fireEvent.click(row));
+
 describe('a declined tool is presented as a refusal, not as output', () => {
     it('shows the decline in the error colour', () => {
         render(<ToolRenderer toolUse={makeToolUse('CronList', {}, declinedResult())} message={SETTLED} />);
 
+        open();
         const note = screen.getByText(/User declined to run this tool/);
         expect(note.className).toContain('text-state-error-fg');
     });
@@ -67,6 +71,7 @@ describe('a declined tool is presented as a refusal, not as output', () => {
             />,
         );
 
+        open();
         expect(screen.getByText(/leave the worktree alone/)).toBeInTheDocument();
     });
 
@@ -87,6 +92,7 @@ describe('a declined tool is presented as a refusal, not as output', () => {
                 <ToolRenderer toolUse={makeToolUse(name, {}, declinedResult())} message={SETTLED} />,
             );
 
+            open();
             // Shown as recorded, but never with the invisible sentinel that marks
             // it — that belongs to the wire format, not to what the user reads.
             expect(container.textContent).not.toMatch(/\u200B/);
