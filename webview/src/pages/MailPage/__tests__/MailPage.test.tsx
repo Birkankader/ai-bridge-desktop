@@ -5,12 +5,13 @@ import { Route } from '@/router/routes';
 import { MessageType } from '@/shared';
 import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
-const { send, listeners, openSettingsAt, remote, toastError } = vi.hoisted(() => ({
+const { send, listeners, openSettingsAt, remote, toastError, toastSuccess } = vi.hoisted(() => ({
   send: vi.fn(),
   listeners: new Map<string, (message: { payload: unknown }) => void>(),
   openSettingsAt: vi.fn(),
   remote: { page: false },
   toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 vi.mock('@/hooks/useBridge', () => {
   const bridge = {
@@ -25,7 +26,7 @@ vi.mock('@/hooks/useBridge', () => {
 });
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
 vi.mock('@/config/environment', async original => ({ ...await original<object>(), isRemotePage: () => remote.page }));
-vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
+vi.mock('react-hot-toast', () => ({ default: { error: toastError, success: toastSuccess } }));
 vi.mock('@/components/AppShell/PageHeader', () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
 
 import { MailPage } from '../MailPage';
@@ -54,6 +55,7 @@ beforeEach(async () => {
   send.mockReset();
   openSettingsAt.mockReset();
   toastError.mockReset();
+  toastSuccess.mockReset();
   listeners.clear();
   remote.page = false;
   await i18n.loadNamespaces('mail');
@@ -64,7 +66,7 @@ describe('the mail page while mail is off', () => {
   it('says where the text of a mail goes before it is turned on', async () => {
     await open(view({ enabled: false, status: { phase: 'off', error: null, checkedAt: null } }));
     expect(screen.getByText(/goes to small-model at llm\.example\.com/)).toBeTruthy();
-    expect(screen.getByText(/never answers, moves or deletes a mail/)).toBeTruthy();
+    expect(screen.getByText(/sent only when you press Send/)).toBeTruthy();
     expect(sent(MessageType.UPDATE_MAIL)).toEqual([]);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on' })); });
     expect(sent(MessageType.UPDATE_MAIL)).toEqual([{ enabled: true }]);
@@ -93,6 +95,65 @@ describe('the mail page while mail is on', () => {
     expect(within(list).getByText(/Which day\?/).textContent).toBe('Asked: Which day? · By: Friday');
     expect(within(list).queryByText('Ada Example')).toBeNull();
     expect(within(screen.getByRole('region', { name: 'Other mail' })).getByText('Ada Example')).toBeTruthy();
+  });
+
+  describe('with a reply drafted', () => {
+    const drafted = { ...waiting, draft: 'Hello Grace,\n[which day] suits me.' };
+    const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draft reply to Grace Example' });
+    const press = async (name: string, within_?: HTMLElement) => {
+      await act(async () => { fireEvent.click((within_ ? within(within_) : screen).getByRole('button', { name })); });
+    };
+
+    it('sends the words of the user, once they said yes to who gets it', async () => {
+      await open(view({ waiting: 1, mails: [drafted] }));
+      send.mockImplementation(async (type: string) => (type === MessageType.SEND_MAIL_REPLY ? { sent: true } : view({ waiting: 1, mails: [drafted] })));
+      expect(box().value).toBe(drafted.draft);
+      expect(screen.getByText(/square brackets/)).toBeTruthy();
+      fireEvent.change(box(), { target: { value: 'Hello Grace,\nFriday suits me.' } });
+      expect(screen.queryByText(/square brackets/)).toBeNull();
+      await press('Send');
+      const dialog = screen.getByText('Send the reply to Grace Example?').closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
+      expect(sent(MessageType.SEND_MAIL_REPLY)).toEqual([]);
+      await press('Cancel', dialog);
+      expect(sent(MessageType.SEND_MAIL_REPLY)).toEqual([]);
+      await press('Send');
+      await press('Send', screen.getByText('Send the reply to Grace Example?').closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!);
+      expect(sent(MessageType.SEND_MAIL_REPLY)).toEqual([{ id: 'w', text: 'Hello Grace,\nFriday suits me.' }]);
+      expect(toastSuccess).toHaveBeenCalled();
+    });
+
+    it('keeps what the user wrote, and an empty reply cannot be sent', async () => {
+      await open(view({ waiting: 1, mails: [drafted] }));
+      fireEvent.blur(box());
+      expect(sent(MessageType.SET_MAIL_DRAFT)).toEqual([]);
+      fireEvent.change(box(), { target: { value: '' } });
+      await act(async () => { fireEvent.blur(box()); });
+      expect(sent(MessageType.SET_MAIL_DRAFT)).toEqual([{ id: 'w', draft: '' }]);
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
+    });
+
+    it('names who the sender asked replies to go to, and says when Outlook is closed', async () => {
+      const elsewhere = { ...drafted, draft: 'Yes.', replyTo: 'Help desk' };
+      await open(view({ waiting: 1, mails: [elsewhere] }));
+      send.mockImplementation(async (type: string) => (type === MessageType.SEND_MAIL_REPLY ? { sent: false } : view({ waiting: 1, mails: [elsewhere] })));
+      await press('Send');
+      await press('Send', screen.getByText('Send the reply to Help desk?').closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!);
+      expect(toastError).toHaveBeenCalledWith(expect.stringMatching(/Outlook is not open/));
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('Yes.');
+    });
+
+    it('is only read on a paired device', async () => {
+      remote.page = true;
+      await open(view({ waiting: 1, mails: [drafted] }));
+      expect(screen.getByText(/suits me/)).toBeTruthy();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    });
+
+    it('says that a reply is being written', async () => {
+      await open(view({ waiting: 1, mails: [waiting], drafting: 'w' }));
+      expect(screen.getByText('Drafting a reply…')).toBeTruthy();
+    });
   });
 
   it('takes a mail off the waiting list and puts it back', async () => {
@@ -159,7 +220,7 @@ describe('the mail page while mail is on', () => {
     await open(view({ mails: [mail({})] }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn off' })); });
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/summaries here are deleted/)).toBeTruthy();
+    expect(within(dialog).getByText(/summaries and drafts here are deleted/)).toBeTruthy();
     expect(sent(MessageType.UPDATE_MAIL)).toEqual([]);
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' })); });
     await waitFor(() => expect(sent(MessageType.UPDATE_MAIL)).toEqual([{ enabled: false }]));

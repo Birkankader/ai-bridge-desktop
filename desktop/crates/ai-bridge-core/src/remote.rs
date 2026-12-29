@@ -818,6 +818,8 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::SEND_BUG_REPORT,
             // Outlook shows the mail in a window of its own.
             MessageType::OPEN_MAIL,
+            // A reply leaves in the user's name from the Outlook on this computer.
+            MessageType::SEND_MAIL_REPLY,
         ],
         "desktop",
         "This opens something on the computer running AI Bridge, so it is refused from a paired device.",

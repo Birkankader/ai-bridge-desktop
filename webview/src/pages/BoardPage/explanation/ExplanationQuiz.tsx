@@ -3,7 +3,7 @@ import { CheckIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import type { ExplanationChoice, ExplanationOpenQuestion, ExplanationQuiz } from '@/shared';
-import { GrowingTextarea } from '../GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { messageOf } from '../useWork';
 import { shuffledOptions, type QuizAnswer } from './chapters';
 import { CodePlaces, type ShowInDiff } from './ExplanationCode';

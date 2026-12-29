@@ -1816,7 +1816,9 @@ export enum MessageType {
    * model }`. `phase` is `off`, `waiting` (not checked yet), `checking`, `ok`, `noOutlook` (it is not
    * running), `noModel` or `failed`; `waiting` is how many mails wait for the user's answer; `mails` is
    * newest first, each `{ id, received, from, subject, summary?, needsReply, ask?, due?, private,
-   * answered, done, gone }`, empty while mail is off; `model` `{ name, host }` is where the text of a
+   * answered, done, gone, draft?, replyTo?, replied? }`, empty while mail is off; `draft` is the reply
+   * that waits for the user, `replyTo` who gets it when that is not the sender, `drafting` the id of
+   * the mail a reply is being written to; `model` `{ name, host }` is where the text of a
    * mail goes, null when no provider profile can be used. The text of a mail is never in it.
    */
   GET_MAIL = 'GET_MAIL',
@@ -1830,6 +1832,14 @@ export enum MessageType {
   CHECK_MAIL = 'CHECK_MAIL',
   /** inbound webview→backend. The user says a mail needs no answer any more, or takes that back: `{ id, done }`. ACK is the view of GET_MAIL. */
   SET_MAIL_DONE = 'SET_MAIL_DONE',
+  /** inbound webview→backend. The user changed the reply drafted for a mail: `{ id, draft }`. Nothing is sent. ACK is the view of GET_MAIL. */
+  SET_MAIL_DRAFT = 'SET_MAIL_DRAFT',
+  /**
+   * inbound webview→backend. The user pressed Send and said yes: `text` goes out through Outlook as
+   * their reply to the sender of the mail `{ id, text }`. ACK `{ sent }`, false while Outlook is not
+   * running; ERROR says why it did not go. Refused from a paired device.
+   */
+  SEND_MAIL_REPLY = 'SEND_MAIL_REPLY',
   /** inbound webview→backend. Show a mail of the list in Outlook's own window: `{ id }`. ACK `{ opened }`, false while Outlook is not running. Refused from a paired device. */
   OPEN_MAIL = 'OPEN_MAIL',
   /** outbound backend→webview, to every window. The mail changed; the payload is GET_MAIL's. */

@@ -7,13 +7,13 @@
   "connectModel": "Connect a model",
   "intro": {
     "title": "Your inbox, summed up",
-    "body": "While AI Bridge is open it looks at your Outlook inbox every few minutes, sums up each new mail in a sentence or two and tells you with a notification when one waits for your answer.",
+    "body": "While AI Bridge is open it looks at your Outlook inbox every few minutes, sums up each new mail in a sentence or two, tells you with a notification when one waits for your answer and drafts a reply to it.",
     "reads": "It reads the inbox of the Outlook (classic) that is open on this computer. The first time, that is the mail of the last 24 hours.",
-    "goesTo": "The text of each new mail goes to {{model}} at {{host}} to be summed up. Turn this on only if your mail may be sent there.",
-    "goesToModel": "The text of each new mail goes to {{model}} to be summed up. Turn this on only if your mail may be sent there.",
+    "goesTo": "The text of each new mail goes to {{model}} at {{host}} to be summed up and, when it waits for you, answered in a draft. Turn this on only if your mail may be sent there.",
+    "goesToModel": "The text of each new mail goes to {{model}} to be summed up and, when it waits for you, answered in a draft. Turn this on only if your mail may be sent there.",
     "noModel": "The text of each new mail goes to the model you connect, to be summed up. None is connected yet.",
     "private": "Mail marked private, confidential or protected is only listed; its text is not read.",
-    "neverSends": "It never answers, moves or deletes a mail. AI Bridge keeps the summaries on this computer for two weeks, not the mails.",
+    "neverSends": "A reply is sent only when you press Send. No mail is moved or deleted. AI Bridge keeps the summaries and drafts on this computer for two weeks, not the mails.",
     "turnOn": "Turn on"
   },
   "status": {
@@ -36,7 +36,7 @@
   "turnOff": "Turn off",
   "off": {
     "title": "Turn mail off?",
-    "message": "The inbox is not read any more and the summaries here are deleted. Nothing changes in Outlook.",
+    "message": "The inbox is not read any more and the summaries and drafts here are deleted. Nothing changes in Outlook.",
     "confirm": "Turn off"
   },
   "waiting": {
@@ -59,6 +59,20 @@
   "done": "Done",
   "doneHint": "Takes the mail off this list. Nothing changes in Outlook.",
   "undone": "Back to waiting",
+  "reply": {
+    "label": "Draft reply to {{name}}",
+    "placeholder": "Write your reply",
+    "writing": "Drafting a reply…",
+    "gap": "Some places in square brackets are still for you to fill in.",
+    "send": "Send",
+    "sending": "Sending…",
+    "sent": "Your reply to {{name}} was sent.",
+    "onComputer": "It can be sent on the computer.",
+    "confirm": {
+      "title": "Send the reply to {{name}}?",
+      "message": "It leaves from your Outlook account and cannot be taken back. Others on the mail do not get it."
+    }
+  },
   "mark": {
     "answered": "You answered it",
     "done": "Marked done",

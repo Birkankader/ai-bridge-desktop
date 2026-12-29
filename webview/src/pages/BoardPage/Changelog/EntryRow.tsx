@@ -11,7 +11,7 @@ import {
   type ChangelogKind,
   type ChangelogMark,
 } from '@/shared';
-import { GrowingTextarea } from '../GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { FIELD } from '../boardLook';
 import { messageOf } from '../useWork';
 import { isWritten } from './entries';

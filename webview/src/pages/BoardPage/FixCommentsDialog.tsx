@@ -13,7 +13,7 @@ import { setPendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvent
 import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { MessageType, type BitbucketPullRequest, type BitbucketRepositoryAnswer } from '@/shared';
 import { LoadingStatus } from './BoardSkeletons';
-import { GrowingTextarea } from './GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { FIELD } from './boardLook';
 import { isCloneOf, useCloneOptions } from './cloneOptions';
 import type { ExportEntry } from './commentExport';

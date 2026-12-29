@@ -1,5 +1,5 @@
 use super::*;
-use crate::mail::{InboxReader, Listed, Mail, ReadRequest};
+use crate::mail::{InboxReader, Listed, Mail, ReadRequest, Reread};
 use crate::testing::{envelope, HostCall, TestRig};
 use async_trait::async_trait;
 use serde_json::json;
@@ -11,6 +11,8 @@ struct FakeInbox {
     mails: Mutex<Vec<(Incoming, bool)>>,
     closed: Mutex<bool>,
     opened: Mutex<Vec<String>>,
+    replies: Mutex<Vec<(String, String)>>,
+    refuses: Mutex<bool>,
 }
 
 impl FakeInbox {
@@ -51,6 +53,30 @@ impl InboxReader for FakeInbox {
     async fn open(&self, id: &str) -> Result<bool, String> {
         self.opened.lock().unwrap().push(id.to_owned());
         Ok(!*self.closed.lock().unwrap())
+    }
+    async fn reread(&self, ids: Vec<String>) -> Result<Option<Reread>, String> {
+        let mails = self.mails.lock().unwrap();
+        Ok(Some(Reread {
+            me: "Deniz Ak".into(),
+            mails: mails
+                .iter()
+                .map(|(mail, _)| mail.clone())
+                .filter(|mail| ids.contains(&mail.id))
+                .collect(),
+        }))
+    }
+    async fn reply(&self, id: &str, text: &str) -> Result<bool, String> {
+        if *self.refuses.lock().unwrap() {
+            return Err("Outlook refused".into());
+        }
+        if *self.closed.lock().unwrap() {
+            return Ok(false);
+        }
+        self.replies
+            .lock()
+            .unwrap()
+            .push((id.to_owned(), text.to_owned()));
+        Ok(true)
     }
 }
 
@@ -265,6 +291,130 @@ async fn the_page_turns_it_on_sets_a_mail_done_and_opens_one() {
     );
     let refused = answer(&rig, "CHECK_MAIL", json!({})).await;
     assert_eq!(refused["type"], "ERROR");
+}
+
+#[tokio::test]
+async fn a_mail_that_waits_gets_one_draft_and_nothing_is_sent_by_itself() {
+    let (rig, inbox) = rig();
+    inbox.put(Incoming {
+        reply_to: "Destek".into(),
+        ..incoming("A")
+    });
+    let asked = Mutex::new(Vec::new());
+    let write = |text: String| {
+        asked.lock().unwrap().push(text);
+        async { Ok("```\nMerhaba,\n[hangi g\u{fc}n] uygun.\n```".to_owned()) }
+    };
+    // Before a check that ended well there is nothing to write.
+    write_replies_with(&rig.services, write).await;
+    check_with(&rig.services, all_wait).await;
+    write_replies_with(&rig.services, write).await;
+    write_replies_with(&rig.services, write).await;
+    let asked = asked.into_inner().unwrap();
+    assert_eq!(asked.len(), 1, "one request, once");
+    assert!(asked[0].contains("The person's name: Deniz Ak") && asked[0].contains("body of A"));
+    let view = answer(&rig, "GET_MAIL", json!({})).await;
+    let mail = &view["mails"][0];
+    assert_eq!(mail["draft"], "Merhaba,\n[hangi g\u{fc}n] uygun.");
+    assert_eq!(mail["replyTo"], "Destek");
+    assert_eq!(
+        (&view["drafting"], &view["waiting"]),
+        (&json!(null), &json!(1))
+    );
+    assert!(inbox.replies.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn no_reply_is_written_to_a_mail_that_does_not_wait() {
+    let (rig, inbox) = rig();
+    inbox.put(incoming("A"));
+    inbox.put(incoming("B"));
+    inbox.put(Incoming {
+        private: true,
+        ..incoming("P")
+    });
+    check_with(&rig.services, all_wait).await;
+    answer(&rig, "SET_MAIL_DONE", json!({"id": "A", "done": true})).await;
+    answer(&rig, "SET_MAIL_DRAFT", json!({"id": "B", "draft": ""})).await;
+    write_replies_with(&rig.services, |_| async { panic!("a reply was asked for") }).await;
+}
+
+#[tokio::test]
+async fn a_model_that_writes_nothing_is_asked_three_times_and_again_when_the_user_asks() {
+    let (rig, inbox) = rig();
+    inbox.put(incoming("A"));
+    check_with(&rig.services, all_wait).await;
+    let asked = Mutex::new(0);
+    let fail = |_: String| {
+        *asked.lock().unwrap() += 1;
+        async { Err("no answer".to_owned()) }
+    };
+    for _ in 0..5 {
+        write_replies_with(&rig.services, fail).await;
+    }
+    assert_eq!(*asked.lock().unwrap(), 3);
+    answer(&rig, "CHECK_MAIL", json!({})).await;
+    write_replies_with(&rig.services, |_| async { Ok("Olur.".to_owned()) }).await;
+    let view = rig.services.mail.view();
+    assert_eq!(view["mails"][0]["draft"], "Olur.");
+}
+
+#[tokio::test]
+async fn the_reply_leaves_once_with_the_users_words_when_they_press_send() {
+    let (rig, inbox) = rig();
+    inbox.put(incoming("A"));
+    check_with(&rig.services, all_wait).await;
+    let send = |text: &str| json!({"id": "A", "text": text});
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", send("  ")).await["type"],
+        "ERROR"
+    );
+    let unknown = json!({"id": "Z", "text": "Olur."});
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", unknown).await["type"],
+        "ERROR"
+    );
+
+    // Outlook closed, or refusing: nothing is lost and the mail still waits.
+    *inbox.closed.lock().unwrap() = true;
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", send("Olur.")).await["sent"],
+        false
+    );
+    *inbox.closed.lock().unwrap() = false;
+    *inbox.refuses.lock().unwrap() = true;
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", send("Olur.")).await["type"],
+        "ERROR"
+    );
+    *inbox.refuses.lock().unwrap() = false;
+    let view = answer(&rig, "GET_MAIL", json!({})).await;
+    assert_eq!(
+        (&view["waiting"], &view["mails"][0]["draft"]),
+        (&json!(1), &json!("Olur."))
+    );
+
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", send("Olur, cuma.\n")).await["sent"],
+        true
+    );
+    assert_eq!(
+        answer(&rig, "SEND_MAIL_REPLY", send("Olur, cuma.")).await["type"],
+        "ERROR"
+    );
+    assert_eq!(
+        *inbox.replies.lock().unwrap(),
+        [("A".to_owned(), "Olur, cuma.".to_owned())]
+    );
+    // Outlook does not say yet that the mail was answered: it stays answered here.
+    check_with(&rig.services, all_wait).await;
+    let view = answer(&rig, "GET_MAIL", json!({})).await;
+    let mail = &view["mails"][0];
+    assert_eq!(
+        (&view["waiting"], &mail["answered"]),
+        (&json!(0), &json!(true))
+    );
+    assert_eq!(mail.get("draft"), None, "a reply that left is not kept");
 }
 
 #[tokio::test]

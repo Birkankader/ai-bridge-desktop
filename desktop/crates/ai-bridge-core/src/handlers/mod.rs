@@ -1017,6 +1017,8 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::UPDATE_MAIL, mail::update_mail)
         .register(MessageType::CHECK_MAIL, mail::check_mail)
         .register(MessageType::SET_MAIL_DONE, mail::set_mail_done)
+        .register(MessageType::SET_MAIL_DRAFT, mail::set_mail_draft)
+        .register(MessageType::SEND_MAIL_REPLY, mail::send_mail_reply)
         .register(MessageType::OPEN_MAIL, mail::open_mail)
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(

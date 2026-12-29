@@ -4,7 +4,7 @@ import { Button } from '@/components/Button';
 import { useNow } from '@/hooks/useNow';
 import { useTranslation } from '@/i18n';
 import type { BitbucketExplanationPart, BitbucketExplanationStep, BitbucketExplanationView } from '@/shared';
-import { GrowingTextarea } from '../GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { clock } from '../ReviewProgress';
 import type { ExplainedKind } from './explanationHtml';
 

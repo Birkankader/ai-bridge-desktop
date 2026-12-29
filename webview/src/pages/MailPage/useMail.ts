@@ -3,6 +3,9 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType } from '@/shared';
 import type { MailView } from './mailTypes';
 
+/** Outlook may be busy for a while: longer than the core itself waits for it. */
+const REPLY_TIMEOUT_MS = 150_000;
+
 export interface MailChange {
   enabled?: boolean;
   everyMinutes?: number;
@@ -18,6 +21,10 @@ export interface UseMail {
   check: () => Promise<void>;
   /** Take a mail off the waiting list, or put it back. */
   setDone: (id: string, done: boolean) => Promise<void>;
+  /** Keep the reply as the user changed it. Nothing is sent. */
+  setDraft: (id: string, draft: string) => Promise<void>;
+  /** Send the reply through Outlook; `closed` while it is not running, `failed` with the reason in `error`. */
+  reply: (id: string, text: string) => Promise<'sent' | 'closed' | 'failed'>;
   /** Show the mail in Outlook, on the computer; false while Outlook is not running. */
   open: (id: string) => Promise<boolean>;
 }
@@ -36,9 +43,9 @@ export function useMail(): UseMail {
   const [error, setError] = useState<string | null>(null);
 
   /** Sends one request; its answer, when it is a view, is the page's. A failure is kept to be shown. */
-  const ask = useCallback(async (type: MessageType, payload: Record<string, unknown>): Promise<unknown> => {
+  const ask = useCallback(async (type: MessageType, payload: Record<string, unknown>, timeout?: number): Promise<unknown> => {
     try {
-      const answer = await send<unknown>(type, payload);
+      const answer = await (timeout === undefined ? send<unknown>(type, payload) : send<unknown>(type, payload, { timeout }));
       if (isView(answer)) setView(answer);
       setError(null);
       return answer;
@@ -61,6 +68,12 @@ export function useMail(): UseMail {
     error,
     update: useCallback(async change => { await ask(MessageType.UPDATE_MAIL, { ...change }); }, [ask]),
     check: useCallback(async () => { await ask(MessageType.CHECK_MAIL, {}); }, [ask]),
+    setDraft: useCallback(async (id, draft) => { await ask(MessageType.SET_MAIL_DRAFT, { id, draft }); }, [ask]),
+    reply: useCallback(async (id, text) => {
+      const answer = await ask(MessageType.SEND_MAIL_REPLY, { id, text }, REPLY_TIMEOUT_MS);
+      if (typeof answer !== 'object' || answer === null || !('sent' in answer)) return 'failed';
+      return answer.sent === true ? 'sent' : 'closed';
+    }, [ask]),
     setDone: useCallback(async (id, done) => { await ask(MessageType.SET_MAIL_DONE, { id, done }); }, [ask]),
     open: useCallback(async id => {
       const answer = await ask(MessageType.OPEN_MAIL, { id });

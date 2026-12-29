@@ -23,6 +23,12 @@ export interface MailEntry {
   done: boolean;
   /** No longer in the inbox. */
   gone: boolean;
+  /** The reply that waits for the user: the model's, or theirs once they changed it. */
+  draft?: string;
+  /** Who the reply goes to, when that is not the sender. */
+  replyTo?: string;
+  /** The user sent the reply from here. */
+  replied?: boolean;
 }
 
 /** The answer of `GET_MAIL` and the payload of `MAIL_CHANGED`. */
@@ -34,6 +40,8 @@ export interface MailView {
   /** Why the choices could not be read; mail is off then. */
   notice: string | null;
   status: { phase: MailPhase; error: string | null; checkedAt: number | null };
+  /** The mail a reply is being written to. Absent from an older core. */
+  drafting?: string | null;
   /** How many mails wait for the user's answer. */
   waiting: number;
   mails: MailEntry[];

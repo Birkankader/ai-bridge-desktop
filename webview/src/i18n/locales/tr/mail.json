@@ -7,13 +7,13 @@
   "connectModel": "Model bağla",
   "intro": {
     "title": "Gelen kutunuzun özeti",
-    "body": "AI Bridge açık olduğu sürece birkaç dakikada bir Outlook gelen kutunuza bakar, her yeni e-postayı bir iki cümleyle özetler ve yanıtınızı bekleyen bir şey varsa bildirimle haber verir.",
+    "body": "AI Bridge açık olduğu sürece birkaç dakikada bir Outlook gelen kutunuza bakar, her yeni e-postayı bir iki cümleyle özetler, yanıtınızı bekleyen bir şey varsa bildirimle haber verir ve ona bir yanıt taslağı hazırlar.",
     "reads": "Bu bilgisayarda açık olan Outlook'un (klasik) gelen kutusunu okur. İlk seferde son 24 saatin e-postalarına bakar.",
-    "goesTo": "Her yeni e-postanın metni özetlenmek için {{host}} adresindeki {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
-    "goesToModel": "Her yeni e-postanın metni özetlenmek için {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
+    "goesTo": "Her yeni e-postanın metni özetlenmek, yanıtınızı bekliyorsa taslak yazılmak için {{host}} adresindeki {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
+    "goesToModel": "Her yeni e-postanın metni özetlenmek, yanıtınızı bekliyorsa taslak yazılmak için {{model}} modeline gider. Yalnızca e-postalarınız oraya gönderilebiliyorsa açın.",
     "noModel": "Her yeni e-postanın metni özetlenmek için bağladığınız modele gider. Henüz bağlı bir model yok.",
     "private": "Özel, gizli ya da korumalı işaretli e-postalar yalnızca listelenir, metinleri okunmaz.",
-    "neverSends": "Hiçbir e-postayı yanıtlamaz, taşımaz ya da silmez. AI Bridge e-postaları değil, özetlerini iki hafta boyunca bu bilgisayarda tutar.",
+    "neverSends": "Yanıt yalnızca siz Gönder'e basınca gider. Hiçbir e-posta taşınmaz ya da silinmez. AI Bridge e-postaları değil, özetleri ve taslakları iki hafta boyunca bu bilgisayarda tutar.",
     "turnOn": "Aç"
   },
   "status": {
@@ -36,7 +36,7 @@
   "turnOff": "Kapat",
   "off": {
     "title": "E-posta kapatılsın mı?",
-    "message": "Gelen kutusu artık okunmaz ve buradaki özetler silinir. Outlook'ta hiçbir şey değişmez.",
+    "message": "Gelen kutusu artık okunmaz ve buradaki özetler ve taslaklar silinir. Outlook'ta hiçbir şey değişmez.",
     "confirm": "Kapat"
   },
   "waiting": {
@@ -59,6 +59,20 @@
   "done": "Tamam",
   "doneHint": "E-postayı bu listeden kaldırır. Outlook'ta hiçbir şey değişmez.",
   "undone": "Bekleyenlere geri al",
+  "reply": {
+    "label": "Yanıt taslağı, alıcı: {{name}}",
+    "placeholder": "Yanıtınızı yazın",
+    "writing": "Yanıt taslağı hazırlanıyor…",
+    "gap": "Köşeli parantez içindeki yerleri sizin doldurmanız gerekiyor.",
+    "send": "Gönder",
+    "sending": "Gönderiliyor…",
+    "sent": "Yanıtınız gönderildi. Alıcı: {{name}}",
+    "onComputer": "Bilgisayardan gönderilebilir.",
+    "confirm": {
+      "title": "Yanıt gönderilsin mi? Alıcı: {{name}}",
+      "message": "Outlook hesabınızdan gider ve geri alınamaz. E-postadaki diğer kişilere gitmez."
+    }
+  },
   "mark": {
     "answered": "Yanıtladınız",
     "done": "Tamam olarak işaretlendi",

@@ -4,7 +4,7 @@ import { ChatBubbleLeftIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffFile, BitbucketDiffLine, BitbucketDiffSegment } from '@/shared';
 import { FIELD } from './boardLook';
-import { GrowingTextarea } from './GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { Button } from '@/components/Button';
 
 /** The path a diff entry is about: the file after the change, or before it when it was deleted. */

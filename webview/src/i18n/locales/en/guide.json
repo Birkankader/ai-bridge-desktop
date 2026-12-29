@@ -134,7 +134,7 @@
     },
     "mail": {
       "title": "Know which mails wait for your answer",
-      "body": "While AI Bridge is open it can look at your Outlook inbox every few minutes: each new mail gets a summary of a sentence or two, and a notification tells you when one waits for your answer. It never sends anything.",
+      "body": "While AI Bridge is open it can look at your Outlook inbox every few minutes: each new mail gets a summary of a sentence or two, and a notification tells you when one waits for your answer. A reply is drafted for you, and it is sent only when you press Send.",
       "how": "Open $t(shell:rail.mail) under New chat in the sidebar and turn it on. Outlook (classic) has to be open on this Windows computer, and the text of new mail goes to the model you chose to be summed up.",
       "try": "Open $t(shell:rail.mail)"
     },

@@ -23,7 +23,7 @@ import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { ExplanationPage } from './explanation/ExplanationPage';
 import { useExplanation } from './explanation/useExplanations';
 import { FixCommentsDialog } from './FixCommentsDialog';
-import { GrowingTextarea } from './GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { MergeReadiness, scoreOf, scoreTone } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { buildsOf, reviewKey } from './readiness';

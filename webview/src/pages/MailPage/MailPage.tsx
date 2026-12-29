@@ -20,6 +20,7 @@ import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { byDay, clock, dayName, when } from './mailDays';
 import { waits, type MailEntry, type MailView } from './mailTypes';
+import { ReplyDraft } from './ReplyDraft';
 import { useMail, type UseMail } from './useMail';
 
 const CARD = 'rounded-[12px] border border-border-subtle bg-surface-raised shadow-token-sm';
@@ -134,12 +135,14 @@ function markOf(mail: MailEntry): 'answered' | 'done' | 'gone' | null {
   return mail.gone ? 'gone' : null;
 }
 
-function MailRow({ mail, time, actions, onOpen }: {
+function MailRow({ mail, time, actions, onOpen, reply }: {
   mail: MailEntry;
   time: string;
   actions?: ReactNode;
   /** Absent on a paired device: Outlook would open on the computer, unseen. */
   onOpen?: () => void;
+  /** The reply drafted for it, or that one is being written. */
+  reply?: ReactNode;
 }) {
   const { t } = useTranslation('mail');
   const headingId = useId();
@@ -174,6 +177,7 @@ function MailRow({ mail, time, actions, onOpen }: {
           {mail.due && <><span className="font-medium">{t('due')}</span> {mail.due}</>}
         </p>
       )}
+      {reply}
       {((canOpen && waiting) || actions || mark) && (
         <div className="-ms-2 flex flex-wrap items-center gap-1">
           {canOpen && waiting && (
@@ -189,7 +193,12 @@ function MailRow({ mail, time, actions, onOpen }: {
   );
 }
 
-function Lists({ view, mail, onMove }: { view: MailView; mail: UseMail; onMove: () => void }) {
+function Lists({ view, mail, onMove, confirm }: {
+  view: MailView;
+  mail: UseMail;
+  onMove: () => void;
+  confirm: ReturnType<typeof useConfirmDialog>['confirm'];
+}) {
   const { t, i18n } = useTranslation('mail');
   const [shown, setShown] = useState(STEP);
   const newestFirst = [...view.mails].sort((a, b) => b.received - a.received);
@@ -198,6 +207,38 @@ function Lists({ view, mail, onMove }: { view: MailView; mail: UseMail; onMove: 
   const opener = (entry: MailEntry) => (isRemotePage() ? undefined : () => {
     void mail.open(entry.id).then(opened => { if (!opened) toast.error(t('openFailed')); });
   });
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
+  const send = async (entry: MailEntry, text: string, hasGap: boolean) => {
+    const name = entry.replyTo || entry.from || t('nobody');
+    const sure = await confirm({
+      title: t('reply.confirm.title', { name }),
+      message: `${t('reply.confirm.message')}${hasGap ? ` ${t('reply.gap')}` : ''}`,
+      confirmLabel: t('reply.send'),
+    });
+    if (!sure) return;
+    setSending(now => new Set(now).add(entry.id));
+    onMove();
+    const result = await mail.reply(entry.id, text);
+    setSending(now => new Set([...now].filter(id => id !== entry.id)));
+    if (result === 'sent') toast.success(t('reply.sent', { name }));
+    if (result === 'closed') toast.error(t('openFailed'));
+  };
+  const replyOf = (entry: MailEntry) => {
+    if (entry.draft !== undefined) {
+      return (
+        <ReplyDraft
+          mail={{ ...entry, draft: entry.draft }}
+          readOnly={isRemotePage()}
+          sending={sending.has(entry.id)}
+          onChange={draft => void mail.setDraft(entry.id, draft)}
+          onSend={(text, hasGap) => void send(entry, text, hasGap)}
+        />
+      );
+    }
+    return view.drafting === entry.id
+      ? <p role="status" className="m-0 text-xs text-text-tertiary">{t('reply.writing')}</p>
+      : undefined;
+  };
   const setDone = (id: string, done: boolean) => {
     onMove();
     void mail.setDone(id, done);
@@ -218,6 +259,7 @@ function Lists({ view, mail, onMove }: { view: MailView; mail: UseMail; onMove: 
                   mail={each}
                   time={when(each.received, i18n.language)}
                   onOpen={opener(each)}
+                  reply={replyOf(each)}
                   actions={(
                     <Button variant="quiet" size="sm" onClick={() => setDone(each.id, true)} title={t('doneHint')}>
                       <CheckIcon className={ICON} aria-hidden="true" />{t('done')}
@@ -264,8 +306,8 @@ function Lists({ view, mail, onMove }: { view: MailView; mail: UseMail; onMove: 
  * The mail: what came into the user's Outlook inbox, summed up by the model they chose, with the ones
  * that wait for their answer first. Off until the user turns it on here, because the text of a mail
  * then goes to the model's provider. The core reads the inbox on a timer and tells of a mail that
- * waits for an answer (`handlers/mail.rs`); nothing is ever sent. A page of the app shell that
- * belongs to no project.
+ * waits for an answer (`handlers/mail.rs`), with a reply drafted for each; one is sent only when the
+ * user presses Send and says yes. A page of the app shell that belongs to no project.
  */
 export function MailPage() {
   const { t } = useTranslation('mail');
@@ -305,7 +347,7 @@ export function MailPage() {
             <>
               <Toolbar view={view} mail={mail} onTurnOff={() => void turnOff()} />
               <Problem view={view} />
-              <Lists view={view} mail={mail} onMove={() => { acted.current = true; }} />
+              <Lists view={view} mail={mail} onMove={() => { acted.current = true; }} confirm={confirm} />
             </>
           )}
         </div>

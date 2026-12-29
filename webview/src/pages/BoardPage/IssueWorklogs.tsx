@@ -4,7 +4,7 @@ import { useTranslation } from '@/i18n';
 import type { JiraTimeTracking, JiraWorklog } from '@/shared';
 import { LoadingStatus } from './BoardSkeletons';
 import { FIELD } from './boardLook';
-import { GrowingTextarea } from './GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { Avatar } from './ReviewMarks';
 import { useBoardActions, useWorklogs } from './useBoard';
 import { Button } from '@/components/Button';

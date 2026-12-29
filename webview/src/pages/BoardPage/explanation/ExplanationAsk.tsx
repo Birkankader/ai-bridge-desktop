@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import type { BitbucketExplanation } from '@/shared';
-import { GrowingTextarea } from '../GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { messageOf } from '../useWork';
 import { Line, Prose } from './ExplanationText';
 

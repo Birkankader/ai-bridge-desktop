@@ -2,9 +2,11 @@
 //! an answer. Off until the user turns it on, because the text of a mail then goes to the model of
 //! their provider profile. Global only.
 //!
-//! The mail is classic Outlook's inbox ([`outlook`]), read while Outlook runs and never changed:
-//! the app answers nothing, sends nothing and marks nothing as read. The check itself, with the
-//! request to the model and the notification, is `handlers/mail.rs`; this module is what it knows.
+//! The mail is classic Outlook's inbox ([`outlook`]), read while Outlook runs: the app marks nothing
+//! as read, moves and deletes nothing. For a mail that waits for an answer the model also writes a
+//! reply, which stays here as a draft; it goes out through Outlook only when the user presses Send.
+//! The check itself, with the requests to the model and the notification, is `handlers/mail.rs`;
+//! this module is what it knows.
 //!
 //! `~/.ai-bridge/mail.json` holds the user's choices:
 //!
@@ -19,7 +21,9 @@
 //! `~/.ai-bridge/mail-digest.json` holds what was read, for [`KEEP`]: per mail its id in Outlook,
 //! when it came, who sent it, its subject, the model's summary, whether it asks for an answer
 //! (`needsReply`, `ask`, `due`), and what became of it (`answered` in Outlook, `done` by the user's
-//! click, `gone` from the inbox). Never the text of a mail. Turning mail off deletes the file. One
+//! click, `gone` from the inbox, `replied` with the button here). While it waits also the `draft` of
+//! a reply, as the model wrote it or the user changed it, and `replyTo` when the reply would go to
+//! somebody other than the sender. Never the text of a mail. Turning mail off deletes the file. One
 //! that cannot be read is kept as `mail-digest.json.bad` and reading starts again.
 
 pub mod outlook;
@@ -39,6 +43,9 @@ pub const DIGEST_FILE_NAME: &str = "mail-digest.json";
 
 const NOTICE: &str = "mail.json could not be read, so mail is off. The file is left as it is until you change something here.";
 
+/// Why nothing is done with a mail the digest does not have.
+pub const NOT_LISTED: &str = "This mail is not in the list any more.";
+
 /// How often the inbox is read unless the user chose otherwise.
 pub const DEFAULT_EVERY: u64 = 15;
 /// The minutes between two reads a user may choose.
@@ -51,6 +58,8 @@ const FIRST_LOOK: i64 = 24 * 60 * 60 * 1000;
 pub const KEEP: i64 = 14 * 24 * 60 * 60 * 1000;
 /// How often a mail is given to the model before it is listed with no summary.
 const MAX_TRIES: u8 = 3;
+/// How long a reply may be, in characters.
+pub const REPLY_LIMIT: usize = 20_000;
 
 /// What a read of the inbox asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -81,6 +90,8 @@ pub struct Incoming {
     pub cc: String,
     pub subject: String,
     pub body: String,
+    /// Who a reply goes to, when the sender asked for somebody else. Only from [`InboxReader::reread`].
+    pub reply_to: String,
     /// Marked private or confidential, or restricted by its sender: its text was not read.
     pub private: bool,
 }
@@ -102,14 +113,28 @@ pub enum Inbox {
     },
 }
 
+/// Mails of the digest read once more, so a reply can be written to them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reread {
+    /// The user's name in Outlook, empty when it did not say.
+    pub me: String,
+    /// The ones that are still there.
+    pub mails: Vec<Incoming>,
+}
+
 /// Where the mail comes from; the tests put a stand-in in its place.
 #[async_trait]
 pub trait InboxReader: Send + Sync {
     /// Whether this computer can have such an inbox at all.
     fn supported(&self) -> bool;
     async fn read(&self, request: ReadRequest) -> Result<Inbox, String>;
+    /// The mails of `ids` with their text; `None` while Outlook is not running.
+    async fn reread(&self, ids: Vec<String>) -> Result<Option<Reread>, String>;
     /// Show a mail in its own program; `false` when that is not running.
     async fn open(&self, id: &str) -> Result<bool, String>;
+    /// Send `text` as the user's reply to the sender of a mail; `false`, with nothing sent, when
+    /// Outlook is not running.
+    async fn reply(&self, id: &str, text: &str) -> Result<bool, String>;
 }
 
 /// What the model said of one mail.
@@ -143,6 +168,15 @@ pub struct Entry {
     pub answered: bool,
     pub done: bool,
     pub gone: bool,
+    /// The reply that waits for the user, theirs once they changed it. Empty when they cleared it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft: Option<String>,
+    /// Who the reply goes to, when that is not the sender.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub reply_to: String,
+    /// The user sent the reply from here. Outlook may not say so of the mail at once.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub replied: bool,
 }
 
 impl Entry {
@@ -221,6 +255,12 @@ struct Inner {
     phase: Phase,
     /// How often each mail was given to the model without an answer about it.
     tries: HashMap<String, u8>,
+    /// The same for the reply to it.
+    draft_tries: HashMap<String, u8>,
+    /// The mail a reply is being written to.
+    drafting: Option<String>,
+    /// The mails whose reply is on its way out, so none goes twice.
+    sending: HashSet<String>,
     /// Changes each time mail is turned on or off, so a check that began before writes nothing.
     round: u64,
 }
@@ -261,6 +301,9 @@ impl Mail {
                 checked_at: digest.checked_at,
                 phase: Phase::default(),
                 tries: HashMap::new(),
+                draft_tries: HashMap::new(),
+                drafting: None,
+                sending: HashSet::new(),
                 round: 0,
             }),
             checking: tokio::sync::Mutex::new(()),
@@ -320,6 +363,7 @@ impl Mail {
                 "error": inner.phase.error(),
                 "checkedAt": inner.checked_at,
             },
+            "drafting": inner.drafting.as_ref().filter(|_| enabled),
             "waiting": mails.iter().filter(|mail| mail.waits()).count(),
             "mails": mails,
         });
@@ -374,6 +418,8 @@ impl Mail {
             inner.checked_at = None;
             inner.mails.clear();
             inner.tries.clear();
+            inner.draft_tries.clear();
+            inner.drafting = None;
             let digest = self.dir.join(DIGEST_FILE_NAME);
             if let Err(error) = std::fs::remove_file(&digest) {
                 if error.kind() != std::io::ErrorKind::NotFound {
@@ -427,8 +473,11 @@ impl Mail {
         for mail in &mut inner.mails {
             match there.get(mail.id.as_str()) {
                 Some(answered) => {
-                    mail.answered = *answered;
+                    mail.answered = *answered || mail.replied;
                     mail.gone = false;
+                    if mail.answered {
+                        mail.draft = None;
+                    }
                 }
                 None if !cut => mail.gone = true,
                 None => {}
@@ -500,13 +549,129 @@ impl Mail {
     pub fn set_done(&self, id: &str, done: bool) -> Result<(), String> {
         let mut inner = self.hold();
         let Some(mail) = inner.mails.iter_mut().find(|mail| mail.id == id) else {
-            return Err("This mail is not in the list any more.".to_owned());
+            return Err(NOT_LISTED.to_owned());
         };
         if mail.done != done {
             mail.done = done;
             self.save(&inner);
         }
         Ok(())
+    }
+
+    /// The mails a reply is to be written to: they wait for the user, and there is none yet.
+    pub fn without_draft(&self, round: u64) -> Vec<String> {
+        let inner = self.hold();
+        if inner.round != round || inner.phase != Phase::Ok {
+            return Vec::new();
+        }
+        inner
+            .mails
+            .iter()
+            .filter(|mail| mail.waits() && mail.draft.is_none())
+            .filter(|mail| inner.draft_tries.get(&mail.id).copied().unwrap_or(0) < MAX_TRIES)
+            .map(|mail| mail.id.clone())
+            .collect()
+    }
+
+    /// The user asked for a check: a reply that could not be written is tried again.
+    pub fn retry_drafts(&self) {
+        self.hold().draft_tries.clear();
+    }
+
+    /// Which mail a reply is being written to, or that none is. The answer is whether to go on: the
+    /// mail still waits for the user and has no reply yet.
+    pub fn set_drafting(&self, round: u64, id: Option<&str>) -> bool {
+        let mut inner = self.hold();
+        if inner.round != round {
+            return false;
+        }
+        inner.drafting = id.map(str::to_owned);
+        inner
+            .mails
+            .iter()
+            .any(|mail| Some(mail.id.as_str()) == id && mail.waits() && mail.draft.is_none())
+    }
+
+    /// The reply the model wrote to a mail, or `None` when it wrote none. One the user began
+    /// meanwhile, or a mail that waits no longer, is left as it is.
+    pub fn record_draft(&self, round: u64, mail: &Incoming, draft: Option<String>) {
+        let mut inner = self.hold();
+        if inner.round != round {
+            return;
+        }
+        let Some(draft) = draft else {
+            *inner.draft_tries.entry(mail.id.clone()).or_default() += 1;
+            return;
+        };
+        inner.draft_tries.remove(&mail.id);
+        let Some(entry) = inner
+            .mails
+            .iter_mut()
+            .find(|entry| entry.id == mail.id && entry.waits() && entry.draft.is_none())
+        else {
+            return;
+        };
+        entry.draft = Some(draft);
+        entry.reply_to = if mail.reply_to == entry.from {
+            String::new()
+        } else {
+            mail.reply_to.clone()
+        };
+        self.save(&inner);
+    }
+
+    /// The user changed the reply.
+    pub fn set_draft(&self, id: &str, draft: &str) -> Result<(), String> {
+        if draft.chars().count() > REPLY_LIMIT {
+            return Err(format!(
+                "The reply is longer than {REPLY_LIMIT} characters."
+            ));
+        }
+        let mut inner = self.hold();
+        let Some(mail) = inner.mails.iter_mut().find(|mail| mail.id == id) else {
+            return Err(NOT_LISTED.to_owned());
+        };
+        if !mail.private && !mail.answered && mail.draft.as_deref() != Some(draft) {
+            mail.draft = Some(draft.to_owned());
+            self.save(&inner);
+        }
+        Ok(())
+    }
+
+    /// A reply to this mail may go out now; [`Mail::end_reply`] says how that ended.
+    pub fn begin_reply(&self, id: &str, text: &str) -> Result<(), String> {
+        if text.trim().is_empty() {
+            return Err("The reply is empty.".to_owned());
+        }
+        self.set_draft(id, text)?;
+        let mut inner = self.hold();
+        let Some(mail) = inner.mails.iter().find(|mail| mail.id == id) else {
+            return Err(NOT_LISTED.to_owned());
+        };
+        if mail.private || !mail.needs_reply {
+            return Err("This mail is answered in Outlook only.".to_owned());
+        }
+        if mail.answered {
+            return Err("This mail was answered already.".to_owned());
+        }
+        if !inner.sending.insert(id.to_owned()) {
+            return Err("The reply is being sent.".to_owned());
+        }
+        Ok(())
+    }
+
+    pub fn end_reply(&self, id: &str, sent: bool) {
+        let mut inner = self.hold();
+        inner.sending.remove(id);
+        if !sent {
+            return;
+        }
+        if let Some(mail) = inner.mails.iter_mut().find(|mail| mail.id == id) {
+            mail.replied = true;
+            mail.answered = true;
+            mail.draft = None;
+            self.save(&inner);
+        }
     }
 
     /// Whether the digest has this mail; only such a one is opened.
@@ -554,8 +719,7 @@ fn entry_of(mail: &Incoming, judged: Option<&Judged>, answered: bool) -> Entry {
         due: judged_or_none.due,
         private: mail.private,
         answered,
-        done: false,
-        gone: false,
+        ..Entry::default()
     }
 }
 

@@ -6,7 +6,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketPullRequest, BitbucketUser } from '@/shared';
 import { FormSkeleton, LoadingStatus } from './BoardSkeletons';
 import { FIELD } from './boardLook';
-import { GrowingTextarea } from './GrowingTextarea';
+import { GrowingTextarea } from '@/components/GrowingTextarea';
 import { BranchGlyph } from './IssueMarks';
 import { Avatar } from './ReviewMarks';
 import { messageOf, usePullRequestDraft, useWorkActions } from './useWork';

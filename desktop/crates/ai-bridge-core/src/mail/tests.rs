@@ -11,7 +11,13 @@ impl InboxReader for NoInbox {
     async fn read(&self, _: ReadRequest) -> Result<Inbox, String> {
         Ok(Inbox::Closed)
     }
+    async fn reread(&self, _: Vec<String>) -> Result<Option<Reread>, String> {
+        Ok(None)
+    }
     async fn open(&self, _: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+    async fn reply(&self, _: &str, _: &str) -> Result<bool, String> {
         Ok(false)
     }
 }
