@@ -3476,6 +3476,82 @@ async fn git_add_commit_branch_and_switch_are_exact_and_never_run_hooks() {
     );
 }
 
+/// The tools read and write line ends as the user's own git does. Git for Windows sets
+/// `core.autocrlf` in its system config, which `SafeGit` does not read: without it one edited line
+/// was shown as a change of the whole file, `git_add` stored CRLF in the repository, and
+/// `git_switch` left LF files where the user's git writes CRLF.
+#[tokio::test]
+async fn git_tools_follow_the_users_own_line_endings() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    // What the user's git does on this machine is what the tools have to do.
+    let own = std::process::Command::new("git")
+        .args(["config", "--get", "core.autocrlf"])
+        .current_dir(root.path())
+        .output()
+        .unwrap();
+    let own = String::from_utf8(own.stdout).unwrap().trim().to_owned();
+    let end = if own == "true" { "\r\n" } else { "\n" };
+    let setting = format!(
+        "core.autocrlf={}",
+        if own.is_empty() { "false" } else { &own }
+    );
+    let users_git = |args: &[&str]| {
+        assert!(test_git(
+            root.path(),
+            &[&["-c", setting.as_str()], args].concat()
+        ));
+    };
+    let on_disk = |middle: &str| format!("one{end}{middle}{end}three{end}");
+    let file = root.path().join("a.txt");
+    std::fs::write(&file, on_disk("two")).unwrap();
+    users_git(&["add", "a.txt"]);
+    users_git(&["commit", "-q", "-m", "first"]);
+    users_git(&["branch", "other"]);
+
+    std::fs::write(&file, on_disk("2")).unwrap();
+    let ctx = context(root.path(), output.path());
+    let changed = |diff: Value| {
+        diff["content"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with(['+', '-']))
+            .filter(|line| !line.starts_with("+++") && !line.starts_with("---"))
+            .map(|line| line.trim_end().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let shown = changed(read(&ctx, "git_diff", json!({})).await);
+    let add = action(&ctx, "git_add", json!({"paths":["a.txt"]})).await;
+    ToolExecutor::new().execute(&ctx, add).await.unwrap();
+    let stored = std::process::Command::new("git")
+        .args(["cat-file", "blob", ":a.txt"])
+        .current_dir(root.path())
+        .output()
+        .unwrap();
+    let commit = action(&ctx, "git_commit", json!({"message":"second"})).await;
+    ToolExecutor::new().execute(&ctx, commit).await.unwrap();
+    // Written again as it is: not a change, so not in the way of a switch.
+    std::fs::write(&file, on_disk("2")).unwrap();
+    let switch = action(&ctx, "git_switch", json!({"branch":"other"})).await;
+    ToolExecutor::new().execute(&ctx, switch).await.unwrap();
+    assert_eq!(
+        (
+            shown,
+            String::from_utf8(stored.stdout).unwrap(),
+            std::fs::read_to_string(&file).unwrap(),
+        ),
+        (
+            vec!["-two".to_owned(), "+2".to_owned()],
+            "one\n2\nthree\n".to_owned(),
+            on_disk("two"),
+        )
+    );
+}
+
 #[test]
 fn a_commit_disables_hooks_signing_and_maintenance() {
     let author = git::Identity {

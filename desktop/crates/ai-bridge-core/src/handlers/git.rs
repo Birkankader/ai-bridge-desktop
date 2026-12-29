@@ -257,7 +257,7 @@ pub(super) async fn top_level(git: &SafeGit, working_dir: &str) -> Result<String
 }
 
 pub(super) async fn read_status(git: &SafeGit, root: &str) -> Result<Status, GitError> {
-    let blanks = git.for_reading(root).await?;
+    let blanks = git.for_work_tree(root).await?;
     let done = git
         .exec_raw(
             root,
@@ -339,7 +339,7 @@ async fn diff_text(
     path: &str,
     side: &str,
 ) -> Result<(String, bool), GitError> {
-    let blanks = git.for_reading(root).await?;
+    let blanks = git.for_work_tree(root).await?;
     let mut args: Vec<&str> = vec!["--literal-pathspecs", "diff"];
     args.extend(["--no-color", "--no-ext-diff", "--no-textconv"]);
     match side {
@@ -750,7 +750,7 @@ fn bounded(text: &str, limit: usize) -> String {
 /// What the model is shown: the staged change, or with nothing staged what Commit would have to
 /// stage, and how the repository's recent subjects read. `None` when there is no change at all.
 async fn message_context(git: &SafeGit, root: &str) -> Result<Option<String>, GitError> {
-    let blanks = git.for_reading(root).await?;
+    let blanks = git.for_work_tree(root).await?;
     let diff = |extra: &'static [&'static str]| {
         let mut args: Vec<&str> = vec!["diff", "--no-color", "--no-ext-diff", "--no-textconv"];
         args.extend(extra);
@@ -913,7 +913,7 @@ pub(super) async fn write_commit_message(ctx: Ctx, request: Envelope) -> Handler
 /// What the review of a working tree is shown: every tracked change against `HEAD`, staged or not;
 /// in a repository with no commit yet, what is staged. Files Git does not track are not in it.
 async fn review_diff(git: &SafeGit, root: &str) -> Result<String, GitError> {
-    let mut blanks = git.for_reading(root).await?;
+    let mut blanks = git.for_work_tree(root).await?;
     // Paths as they are, not escaped byte by byte: a file whose name has a letter outside ASCII
     // would otherwise be named in the diff by a path no comment could be put on.
     blanks.push("core.quotepath=false".to_owned());

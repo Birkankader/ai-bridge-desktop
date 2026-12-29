@@ -886,7 +886,9 @@ before an alias, so a repository's `alias.*` cannot redirect these calls. `git_s
 names are validated before use. Because SafeGit blanks every filter driver for its own safety,
 `git_add` refuses a path whose `check-attr filter` is set, and `git_switch` refuses a target whose
 tree (or HEAD's, or `.git/info/attributes`) has a `filter=` attribute, naming the file and saying to
-use a terminal; the scan is bounded and an exceeded bound refuses. There is no push, reset, rebase,
+use a terminal; the scan is bounded and an exceeded bound refuses. The Git tools, reads included, follow
+the user's own `core.autocrlf` (`SafeGit::for_work_tree`), so a CRLF file is compared,
+staged and written on a switch as the user's own Git would. There is no push, reset, rebase,
 force, config write or amend. Writes refuse delegated child worktrees exactly as the readers do.
 
 **`web_fetch`.** One `http`/`https` GET after an approval showing the URL; the card can grant that

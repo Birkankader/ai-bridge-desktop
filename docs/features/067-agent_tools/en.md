@@ -25,6 +25,10 @@ needs, each with its own exact approval:
   branch's tree (or the current one, or `.git/info/attributes`) sets a `filter=` attribute, because
   the checkout would leave the filter's pointer text in place; switch from a terminal then.
 
+Line endings follow your own Git setting (`core.autocrlf`): on Windows a one-line edit shows as one
+line in `git_diff`, `git_add` stores the file as your own `git add` would, and `git_switch` writes
+files with the line endings you are used to.
+
 There is no push, reset, rebase, force, amend or configuration write. Every command goes through the
 same hardened runner the read-only Git tools use: no pager, no repository or global config that
 names a program, no hooks, no external diff, no transport. A grant covers exactly one tuple — the

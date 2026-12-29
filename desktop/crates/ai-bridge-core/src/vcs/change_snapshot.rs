@@ -121,7 +121,7 @@ impl Snapshot {
         if changed.len() > MAX_FILES {
             return Err(SnapshotError::TooMany(changed.len()));
         }
-        let mut settings = git.for_reading(root).await.map_err(GitError::from)?;
+        let mut settings = git.for_work_tree(root).await.map_err(GitError::from)?;
         settings.extend(
             [
                 "core.quotepath=false",

@@ -70,10 +70,12 @@ async fn git_path(
         .map_err(|_| "The Git repository metadata is not readable.".to_string())
 }
 
-/// The repository the first workspace root is in, with the filter blanks every command needs.
+/// The repository the first workspace root is in, with the settings every command needs.
 struct Repository {
     /// The repository's work tree root.
     top: PathBuf,
+    /// The filter blanks, and the line ends of the user's own git: a diff compares, `git add` stores
+    /// and a switch writes files as that one would.
     blanks: Vec<String>,
     /// The workspace is a folder inside a larger repository (a package of a monorepo): the top is
     /// above every root, so the repository holds files outside the workspace. Every command is then
@@ -112,7 +114,7 @@ async fn repository(
     roots: &[PathBuf],
 ) -> Result<Repository, String> {
     let blanks = git
-        .blanked_filters(working_dir)
+        .for_work_tree(working_dir)
         .await
         .map_err(|_| "Git is unavailable or refused to read its configuration.".to_string())?;
     let top = git

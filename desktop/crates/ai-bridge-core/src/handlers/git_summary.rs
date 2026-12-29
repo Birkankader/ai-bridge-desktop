@@ -216,7 +216,7 @@ async fn count_lines(
     }
     let mut lines = Lines::default();
     if born {
-        let settings = git.for_reading(root).await?;
+        let settings = git.for_work_tree(root).await?;
         let args = [
             "diff",
             "--numstat",

@@ -47,7 +47,7 @@
 //!   fails, or a driver's name holds an `=` (`-c` splits at the first one, so it cannot be spelled),
 //!   the real command is not run: the caller answers "unknown".
 //! * **Reads line endings as the user's git does** where files are compared with the repository
-//!   ([`SafeGit::for_reading`]): the one word of the user's config that is taken, because a file
+//!   ([`SafeGit::for_work_tree`]): the one word of the user's config that is taken, because a file
 //!   that is CRLF on disk and LF in the repository would otherwise differ in every line.
 //!
 //! `status` keeps `--ignore-submodules=all` (a submodule's own config, filters included, is never
@@ -377,11 +377,12 @@ impl SafeGit {
         blanks_from_listing(listing)
     }
 
-    /// [`Self::blanked_filters`] for a command that compares files with the repository, together
-    /// with how the user's own git reads line endings (`core.autocrlf`). Git for Windows sets it in
-    /// the system config, which this git does not read: without it a file that has CRLF on disk
-    /// and LF in the repository counts as changed in every line once one line of it is edited.
-    pub async fn for_reading(&self, working_dir: &str) -> Result<Vec<String>, Refused> {
+    /// [`Self::blanked_filters`] for a command that compares the files on disk with the repository,
+    /// stores them in it or writes them from it, together with how the user's own git treats line
+    /// endings (`core.autocrlf`). Git for Windows sets it in the system config, which this git does
+    /// not read: without it a file that has CRLF on disk and LF in the repository counts as changed
+    /// in every line once one line of it is edited, and is stored so by `git add`.
+    pub async fn for_work_tree(&self, working_dir: &str) -> Result<Vec<String>, Refused> {
         let (blanks, endings) = tokio::join!(
             self.blanked_filters(working_dir),
             line_endings(&self.program, working_dir, None)
