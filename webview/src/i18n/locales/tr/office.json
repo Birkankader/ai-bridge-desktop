@@ -542,7 +542,8 @@
       "audio": "Ses",
       "deco": "Süsler",
       "gadget": "Aletler",
-      "top": "Üstler",
+      "top": "Üstler ve elbiseler",
+      "skirt": "Etekler",
       "scarf": "Atkılar",
       "hat": "Şapkalar"
     },
@@ -670,6 +671,7 @@
       "deco": {
         "duck": "Lastik ördek",
         "photo": "Fotoğraf çerçevesi",
+        "cola": "Kola",
         "cat": "Masa kedisi",
         "robot": "Küçük robot",
         "globe": "Dünya küresi",
@@ -757,7 +759,20 @@
         "galatasaray": "Galatasaray forması",
         "besiktas": "Beşiktaş forması",
         "suit": "Takım elbise ve kravat",
-        "tuxedo": "Smokin"
+        "tuxedo": "Smokin",
+        "sundress": "Çiçekli yazlık elbise",
+        "polkadress": "Puantiyeli elbise",
+        "blackdress": "Siyah mini elbise",
+        "sequindress": "Pullu yılbaşı elbisesi",
+        "gown": "Uzun gece elbisesi"
+      },
+      "skirt": {
+        "denim": "Kot etek",
+        "pleated": "Pileli etek",
+        "plaid": "Ekose etek",
+        "tulle": "Tül etek",
+        "leopard": "Leopar etek",
+        "leather": "Deri etek"
       },
       "scarf": {
         "wool": "Yün atkı",
@@ -801,7 +816,7 @@
       "takeOff": "Çıkar",
       "putOn": "Giy",
       "previewing": "Siz başka bir şey seçene kadar figürünüz odada bunu giyer.",
-      "hint": "Aynı anda bir üst, bir atkı ve bir şapka. Ne giydiğinizi ofisteki herkes görür.",
+      "hint": "Aynı anda bir üst, bir etek, bir atkı ve bir şapka. Elbise, üst ile eteğin yerine geçer. Ne giydiğinizi ofisteki herkes görür.",
       "worn": "Giyili"
     }
   },

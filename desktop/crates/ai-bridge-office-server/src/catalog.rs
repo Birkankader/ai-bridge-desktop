@@ -5,6 +5,8 @@
 //! scaled by `--price-percent`, so an office can make everything cheaper or dearer without a new
 //! build; how long a gift lasts is not.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::music::SongBook;
@@ -100,6 +102,11 @@ pub struct Item {
     /// is the one its own id shows. Empty for a thing of one look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub colors: Vec<String>,
+    /// The other slots a piece of clothing takes: a dress goes in `top` and covers `skirt`. Putting it on
+    /// takes off what is in them, and putting something in one of them takes it off. Not in the shop's
+    /// view: a client knows its own drawings, and the webview's tests hold the two alike.
+    #[serde(default, skip_serializing)]
+    pub covers: Vec<String>,
     /// Its Turkish name, for the admin pages only: a client has its own names. The webview's tests
     /// hold it to the app's.
     #[serde(default, skip_serializing)]
@@ -126,6 +133,11 @@ pub enum Only {
 }
 
 impl Item {
+    /// Whether it and `other` cannot be worn together, one covering the other's slot.
+    pub fn excludes(&self, other: &Item) -> bool {
+        self.covers.contains(&other.slot) || other.covers.contains(&self.slot)
+    }
+
     /// Whether only an admin may have it.
     pub fn admin_only(&self) -> bool {
         self.only == Some(Only::Admin)
@@ -207,6 +219,30 @@ impl Catalog {
 
     pub fn item(&self, id: &str) -> Option<&Item> {
         self.items.iter().find(|item| item.id == id)
+    }
+
+    /// The slots of `equipped` that hold what cannot be worn with `item`.
+    fn clashing(&self, equipped: &BTreeMap<String, String>, item: &Item) -> Vec<String> {
+        equipped
+            .iter()
+            .filter(|(_, held)| {
+                self.item(split_color(held).0)
+                    .is_some_and(|other| other.excludes(item))
+            })
+            .map(|(slot, _)| slot.clone())
+            .collect()
+    }
+
+    /// Whether something in `equipped` cannot be worn with `item`.
+    pub fn clashes(&self, equipped: &BTreeMap<String, String>, item: &Item) -> bool {
+        !self.clashing(equipped, item).is_empty()
+    }
+
+    /// Takes off what cannot be worn with `item`, which is about to be put on.
+    pub fn make_room(&self, equipped: &mut BTreeMap<String, String>, item: &Item) {
+        for slot in self.clashing(equipped, item) {
+            equipped.remove(&slot);
+        }
     }
 
     /// What the shop lists for a caller: everything anyone can buy, and an admin's own things only
@@ -344,7 +380,7 @@ mod tests {
         assert_eq!(slots(Area::Desk), desk.into_iter().collect());
         let room = ["fun", "furniture", "greenery", "lighting", "seating"];
         assert_eq!(slots(Area::Room), room.into_iter().collect());
-        let wear = ["hat", "scarf", "top"];
+        let wear = ["hat", "scarf", "skirt", "top"];
         assert_eq!(slots(Area::Wear), wear.into_iter().collect());
         // A desk's things and the clothes share one `equipped` by slot, so no slot is both.
         assert!(slots(Area::Desk).is_disjoint(&slots(Area::Wear)));

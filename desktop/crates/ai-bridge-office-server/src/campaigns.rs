@@ -595,10 +595,13 @@ impl State {
             Area::Desk | Area::Wear => {
                 let wallet = self.wallets.entry(user.to_owned()).or_default();
                 if wallet.owned.insert(item.id.clone()) {
-                    wallet
-                        .equipped
-                        .entry(item.slot.clone())
-                        .or_insert_with(|| item.id.clone());
+                    // Nor over something it cannot be worn with: a skirt given to someone in a dress waits.
+                    if !self.catalog.clashes(&wallet.equipped, item) {
+                        wallet
+                            .equipped
+                            .entry(item.slot.clone())
+                            .or_insert_with(|| item.id.clone());
+                    }
                     return Ok(1);
                 }
                 if item.area == Area::Wear {

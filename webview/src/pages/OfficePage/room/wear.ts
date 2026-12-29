@@ -1,17 +1,19 @@
 import * as THREE from 'three';
+import { coatOf } from './itemColors';
 import type { Geometries, Materials } from './materials';
+import { addSkirt, denim, dots, flowers, leopard, onCloth, sequins, shaded, tartan, type Pattern, type Skirt, type SkirtSpec } from './skirts';
 
 /**
- * What a figure wears from the office's shop (`"area": "wear"`): a top over the body, a scarf round
- * the neck and a hat. Each is drawn with the room's own shapes and a small picture of its pattern on
+ * What a figure wears from the office's shop (`"area": "wear"`): a top over the body, or a dress in its
+ * place, a skirt, a scarf round the neck and a hat. Each is drawn with the room's own shapes and a small picture of its pattern on
  * the body; the club kits are their colours and stripes only, with no badge or name. `top.santa` and
  * `hat.santa` are sold nowhere: the New Year theme puts the hat on everyone and the suit on the
  * office's visitor.
  */
 
-export type WearSlot = 'top' | 'scarf' | 'hat';
+export type WearSlot = 'top' | 'skirt' | 'scarf' | 'hat';
 
-export const WEAR_SLOTS: readonly WearSlot[] = ['top', 'scarf', 'hat'];
+export const WEAR_SLOTS: readonly WearSlot[] = ['top', 'skirt', 'scarf', 'hat'];
 
 /** Per slot, the id of what is worn. */
 export type Wear = Partial<Record<WearSlot, string>>;
@@ -21,16 +23,18 @@ export const SANTA_HAT = 'hat.santa';
 export const SANTA_SUIT = 'top.santa';
 
 interface TopSpec {
-  /** The colour of the sleeves, the same on both arms or per arm. */
-  sleeve: string | { left: string; right: string };
+  /** The colour of the sleeves, the same on both arms or per arm; null for bare arms. */
+  sleeve: string | { left: string; right: string } | null;
   /** Long sleeves cover the forearms too. */
   long: boolean;
   /** A little glossier, as leather is. */
   gloss?: boolean;
   /** What is built on the body besides the pattern. */
-  extra?: 'collar' | 'hood' | 'bowtie' | 'fur';
-  /** The pattern, on a canvas `SIZE` square wrapped round the body (see {@link FRONT}). */
-  draw: (context: CanvasRenderingContext2D) => void;
+  extra?: 'collar' | 'hood' | 'bowtie' | 'fur' | 'pearls';
+  /** The skirt of a dress, which goes on in place of a skirt of its own. */
+  skirt?: SkirtSpec;
+  /** The pattern, on a canvas `SIZE` square wrapped round the body (see {@link FRONT}); `skin` shows at the neck. */
+  draw: (context: CanvasRenderingContext2D, skin: string) => void;
 }
 
 /** The pattern's canvas, square. */
@@ -106,6 +110,49 @@ function buttons(context: CanvasRenderingContext2D, color: string, from: number,
     context.fill();
   }
 }
+
+/** The cloth round the body, and from the neck to under the hips, in metres: a dress's bodice has its skirt's pattern. */
+const ROUND = 1;
+const TALL = 0.73;
+
+/** A bodice in a skirt's pattern. */
+function bodice(context: CanvasRenderingContext2D, pattern: Pattern) {
+  onCloth(context, SIZE, ROUND, TALL, pattern);
+}
+
+/** Bare shoulders down to `to` with two straps over them, and the neckline dipping by `dip` in front. */
+function bareShoulders(context: CanvasRenderingContext2D, skin: string, strap: string, to: number, dip: number) {
+  context.fillStyle = skin;
+  context.fillRect(0, 0, SIZE, to);
+  context.beginPath();
+  context.moveTo(FRONT - 14, to - 1);
+  context.quadraticCurveTo(FRONT, to + dip * 2, FRONT + 14, to - 1);
+  context.fill();
+  context.fillStyle = strap;
+  for (const middle of [FRONT, FRONT + SIZE / 2]) for (const side of [-1, 1]) context.fillRect(middle + side * 13 - 2.5, 0, 5, to + 1);
+}
+
+/** A round neckline: skin above it all round. */
+function neckline(context: CanvasRenderingContext2D, skin: string, to: number) {
+  context.fillStyle = skin;
+  context.fillRect(0, 0, SIZE, to);
+  context.beginPath();
+  context.ellipse(FRONT, to, 13, 7, 0, 0, Math.PI * 2);
+  context.fill();
+}
+
+function belt(context: CanvasRenderingContext2D, color: string, buckle?: string) {
+  context.fillStyle = color;
+  context.fillRect(0, 69, SIZE, 7);
+  if (!buckle) return;
+  context.fillStyle = buckle;
+  context.fillRect(FRONT - 3.5, 68, 7, 8);
+}
+
+const SUMMER = flowers('#fdf1dc', ['#e8708e', '#f29a52', '#7f8fe0']);
+const POLKA = dots('#c9293a', '#fff8f0');
+const GOLDEN = sequins(['#c99a3a', '#e6c066', '#fbe7a6', '#a87a26', '#d9ad4c']);
+const EMERALD = shaded('#17805f', '#0b4a3a');
 
 const TOPS: Record<string, TopSpec> = {
   'top.dressshirt': {
@@ -407,6 +454,57 @@ const TOPS: Record<string, TopSpec> = {
       buttons(c, '#2c2e34', 88, 88, 12, 2);
     },
   },
+  'top.sundress': {
+    sleeve: null,
+    long: false,
+    skirt: { color: '#fdf1dc', length: 0.4, flare: 0.29, pleats: { count: 10, depth: 0.045 }, shoes: '#d98a5a', draw: SUMMER },
+    draw: (c, skin) => {
+      bodice(c, SUMMER);
+      bareShoulders(c, skin, '#fdf1dc', 46, 4);
+      belt(c, '#e8708e');
+    },
+  },
+  'top.polkadress': {
+    sleeve: '#c9293a',
+    long: false,
+    skirt: { color: '#c9293a', length: 0.38, flare: 0.32, pleats: { count: 12, depth: 0.05 }, shoes: '#c9293a', draw: POLKA },
+    draw: (c, skin) => {
+      bodice(c, POLKA);
+      neckline(c, skin, 34);
+      belt(c, '#1f1f24', '#e2b43c');
+    },
+  },
+  'top.blackdress': {
+    sleeve: null,
+    long: false,
+    extra: 'pearls',
+    skirt: { color: '#1b1b20', length: 0.27, flare: 0.215 },
+    draw: (c, skin) => {
+      fill(c, '#1b1b20');
+      bareShoulders(c, skin, '#1b1b20', 42, 3);
+    },
+  },
+  'top.sequindress': {
+    sleeve: '#d9ad4c',
+    long: true,
+    gloss: true,
+    skirt: { color: '#d9ad4c', length: 0.28, flare: 0.225, gloss: true, tights: '#26242b', shoes: '#c99a3a', draw: GOLDEN },
+    draw: (c, skin) => {
+      bodice(c, GOLDEN);
+      neckline(c, skin, 34);
+    },
+  },
+  'top.gown': {
+    sleeve: null,
+    long: false,
+    gloss: true,
+    skirt: { color: '#17805f', length: 0.77, flare: 0.31, pleats: { count: 9, depth: 0.05 }, gloss: true, shoes: '#d9b45a', draw: EMERALD },
+    draw: (c, skin) => {
+      fill(c, '#17805f');
+      bareShoulders(c, skin, '#17805f', 46, 6);
+      belt(c, '#d9b45a');
+    },
+  },
   [SANTA_SUIT]: {
     sleeve: '#c8202b',
     long: true,
@@ -424,6 +522,18 @@ const TOPS: Record<string, TopSpec> = {
       c.strokeRect(FRONT - 6, 85, 12, 11);
     },
   },
+};
+
+const LEOPARD = coatOf('mousepad.leopard', 'brown');
+
+/** The skirts, from the waist down; the legs under them are bare or in tights. */
+const SKIRTS: Record<string, SkirtSpec> = {
+  'skirt.denim': { color: '#4a719e', length: 0.28, flare: 0.225, shoes: '#f1efe9', draw: denim },
+  'skirt.pleated': { color: '#f2a9bd', length: 0.3, flare: 0.28, pleats: { count: 18, depth: 0.06 }, shoes: '#f1efe9' },
+  'skirt.plaid': { color: '#b3303a', length: 0.31, flare: 0.26, pleats: { count: 14, depth: 0.045 }, tights: '#2a2a33', draw: tartan('#b3303a', '#1f2f45', '#f3dc9c') },
+  'skirt.tulle': { color: '#e9a8cf', length: 0.36, flare: 0.31, pleats: { count: 16, depth: 0.05 }, tiers: 3, shoes: '#e9a8cf', draw: shaded('#dc8fc0', '#fbe3f1') },
+  'skirt.leopard': { color: LEOPARD.ground, length: 0.5, flare: 0.25, gloss: true, draw: leopard(LEOPARD.ground, LEOPARD.heart, LEOPARD.ring) },
+  'skirt.leather': { color: '#2b211d', length: 0.27, flare: 0.205, gloss: true, tights: '#1d1c21' },
 };
 
 /** The scarves: their colours, as bands across the knot and down the ends. */
@@ -468,6 +578,7 @@ const HAT_ROOM: Record<HatShape, number> = {
 /** The slot of something this version can draw on a figure, or undefined. */
 export function wearSlot(id: string): WearSlot | undefined {
   if (id in TOPS) return 'top';
+  if (id in SKIRTS) return 'skirt';
   if (id in SCARVES) return 'scarf';
   if (id in HATS) return 'hat';
   return undefined;
@@ -487,6 +598,42 @@ export function readWear(value: unknown): Wear | undefined {
     if (typeof id === 'string' && wearSlot(id) === slot) wear[slot] = id;
   }
   return Object.keys(wear).length > 0 ? wear : undefined;
+}
+
+/** Whether `id` is a dress: a top with a skirt of its own. */
+export function isDress(id: string | undefined): boolean {
+  return id !== undefined && TOPS[id]?.skirt !== undefined;
+}
+
+/**
+ * The clothes with `id` put on in `slot`: a dress takes off a skirt and a skirt a dress, as the office
+ * server does it (`covers` in its catalog).
+ */
+export function putOn(wear: Wear | undefined, slot: WearSlot, id: string): Wear {
+  const next: Wear = { ...wear, [slot]: id };
+  if (slot === 'top' && isDress(id)) delete next.skirt;
+  if (slot === 'skirt' && isDress(next.top)) delete next.top;
+  return next;
+}
+
+/** The skirt a figure in these clothes wears, its dress's or one of its own. */
+function skirtOf(wear: Wear): { id: string; spec: SkirtSpec } | null {
+  const dress = wear.top ? TOPS[wear.top]?.skirt : undefined;
+  if (wear.top && dress) return { id: wear.top, spec: dress };
+  const spec = wear.skirt ? SKIRTS[wear.skirt] : undefined;
+  return wear.skirt && spec ? { id: wear.skirt, spec } : null;
+}
+
+/** What a figure's legs wear under a skirt: the colour of its tights, null for bare legs, and of its shoes. Null without a skirt. */
+export function legwear(wear: Wear): { tights: string | null; shoes: string | null } | null {
+  const skirt = skirtOf(wear);
+  return skirt && { tights: skirt.spec.tights ?? null, shoes: skirt.spec.shoes ?? null };
+}
+
+/** Puts the skirt of these clothes on a figure ({@link addSkirt}); null without one. */
+export function dressSkirt(wear: Wear, parts: { body: THREE.Group; hips: THREE.Group; seat: number; width: number }, materials: Materials, geometries: Geometries): Skirt | null {
+  const skirt = skirtOf(wear);
+  return skirt && addSkirt(skirt.id, skirt.spec, parts, materials, geometries);
 }
 
 /** The same string for the same clothes; '' for none. */
@@ -529,21 +676,30 @@ function patterned(key: string, materials: Materials, fallback: string, draw: (c
   });
 }
 
+/** The colour of a sleeve, `1` the wearer's left; a plain grey where a top has none. */
+function sleeveColor({ sleeve }: TopSpec, side: 1 | -1): string {
+  if (sleeve === null) return '#8a8f98';
+  if (typeof sleeve === 'string') return sleeve;
+  return side === 1 ? sleeve.left : sleeve.right;
+}
+
 /** What a top changes on a figure: the body's material, and the sleeves' per arm. */
 export interface Dressed {
   body: THREE.Material;
-  /** The upper arm of each side, `1` the wearer's left (+x), `-1` the right. */
+  /** The upper arm of each side, `1` the wearer's left (+x), `-1` the right; null for the skin. */
   sleeve(side: 1 | -1): THREE.Material | null;
   /** The forearm of each side, for long sleeves; null for the skin. */
   cuff(side: 1 | -1): THREE.Material | null;
 }
 
-/** The materials of the top `id`, or null when it is not one this version draws. */
-export function dressTop(id: string | undefined, materials: Materials): Dressed | null {
+/** The materials of the top `id` over this `skin`, or null when it is not one this version draws. */
+export function dressTop(id: string | undefined, materials: Materials, skin: string): Dressed | null {
   const top = id ? TOPS[id] : undefined;
   if (!id || !top) return null;
-  const color = (side: 1 | -1) => (typeof top.sleeve === 'string' ? top.sleeve : side === 1 ? top.sleeve.left : top.sleeve.right);
-  const body = patterned(id, materials, color(1), top.draw, top.gloss);
+  // Only a dress shows skin, so only a dress is drawn for each.
+  const body = patterned(top.skirt ? `${id}:${skin}` : id, materials, top.skirt?.color ?? sleeveColor(top, 1), c => top.draw(c, skin), top.gloss);
+  if (top.sleeve === null) return { body, sleeve: () => null, cuff: () => null };
+  const color = (side: 1 | -1) => sleeveColor(top, side);
   const sleeve = (side: 1 | -1) => (top.gloss ? materials.shared(`wear:gloss:${color(side)}`, () => new THREE.MeshStandardMaterial({ color: color(side), roughness: 0.45, metalness: 0.08 })) : materials.matte(color(side)));
   return {
     body,
@@ -553,13 +709,13 @@ export function dressTop(id: string | undefined, materials: Materials): Dressed 
 }
 
 /**
- * What a top adds to the body besides its pattern (a collar, a hood, a bow tie, a fur collar), in
+ * What a top adds to the body besides its pattern (a collar, a hood, a bow tie, a fur collar, pearls), in
  * the body's space: the neck at y 0.4, the chest's front at z 0.14.
  */
 export function addTopExtra(body: THREE.Group, id: string | undefined, width: number, materials: Materials, geometries: Geometries): void {
   const top = id ? TOPS[id] : undefined;
   if (!top?.extra) return;
-  const color = typeof top.sleeve === 'string' ? top.sleeve : top.sleeve.left;
+  const color = sleeveColor(top, 1);
   switch (top.extra) {
     case 'collar': {
       // Two points of a shirt collar, folded down on each side of the neck.
@@ -593,6 +749,18 @@ export function addTopExtra(body: THREE.Group, id: string | undefined, width: nu
       const knot = mesh(geometries.get('wear:knot', () => new THREE.SphereGeometry(0.012, 8, 6)), material, false);
       knot.position.set(0, 0.375, 0.132);
       body.add(knot);
+      break;
+    }
+    case 'pearls': {
+      // A string of pearls lying on the chest, lower in front.
+      const pearl = geometries.get('wear:pearl', () => new THREE.SphereGeometry(0.0115, 8, 6));
+      const material = materials.shiny('#f6f0e6');
+      for (let i = 0; i < 17; i += 1) {
+        const angle = ((i - 8) / 8) * 1.5;
+        const m = mesh(pearl, material, false);
+        m.position.set(Math.sin(angle) * 0.118 * width, 0.385 - Math.cos(angle) * 0.05, Math.cos(angle) * 0.128);
+        body.add(m);
+      }
       break;
     }
     case 'fur': {

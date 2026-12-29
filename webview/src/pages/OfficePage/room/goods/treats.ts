@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heart, star, type Kit, type Pair, type Paint, type Triple } from '../kit';
+import { heart, star, type Draw, type Kit, type Pair, type Paint, type Triple } from '../kit';
 
 /** Turkish coffee on a round tray: a painted cup with foam, a copper cezve and two cubes of lokum. */
 export function turkishCoffee(kit: Kit): void {
@@ -172,4 +172,54 @@ function flower(size: number): Pair[] {
     const angle = (i / 40) * TURN, r = size * (0.42 + 0.08 * Math.cos(angle * 5));
     return [Math.sin(angle) * r, Math.cos(angle) * r];
   });
+}
+
+/** A cold cola: a glass bottle with a red crown cap, and a can of the same beside it. */
+export function cola(kit: Kit): void {
+  const bottle = [-0.036, 0, -0.018], can = [0.038, 0, 0.02], steel = ['#9aa1ab', '#e6e9ee'];
+  // Up to the neck the cola itself is what one sees of the glass.
+  kit.lathe(['#2a0f08', '#5a2413'], [[0, 0.001], [0.027, 0.001], [0.0315, 0.006], [0.0315, 0.104], [0.028, 0.126], [0.0165, 0.156], [0.0142, 0.172], [0, 0.172]], bottle, { surface: 'shiny', sides: 32 });
+  kit.lathe('#e8f4ee', [[0.0142, 0.172], [0.0132, 0.2]], bottle, { surface: 'glass', sides: 24 });
+  kit.ring('#cfe3da', 0.0135, 0.0018, [bottle[0], 0.196, bottle[2]], { turn: FACE_UP, surface: 'shiny' });
+  kit.lathe(['#a3141b', '#e2323a'], [[0.0172, 0.2], [0.0168, 0.206], [0.0145, 0.2115], [0, 0.2125]], bottle, { surface: 'shiny', sides: 24 });
+  for (let i = 0; i < 14; i += 1) kit.ball('#c81e27', 0.0021, [bottle[0] + Math.sin(i * TURN / 14) * 0.0172, 0.2015, bottle[2] + Math.cos(i * TURN / 14) * 0.0172], { detail: 6, surface: 'shiny' });
+  wrapped(kit, 0.0319, 0.056, [bottle[0], 0.064, bottle[2]], drawColaLabel);
+
+  kit.lathe(steel, [[0, 0.004], [0.022, 0.004], [0.025, 0], [0.027, 0.002], [0.0335, 0.012]], can, { surface: 'shiny', sides: 32 });
+  kit.lathe('#d0202a', [[0.0335, 0.012], [0.0335, 0.108]], can, { surface: 'shiny', sides: 32 });
+  kit.lathe(steel, [[0.0335, 0.108], [0.0285, 0.117], [0.0292, 0.12], [0.0272, 0.12], [0.026, 0.1165], [0, 0.1165]], can, { surface: 'shiny', sides: 32 });
+  kit.ring('#7d8590', 0.0062, 0.0014, [can[0], 0.1182, can[2] - 0.004], { turn: FACE_UP, scale: [0.85, 1.15, 1], surface: 'shiny' });
+  kit.ball('#6b727c', 0.0085, [can[0], 0.1166, can[2] + 0.012], { scale: [0.8, 0.08, 1], detail: 12 });
+  wrapped(kit, 0.0338, 0.096, [can[0], 0.06, can[2]], drawColaLabel);
+}
+
+/** A drawing all the way round an upright cylinder; its middle faces +z. */
+function wrapped(kit: Kit, radius: number, height: number, at: Triple, draw: Draw): void {
+  const { mesh } = kit.picture([radius * TURN, height], at, draw, { pixels: 768 });
+  mesh.geometry.dispose();
+  const paper = new THREE.PlaneGeometry(radius * TURN, height, 32, 1), corners = paper.getAttribute('position'), normals = paper.getAttribute('normal');
+  for (let i = 0; i < corners.count; i += 1) {
+    const angle = corners.getX(i) / radius, [x, z] = [Math.sin(angle), Math.cos(angle)];
+    corners.setXYZ(i, x * radius, corners.getY(i), z * radius);
+    normals.setXYZ(i, x, 0, z);
+  }
+  mesh.geometry = paper;
+}
+
+/** Red with a white wave under the word, on the front and again on the back. */
+function drawColaLabel(c: CanvasRenderingContext2D, w: number, h: number): void {
+  const half = w / 2, size = Math.min(h * 0.46, half * 0.32);
+  c.fillStyle = '#d0202a';
+  c.fillRect(0, 0, w, h);
+  c.lineWidth = h * 0.07;
+  c.strokeStyle = '#fff6ec';
+  c.beginPath();
+  for (let x = -8; x <= w + 8; x += 8) c.lineTo(x, h * 0.79 + Math.sin((x / half) * TURN) * h * 0.07);
+  c.stroke();
+  c.fillStyle = '#fff6ec';
+  c.font = `italic 900 ${size}px "Trebuchet MS", sans-serif`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  // The back's word lies over the seam, so half of it stands at each end.
+  for (const x of [0, half, w]) c.fillText('Kola', x, h * 0.42);
 }

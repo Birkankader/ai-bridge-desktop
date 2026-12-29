@@ -13,7 +13,7 @@ import type { DeskSpot } from './room/deskSpots';
 import { inColor } from './room/itemColors';
 import { readArrangement, type DeskArrangement } from './room/places';
 import { readSnowmen, type Snowman } from './room/snowman';
-import { isWearSlot, readWear, type Wear } from './room/wear';
+import { isWearSlot, putOn, readWear, type Wear } from './room/wear';
 import { readBoard, type Board } from './room/whiteboard';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
@@ -644,7 +644,8 @@ export function withArrangement(people: OfficePerson[], arrangement: DeskArrange
 export function withPreview(people: OfficePerson[], preview: ShopItem | null, spot?: DeskSpot | null, color?: string | null): OfficePerson[] {
   if (!preview) return people;
   if (preview.area === 'wear') {
-    return people.map(person => (person.you ? { ...person, wear: { ...person.wear, [preview.slot]: preview.id } } : person));
+    const { slot, id } = preview;
+    return isWearSlot(slot) ? people.map(person => (person.you ? { ...person, wear: putOn(person.wear, slot, id) } : person)) : people;
   }
   const key = spot?.slot ?? preview.slot;
   const place = spot?.place;

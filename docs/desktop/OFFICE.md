@@ -312,7 +312,7 @@ Answer `200`:
 - `people[].admin`: `true` for an admin of the office, absent for everyone else and from a server before
   admins. Public, though the room names an admin like everyone else: it decides only what their shop and
   figure editor offer.
-- `people[].wear`: per slot (`top`, `scarf`, `hat`), what the person wears, absent while they wear
+- `people[].wear`: per slot (`top`, `skirt`, `scarf`, `hat`), what the person wears, absent while they wear
   nothing bought. Public, like their desk. The caller's own is in `shop.equipped` too.
 - `theme`: the season the room is dressed for, `newyear`, absent while there is none or from a server
   before themes. A theme the app does not know is drawn as none.
@@ -417,7 +417,7 @@ asks again every two minutes, so the office opens by itself when the admin opens
   earned and received, less what was spent. What came with gifts is never usage: it is in no leaderboard
   and in nothing `fairPlay` counts.
 - `owned`: the items the caller bought. `equipped`: per slot, the owned item on their desk or worn (the
-  slots `top`, `scarf` and `hat`; no slot is both). A desk's slot has eight copy slots beside it,
+  slots `top`, `skirt`, `scarf` and `hat`; no slot is both). A desk's slot has eight copy slots beside it,
   `<slot>.2` to `<slot>.9` (`lamp.2`), which hold more of the same kind; clothes and gifts have none.
 - `copies`: per item of `owned`, how many more of it the caller owns than the first, at most 8 (nine of
   one thing in all); `{}` while there are none. Only a desk's thing has copies. Absent from a server
@@ -483,6 +483,10 @@ the slot it is in, in another color, changes the color and costs nothing. `owned
 know only the item's own id, so one in another color is still the same item: a second one on the desk needs
 a copy. `equipped` and everyone's `desk` carry the id with the color; an app from before colors does not
 know the item and leaves its slot as it was. A color the item does not come in is `unknownItem`.
+
+A dress goes in the slot `top` and covers `skirt` (`covers` in `catalog.json`, not in the shop's answer).
+Putting one on, bought or owned, takes the skirt off, and putting a skirt on takes the dress off; both stay
+owned. Something given is put on only where nothing it cannot be worn with is on.
 
 `item` and `slot` are 1 to 48 characters of lower-case letters, digits and `.`; anything else is `400`. A
 request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<code>" }`:
@@ -1038,9 +1042,11 @@ other server, client or file knows them.
   once, up to nine of the very same item, each bought at its price: the first is in `owned`, the others
   are its `copies`, and each can stand in a slot of its own (its own slot and the copy slots `lamp.2` to
   `lamp.9`), so a desk can hold two lamps or three plants. Clothes are owned once.
-- **Clothes.** Thirty items to wear (`"area": "wear"`) in three slots: tops (a dress shirt, a hoodie,
+- **Clothes.** Forty-one items to wear (`"area": "wear"`) in four slots: tops (a dress shirt, a hoodie,
   a Hawaiian shirt, a raincoat, a Christmas sweater, a reindeer sweater, a denim jacket, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
-  Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens), scarves (wool,
+  Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens) and, in the same slot,
+  dresses (a floral sundress, a polka dot dress, a little black dress, a sequin party dress, an evening gown;
+  90 to 280 million), skirts (denim, pleated, plaid, tulle, leopard, leather; 45 to 95 million), scarves (wool,
   candy cane, rainbow, Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, an elf
   hat, reindeer antlers, a beret, a chef's hat, a fedora, a graduation cap, a cowboy hat, a top hat; 35 to 300
   million). They are dearer than the desk's things on purpose: a club's
@@ -1524,7 +1530,9 @@ picks at random for the chosen build, and **Back to my automatic look** takes th
 What a person wears (`people[].wear`, `room/wear.ts`) is drawn over their look: a top's pattern is painted
 on the torso (a canvas texture laid on the capsule, so a club's stripes, a suit's lapels and tie or a
 jersey's crest go round the body) and its colour on the sleeves, to the wrist for long sleeves, with a
-collar, a hood, a bow tie or a fur trim where the top has one; a scarf winds round the neck with its two
+collar, a hood, a bow tie, a fur trim or pearls where the top has one; a skirt, its own or a dress's
+(`room/skirts.ts`), hangs from the hips over bare legs or tights as one cloth whose poses are morph targets:
+standing, at a step's widest, over the thighs of a seated figure and on a low seat; a scarf winds round the neck with its two
 ends hanging in front, in the club's colours; a hat sits on the head, hair that would poke through it cut
 short, and the name tag rises over a tall one. A crown stays a crown: an admin who wears one wears no hat.
 An id this version does not know is not drawn. The **Clothes** side of the Shop tab sells and puts on and

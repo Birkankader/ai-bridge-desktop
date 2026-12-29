@@ -7,7 +7,10 @@ import {
   dressTop,
   hairUnderHat,
   hatRoom,
+  isDress,
+  legwear,
   newYearWear,
+  putOn,
   readWear,
   SANTA_HAT,
   SANTA_SUIT,
@@ -17,7 +20,7 @@ import {
 } from '../room/wear';
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 
-const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; area?: string }[] };
+const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; area?: string; covers?: string[] }[] };
 const clothes = catalog.items.filter(item => item.area === 'wear');
 
 let materials: Materials;
@@ -89,14 +92,16 @@ describe('clothes', () => {
   });
 
   it('dresses a top on the body and both arms', () => {
-    expect(dressTop(undefined, materials)).toBeNull();
-    expect(dressTop('hat.cap', materials)).toBeNull();
+    expect(dressTop(undefined, materials, '#c98')).toBeNull();
+    expect(dressTop('hat.cap', materials, '#c98')).toBeNull();
     for (const id of [...clothes.filter(item => item.slot === 'top').map(item => item.id), SANTA_SUIT]) {
-      const top = dressTop(id, materials);
+      const top = dressTop(id, materials, '#c98');
       expect(top, id).not.toBeNull();
       expect(top!.body, id).toBeInstanceOf(THREE.Material);
       for (const side of [1, -1] as const) {
-        expect(top!.sleeve(side), id).toBeInstanceOf(THREE.Material);
+        // A dress may leave the whole arm bare.
+        const sleeve = top!.sleeve(side);
+        expect(sleeve instanceof THREE.Material || (sleeve === null && isDress(id)), id).toBe(true);
         // A short sleeve leaves the forearm bare.
         const cuff = top!.cuff(side);
         expect(cuff === null || cuff instanceof THREE.Material, id).toBe(true);
@@ -114,7 +119,7 @@ describe('clothes', () => {
       character.update(1, 10);
       character.motion.stand = 1;
       character.update(2, 10);
-      if (item.slot !== 'top') expect(meshCount(character), item.id).toBeGreaterThan(plain);
+      if (item.slot !== 'top' || isDress(item.id)) expect(meshCount(character), item.id).toBeGreaterThan(plain);
       character.motion.stand = 0;
       character.update(3, 10);
       if (item.slot === 'hat') expect(labelHeight(character), item.id).toBeGreaterThan(plainLabel);
@@ -122,6 +127,57 @@ describe('clothes', () => {
       character.dispose();
     }
     bare.dispose();
+  });
+
+  it('wears a dress in place of a top and a skirt, as the office server does', () => {
+    for (const item of clothes) expect(item.covers ?? [], item.id).toEqual(isDress(item.id) ? ['skirt'] : []);
+    expect(putOn({ top: 'top.hoodie', hat: 'hat.cap' }, 'skirt', 'skirt.denim')).toEqual({ top: 'top.hoodie', hat: 'hat.cap', skirt: 'skirt.denim' });
+    expect(putOn({ top: 'top.hoodie', skirt: 'skirt.denim' }, 'top', 'top.gown')).toEqual({ top: 'top.gown' });
+    expect(putOn({ top: 'top.gown', hat: 'hat.cap' }, 'skirt', 'skirt.denim')).toEqual({ hat: 'hat.cap', skirt: 'skirt.denim' });
+    expect(legwear({ top: 'top.hoodie' })).toBeNull();
+    expect(legwear({ skirt: 'skirt.plaid' })?.tights).toEqual(expect.any(String));
+  });
+
+  it('lays a skirt over the legs in every pose: sitting, standing, striding and on a low seat', () => {
+    for (const item of clothes.filter(piece => piece.slot === 'skirt' || isDress(piece.id))) {
+      const character = buildCharacter(dressed(lookOf('ada'), { [item.slot]: item.id }), materials, geometries, 3);
+      const skirts: THREE.Mesh[] = [];
+      character.root.traverse(object => {
+        if ((object as THREE.Mesh).isMesh && (object as THREE.Mesh).morphTargetInfluences) skirts.push(object as THREE.Mesh);
+      });
+      expect(skirts, item.id).toHaveLength(1);
+      /** The hem's middle, by the poses the skirt is in. */
+      const hem = () => {
+        const { geometry, morphTargetInfluences: poses } = skirts[0];
+        const at = geometry.getAttribute('position').count - 1;
+        const base = geometry.getAttribute('position');
+        const rest = 1 - poses!.reduce((sum, share) => sum + share, 0);
+        const point = (i: number) => (geometry.morphAttributes.position ?? []).reduce(
+          (sum, pose, p) => sum.add(new THREE.Vector3().fromBufferAttribute(pose as THREE.BufferAttribute, i).multiplyScalar(poses![p])),
+          new THREE.Vector3().fromBufferAttribute(base as THREE.BufferAttribute, i).multiplyScalar(rest),
+        );
+        return point(at).add(point(at - Math.round((geometry.getAttribute('uv').count / 19 - 1) / 2))).multiplyScalar(0.5);
+      };
+      character.setState('working');
+      character.update(1, 10);
+      const sitting = hem();
+      expect(sitting.z, item.id).toBeGreaterThan(0.2);
+      character.motion.lift = -0.2;
+      character.update(2, 10);
+      expect(hem().z, item.id).toBeGreaterThan(sitting.z - 1e-6);
+      character.motion.lift = 0;
+      character.motion.stand = 1;
+      character.update(3, 10);
+      expect(Math.abs(hem().z), item.id).toBeLessThan(0.02);
+      expect(hem().y, item.id).toBeLessThan(sitting.y);
+      const box = () => skirts[0].morphTargetInfluences![0];
+      expect(box()).toBe(0);
+      character.motion.walk = 1;
+      character.motion.step = Math.PI / 2;
+      character.update(4, 10);
+      expect(box(), item.id).toBeCloseTo(1, 5);
+      character.dispose();
+    }
   });
 
   it('keeps a crown over any hat', () => {
@@ -139,6 +195,6 @@ describe('clothes', () => {
     expect(look.wear).toEqual({ top: 'top.suit' });
     expect(dressed(look, { hat: SANTA_HAT }).wear).toEqual({ top: 'top.suit', hat: SANTA_HAT });
     expect(dressed(look, undefined)).toBe(look);
-    expect(WEAR_SLOTS).toEqual(['top', 'scarf', 'hat']);
+    expect(WEAR_SLOTS).toEqual(['top', 'skirt', 'scarf', 'hat']);
   });
 });

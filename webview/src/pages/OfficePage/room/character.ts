@@ -6,7 +6,7 @@ import { HELD_FROM, HELD_UNTIL, MOUTH_FROM, MOUTH_UNTIL } from './gifts';
 import type { Look } from './look';
 import type { Geometries, Materials } from './materials';
 import { buildModel } from './models';
-import { addHat, addScarf, addTopExtra, dressTop, hairUnderHat, hatRoom } from './wear';
+import { addHat, addScarf, addTopExtra, dressSkirt, dressTop, hairUnderHat, hatRoom, legwear } from './wear';
 
 /**
  * One person: a chibi low-poly figure seated on a chair, built facing +z with the hips over the
@@ -248,10 +248,12 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const skin = materials.matte(look.skin);
   const hair = materials.matte(look.hair);
   // A top from the shop covers the shirt: its pattern on the body, its sleeves on the arms.
-  const top = dressTop(look.wear.top, materials);
+  const top = dressTop(look.wear.top, materials, look.skin);
   const shirt = top?.body ?? materials.matte(look.shirt);
-  const pants = materials.matte(look.pants);
-  const shoe = materials.matte('#2a2d33');
+  // Under a skirt or a dress the legs are bare or in tights.
+  const under = legwear(look.wear);
+  const pants = under ? materials.matte(under.tights ?? look.skin) : materials.matte(look.pants);
+  const shoe = materials.matte(under?.shoes ?? '#2a2d33');
   const dark = materials.matte('#24262b');
   const blush = materials.matte('#f19a9a');
   const build = BUILD[look.body] ?? BUILD.neutral;
@@ -297,6 +299,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   torso.scale.set(build.width, 1, 0.8);
   body.add(torso);
   addTopExtra(body, look.wear.top, build.width, materials, geometries);
+  const skirt = dressSkirt(look.wear, { body, hips, seat: SEAT_HEIGHT, width: build.width }, materials, geometries);
   addScarf(body, look.wear.scarf, build.width, materials, geometries);
 
   const head = new THREE.Group();
@@ -369,7 +372,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
     const shoulder = new THREE.Group();
     shoulder.position.set(side * build.shoulder, 0.34, 0);
     body.add(shoulder);
-    const u = mesh(upper, top?.sleeve(side) ?? shirt);
+    const u = mesh(upper, top ? top.sleeve(side) ?? skin : shirt);
     u.position.y = -0.11;
     shoulder.add(u);
     const elbow = new THREE.Group();
@@ -617,8 +620,9 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       const seat = (motion.lift ?? 0) * (1 - up);
       hips.position.y += seat;
       root.rotation.x = (motion.tip ?? 0) * (1 - up);
-      if (seat < 0) {
-        const forward = Math.acos(Math.max(0.2, 1 + seat / SHIN));
+      const forward = seat < 0 ? Math.acos(Math.max(0.2, 1 + seat / SHIN)) : 0;
+      skirt?.move(up, Math.abs(swing) * stride, forward);
+      if (forward > 0) {
         for (const leg of legs) {
           leg.knee.rotation.x -= forward;
           leg.foot.rotation.x += forward * 0.4;

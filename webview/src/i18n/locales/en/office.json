@@ -542,7 +542,8 @@
       "audio": "Sound",
       "deco": "Ornaments",
       "gadget": "Gadgets",
-      "top": "Tops",
+      "top": "Tops and dresses",
+      "skirt": "Skirts",
       "scarf": "Scarves",
       "hat": "Hats"
     },
@@ -670,6 +671,7 @@
       "deco": {
         "duck": "Rubber duck",
         "photo": "Photo frame",
+        "cola": "Cola",
         "cat": "Desk cat",
         "robot": "Little robot",
         "globe": "Globe",
@@ -757,7 +759,20 @@
         "galatasaray": "Galatasaray jersey",
         "besiktas": "Beşiktaş jersey",
         "suit": "Suit and tie",
-        "tuxedo": "Tuxedo"
+        "tuxedo": "Tuxedo",
+        "sundress": "Floral sundress",
+        "polkadress": "Polka dot dress",
+        "blackdress": "Little black dress",
+        "sequindress": "Sequin party dress",
+        "gown": "Evening gown"
+      },
+      "skirt": {
+        "denim": "Denim skirt",
+        "pleated": "Pleated skirt",
+        "plaid": "Plaid skirt",
+        "tulle": "Tulle skirt",
+        "leopard": "Leopard skirt",
+        "leather": "Leather skirt"
       },
       "scarf": {
         "wool": "Wool scarf",
@@ -801,7 +816,7 @@
       "takeOff": "Take it off",
       "putOn": "Wear it",
       "previewing": "Your figure wears it in the room until you choose something else.",
-      "hint": "One top, one scarf and one hat at a time. Everyone in the office sees what you wear.",
+      "hint": "One top, one skirt, one scarf and one hat at a time. A dress takes the place of a top and a skirt. Everyone in the office sees what you wear.",
       "worn": "Worn"
     }
   },

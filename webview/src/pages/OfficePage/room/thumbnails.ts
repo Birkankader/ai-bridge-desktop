@@ -5,7 +5,7 @@ import { buildRoomItem } from './roomItems';
 import { dressed, lookOf } from './look';
 import { DAY, Geometries, Materials, NIGHT } from './materials';
 import { buildScreens } from './props';
-import { wearSlot } from './wear';
+import { isDress, wearSlot } from './wear';
 
 /**
  * Small pictures of the shop's items, the desk's, the office's and the clothes, drawn once with the
@@ -18,18 +18,22 @@ const HEIGHT = 180;
 const kept = new Map<string, string>();
 
 /**
- * A piece of clothing worn by a standing figure, and the share of the figure's height from the top that
- * the picture shows: the head for a hat, the chest for the rest. Null for an id that is no clothing.
+ * A piece of clothing worn by a standing figure, and the part of the figure's height, from the top, that
+ * the picture shows: the head for a hat, the legs for a skirt, all of it for a dress, the chest for the
+ * rest. Null for an id that is no clothing.
  */
-function wornBy(id: string, materials: Materials, geometries: Geometries): { object: THREE.Object3D; share: number } | null {
+function wornBy(id: string, materials: Materials, geometries: Geometries): { object: THREE.Object3D; from: number; to: number } | null {
   const slot = wearSlot(id);
   if (!slot) return null;
-  const look = dressed(lookOf('shop', { body: 'man', hairStyle: 'short', headphones: 'off', glasses: 'none' }), { [slot]: id });
+  const dress = isDress(id);
+  const figure = dress || slot === 'skirt' ? { body: 'woman', hairStyle: 'long' } : { body: 'man', hairStyle: 'short' };
+  const look = dressed(lookOf('shop', { ...figure, headphones: 'off', glasses: 'none' }), { [slot]: id });
   const character = buildCharacter(look, materials, geometries, 11);
   character.setState('idle');
   character.motion.stand = 1;
   character.update(0, 10);
-  return { object: character.root, share: slot === 'hat' ? 0.3 : 0.55 };
+  const [from, to] = dress ? [0, 1] : slot === 'skirt' ? [0.42, 1] : [0, slot === 'hat' ? 0.3 : 0.55];
+  return { object: character.root, from, to };
 }
 
 function key(id: string, night: boolean): string {
@@ -102,7 +106,11 @@ export async function drawThumbnails(
       scene.add(object);
       const box = new THREE.Box3().setFromObject(object);
       // Clothes: only the part of the figure that wears them.
-      if (worn) box.min.y = box.max.y - (box.max.y - box.min.y) * worn.share;
+      if (worn) {
+        const [top, height] = [box.max.y, box.max.y - box.min.y];
+        box.min.y = top - height * worn.to;
+        box.max.y = top - height * worn.from;
+      }
       const center = box.getCenter(new THREE.Vector3());
       const radius = Math.max(0.06, box.getSize(new THREE.Vector3()).length() / 2);
       camera.position.copy(center).addScaledVector(direction, 10);

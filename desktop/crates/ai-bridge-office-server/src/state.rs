@@ -1131,7 +1131,7 @@ pub struct State {
     /// Who walks about freely; in memory only, never saved.
     pub(crate) roaming: Roaming,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
-    catalog: Catalog,
+    pub(crate) catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
     pub(crate) changes: u64,
 }
@@ -1571,6 +1571,7 @@ impl State {
         } else {
             wallet.owned.insert(item.id.clone());
         }
+        self.catalog.make_room(&mut wallet.equipped, &item);
         wallet.equipped.insert(slot.clone(), put_on);
         if let Some(place) = buy.place {
             self.put_place(&buy.user, &slot, place);
@@ -1639,6 +1640,7 @@ impl State {
         }
         let mut changed = false;
         if wallet.equipped.get(&equip.slot) != Some(&put_on) {
+            self.catalog.make_room(&mut wallet.equipped, item);
             wallet.equipped.insert(equip.slot.clone(), put_on);
             changed = true;
         }
@@ -4298,6 +4300,36 @@ mod tests {
         let view = state.admin_view(T0, day("2026-12-08"));
         let a = view.people.iter().find(|person| person.id == "a").unwrap();
         assert_eq!(a.owned, 2);
+    }
+
+    #[test]
+    fn a_dress_and_a_skirt_take_each_other_off() {
+        let mut state = office_with_two();
+        let worn = |state: &State| state.shop_for("a").equipped;
+        let slots = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(slot, id)| ((*slot).to_owned(), (*id).to_owned()))
+                .collect()
+        };
+        state.buy(&buy("a", "i1", "top.hoodie")).unwrap();
+        state.buy(&buy("a", "i1", "skirt.denim")).unwrap();
+        assert_eq!(
+            worn(&state),
+            slots(&[("skirt", "skirt.denim"), ("top", "top.hoodie")]),
+            "a skirt goes with a top"
+        );
+        state.buy(&buy("a", "i1", "top.sundress")).unwrap();
+        assert_eq!(worn(&state), slots(&[("top", "top.sundress")]));
+        state
+            .equip(&equip("a", "i1", "skirt", Some("skirt.denim")))
+            .unwrap();
+        assert_eq!(worn(&state), slots(&[("skirt", "skirt.denim")]));
+        state
+            .equip(&equip("a", "i1", "top", Some("top.sundress")))
+            .unwrap();
+        assert_eq!(worn(&state), slots(&[("top", "top.sundress")]));
+        assert_eq!(state.shop_for("a").owned.len(), 3, "all stay owned");
     }
 
     #[test]

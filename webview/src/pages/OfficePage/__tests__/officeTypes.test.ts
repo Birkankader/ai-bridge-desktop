@@ -235,6 +235,8 @@ describe('clothes, the season and the visitor in the view', () => {
     expect(tried[0].wear).toEqual({ hat: 'hat.tophat' });
     expect(tried[0].desk).toEqual({ deco: 'deco.duck' });
     expect(tried[1].wear).toBeUndefined();
+    const dressed = withPreview(tried, { id: 'skirt.denim', slot: 'skirt', area: 'wear', price: 300 });
+    expect(withPreview(dressed, { id: 'top.gown', slot: 'top', area: 'wear', price: 300 })[0].wear).toEqual({ hat: 'hat.tophat', top: 'top.gown' });
   });
 
   it('reads how many copies the user has, and none from a server that keeps one of each', () => {
