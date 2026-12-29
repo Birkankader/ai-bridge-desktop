@@ -28,6 +28,7 @@ import { openOffice } from '@/utils/openOffice';
 import { hasVoiceControl, openVoiceControl } from '@/pages/VoiceControlPage/openVoiceControl';
 import { useMail } from '@/pages/MailPage/useMail';
 import { openBugReport } from '@/components/BugReport/bugReport';
+import { askWhereWeLeftOff } from '@/pages/ChatPage/assist/WhereWeLeftOff';
 import { isRemotePage } from '@/config/environment';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { openWhatsNew, useWhatsNew } from '@/components/WhatsNew/whatsNewStore';
@@ -177,6 +178,9 @@ function usePaletteItems(): PaletteItem[] {
       for (const entry of chatMenu) {
         if (!('onSelect' in entry) || entry.disabled) continue;
         list.push({ id: `menu-${entry.id}`, group: entry.checked === undefined ? chat : t('shell:palette.groupPanels'), label: entry.label, keywords: entry.keywords, shortcut: entry.meta, run: entry.onSelect });
+      }
+      if (hasBoard && currentSessionId) {
+        list.push({ id: 'where-we-left-off', group: chat, ...named('chat:leftOff.title'), keywords: 'summary summarize recap özet özetle sohbeti özetle', run: askWhereWeLeftOff });
       }
       if (hasBoard) {
         list.push({ id: 'panel-task-board', group: chat, ...named('chat:taskBoard.title'), keywords: 'task board görev panosu background tasks arka plan görevleri', shortcut: shortcutLabel('toggle-task-board'), run: () => toggleBoard(currentSessionId) });

@@ -104,6 +104,8 @@ export interface UseChatStreamReturn {
   /** Echo a command with no assistant turn — for control_request commands (#270). */
   addCommandEcho: (content: string) => void;
   clearMessages: () => void;
+  /** The transcript this window kept of the chat now shown ({@link Transcript}), in place of the one before it. */
+  showMessages: (msgs: LoadedMessageDto[], usage: ContextWindowUsage | null) => void;
   loadMessages: (msgs: LoadedMessageDto[]) => void;
   prependOlderMessages: (msgs: LoadedMessageDto[]) => void;
   /** An older page of a built-in chat's journal, by its records rather than its rows. */

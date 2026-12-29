@@ -683,6 +683,25 @@
     "ariaLabel": "{{agent}}'a mesaj yaz",
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
   },
+  "improve": {
+    "action": "Mesajı netleştir",
+    "hint": "Mesajı netleştir",
+    "busy": "Mesaj netleştiriliyor…",
+    "done": "Mesajınız netleştirildi.",
+    "undo": "Geri al",
+    "failed": "Mesaj değiştirilmedi: {{reason}}"
+  },
+  "leftOff": {
+    "title": "Nerede kalmıştık?",
+    "offer": "Bu sohbete bir süredir devam edilmedi.",
+    "action": "Nerede kalmıştık?",
+    "again": "Yeniden dene",
+    "busy": "Sohbet özetleniyor…",
+    "failed": "Sohbet özetlenemedi: {{reason}}",
+    "done": "Yapılanlar",
+    "open": "Bekleyenler",
+    "close": "Özeti kapat"
+  },
   "sessionHeader": {
     "more": "Diğer",
     "thisChat": "Bu sohbet",
@@ -860,6 +879,7 @@
     "thinking": "Düşünce"
   },
   "chatMessageArea": {
+    "loadingChat": "Sohbet açılıyor…",
     "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
     "loadOlderMessages": "Önceki mesajları yükle"
   },
@@ -1314,6 +1334,21 @@
     "aheadBehind": "{{ahead}} önde, {{behind}} geride",
     "staged": "Hazırlananlar",
     "unstaged": "Değişiklikler",
+    "history": {
+      "title": "Geçmiş",
+      "loading": "Geçmiş okunuyor…",
+      "empty": "Bu dalda henüz commit yok.",
+      "more": "Daha eski commit'leri göster",
+      "select": "Neyi değiştirdiğini görmek için bir commit seçin.",
+      "reading": "Commit okunuyor…",
+      "noFiles": "Bu commit hiçbir dosyayı değiştirmemiş.",
+      "noLines": "Bu dosya için gösterilecek satır yok.",
+      "truncated": "Bu commit çok büyük. Yalnızca baş kısmı gösteriliyor.",
+      "added": "Eklendi",
+      "deleted": "Silindi",
+      "renamed": "Adı değişti",
+      "changed": "Değişti"
+    },
     "nothingChanged": "Değişiklik yok.",
     "stage": "{{path}} dosyasını hazırla",
     "unstage": "{{path}} dosyasını hazırlıktan çıkar",

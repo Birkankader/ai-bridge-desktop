@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
+import { ArrowsPointingInIcon, BuildingOffice2Icon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import type { FoosballMatch } from './foosball/foosball';
@@ -75,6 +75,23 @@ interface Props {
   walkButton?: ReactNode;
 }
 
+/**
+ * What stands over the room until it is worth looking at: the office is still on its way, or its first
+ * picture is. It goes with a short fade, so nobody sees an empty room fill up.
+ */
+export function OfficeCover({ away = false }: { away?: boolean }) {
+  const { t } = useTranslation('office');
+  return (
+    <div className="office-cover absolute inset-0 flex items-center justify-center bg-surface-base" data-away={away || undefined}
+      role={away ? undefined : 'status'} aria-hidden={away || undefined}>
+      <span className="flex items-center gap-2.5 text-sm text-text-secondary">
+        <BuildingOffice2Icon className="h-5 w-5 text-text-tertiary" aria-hidden="true" />
+        {t('room.opening')}
+      </span>
+    </div>
+  );
+}
+
 const NO_THINGS: readonly RoomThing[] = [];
 const NO_MATCHES: readonly FoosballMatch[] = [];
 
@@ -92,6 +109,8 @@ export function OfficeRoom({
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
   const [failed, setFailed] = useState(false);
+  // Until the first picture of the room is there: building it and its shaders takes a moment.
+  const [drawn, setDrawn] = useState(false);
   // What the room's own boards say: the kitchen's name, and the days left to the new year.
   const words = useMemo((): RoomWords => ({
     kitchen: t('room.kitchen'),
@@ -119,6 +138,7 @@ export function OfficeRoom({
     if (!element) return undefined;
     try {
       scene.current = new OfficeScene(element, optionsRef.current);
+      scene.current.onDrawn = () => setDrawn(true);
       scene.current.onPick = pick => onPickRef.current?.(pick);
       scene.current.onVisitorTalk = talk => onTalkRef.current?.(talk);
       onSceneRef.current?.(scene.current);
@@ -210,6 +230,7 @@ export function OfficeRoom({
     <div className="relative h-full min-h-0 w-full overflow-hidden">
       {/* Isolated: the name tags carry z-indexes of their own, which must stay under the cards. */}
       <div ref={box} className="office-room absolute inset-0 isolate" role="img" aria-label={t('room.label')} />
+      {!failed && <OfficeCover away={drawn} />}
       {failed ? (
         <p className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-text-secondary">
           {t('room.noWebgl')}

@@ -42,7 +42,7 @@ fn system(kind: Kind, tools: &[String]) -> String {
 }
 
 /// `text` cut to at most `limit` bytes on a character boundary.
-fn cut(text: &str, limit: usize) -> String {
+pub(super) fn cut(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_owned();
     }
@@ -54,7 +54,7 @@ fn cut(text: &str, limit: usize) -> String {
 }
 
 /// The one JSON object in a reply, with or without a fence or words around it.
-fn object(reply: &str) -> Option<Map<String, Value>> {
+pub(super) fn object(reply: &str) -> Option<Map<String, Value>> {
     let start = reply.find('{')?;
     let end = reply.rfind('}')?;
     if end < start {
@@ -194,45 +194,75 @@ pub fn usable(profile: &Profile) -> Result<(), String> {
     Ok(())
 }
 
-async fn ask(profile: &Profile, kind: Kind, text: &str, tools: &[String]) -> Result<Value, String> {
+/// What the user asked of a model in one request, outside any chat.
+pub(super) struct Question<'a> {
+    pub system: &'a str,
+    pub text: &'a str,
+    pub max_tokens: u64,
+    pub timeout: Duration,
+}
+
+async fn ask<T>(
+    profile: &Profile,
+    question: &Question<'_>,
+    read: &impl Fn(&str) -> Result<T, String>,
+) -> Result<T, String> {
     let cancel = Arc::new(AtomicBool::new(false));
     let request = super::provider::sampling(
         profile,
         vec![
-            json!({"role":"system","content":system(kind, tools)}),
-            json!({"role":"user","content":text}),
+            json!({"role":"system","content":question.system}),
+            json!({"role":"user","content":question.text}),
         ],
-        MAX_TOKENS,
+        question.max_tokens,
         cancel.clone(),
         |_, _| Ok(()),
     );
-    let answer = match tokio::time::timeout(TIMEOUT, request).await {
+    let answer = match tokio::time::timeout(question.timeout, request).await {
         Ok(answer) => answer?,
         Err(_) => {
             cancel.store(true, Ordering::SeqCst);
             return Err("The provider did not answer in time.".to_owned());
         }
     };
-    read_reply(kind, answer["content"].as_str().unwrap_or(""), tools)
-        .ok_or_else(|| "The model's answer could not be used as a draft. Try again.".to_owned())
+    read(answer["content"].as_str().unwrap_or(""))
 }
 
-/// One draft: through the side model when the profile has one, and once through the profile's own
+/// One answer: through the side model when the profile has one, and once through the profile's own
 /// model when the side model fails.
+pub(super) async fn answer<T>(
+    profile: &Profile,
+    question: Question<'_>,
+    read: impl Fn(&str) -> Result<T, String>,
+) -> Result<T, String> {
+    if !profile.has_side_model() {
+        return ask(profile, &question, &read).await;
+    }
+    match ask(&profile.for_side_request(), &question, &read).await {
+        Ok(answer) => Ok(answer),
+        Err(error) => {
+            tracing::info!(%error, "the side model gave no usable answer");
+            ask(profile, &question, &read).await
+        }
+    }
+}
+
+/// One draft from the user's words.
 pub async fn write(profile: &Profile, kind: Kind, text: &str) -> Result<Value, String> {
     usable(profile)?;
     let text = request_text(text)?;
     let tools = known_tools();
-    if !profile.has_side_model() {
-        return ask(profile, kind, &text, &tools).await;
-    }
-    match ask(&profile.for_side_request(), kind, &text, &tools).await {
-        Ok(draft) => Ok(draft),
-        Err(error) => {
-            tracing::info!(%error, "the side model wrote no draft");
-            ask(profile, kind, &text, &tools).await
-        }
-    }
+    let question = Question {
+        system: &system(kind, &tools),
+        text: &text,
+        max_tokens: MAX_TOKENS,
+        timeout: TIMEOUT,
+    };
+    answer(profile, question, |reply| {
+        read_reply(kind, reply, &tools)
+            .ok_or_else(|| "The model's answer could not be used as a draft. Try again.".to_owned())
+    })
+    .await
 }
 
 #[cfg(test)]

@@ -36,7 +36,7 @@
     "composer": {
       "title": "Ajana dosya, görsel ve komut ver",
       "body": "Mesaj kutusu yalnızca metin almaz. Dosyayı tarif etmek yerine doğrudan gösterin, bir ekran görüntüsü ya da belge ekleyin ya da hazır bir komut çalıştırın.",
-      "how": "Dosya seçmek için @ yazın (ya da {{mentionKey}}), komutları ve becerileri görmek için / yazın. Ataç bir görsel ya da dosya ekler; yapıştırabilir ya da sürükleyip bırakabilirsiniz. Görsel için görsel kabul eden bir model gerekir; yerleşik ajan PDF, Word ve Excel dosyalarını metin olarak okur. Shift+Enter yeni satıra geçer.",
+      "how": "Dosya seçmek için @ yazın (ya da {{mentionKey}}), komutları ve becerileri görmek için / yazın. Ataç bir görsel ya da dosya ekler; yapıştırabilir ya da sürükleyip bırakabilirsiniz. Görsel için görsel kabul eden bir model gerekir; yerleşik ajan PDF, Word ve Excel dosyalarını metin olarak okur. Shift+Enter yeni satıra geçer. Yerleşik ajandaki bir sohbette gönder düğmesinin yanındaki yıldızlı düğme, mesajınızı göndermeden önce daha açık yazar; Geri al ile kendi sözleriniz geri gelir.",
       "try": "Yeni sohbete bir örnek koy",
       "draft": "Aşağıdaki dosyanın ne yaptığını ve projenin geri kalanının onu nasıl kullandığını açıkla. Hiçbir şeyi değiştirme.\n\n"
     },
@@ -66,7 +66,7 @@
     "panels": {
       "title": "Sohbetin yanında terminal, dosyalar, Git ve tarayıcı kullan",
       "body": "Sohbetin yanındaki panelde kendi terminaliniz, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir web sayfasının önizlemesi bulunur; her biri ayrı sekmededir.",
-      "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
+      "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız; Geçmiş sekmesi daldaki commit'leri sıralar ve her birinin neyi değiştirdiğini gösterir. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
     },
     "palette": {
       "title": "Komut paletiyle her şeyi bul",
@@ -89,7 +89,7 @@
     "longChats": {
       "title": "Uzun bir sohbeti sürdür",
       "body": "Modelin bağlamı dolunca sohbet bitmez: yerleşik ajan eski kısmı özetleyip devam eder, sağlayıcı kesintisinde de durmak yerine bekler.",
-      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gelin. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Bir turu adım adım incele var."
+      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gelin. Uzun bir aradan sonra döndüğünüz sohbet Nerede kalmıştık? diye sorar; tıklayınca neyin bittiğini ve neyin kaldığını kısaca özetler. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Bir turu adım adım incele var."
     },
     "agents": {
       "title": "İşin parçalarını alt ajanlara ver",

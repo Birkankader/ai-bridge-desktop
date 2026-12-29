@@ -76,6 +76,7 @@ import { isTerminalTarget } from '@/utils/browserGuard';
 import { shortcutMatches } from '@/shortcuts/registry';
 import { JournalStatusLine } from './JournalStatusLine';
 import { IdleCompactionNotice } from './IdleCompactionNotice';
+import { WhereWeLeftOff } from './assist/WhereWeLeftOff';
 import { NativeProcessesBar } from './NativeProcessesBar';
 import { ChatFindBar } from './find/ChatFindBar';
 import { QuoteSelectionButton } from './QuoteSelectionButton';
@@ -113,7 +114,7 @@ function ChatPageContent() {
   const { currentSessionId, currentSession, currentSessionHarness, workingDirectory } = useSessionContext();
   // A child chat is the parent's work: it shows what the child does and takes no message.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
-  const { isStreaming, hasMoreOlder, oldestLoadedUuid, moveToNewChat } = useChatStreamContext();
+  const { isStreaming, hasMoreOlder, oldestLoadedUuid, moveToNewChat, historyPending } = useChatStreamContext();
   const messages = useChatStreamMessages();
   const { pending: pendingCliAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
   const { pending: pendingNativeQuestion, answer: answerNativeQuestion, decline: declineNativeQuestion } = usePendingNativeQuestion();
@@ -159,6 +160,7 @@ function ChatPageContent() {
   // Refs for scroll anchoring during prepend paging
   const prevScrollHeightRef = useRef(0);
   const prevOldestUuidRef = useRef<string | null>(null);
+  const prevCountRef = useRef(0);
 
   // Read current state from coalesced scroll/layout measurements.
   const messagesRef = useRef(messages);
@@ -193,8 +195,8 @@ function ChatPageContent() {
     };
   }, []);
 
-  // Track session change
-  useEffect(() => {
+  // Track session change. Before the paint, and before the layout effects below measure the new chat.
+  useLayoutEffect(() => {
     isInitialScrollDoneRef.current = false;
     autoFollowRef.current = true;
     prevOldestUuidRef.current = null;
@@ -275,7 +277,8 @@ function ChatPageContent() {
     const el = scrollContainerRef.current;
     if (!el || !currentSessionId) return;
 
-    const prepended = isOlderPagePrepend(prevOldestUuidRef.current, oldestLoadedUuid);
+    // A shorter list is no older page: the chat was read again and its older pages are gone.
+    const prepended = messages.length > prevCountRef.current && isOlderPagePrepend(prevOldestUuidRef.current, oldestLoadedUuid);
     if (prepended) {
       // Older messages were prepended, adjust scroll position to prevent jumping
       const newScrollHeight = el.scrollHeight;
@@ -289,7 +292,35 @@ function ChatPageContent() {
 
     prevScrollHeightRef.current = el.scrollHeight;
     prevOldestUuidRef.current = oldestLoadedUuid;
+    prevCountRef.current = messages.length;
   }, [messages, oldestLoadedUuid, currentSessionId]);
+
+  // Where a chat opens: where the user left it, else at its newest message.
+  const positionOnOpen = useCallback((el: HTMLElement, sessionId: string | null) => {
+    const key = `aibridge:scroll:${sessionId}`;
+    const cached = localStorage.getItem(key);
+    if (cached) {
+      const top = Number(cached);
+      el.scrollTop = top;
+      localStorage.removeItem(key);
+      const cachedDist = el.scrollHeight - top - el.clientHeight;
+      autoFollowRef.current = cachedDist <= autoScrollThreshold;
+    } else {
+      // Default: instant scroll to bottom
+      el.scrollTop = el.scrollHeight;
+      autoFollowRef.current = true;
+    }
+    isInitialScrollDoneRef.current = true;
+    setShowScrollButton(false);
+    prevScrollTopRef.current = el.scrollTop;
+    lastScrollHeightRef.current = el.scrollHeight;
+  }, [autoScrollThreshold]);
+
+  // In the same paint as its messages, so an opened chat does not first show its top.
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (el && !isInitialScrollDoneRef.current && messages.length > 0 && el.scrollHeight > 0) positionOnOpen(el, currentSessionId);
+  }, [messages, currentSessionId, positionOnOpen]);
 
   // Scroll/layout events schedule at most one measurement per frame. An idle
   // transcript needs no animation loop or repeated geometry/state reads.
@@ -304,23 +335,7 @@ function ChatPageContent() {
 
         // 1. Initial scroll positioning (instant)
         if (!isInitialScrollDoneRef.current && msgs.length > 0 && el.scrollHeight > 0) {
-          const key = `aibridge:scroll:${sid}`;
-          const cached = localStorage.getItem(key);
-          if (cached) {
-            const top = Number(cached);
-            el.scrollTop = top;
-            localStorage.removeItem(key);
-            const cachedDist = el.scrollHeight - top - el.clientHeight;
-            autoFollowRef.current = cachedDist <= autoScrollThreshold;
-          } else {
-            // Default: instant scroll to bottom
-            el.scrollTop = el.scrollHeight;
-            autoFollowRef.current = true;
-          }
-          isInitialScrollDoneRef.current = true;
-          setShowScrollButton(false);
-          prevScrollTopRef.current = el.scrollTop;
-          lastScrollHeightRef.current = el.scrollHeight;
+          positionOnOpen(el, sid);
         } else {
           // 2. Normal auto-scroll follow
           const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -349,7 +364,7 @@ function ChatPageContent() {
       scheduleScrollRef.current = null;
       observer.dispose();
     };
-  }, [autoScrollThreshold]);
+  }, [autoScrollThreshold, positionOnOpen]);
 
   // Content can change without resizing (for example a fresh send re-arms
   // auto-follow). Run after the state/ref effects above have committed.
@@ -410,8 +425,10 @@ function ChatPageContent() {
     // 1. Debounced save scroll position to localStorage
     if (currentSessionId) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      // Where this chat stands now: by the time it is written another chat may be on the page.
+      const top = el.scrollTop;
       saveTimerRef.current = setTimeout(() => {
-        localStorage.setItem(`aibridge:scroll:${currentSessionId}`, String(el.scrollTop));
+        localStorage.setItem(`aibridge:scroll:${currentSessionId}`, String(top));
       }, 300);
     }
 
@@ -509,7 +526,7 @@ function ChatPageContent() {
   return (
     <ChatHarnessContext.Provider value={harness}>
     <div ref={pageRef} className="scene-through flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
-      data-ledger-welcome={ledger && mergedMessages.length === 0 && !childChat ? '' : undefined}
+      data-ledger-welcome={ledger && mergedMessages.length === 0 && !historyPending && !childChat ? '' : undefined}
       style={boardEnd > 0 || sideDockWidth > 0
         ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd }
         : undefined}>
@@ -648,6 +665,9 @@ function ChatPageContent() {
             {harness === 'native' && !childChat && <GoalStatusLine goal={goal} />}
             {harness === 'native' && !childChat && <UnattendedDeclines messages={mergedMessages} />}
             {harness === 'native' && !childChat && <IdleCompactionNotice messages={mergedMessages} />}
+            {harness === 'native' && !childChat && currentSessionId && mergedMessages.length > 0 && (
+              <WhereWeLeftOff key={currentSessionId} sessionId={currentSessionId} messages={mergedMessages} active={isStreaming || waitingForUser} />
+            )}
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}

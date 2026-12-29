@@ -478,6 +478,8 @@ export class OfficeScene {
   private lastDraw = 0;
   private visible = true;
   private onScreen = true;
+  /** Told once, when the room has been drawn for the first time with what it was given. */
+  onDrawn: (() => void) | null = null;
   private dirty = true;
   private fitted = false;
   /** Where the camera looks from now: the angle about the vertical and the one above the floor. */
@@ -3653,6 +3655,8 @@ export class OfficeScene {
       this.seeThrough.draw(() => this.renderer.render(this.scene, camera));
       this.labels.render(this.scene, camera);
       this.dirty = false;
+      this.onDrawn?.();
+      this.onDrawn = null;
     }
     if (animate || rolling) {
       // A camera glide above asks for a frame of its own (the controls' change event); drop it, or

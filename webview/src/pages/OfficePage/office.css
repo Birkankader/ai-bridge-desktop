@@ -174,3 +174,23 @@
   font-weight: 700;
   text-align: center;
 }
+
+/* Over the room until its first picture (OfficeCover). Its words wait: most of the time it is gone first. */
+.office-cover {
+  transition: opacity 220ms ease-out, visibility 0s linear 220ms;
+}
+
+.office-cover > span {
+  animation: office-cover-words 200ms ease-out 350ms both;
+}
+
+.office-cover[data-away] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@keyframes office-cover-words {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

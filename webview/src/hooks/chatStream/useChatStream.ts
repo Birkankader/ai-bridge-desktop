@@ -20,7 +20,7 @@ import * as resets from './resets';
 import * as runtime from './runtime';
 import { useChatStreamRuntime } from './runtime';
 import { useChatStreamState } from './state';
-import type { UseChatStreamOptions, UseChatStreamReturn } from './types';
+import type { ContextWindowUsage, UseChatStreamOptions, UseChatStreamReturn } from './types';
 import { useStreamSubscriptions } from './useStreamSubscriptions';
 
 export function useChatStream(options: UseChatStreamOptions): UseChatStreamReturn {
@@ -62,6 +62,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   );
   const addCommandEcho = useCallback((content: string) => actions.addCommandEcho(rt, content), [rt]);
   const clearMessages = useCallback(() => actions.clearMessages(rt), [rt]);
+  const showMessages = useCallback((msgs: LoadedMessageDto[], usage: ContextWindowUsage | null) => actions.showMessages(rt, msgs, usage), [rt]);
   const loadMessages = useCallback((msgs: LoadedMessageDto[]) => actions.loadMessages(rt, msgs), [rt]);
   const prependOlderMessages = useCallback((msgs: LoadedMessageDto[]) => actions.prependOlderMessages(rt, msgs), [rt]);
   const prependNativeEvents = useCallback((sessionId: string, older: EngineEventEnvelope[]) => actions.prependNativeEvents(rt, sessionId, older), [rt]);
@@ -87,6 +88,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
     addUserMessage,
     addCommandEcho,
     clearMessages,
+    showMessages,
     loadMessages,
     prependOlderMessages,
     prependNativeEvents,

@@ -13,11 +13,11 @@ const { bridge, office, openSettingsAt } = vi.hoisted(() => ({
 vi.mock('../useOffice', () => ({ useOffice: () => office }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
-vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {} }) }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {} }), useSettingsOrNull: () => null }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ({ isDark: false }) }));
 vi.mock('@/components/AppShell/PageHeader', () => ({ PageHeader: () => null }));
 // Three.js needs a graphics card.
-vi.mock('../OfficeRoom', () => ({ OfficeRoom: () => null }));
+vi.mock('../OfficeRoom', () => ({ OfficeRoom: () => null, OfficeCover: () => null }));
 
 const connected: OfficeView = {
   enabled: true, url: 'http://office.example.com:7420', customUrl: null, builtInUrl: '', informed: true, notice: null,

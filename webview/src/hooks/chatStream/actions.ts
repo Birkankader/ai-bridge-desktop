@@ -1,6 +1,6 @@
 import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { AnyContentBlockDto, ImageBlockDto, ImageSourceDto, TextBlockDto } from '@/dto/message/ContentBlockDto';
-import { LoadedMessageType, MessageRole, toInstance } from '@/dto/common';
+import { LoadedMessageType, MessageRole } from '@/dto/common';
 import {
   ContextType, getTextContent, isImageAttachment, isTeamAttachment, LoadedMessageDto,
   type Attachment, type Context, type FileAttachment, type FolderAttachment,
@@ -10,6 +10,8 @@ import { generateMessageId, mergeOlderMessages } from './messageList';
 import { prependNativeHistory } from './nativeProjection';
 import { endStreaming, startStreaming } from './resets';
 import { appendMessage, type ChatStreamRuntime } from './runtime';
+import { asMessage, isAsRead, markAsRead } from './transcripts';
+import type { ContextWindowUsage } from './types';
 import { restoredContextUsage } from './usage';
 
 /**
@@ -140,13 +142,19 @@ export function clearMessages(rt: ChatStreamRuntime): void {
   setAuthDiagnosis(null);
 }
 
+/** The transcript this window kept of the chat now shown, in place of the one before it. */
+export function showMessages(rt: ChatStreamRuntime, messages: LoadedMessageDto[], usage: ContextWindowUsage | null): void {
+  clearMessages(rt);
+  rt.set.setMessages(messages);
+  rt.set.setContextWindowUsage(usage);
+}
+
 // Load messages from raw JSONL entries.
 // LoadedMessageDto's @Type/@Transform decorators handle nested transformation automatically.
+// A list that was loaded before is shown as it is, so nothing on the page is drawn again.
 export function loadMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): void {
   const { setMessages, setContextWindowUsage, setError, setAuthDiagnosis } = rt.set;
-  const convertedMessages = msgs
-    // .filter(raw => raw.type === LoadedMessageType.User || raw.type === LoadedMessageType.Assistant)
-    .map(raw => toInstance(LoadedMessageDto, raw));
+  const convertedMessages = isAsRead(msgs) ? msgs : markAsRead(msgs.map(asMessage));
 
   setMessages(convertedMessages);
   setContextWindowUsage(null);
@@ -160,12 +168,17 @@ export function loadMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): v
 }
 
 export function prependOlderMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): void {
-  const convertedMessages = msgs.map(raw => toInstance(LoadedMessageDto, raw));
-  rt.set.setMessages(prev => mergeOlderMessages(prev, convertedMessages));
+  const convertedMessages = msgs.map(asMessage);
+  rt.set.setMessages(prev => stillAsRead(prev, mergeOlderMessages(prev, convertedMessages)));
 }
 
 export function prependNativeEvents(rt: ChatStreamRuntime, sessionId: string, older: EngineEventEnvelope[]): void {
-  rt.set.setMessages(prev => prependNativeHistory(prev, sessionId, older));
+  rt.set.setMessages(prev => stillAsRead(prev, prependNativeHistory(prev, sessionId, older)));
+}
+
+/** An older page in front of a list that holds only what was read leaves it one. */
+function stillAsRead(before: LoadedMessageDto[], next: LoadedMessageDto[]): LoadedMessageDto[] {
+  return isAsRead(before) ? markAsRead(next) : next;
 }
 
 /**

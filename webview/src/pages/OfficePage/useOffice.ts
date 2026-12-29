@@ -73,12 +73,27 @@ function isView(value: unknown): value is OfficeView {
 }
 
 /**
+ * The office as this window last had it. The session rail follows it all the time, so a page that
+ * opens starts with everyone in the room instead of asking first.
+ */
+let known: OfficeView | null = null;
+
+/** For tests: a window that has just opened. */
+export function forgetOffice(): void {
+  known = null;
+}
+
+/**
  * The office as the core has it: read once with `GET_OFFICE`, then kept current by
  * `OFFICE_CHANGED`. The page, its notice and the Settings rows each use it.
  */
 export function useOffice(): UseOffice {
   const { send, subscribe, isConnected } = useBridge();
-  const [view, setView] = useState<OfficeView | null>(null);
+  const [view, showView] = useState<OfficeView | null>(known);
+  const setView = useCallback((next: OfficeView) => {
+    known = next;
+    showView(next);
+  }, []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -103,7 +118,7 @@ export function useOffice(): UseOffice {
       live = false;
       unsubscribe();
     };
-  }, [isConnected, send, subscribe]);
+  }, [isConnected, send, subscribe, setView]);
 
   const update = useCallback(async (change: OfficeChange) => {
     try {
@@ -117,7 +132,7 @@ export function useOffice(): UseOffice {
       setError(message);
       throw new Error(message, { cause: reason });
     }
-  }, [send]);
+  }, [send, setView]);
 
   const shop = useCallback(async (type: MessageType, payload: Record<string, unknown>): Promise<ShopOutcome> => {
     const answer = await send<unknown>(type, payload);
@@ -125,7 +140,7 @@ export function useOffice(): UseOffice {
     setView(answer);
     const refused = (answer as { refused?: unknown }).refused;
     return { view: answer, refused: typeof refused === 'string' ? refused : undefined };
-  }, [send]);
+  }, [send, setView]);
 
   // A desk item goes into its slot unless `spot` says a copy of it or a place: only then are they sent,
   // so an office server that keeps one of each is asked as it always was.

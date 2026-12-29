@@ -14,7 +14,7 @@ import { InputModeValues } from '@/types/chatInput';
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), sendRaw: vi.fn(), subscribe: vi.fn(() => vi.fn()),
   session: {
-    currentSessionId: null as string | null,
+    currentSessionId: null as string | null, isNewlyCreatedSession: () => true,
     workingDirectory: '/project' as string | null,
     workspaceId: null as string | null,
     inputMode: 'ask_before_edit', requestedInputMode: undefined,

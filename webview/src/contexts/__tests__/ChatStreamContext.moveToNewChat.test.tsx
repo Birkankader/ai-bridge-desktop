@@ -13,7 +13,7 @@ import { MessageType } from '@/shared';
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), sendRaw: vi.fn(), subscribe: vi.fn(() => vi.fn()),
   session: {
-    currentSessionId: 'old-chat' as string | null,
+    currentSessionId: 'old-chat' as string | null, isNewlyCreatedSession: () => true,
     workingDirectory: '/project' as string | null,
     workspaceId: null as string | null,
     inputMode: 'ask_before_edit', requestedInputMode: undefined,

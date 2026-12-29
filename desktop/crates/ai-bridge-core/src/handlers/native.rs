@@ -554,6 +554,27 @@ pub(super) async fn write_agent_draft(ctx: Ctx, request: Envelope) -> HandlerRes
 pub(super) async fn write_skill_draft(ctx: Ctx, request: Envelope) -> HandlerResult {
     write_draft(ctx, request, crate::native::draft::Kind::Skill).await
 }
+/// Explicit user action: the message in the composer, written more clearly by one model request.
+pub(super) async fn improve_message(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let text = request.payload_str("text").unwrap_or("").to_owned();
+    let result = match ctx.services.native.config.load() {
+        Ok(profile) => crate::native::assist::improve_message(&profile, &text).await,
+        Err(error) => Err(error),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: where a chat stands, from the text of it the page sends along.
+pub(super) async fn summarize_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let text = request.payload_str("text").unwrap_or("").to_owned();
+    let language = request.payload_str("language").unwrap_or("en").to_owned();
+    let result = match ctx.services.native.config.load() {
+        Ok(profile) => crate::native::assist::summarize_chat(&profile, &text, &language).await,
+        Err(error) => Err(error),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// One skill for the editor: its fields, exact `SKILL.md` and digest, source, and its own files.
 pub(super) async fn get_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = match request.payload_non_empty_str("name") {

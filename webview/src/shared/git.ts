@@ -94,6 +94,38 @@ export interface GitReviewAnswer {
   error?: string;
 }
 
+/** One commit of the history (`handlers/git_history.rs`). */
+export interface GitCommit {
+  sha: string;
+  parents: string[];
+  author: string;
+  /** ISO 8601, with the author's own offset. */
+  date: string;
+  /** Its names as `git log --decorate` writes them: `HEAD -> main`, `origin/main`, `tag: v1`. */
+  refs: string[];
+  subject: string;
+}
+
+export interface GitHistoryAnswer {
+  status: 'ok' | 'error';
+  commits?: GitCommit[];
+  more?: boolean;
+  /** `git_missing` when git is not on PATH. */
+  reason?: string;
+  error?: string;
+}
+
+export interface GitCommitAnswer {
+  status: 'ok' | 'error';
+  message?: string;
+  /** As git printed it, one `diff --git` after another. */
+  diff?: string;
+  /** The diff is longer than what came. */
+  truncated?: boolean;
+  reason?: string;
+  error?: string;
+}
+
 /** The sides of [file] that have a diff of their own. */
 export function gitDiffSides(file: GitFileStatus): GitDiffSide[] {
   if (file.kind === 'untracked') return ['untracked'];

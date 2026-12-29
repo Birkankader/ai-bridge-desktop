@@ -10,6 +10,7 @@ import { useTranslation } from '@/i18n';
 import {
   MessageType,
   type GitActionAnswer,
+  type GitCommit,
   type GitCommitMessageAnswer,
   type GitFileStatus,
   type GitReview,
@@ -20,9 +21,13 @@ import { PanelChrome } from './PanelChrome';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
+import { Tabs } from '@/components/Tabs';
 
 /** The diff brings the review's diff model; a chat that opens the panel to commit may never need it. */
 const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').then((module) => ({ default: module.GitFileDiff })));
+
+const GitHistory = lazy(() => import('./GitHistory').then((module) => ({ default: module.GitHistory })));
+const GitCommitView = lazy(() => import('./GitHistory').then((module) => ({ default: module.GitCommitView })));
 
 /** A hook suite or a push can take minutes, and a credential window waits on the user. */
 const ACTION_TIMEOUT = 610_000;
@@ -45,7 +50,7 @@ const fieldClass = 'w-full rounded-md border border-border-default bg-surface-ra
 
 /**
  * The Git panel: the branch, the changed files staged and not, a commit message, and Commit, Push
- * and Create PR.
+ * and Create PR; and on its second tab the branch's history, each commit with what it changed.
  *
  * Reads only when it opens and after an action; it does not watch the repository. Every action is
  * the user's click on the user's own `git` or `gh`, and what fails is shown in the tool's own words.
@@ -73,6 +78,8 @@ export function GitPanel() {
   const [prBody, setPrBody] = useState('');
   const [prUrl, setPrUrl] = useState<string | null>(null);
   const [review, setReview] = useState<GitReview | null>(null);
+  const [tab, setTab] = useState<'changes' | 'history'>('changes');
+  const [commitShown, setCommitShown] = useState<GitCommit | null>(null);
 
   // A chat in another project starts over; a commit message written for one is not for the other.
   useEffect(() => {
@@ -83,6 +90,7 @@ export function GitPanel() {
     setOutput(null);
     setPrUrl(null);
     setReview(null);
+    setCommitShown(null);
   }, [folder]);
 
   const root = answer?.status === 'ok' && answer.repository ? answer.root ?? null : null;
@@ -228,6 +236,20 @@ export function GitPanel() {
           )}
 
           {root && (
+            <div className="flex items-center gap-1.5">
+              <Tabs label={t('git.title')} size="sm" fill className="flex-1" value={tab} onSelect={setTab}
+                items={[{ id: 'changes', label: t('git.unstaged') }, { id: 'history', label: t('git.history.title') }]} />
+              <Button variant="line" size="sm" className="w-6 !px-0" disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
+                <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
+              </Button>
+            </div>
+          )}
+          {root && tab === 'history' && (
+            <Suspense fallback={null}>
+              <GitHistory root={root} version={diffVersion} selected={commitShown?.sha ?? null} onSelect={setCommitShown} />
+            </Suspense>
+          )}
+          {root && tab === 'changes' && (
             <>
               <textarea
                 rows={3}
@@ -253,9 +275,6 @@ export function GitPanel() {
                 </Button>
                 <Button variant="line" size="sm" disabled={busy !== null || files.length === 0} title={t('git.reviewHint')} onClick={() => void reviewChanges()}>
                   {busy === 'review' ? t('git.reviewing') : t('git.review')}
-                </Button>
-                <Button variant="line" size="sm" className="ms-auto w-6 !px-0" disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
-                  <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               </div>
 
@@ -347,7 +366,15 @@ export function GitPanel() {
           )}
         </div>
         <div className="min-h-0 min-w-0 flex-1 overflow-auto p-2">
-          {root && viewed
+          {tab === 'history' && root
+            ? commitShown
+              ? (
+                <Suspense fallback={null}>
+                  <GitCommitView root={root} commit={commitShown} />
+                </Suspense>
+              )
+              : <p className="m-0 p-1 text-label text-text-secondary">{t('git.history.select')}</p>
+            : root && viewed
             ? (
               <Suspense fallback={null}>
                 <GitFileDiff root={root} file={viewed} version={diffVersion} />

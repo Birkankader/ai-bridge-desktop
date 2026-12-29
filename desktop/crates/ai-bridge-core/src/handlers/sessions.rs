@@ -18,6 +18,7 @@ use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerError, HandlerResult};
 use crate::sessions::children::{claude_children, count_claude_children, harness_children};
 use crate::sessions::list::{get_sessions_list_where, SessionListOptions, SessionSortKey};
+use crate::sessions::load_messages::PaginatedSessionMessages;
 use crate::sessions::nested::get_nested_sessions_list_where;
 use crate::sessions::prompt_history;
 use crate::sessions::title_overrides::{
@@ -382,6 +383,24 @@ pub(crate) async fn load_and_send_session(
     session_id: &str,
     options: LoadOptions<'_>,
 ) -> Result<(), String> {
+    let (payload, history) = session_page(ctx, working_dir, session_id, options).await?;
+    ctx.send(MessageType::SESSION_LOADED, payload);
+
+    // Only on the initial load - older pages would re-run it per page and re-emit tasks.
+    if let Some(history) = history.filter(|_| !options.is_older_page) {
+        reconstruct_workflows(ctx, session_id, &history.active_chain).await;
+    }
+    Ok(())
+}
+
+/// The payload of `SESSION_LOADED` for this load, and the history it was cut from when the chat is not
+/// a built-in one. Reads only: it subscribes nothing and sends nothing.
+async fn session_page(
+    ctx: &Ctx,
+    working_dir: &str,
+    session_id: &str,
+    options: LoadOptions<'_>,
+) -> Result<(Map<String, Value>, Option<PaginatedSessionMessages>), String> {
     if ctx.services.native.store.exists(working_dir, session_id) {
         let page = read_native_page(ctx, working_dir, session_id, options).await?;
         // The chat's own profile and model travel with its history, so the composer chip, the
@@ -415,8 +434,7 @@ pub(crate) async fn load_and_send_session(
         if !page.earlier.is_empty() {
             payload.insert("earlierEngineEvents".into(), Value::Array(page.earlier));
         }
-        ctx.send(MessageType::SESSION_LOADED, payload);
-        return Ok(());
+        return Ok((payload, None));
     }
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
     let result = ctx
@@ -477,13 +495,24 @@ pub(crate) async fn load_and_send_session(
             .clone()
             .map_or(Value::Null, Value::String),
     );
-    ctx.send(MessageType::SESSION_LOADED, payload);
+    Ok((payload, Some(result)))
+}
 
-    // Only on the initial load - older pages would re-run it per page and re-emit tasks.
-    if options.is_older_page {
+/// `GET_SESSION_PAGE`: the newest page of a chat, as `LOAD_SESSION` would send it, in the ACK. The
+/// window asks for a chat the user is about to open (its tab, a row under the pointer), so this leaves
+/// the window's subscription and the session alone. One that cannot be read is an `ERROR`.
+pub(super) async fn get_session_page(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let (Some(working_dir), Some(session_id)) = (
+        request.payload_non_empty_str("workingDir"),
+        request.payload_non_empty_str("sessionId"),
+    ) else {
+        ctx.error(&request, "workingDir and sessionId are required");
         return Ok(());
+    };
+    match session_page(&ctx, working_dir, session_id, LoadOptions::default()).await {
+        Ok((payload, _)) => ctx.ack(&request, payload),
+        Err(error) => ctx.error(&request, error),
     }
-    reconstruct_workflows(ctx, session_id, &result.active_chain).await;
     Ok(())
 }
 
@@ -1519,6 +1548,34 @@ mod tests {
     }
 
     // --- LOAD_SESSION / LOAD_OLDER_MESSAGES ---------------------------------------------------------
+
+    #[tokio::test]
+    async fn get_session_page_answers_what_a_load_would_send_and_touches_no_session() {
+        let rig = TestRig::new();
+        let project = rig.project_dir("proj");
+        write_transcript(&transcripts_dir(&rig, &project), "s1", &turns());
+        let asked = json!({ "workingDir": project, "sessionId": "s1" });
+
+        request(&rig, "GET_SESSION_PAGE", "page", asked.clone()).await;
+        assert_eq!(kinds(&rig), vec!["ACK"]);
+        let mut page = payload_of(&rig, "ACK");
+        assert_eq!(rig.services.sessions.get_session_count(), 0);
+        assert_eq!(rig.services.sessions.subscribed_session("main"), None);
+        assert!(!rig.services.sessions.was_spawned("s1"));
+
+        request(&rig, "LOAD_SESSION", "load", asked).await;
+        page.as_object_mut().unwrap().remove("requestId");
+        assert_eq!(page, payload_of(&rig, "SESSION_LOADED"));
+
+        request(
+            &rig,
+            "GET_SESSION_PAGE",
+            "bad",
+            json!({ "sessionId": "s1" }),
+        )
+        .await;
+        assert_eq!(payload_of(&rig, "ERROR")["requestId"], "bad");
+    }
 
     #[tokio::test]
     async fn load_session_without_a_working_dir_is_an_error() {

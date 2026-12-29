@@ -23,7 +23,7 @@ describe('useChatStream facade', () => {
     expectTypeOf<keyof UseChatStreamOptions['bridge']>().toEqualTypeOf<'isConnected' | 'send' | 'subscribe'>();
     expectTypeOf<keyof UseChatStreamReturn>().toEqualTypeOf<
       | 'messages' | 'isStreaming' | 'streamingMessageId' | 'error' | 'authDiagnosis'
-      | 'addUserMessage' | 'addCommandEcho' | 'clearMessages' | 'loadMessages' | 'prependOlderMessages' | 'prependNativeEvents'
+      | 'addUserMessage' | 'addCommandEcho' | 'clearMessages' | 'showMessages' | 'loadMessages' | 'prependOlderMessages' | 'prependNativeEvents'
       | 'appendMessage' | 'updateMessage' | 'retry' | 'stop' | 'reportSendError' | 'clearError'
       | 'resetStreamState' | 'systemInit' | 'contextWindowUsage' | 'apiRecoveryStatus' | 'apiRetry'
     >();

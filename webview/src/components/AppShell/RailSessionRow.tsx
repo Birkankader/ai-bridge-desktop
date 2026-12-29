@@ -3,6 +3,7 @@ import { SessionMetaDto } from '@/dto';
 import { getRelativeTime } from '@/components/SessionList/utils';
 import { useTranslation } from '@/i18n';
 import { HARNESS_LABELS } from '@/shared';
+import { prefetchOnRest } from '@/hooks/chatStream/transcripts';
 import { useLedgerView } from '@/hooks/useLedgerView';
 import { RailMenu, type RailMenuItem } from './RailMenu';
 import { RailStatusMark } from './RailStatusMark';
@@ -194,6 +195,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             type="button"
             onClick={handleClick}
             onAuxClick={handleAuxClick}
+            {...(current ? undefined : prefetchOnRest(session.id, session.sessionDir))}
             aria-current={current ? 'page' : undefined}
             title={[session.title, originLabel && session.sessionDir, agentLabel, showUnread && t('rail.unread'), updated].filter(Boolean).join('\n')}
             data-rail-session={session.id}

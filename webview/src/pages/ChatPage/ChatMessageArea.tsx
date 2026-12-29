@@ -16,6 +16,7 @@ import { ApiRetryIndicator } from "./StreamingIndicator/ApiRetryIndicator.tsx";
 import { useWorkingLabel } from './StreamingIndicator/useWorkingLabel';
 import { RecoveryIndicator } from "./StreamingIndicator/RecoveryIndicator.tsx";
 import { EmptyState } from './EmptyState';
+import { TranscriptPending } from './TranscriptPending';
 import { LoadedMessageDto, getTextContent } from '../../types';
 import { LoadedMessageType } from '../../dto/common';
 import { parseUserContent } from './message-renderers/utils/parseUserContent';
@@ -66,7 +67,7 @@ export function ChatMessageArea(props: Props) {
   const longChat = mergedMessages.length >= LONG_CHAT_MESSAGES;
   // Low resource mode also stops updating distant rows; any long chat skips their layout and paint.
   const suspendDistantMessages = lowResource && longChat;
-  const { retry: onRetry, apiRecoveryStatus, apiRetry, oldestLoadedUuid, sendMessage } = useChatStreamContext();
+  const { retry: onRetry, apiRecoveryStatus, apiRetry, oldestLoadedUuid, sendMessage, historyPending } = useChatStreamContext();
   // A pending automatic retry has ended its turn but not the user's task.
   const recovery = apiRecoveryStatus && apiRecoveryStatus.phase !== 'failed' ? apiRecoveryStatus : null;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -153,9 +154,9 @@ export function ChatMessageArea(props: Props) {
     return <ProjectSelectorPage />;
   }
 
-  // Empty state: no messages yet
+  // Empty state: no messages yet, or none read yet
   if (isEmpty) {
-    return <EmptyState />;
+    return historyPending ? <TranscriptPending /> : <EmptyState />;
   }
 
   // Render messages with widgets

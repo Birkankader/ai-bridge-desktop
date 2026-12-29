@@ -29,6 +29,7 @@ mod connection;
 mod conversation;
 mod files;
 mod git;
+mod git_history;
 mod harness;
 mod host_actions;
 mod logging;
@@ -213,6 +214,8 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::DELETE_NATIVE_AGENT, native::delete_agent)
         .register(MessageType::IMPORT_NATIVE_AGENT, native::import_agent)
         .register(MessageType::GET_NATIVE_TOOLS, native::get_tools)
+        .register(MessageType::IMPROVE_MESSAGE, native::improve_message)
+        .register(MessageType::SUMMARIZE_CHAT, native::summarize_chat)
         .register(
             MessageType::WRITE_NATIVE_AGENT_DRAFT,
             native::write_agent_draft,
@@ -696,6 +699,7 @@ pub fn register_all(router: &mut Router) {
             sessions::get_session_parent,
         )
         .register(MessageType::LOAD_OLDER_MESSAGES, sessions::load_session)
+        .register(MessageType::GET_SESSION_PAGE, sessions::get_session_page)
         .register(
             MessageType::LOAD_PROMPT_HISTORY,
             sessions::load_prompt_history,
@@ -1066,6 +1070,8 @@ pub fn register_all(router: &mut Router) {
         // the Git panel: reads through the safe git, and the user's own `git` and `gh` on a click
         .register(MessageType::GET_GIT_STATUS, git::get_status)
         .register(MessageType::GET_GIT_DIFF, git::get_diff)
+        .register(MessageType::GET_GIT_HISTORY, git_history::get_history)
+        .register(MessageType::GET_GIT_COMMIT, git_history::get_commit)
         .register(MessageType::STAGE_GIT_FILES, git::stage_files)
         .register(MessageType::UNSTAGE_GIT_FILES, git::unstage_files)
         .register(MessageType::CREATE_GIT_COMMIT, git::create_commit)

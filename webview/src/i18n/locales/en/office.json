@@ -43,6 +43,7 @@
     "banned": "An office admin has closed the office to you. It opens again when they open it."
   },
   "room": {
+    "opening": "Opening the office…",
     "label": "The office room",
     "kitchen": "Kitchen",
     "hint": "Drag to move, right-drag to turn, scroll to zoom. Click anything to see what you can do with it.",

@@ -43,6 +43,7 @@
     "banned": "Bir ofis yöneticisi ofisi size kapattı. Yeniden açtığında kendiliğinden açılır."
   },
   "room": {
+    "opening": "Ofis açılıyor…",
     "label": "Ofis odası",
     "kitchen": "Mutfak",
     "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Neler yapabileceğinizi görmek için bir şeye tıklayın.",

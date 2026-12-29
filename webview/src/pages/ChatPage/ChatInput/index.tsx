@@ -13,6 +13,8 @@ import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useChatInputFocus } from '../../../contexts/ChatInputFocusContext';
 import { useInputHistory } from './hooks/useInputHistory';
 import { usePromptSuggestion } from './hooks/usePromptSuggestion';
+import { ImproveMessageButton, ImproveMessageNote, useImproveMessage } from '../assist/ImproveMessage';
+import { useAssistReady } from '../assist/useAssistReady';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
@@ -676,6 +678,7 @@ export const ChatInput = memo(function ChatInput() {
 
   // The message the core suggested after the last turn, greyed out in the empty box. Taking it
   // only fills the box: Enter still sends, as on the CLI.
+  const improve = useImproveMessage({ ready: useAssistReady(harness === 'native') && !disabled, value, onChange });
   const { suggestion, dismiss: dismissSuggestion } = usePromptSuggestion({ sessionId: currentSessionId, busy: isActive, value });
   const acceptSuggestion = useCallback(() => {
     if (!suggestion) return;
@@ -1185,6 +1188,8 @@ export const ChatInput = memo(function ChatInput() {
           </p>
         )}
 
+        <ImproveMessageNote state={improve} onDone={returnKeyboard} />
+
         {/* Attachment preview. Automatic API recovery reports in the transcript, where the reply continues. */}
         <AttachmentPreview
           attachments={attachments}
@@ -1264,6 +1269,7 @@ export const ChatInput = memo(function ChatInput() {
           {/* The commands button and the send controls must always stay whole, so
               shrink-0 protects them (issue #217). */}
           <div className="ms-auto flex items-center gap-0.5 xs:gap-1 shrink-0">
+            <ImproveMessageButton state={improve} onDone={returnKeyboard} />
             {/* The one way into commands and settings; typing "/" opens the same
                 panel. */}
             <Tooltip content={labels.commandsHint} placement="top">

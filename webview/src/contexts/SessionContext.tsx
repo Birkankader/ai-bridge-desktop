@@ -18,6 +18,7 @@ import { markGettingStarted } from '@/components/GettingStarted/gettingStartedSt
 import { MessageType, isHarnessId, isInsideWorkingDir, isSameWorkingDir, type HarnessId } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
+import { forgetTranscript, transcriptOf } from '@/hooks/chatStream/transcripts';
 import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
 
 
@@ -198,7 +199,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const [loadedSessionHarnesses, setLoadedSessionHarnesses] = useState<Record<string, HarnessId>>({});
   const listedSession = sessions.find(row => row.id === currentSessionId);
   const currentSessionHarness = currentSessionId
-    ? loadedSessionHarnesses[currentSessionId] ?? (listedSession ? listedSession.harness ?? 'claude' : null)
+    ? loadedSessionHarnesses[currentSessionId] ?? transcriptOf(currentSessionId)?.harness ?? (listedSession ? listedSession.harness ?? 'claude' : null)
     : isHarnessId(settingsContext?.settings.harness) ? settingsContext.settings.harness : 'claude';
   const native = currentSessionHarness === 'native';
   useEffect(() => subscribe(MessageType.SESSION_LOADED, message => {
@@ -601,6 +602,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     try {
       const targetDir = sessions.find(s => s.id === sessionId)?.sessionDir ?? workingDirectory;
       await api.sessions.destroy(sessionId, targetDir ?? undefined);
+      forgetTranscript(sessionId);
       setSessions(prev => prev.filter(s => s.id !== sessionId));
       if (currentSessionId === sessionId) {
         setSessionState(SessionState.Idle);

@@ -133,6 +133,12 @@ export enum MessageType {
   /** Load older messages before a specific message cursor (paging). */
   LOAD_OLDER_MESSAGES = 'LOAD_OLDER_MESSAGES',
   /**
+   * Inbound request. The newest page of a chat the user is about to open. Payload
+   * `{ workingDir, sessionId }`; ACK is the payload `SESSION_LOADED` would have. Unlike LOAD_SESSION it
+   * does not subscribe the window to the chat or change anything about it.
+   */
+  GET_SESSION_PAGE = 'GET_SESSION_PAGE',
+  /**
    * Load the prompts the user typed in one session, newest page first, for the
    * composer's up/down-arrow history. Optional `beforeUuid` cursor pages further
    * back exactly like LOAD_OLDER_MESSAGES does for the transcript.
@@ -702,6 +708,16 @@ export enum MessageType {
    */
   GET_GIT_DIFF = 'GET_GIT_DIFF',
   /**
+   * The Git panel's history, a page at a time: the commits of the branch that is checked out, newest
+   * first. `{ workingDir, skip }` → ACK `GitHistoryAnswer`. inbound webview→backend.
+   */
+  GET_GIT_HISTORY = 'GET_GIT_HISTORY',
+  /**
+   * One commit of that history, by its full hash: its message and its diff against its first parent.
+   * `{ workingDir, sha }` → ACK `GitCommitAnswer`. inbound webview→backend.
+   */
+  GET_GIT_COMMIT = 'GET_GIT_COMMIT',
+  /**
    * The user's click on Stage: `git add`. `{ workingDir, paths }`, or `{ workingDir, all: true }` for
    * `git add -A` → ACK `GitActionAnswer`. inbound webview→backend.
    */
@@ -1164,6 +1180,18 @@ export enum MessageType {
    * (`{name, description, instructions, argumentHint}`). Nothing is saved.
    */
   WRITE_NATIVE_SKILL_DRAFT = 'WRITE_NATIVE_SKILL_DRAFT',
+  /**
+   * Inbound webview→core: one model request (the side model when the active profile has one) that writes
+   * the message in the composer more clearly, `{text}` → `{text}`. Nothing is sent to a chat and nothing
+   * is saved; the page puts it into the composer and can take it back.
+   */
+  IMPROVE_MESSAGE = 'IMPROVE_MESSAGE',
+  /**
+   * Inbound webview→core: one model request, the same way, that says where a chat stands: `{text,
+   * language}` (the beginning and the end of the chat as the page shows them, `en` or `tr`) →
+   * `ChatSummary` (`{about, done, open}`). Nothing is saved.
+   */
+  SUMMARIZE_CHAT = 'SUMMARIZE_CHAT',
   /** Outbound core→webview: an agent file or the agents' on/off choice changed; reload the agents (`{name?}`). */
   NATIVE_AGENTS_UPDATED = 'NATIVE_AGENTS_UPDATED',
   /**

@@ -1,7 +1,8 @@
-import { createContext, useContext, ReactNode, useEffect, useCallback, useState, useRef, useMemo } from 'react';
+import { createContext, useContext, ReactNode, useEffect, useLayoutEffect, useCallback, useState, useRef, useMemo } from 'react';
 import { useLocation, type Location } from 'react-router-dom';
 import { useChatStream } from '../hooks/useChatStream';
 import type { ContextWindowUsage } from '../hooks/chatStream/types';
+import { keepTranscript, transcriptOf, type Transcript } from '../hooks/chatStream/transcripts';
 import { useBridgeContext } from './BridgeContext';
 import { useSessionContext, type SessionHandoff } from './SessionContext';
 import { useCliConfig } from './CliConfigContext';
@@ -200,6 +201,9 @@ interface ChatStreamContextType {
   hasMoreOlder: boolean;
   oldestLoadedUuid: string | null;
   setPaginationState: (hasMore: boolean, oldestUuid: string | null) => void;
+  /** The chat's history is on its way and this window kept nothing of it: the chat is not empty, only unread. */
+  historyPending: boolean;
+  setHistoryPending: (pending: boolean) => void;
 }
 
 /** Thinking block global expand/collapse state. */
@@ -290,6 +294,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [oldestLoadedUuid, setOldestLoadedUuid] = useState<string | null>(null);
 
+  const [historyPending, setHistoryPending] = useState(session.currentSessionId !== null);
+
   const setPaginationState = useCallback((hasMore: boolean, oldestUuid: string | null) => {
     setHasMoreOlder(hasMore);
     setOldestLoadedUuid(oldestUuid);
@@ -366,6 +372,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     addUserMessage,
     addCommandEcho,
     clearMessages: chatStreamClearMessages,
+    showMessages: chatStreamShowMessages,
     loadMessages: chatStreamLoadMessages,
     prependOlderMessages: chatStreamPrependOlderMessages,
     prependNativeEvents: chatStreamPrependNativeEvents,
@@ -437,10 +444,50 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const location: Location = shown.state?.backgroundLocation ?? shown;
   const forkHandoff = location.state as SessionHandoff | null;
 
+  // What the page shows of a chat it moves to, before its history has come: the transcript this
+  // window kept of it, or nothing.
+  const showKept = useCallback((sessionId: string | null) => {
+    const transcript = transcriptOf(sessionId);
+    chatStreamShowMessages(transcript?.messages ?? [], transcript?.usage ?? null);
+    setNativeModel(transcript?.nativeModel ?? null);
+    setHasMoreOlder(transcript?.hasMore ?? false);
+    setOldestLoadedUuid(transcript?.oldestUuid ?? null);
+    setHistoryPending(sessionId !== null && transcript === undefined);
+  }, [chatStreamShowMessages]);
+
+  // In the render that moves to another chat, so the chat before it is not drawn once more under the
+  // new one's name. The rest of the switch is SessionLoader's, before the page is painted. The first
+  // visit of a chat made here keeps its first message, which is on the page already.
+  const [shownSessionId, setShownSessionId] = useState(session.currentSessionId);
+  if (shownSessionId !== session.currentSessionId) {
+    setShownSessionId(session.currentSessionId);
+    if (transcriptOf(session.currentSessionId) || !(session.currentSessionId && session.isNewlyCreatedSession(session.currentSessionId))) {
+      showKept(session.currentSessionId);
+    } else {
+      setHistoryPending(false);
+    }
+  }
+
+  // The chat on screen is kept as it stands, so it is there at once when the user comes back to it.
+  const shownHarness = session.currentSessionHarness;
+  useLayoutEffect(() => {
+    const id = session.currentSessionId;
+    if (!id || shownSessionId !== id || chatStream.messages.length === 0) return;
+    keepTranscript(id, {
+      messages: chatStream.messages,
+      hasMore: hasMoreOlder,
+      oldestUuid: oldestLoadedUuid,
+      usage: chatStream.contextWindowUsage,
+      nativeModel,
+      harness: shownHarness,
+      at: Date.now(),
+    } satisfies Transcript);
+  }, [session.currentSessionId, shownSessionId, shownHarness, chatStream.messages, chatStream.contextWindowUsage, hasMoreOlder, oldestLoadedUuid, nativeModel]);
+
   // Single function that resets all per-session state at once
   const resetForSessionSwitch = useCallback(() => {
-    chatStreamClearMessages();
     chatStreamResetStreamState();
+    showKept(session.currentSessionId);
     // Restore the draft: this chat's, or the new chat's of this folder.
     const draft = readDraft(draftKeyOf(session.currentSessionId, session.workingDirectory));
     // A fork excludes the send it branched from, so that text is handed over and
@@ -450,12 +497,9 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setInput(forkHandoff?.promptText || draft || '');
     setIsThinkingExpanded(false);
     setSessionModel(null);
-    setNativeModel(null);
     setNativeModelChoice(null);
     prePlanModeRef.current = null;
-    setHasMoreOlder(false);
-    setOldestLoadedUuid(null);
-  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, session.currentSessionId, session.workingDirectory, forkHandoff?.promptText]);
+  }, [showKept, chatStreamResetStreamState, setInput, session.currentSessionId, session.workingDirectory, forkHandoff?.promptText]);
 
   // resetForSessionSwitch is called directly by SessionLoader
   // when currentSessionId changes (URL-driven reactive pattern)
@@ -872,6 +916,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     hasMoreOlder,
     oldestLoadedUuid,
     setPaginationState,
+    historyPending,
+    setHistoryPending,
   }), [
     getMessages,
     chatStream.isStreaming,
@@ -916,6 +962,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     hasMoreOlder,
     oldestLoadedUuid,
     setPaginationState,
+    historyPending,
   ]);
 
   const thinkingExpandedValue = useMemo(

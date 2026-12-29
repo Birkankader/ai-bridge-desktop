@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -30,7 +30,7 @@ import { useApi } from './ApiContext';
 import { SessionState } from '../types';
 import type { LoadedMessageDto } from '../types';
 import { MessageType, type EngineEventEnvelope, type NativeChatModel } from '@/shared';
-import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
+import { joinPage, readTranscriptPage, transcriptOf } from '@/hooks/chatStream/transcripts';
 import { isValidInputMode } from '@/types/chatInput';
 import { markStartup } from '@/performance/startupDiagnostics';
 
@@ -43,7 +43,7 @@ interface AppProvidersProps {
  *
  * currentSessionId is derived from URL pathname in SessionContext.
  * This component reacts to currentSessionId changes and automatically:
- * 1. Clears previous session state (messages, tools, diffs)
+ * 1. Clears previous session state (messages, tools, diffs); a chat this window kept shows at once
  * 2. Loads new session messages from backend
  * 3. Guards against stale SESSION_LOADED responses
  *
@@ -60,7 +60,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
     loadSessions, currentSessionId, navigateToNewSession,
     isNewlyCreatedSession, setSessionState, syncEffectiveMode,
   } = useSessionContext();
-  const { loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, resetForSessionSwitch, setNativeModel } = useChatStreamContext();
+  const { loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, resetForSessionSwitch, setNativeModel, setHistoryPending } = useChatStreamContext();
   const { settings } = useSettings();
   // Not read directly — it is what makes the session-loading effect re-run when
   // a navigation swaps the working directory alongside the session id.
@@ -101,7 +101,8 @@ export function SessionLoader({ children }: { children: ReactNode }) {
 
   // 2. React to currentSessionId changes OR reconnection
   //    This is the CORE reactive effect — replaces manual orchestration in switchSession/resetToNewSession
-  useEffect(() => {
+  //    Before the paint, so no frame shows one chat's state beside another's transcript.
+  useLayoutEffect(() => {
     if (!isConnected) {
       prevConnectedRef.current = false;
       loadSeqRef.current += 1;
@@ -168,10 +169,11 @@ export function SessionLoader({ children }: { children: ReactNode }) {
           && currentSessionIdRef.current === loadedSessionId
         ) {
           toast.error(i18n.t('aibridge:errors.loadSession'), { id: 'session-load-failed' });
+          setHistoryPending?.(false);
         }
       });
     }
-  }, [currentSessionId, workingDirectory, isConnected, chatPagination, resetForSessionSwitch, setSessionState, api.sessions, isNewlyCreatedSession]);
+  }, [currentSessionId, workingDirectory, isConnected, chatPagination, resetForSessionSwitch, setSessionState, api.sessions, isNewlyCreatedSession, setHistoryPending]);
 
   // 3. Subscribe to SESSION_LOADED — with sessionId guard against stale responses
   useEffect(() => {
@@ -182,13 +184,8 @@ export function SessionLoader({ children }: { children: ReactNode }) {
           : null;
         const sid = message.payload?.sessionId as string | undefined;
         const prepend = message.payload?.prepend as boolean | undefined;
-        // A long built-in chat opens on its newest turns. What the chat shows now but folds out of
-        // older records (its goal, its plan, its safety notices) comes with them, in journal order.
-        const rawMessages = !engineEvents
-          ? message.payload.messages as LoadedMessageDto[]
-          : prepend
-            ? []
-            : projectNativeHistory([...(message.payload.earlierEngineEvents as EngineEventEnvelope[] | undefined ?? []), ...engineEvents]);
+        const page = prepend ? null : readTranscriptPage(message.payload);
+        const rawMessages = page?.rows ?? (engineEvents ? [] : message.payload.messages as LoadedMessageDto[]);
         const hasMore = message.payload?.hasMore as boolean | undefined;
         const oldestUuid = message.payload?.oldestUuid as string | undefined;
         const lastReportedMode = message.payload?.lastReportedMode as string | null | undefined;
@@ -216,10 +213,15 @@ export function SessionLoader({ children }: { children: ReactNode }) {
         if (prepend) {
           if (engineEvents && sid) prependNativeEvents(sid, engineEvents);
           else prependOlderMessages(rawMessages);
+          setPaginationState(!!hasMore, oldestUuid ?? null);
         } else {
           initialCreationRef.current = null;
           markStartup('history-received');
-          loadMessages(rawMessages);
+          // What this window kept of the chat is on the page already: only what differs is drawn.
+          const joined = joinPage(sid ?? '', transcriptOf(sid ?? null), page!);
+          loadMessages(joined.messages);
+          setHistoryPending?.(false);
+          setPaginationState(joined.hasMore, joined.oldestUuid);
           // The built-in agent's chat keeps its own profile and model; the chip, the picker and
           // the attachment capability read them from here instead of the active profile. Optional:
           // a provider that predates this setter must not take the session loader down with it.
@@ -227,7 +229,6 @@ export function SessionLoader({ children }: { children: ReactNode }) {
             ? message.payload.nativeModel as NativeChatModel
             : null);
         }
-        setPaginationState(!!hasMore, oldestUuid ?? null);
 
         // Restore the permission mode this session was last running under, found
         // within the newest page (backend never returns this on an older/prepend
@@ -240,7 +241,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
         }
       }
     });
-  }, [subscribe, loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession, setNativeModel]);
+  }, [subscribe, loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession, setNativeModel, setHistoryPending]);
 
   return <>{children}</>;
 }

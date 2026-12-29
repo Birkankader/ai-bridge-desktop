@@ -36,7 +36,7 @@
     "composer": {
       "title": "Give the agent files, images and commands",
       "body": "The message box takes more than text. Point at the exact file instead of describing it, attach a screenshot or a document, or run a ready-made command.",
-      "how": "Type @ (or press {{mentionKey}}) to pick a file and / to see commands and skills. The paperclip attaches an image or a file, and you can paste or drop one too; an image needs a model that accepts images, and the built-in agent reads PDF, Word and Excel files as text. Shift+Enter starts a new line.",
+      "how": "Type @ (or press {{mentionKey}}) to pick a file and / to see commands and skills. The paperclip attaches an image or a file, and you can paste or drop one too; an image needs a model that accepts images, and the built-in agent reads PDF, Word and Excel files as text. Shift+Enter starts a new line. In a chat on the built-in agent, the sparkle button beside the send button writes your message more clearly before you send it, and Undo brings your words back.",
       "try": "Put an example in a new chat",
       "draft": "Explain what the file below does and how the rest of the project uses it. Do not change anything.\n\n"
     },
@@ -66,7 +66,7 @@
     "panels": {
       "title": "Use a terminal, the files, Git and a browser beside the chat",
       "body": "A panel on the side of the chat holds your own terminal, the project's files, the working tree's changes and a preview of a web page, each on its own tab.",
-      "how": "The panels button at the top right of the chat opens it, and {{terminalKey}} goes straight to the terminal. In Git you stage files, let the model write the commit message with Write message, then commit and push. In the preview, Pick element puts a part of the page into your message."
+      "how": "The panels button at the top right of the chat opens it, and {{terminalKey}} goes straight to the terminal. In Git you stage files, let the model write the commit message with Write message, then commit and push; its History tab lists the branch's commits and shows what each one changed. In the preview, Pick element puts a part of the page into your message."
     },
     "palette": {
       "title": "Find anything with the command palette",
@@ -89,7 +89,7 @@
     "longChats": {
       "title": "Keep a long chat going",
       "body": "A chat does not end when the model's context fills up: the built-in agent summarizes the older part and goes on, and it waits out a provider outage instead of stopping.",
-      "how": "Hover the context indicator beside the send button to see what fills the context and about how many more turns fit. The chat's ⋮ menu has Compact context to summarize now and Look at a turn step by step to see what a turn cost."
+      "how": "Hover the context indicator beside the send button to see what fills the context and about how many more turns fit. A chat you come back to after a long break offers Where did we leave off?, a short summary of what is done and what is still open. The chat's ⋮ menu has Compact context to summarize now and Look at a turn step by step to see what a turn cost."
     },
     "agents": {
       "title": "Hand parts of the work to subagents",

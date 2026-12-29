@@ -1,5 +1,6 @@
 //! AI Bridge's in-process model/tool loop. External agent adapters remain independent.
 mod apply;
+pub mod assist;
 pub mod canvas;
 mod chat_search;
 pub mod checkpoints;

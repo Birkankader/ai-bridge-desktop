@@ -680,6 +680,25 @@
     "ariaLabel": "Message {{agent}}",
     "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead."
   },
+  "improve": {
+    "action": "Write the message more clearly",
+    "hint": "Write it more clearly",
+    "busy": "Writing it more clearly…",
+    "done": "Your message was written more clearly.",
+    "undo": "Undo",
+    "failed": "The message was not changed: {{reason}}"
+  },
+  "leftOff": {
+    "title": "Where we left off",
+    "offer": "It has been a while since this chat went on.",
+    "action": "Where did we leave off?",
+    "again": "Try again",
+    "busy": "Summing up the chat…",
+    "failed": "The chat was not summed up: {{reason}}",
+    "done": "Done",
+    "open": "Still open",
+    "close": "Close the summary"
+  },
   "sessionHeader": {
     "more": "More",
     "thisChat": "This chat",
@@ -857,6 +876,7 @@
     "thinking": "Thinking"
   },
   "chatMessageArea": {
+    "loadingChat": "Loading the chat…",
     "loadingEarlierMessages": "Loading earlier messages…",
     "loadOlderMessages": "Load older messages"
   },
@@ -1311,6 +1331,21 @@
     "aheadBehind": "{{ahead}} ahead, {{behind}} behind",
     "staged": "Staged",
     "unstaged": "Changes",
+    "history": {
+      "title": "History",
+      "loading": "Reading the history…",
+      "empty": "This branch has no commits yet.",
+      "more": "Show older commits",
+      "select": "Select a commit to see what it changed.",
+      "reading": "Reading the commit…",
+      "noFiles": "This commit changed no files.",
+      "noLines": "No lines to show for this file.",
+      "truncated": "This commit is very large. Only its first part is shown.",
+      "added": "Added",
+      "deleted": "Deleted",
+      "renamed": "Renamed",
+      "changed": "Changed"
+    },
     "nothingChanged": "No changes.",
     "stage": "Stage {{path}}",
     "unstage": "Unstage {{path}}",

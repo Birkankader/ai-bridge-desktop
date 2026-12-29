@@ -6,11 +6,12 @@ const subscribe = vi.fn(() => () => undefined);
 const bridge = { isConnected: true, send, subscribe };
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 
-import { useOffice } from '../useOffice';
+import { forgetOffice, useOffice } from '../useOffice';
 
 const VIEW = { me: { user: 'me' }, status: { phase: 'connected' } };
 
 beforeEach(() => {
+  forgetOffice();
   send.mockReset();
   send.mockResolvedValue(VIEW);
 });
@@ -23,6 +24,15 @@ async function office() {
 }
 
 describe('useOffice', () => {
+  it('opens a page with the office as the window already has it', async () => {
+    const first = renderHook(() => useOffice());
+    expect(first.result.current.view).toBeNull();
+    await act(async () => {});
+    send.mockReturnValue(new Promise(() => undefined));
+    expect(renderHook(() => useOffice()).result.current.view).toBe(first.result.current.view);
+    expect(first.result.current.view).not.toBeNull();
+  });
+
   it('asks for a desk item as an office server that keeps one of each understands, unless it goes into a copy', async () => {
     const { buy, equip } = await office();
     await act(() => buy('lamp.lava'));

@@ -14,6 +14,8 @@ vi.mock('@/contexts/WorkspacesContext', () => ({ useChatWorkspace: () => null })
 vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => 'window' }));
 
 import { useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
+// The history is loaded when its tab is opened; here it is already there, so no test waits for it.
+import '../GitHistory';
 import { GitPanel, splitGitFiles } from '../GitPanel';
 import { resetPanelLayout, setPanelDock, setPanelOpen } from '../panelState';
 import panelsCss from '../panels.css?raw';
@@ -70,6 +72,38 @@ describe('splitGitFiles', () => {
     expect(gitDiffSides(file('a', 'M', 'M'))).toEqual(['staged', 'unstaged']);
     expect(gitDiffSides(file('a', '.', 'M'))).toEqual(['unstaged']);
     expect(gitDiffSides(file('a', '.', '?', 'untracked'))).toEqual(['untracked']);
+  });
+});
+
+describe('the history', () => {
+  const commit = (sha: string, parents: string[], subject: string, refs: string[] = []) =>
+    ({ sha, parents, author: 'Deniz', date: '2026-12-01T10:00:00+03:00', refs, subject });
+  const [first, second] = ['a'.repeat(40), 'b'.repeat(40)];
+
+  it('lists the branch\'s commits, reads the older ones on demand, and shows what one changed', async () => {
+    bridge.request.mockImplementation(async (type: string, payload: { skip?: number }) => {
+      if (type === MessageType.GET_GIT_STATUS) return status;
+      if (type === MessageType.GET_GIT_HISTORY) {
+        return payload.skip
+          ? { status: 'ok', commits: [commit(first, [], 'Start the project')], more: false }
+          : { status: 'ok', commits: [commit(second, [first], 'Fix the login page', ['HEAD -> main', 'tag: v1'])], more: true };
+      }
+      return { status: 'ok', message: 'Fix the login page\n\nThe reason.', diff: 'diff --git a/login.ts b/login.ts\n--- a/login.ts\n+++ b/login.ts\n@@ -1 +1 @@\n-old line\n+new line\n' };
+    });
+    await openPanel();
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    const list = await screen.findByRole('list', { name: 'History' });
+    expect(within(list).getAllByRole('button')).toHaveLength(1);
+    expect(within(list).getByText('v1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show older commits' }));
+    expect(await within(list).findByText('Start the project')).toBeInTheDocument();
+    expect(bridge.request).toHaveBeenCalledWith(MessageType.GET_GIT_HISTORY, { workingDir: '/repo', skip: 1 });
+
+    fireEvent.click(within(list).getByText('Fix the login page'));
+    expect(await screen.findByText('The reason.')).toBeInTheDocument();
+    expect(bridge.request).toHaveBeenCalledWith(MessageType.GET_GIT_COMMIT, { workingDir: '/repo', sha: second });
+    expect(screen.getByRole('button', { name: /login\.ts/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('article')).toHaveTextContent('new line');
   });
 });
 

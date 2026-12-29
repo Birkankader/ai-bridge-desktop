@@ -3,6 +3,7 @@ import { BuildingOffice2Icon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { Dialog, topLayerDepth } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
+import { useLowResourceMode } from '@/pages/ChatPage/performance/useLowResourceMode';
 import { Route } from '@/router/routes';
 import { openOffice } from '@/utils/openOffice';
 import { openSettingsAt } from '@/utils/openSettingsAt';
@@ -10,6 +11,8 @@ import { useOffice } from './useOffice';
 
 /** How long to wait while another dialog has the keyboard. */
 const RETRY_MS = 5000;
+/** How long after the office is known its page is made ready, so it opens without loading first. */
+const READY_PAGE_MS = 4000;
 
 /**
  * Tells the user once that the office is on and what it sends: shown at the first start that has
@@ -20,6 +23,13 @@ export function OfficeNoticeHost() {
   const { view, update } = useOffice();
   const [ready, setReady] = useState(false);
   const [closed, setClosed] = useState(false);
+  const lowResource = useLowResourceMode();
+  const on = view?.enabled === true && view.url !== '' && !lowResource;
+  useEffect(() => {
+    if (!on) return undefined;
+    const timer = window.setTimeout(() => { void import('./OfficePage').catch(() => undefined); }, READY_PAGE_MS);
+    return () => window.clearTimeout(timer);
+  }, [on]);
   const due = !closed && view !== null && view.enabled && !view.informed && view.url !== '';
 
   useEffect(() => {

@@ -15,7 +15,7 @@ import { ArrangePanel } from './ArrangePanel';
 import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
 import { readHistoryOpen, writeHistoryOpen } from './OfficeChatHistory';
-import { OfficeRoom, type ArrangeRequest, type PlaceThingRequest } from './OfficeRoom';
+import { OfficeCover, OfficeRoom, type ArrangeRequest, type PlaceThingRequest } from './OfficeRoom';
 import { FOOSBALL_ITEM, inviteBlock, matchAt, sideOf, type FoosballMatch } from './foosball/foosball';
 import { FoosballScores } from './foosball/FoosballScores';
 import { useOfficeFoosball } from './foosball/OfficeFoosball';
@@ -226,6 +226,21 @@ export function OfficePage() {
   const locale = i18n.language;
   const shop = readShop(view);
   const connected = view?.enabled === true && view.status.phase === 'connected';
+
+  // Nothing to show of the room yet: this window has not heard of the office, or the office not of the
+  // people in it. Its first answer ends that, also when it is that nobody can be reached.
+  // The page comes first and the room right after it: building the room keeps the window busy for a
+  // moment, and the click that opened the page must not wait for that.
+  const [pageShown, setPageShown] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const frame = requestAnimationFrame(() => { timer = window.setTimeout(() => setPageShown(true)); });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const opening = !pageShown || view === null || (view.enabled && view.status.phase === 'connecting' && !view.people?.length);
 
   // A new list only when someone came, left, or changed state, name, desk or look, so the room is
   // not told the same thing at every push.
@@ -724,43 +739,45 @@ export function OfficePage() {
       <PageHeader back title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
-          <OfficeRoom
-            people={shown}
-            night={light.night}
-            onToggleNight={light.toggle}
-            // Behind a foosball match over the window nobody sees the room: it need not be drawn.
-            still={still || playingHere !== null}
-            label={label}
-            focus={deskUpClose ? me : null}
-            onScene={onScene}
-            arrange={tab === 'shop' ? request : null}
-            clockOffset={clockOffsetOf(view)}
-            roomThings={things ?? undefined}
-            onPick={onPick}
-            placing={placeRequest}
-            theme={theme}
-            visitor={visitor}
-            gifts={gifts}
-            music={music?.plays ?? null}
-            foosball={matches}
-            onVisitorTalk={onVisitorTalk}
-            snowmen={snowmen}
-            board={board}
-            onSnowman={blocked === null ? onSnowman : undefined}
-            walkBar={roam.state ? <WalkBar roam={roam} off={nearOff} /> : null}
-            walkButton={roam.state ? null : (
-              <Button
-                variant="primary"
-                shape="pill"
-                onClick={() => walk()}
-                disabled={walkBlocked !== null}
-                title={walkBlocked ?? t('walk.startTitle')}
-                data-office-walk
-              >
-                {t('walk.start')}
-              </Button>
-            )}
-          />
+          {opening ? <OfficeCover /> : (
+            <OfficeRoom
+              people={shown}
+              night={light.night}
+              onToggleNight={light.toggle}
+              // Behind a foosball match over the window nobody sees the room: it need not be drawn.
+              still={still || playingHere !== null}
+              label={label}
+              focus={deskUpClose ? me : null}
+              onScene={onScene}
+              arrange={tab === 'shop' ? request : null}
+              clockOffset={clockOffsetOf(view)}
+              roomThings={things ?? undefined}
+              onPick={onPick}
+              placing={placeRequest}
+              theme={theme}
+              visitor={visitor}
+              gifts={gifts}
+              music={music?.plays ?? null}
+              foosball={matches}
+              onVisitorTalk={onVisitorTalk}
+              snowmen={snowmen}
+              board={board}
+              onSnowman={blocked === null ? onSnowman : undefined}
+              walkBar={roam.state ? <WalkBar roam={roam} off={nearOff} /> : null}
+              walkButton={roam.state ? null : (
+                <Button
+                  variant="primary"
+                  shape="pill"
+                  onClick={() => walk()}
+                  disabled={walkBlocked !== null}
+                  title={walkBlocked ?? t('walk.startTitle')}
+                  data-office-walk
+                >
+                  {t('walk.start')}
+                </Button>
+              )}
+            />
+          )}
           {menu && (
             <RoomMenu
               pick={menu}

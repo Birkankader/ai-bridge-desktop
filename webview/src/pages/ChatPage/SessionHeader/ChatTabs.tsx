@@ -15,12 +15,14 @@ import { useSessionMarks } from '@/components/AppShell/useSessionMarks';
 import { topLayerDepth } from '@/components/Dialog';
 import { tabAfterKey } from '@/components/Tabs';
 import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
+import { prefetchOnRest } from '@/hooks/chatStream/transcripts';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { readWorkspaceFromUrl } from '@/contexts/workspaceParam';
 import { useElementWidth } from '@/hooks/useElementWidth';
+import { useTabsReadAhead } from './useTabsReadAhead';
 import { displayNameOf } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { sessionToPath } from '@/router/routes';
@@ -122,6 +124,8 @@ export function ChatTabs({ title, running, children }: Props) {
     if (action === 'delete') closeChats([session.sessionId]);
     else if (session.title) retitleChats((id) => (id === session.sessionId ? session.title : undefined));
   }), [subscribe]);
+
+  useTabsReadAhead(tabs, currentSessionId);
 
   const chatDir = settings?.chatWithoutFolder === true ? workingDirectory : settings?.chatDir ?? knownChatDir();
   /** Where a chat is, for its tile and its tooltip. */
@@ -268,6 +272,7 @@ export function ChatTabs({ title, running, children }: Props) {
               data-chat-tab={tab.id}
               data-selected={selected || undefined}
               data-carried={carried === tab.id || undefined}
+              {...(selected ? undefined : prefetchOnRest(tab.id, tabs.find((open) => open.id === tab.id)?.workingDir))}
               onContextMenu={(event) => onContextMenu(event, tab.id)}
               onPointerDown={(event) => onPointerDown(event, tab.id)}
               onPointerMove={onPointerMove}
