@@ -6,6 +6,7 @@ import { HELD_FROM, HELD_UNTIL, MOUTH_FROM, MOUTH_UNTIL } from './gifts';
 import type { Look } from './look';
 import type { Geometries, Materials } from './materials';
 import { buildModel } from './models';
+import { addTrouserParts, dressLegs } from './trousers';
 import { addHat, addScarf, addTopExtra, dressSkirt, dressTop, hairUnderHat, hatRoom, legwear } from './wear';
 
 /**
@@ -241,6 +242,9 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow =
   return m;
 }
 
+/** How many pieces of dry food are in the air at once while a bowl is filled. */
+const PELLETS = 14;
+
 export function buildCharacter(look: Look, materials: Materials, geometries: Geometries, seed: number): Character {
   const root = new THREE.Group();
   // Turned first, then tipped the way it faces (a rocking chair).
@@ -252,8 +256,9 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const shirt = top?.body ?? materials.matte(look.shirt);
   // Under a skirt or a dress the legs are bare or in tights.
   const under = legwear(look.wear);
-  const pants = under ? materials.matte(under.tights ?? look.skin) : materials.matte(look.pants);
-  const shoe = materials.matte(under?.shoes ?? '#2a2d33');
+  const bought = under ? null : dressLegs(look.wear.trousers, materials, look.skin);
+  const plain = under ? materials.matte(under.tights ?? look.skin) : materials.matte(look.pants);
+  const shoe = bought?.shoe ?? materials.matte(under?.shoes ?? '#2a2d33');
   const dark = materials.matte('#24262b');
   const blush = materials.matte('#f19a9a');
   const build = BUILD[look.body] ?? BUILD.neutral;
@@ -268,24 +273,25 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const shin = geometries.get('shin', () => new THREE.CapsuleGeometry(0.065, 0.28, 4, 10));
   const foot = geometries.roundBox(0.12, 0.08, 0.2, 0.035);
   const legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Object3D }[] = [];
-  for (const side of [1, -1]) {
+  for (const side of [1, -1] as const) {
     const hip = new THREE.Group();
     hip.position.set(side * 0.095, SEAT_HEIGHT + 0.03, 0.01);
     hip.rotation.x = -Math.PI / 2;
     hips.add(hip);
-    const t = mesh(thigh, pants);
+    const t = mesh(thigh, bought?.thigh ?? plain);
     t.position.y = -THIGH / 2;
     hip.add(t);
     const knee = new THREE.Group();
     knee.position.y = -THIGH;
     knee.rotation.x = Math.PI / 2;
     hip.add(knee);
-    const s = mesh(shin, pants);
+    const s = mesh(shin, bought?.shin ?? plain);
     s.position.y = -0.2;
     knee.add(s);
     const f = mesh(foot, shoe);
     f.position.set(0, -SHIN, 0.06);
     knee.add(f);
+    if (bought) addTrouserParts(look.wear.trousers, { hip, knee }, side, materials, geometries);
     legs.push({ hip, knee, foot: f });
   }
   const [leftLeg, rightLeg] = legs;
@@ -463,6 +469,26 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   stream.visible = false;
   can.add(stream);
 
+  // A bag of dry food for the cats, tipped at the wrist as the can is.
+  const bag = new THREE.Group();
+  bag.position.set(0, -0.2, 0);
+  bag.visible = false;
+  right.elbow.add(bag);
+  const sack = mesh(geometries.roundBox(0.15, 0.22, 0.08, 0.025), materials.matte('#e2685a'));
+  sack.position.set(0, -0.1, 0.02);
+  const patch = mesh(geometries.roundBox(0.1, 0.09, 0.006, 0.003), materials.matte('#fbf3e4'), false);
+  patch.position.set(0, -0.11, 0.061);
+  // What falls out of it, piece by piece.
+  const pellets = new THREE.Group();
+  pellets.position.set(0, 0, 0.06);
+  for (let i = 0; i < PELLETS; i += 1) {
+    const pellet = mesh(geometries.get('bagPellet', () => new THREE.SphereGeometry(0.013, 6, 5)), materials.matte('#8a5a34'), false);
+    pellet.position.x = ((i * 0.37) % 1 - 0.5) * 0.05;
+    pellet.position.z = ((i * 0.61) % 1 - 0.5) * 0.05;
+    pellets.add(pellet);
+  }
+  bag.add(sack, patch, pellets);
+
   // An open book, held in both hands before the chest.
   const book = new THREE.Group();
   book.position.set(0, 0.17, 0.3);
@@ -589,8 +615,8 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         actLean = (0.12 + Math.sin(t * 2.3) * 0.03) * doing;
         headX += 0.3 * doing;
         headY += Math.sin(t * 1.7) * 0.22 * doing;
-      } else if (act === 'water') {
-        actLean = 0.14 * doing;
+      } else if (act === 'water' || act === 'fill') {
+        actLean = (act === 'fill' ? 0.24 : 0.14) * doing;
         headX += 0.22 * doing;
       } else if (act === 'drink') {
         const sipping = ease01((actPhase - 0.32) / 0.1);
@@ -688,6 +714,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       mug.visible = hold > 0.5;
       paperCup.visible = act === 'drink' && actPhase >= 0.05;
       can.visible = act === 'water';
+      bag.visible = act === 'fill';
       stream.visible = false;
       if (act === 'watch') {
         // Hands behind the back.
@@ -704,7 +731,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         right.shoulder.rotation.x = lerp(lerp(right.shoulder.rotation.x, -0.42, filled), shoulder, doing);
         right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, -0.15, Math.max(doing, filled));
         right.elbow.rotation.set(lerp(lerp(right.elbow.rotation.x, -1.45, filled), elbow, doing), 0, lerp(right.elbow.rotation.z, 0.3, Math.max(doing, filled)));
-      } else if (act === 'water') {
+      } else if (act === 'water' || act === 'fill') {
         // The can hangs from a still arm on the way; at the plant the arm comes forward and the wrist
         // tips the can to pour.
         right.shoulder.rotation.x = lerp(0.02, -1.0, doing);
@@ -715,6 +742,11 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         can.rotation.x = -(right.shoulder.rotation.x + right.elbow.rotation.x + body.rotation.x) + tilt;
         stream.rotation.x = -tilt;
         stream.visible = tilt > 0.55;
+        // The bag is tipped further, its mouth down.
+        bag.rotation.x = can.rotation.x + tilt * 1.3;
+        pellets.rotation.x = -tilt * 2.3;
+        pellets.visible = act === 'fill' && tilt > 0.6;
+        if (pellets.visible) pellets.children.forEach((pellet, i) => { pellet.position.y = -(((t * 1.7 + i / PELLETS) % 1) ** 1.6) * 0.46; });
       }
       if (act === 'play') {
         // Hands on the rods: pushing and pulling, a quick turn of one wrist now and then.

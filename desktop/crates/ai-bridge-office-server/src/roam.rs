@@ -347,6 +347,7 @@ impl State {
                     if let Some((kind, target)) = &pose.doing {
                         self.snow
                             .pushed(pose.x, pose.z, pose.heading, (kind, target), now);
+                        changed |= self.fill_bowl(&asked.user, kind, target, now);
                     }
                     self.keep_walker(asked, pose, carry, now);
                 }

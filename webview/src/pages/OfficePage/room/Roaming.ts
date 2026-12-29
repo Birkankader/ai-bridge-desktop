@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { secondsOnTarget } from './acts';
+import { lookOfAct, secondsOnTarget } from './acts';
 import { Chase, type OutsideView } from './chase';
 import { SEAT_HEIGHT, type Character } from './character';
 import type { Gesture } from './gestures';
@@ -10,7 +10,7 @@ import {
   type Body, type Doing, type Roamer, type RoamFloor, type RoamPose, type Track,
 } from './roam';
 import {
-  EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, sideAt, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
+  carrySpot, EMOTES, isUseKind, nearestUse, seatNear, secondsOf, SELF, sideAt, spotOf, type Emote, type UseKind, type UsePlace, type UseSpot,
 } from './uses';
 import type { BoardSide } from './whiteboard';
 import { angleTo, poseAt, walkHome, type Follower, type Home, type Point, type Pose, type Walk } from './wander';
@@ -62,8 +62,11 @@ export interface RoamHost {
   moveThing(id: number, at: Point & { y: number; turn: number }): void;
   /** Tips a rocking chair. */
   tipThing(id: number, tip: number): void;
-  /** Where the thing would stand when put down at `at`, in the room's own terms and on the floor. */
-  settle(id: number, at: Point, turn: number): { place: RoomPlace; at: Point } | null;
+  /**
+   * Where the thing would stand when put down at `at`, in the room's own terms and on the floor: the free
+   * spot nearest it, at most about `most` metres off.
+   */
+  settle(id: number, at: Point, turn: number, most: number): { place: RoomPlace; at: Point } | null;
   /** The things drawn again: one was taken up or put down. */
   redrawThings(): void;
   /** Puts a thing down for everyone. */
@@ -94,8 +97,8 @@ export interface RoamState {
   } | null;
   /** What the figure does now. */
   doing: UseKind | null;
-  /** The catalog's id of what it carries, and whether that can be put down here. */
-  carrying: { item: string; fits: boolean } | null;
+  /** The catalog's id of what it carries, whether that can be put down here, and whether the figure is on its way to put it down. */
+  carrying: { item: string; fits: boolean; going: boolean } | null;
   running: boolean;
 }
 
@@ -110,8 +113,9 @@ const JOIN_SECONDS = 0.7;
 /** How high a carried thing hangs, and how far its near edge is from the figure's middle. */
 const CARRY_HEIGHT = 0.34;
 const CARRY_OFF = 0.3;
-/** A thing is put down at most this far from where it hangs. */
-const PUT_REACH = 1.4;
+/** A thing is put down at most this far from where it hangs, and the nearest free spot is shown up to so far. */
+const PUT_REACH = 1.6;
+const SHOW_REACH = 4.5;
 /** Seconds between two looks for where it would stand and for what is in reach. */
 const LOOK_EVERY = 0.1;
 /** Seconds a thing stays where someone put it down until the server says its new place. */
@@ -169,6 +173,19 @@ interface Using {
   fired: boolean;
 }
 
+/** A thing in the hands of the user's own figure. */
+interface Carrying {
+  id: number;
+  item: string;
+  turn: number;
+  footprint: Footprint;
+  /** Where it would stand now, and the nearest spot that takes it when that is out of reach. */
+  to: { place: RoomPlace; at: Point } | null;
+  far: { place: RoomPlace; at: Point } | null;
+  /** The figure walks to where it can be put down, and puts it down there. */
+  going: boolean;
+}
+
 /** The user's own figure while it walks freely. */
 interface Mine {
   body: Body;
@@ -183,7 +200,7 @@ interface Mine {
   /** The seat under it, kept while it gets up, and how far down it is, 0 to 1. */
   seat: (Point & { y: number; heading: number }) | null;
   sitting: number;
-  carry: { id: number; item: string; turn: number; footprint: Footprint; to: { place: RoomPlace; at: Point } | null } | null;
+  carry: Carrying | null;
   mix: Mix | null;
   lastInput: number;
   lastLook: number;
@@ -201,6 +218,9 @@ interface Other {
   lift: number;
   doing: Doing | null;
   carry: number | null;
+  /** How the thing is turned from the way they face, and whether the server said its new place while they still held it. */
+  carryTurn: number;
+  placed: boolean;
   mix: Mix | null;
 }
 
@@ -302,6 +322,8 @@ export class Roaming {
   /** The server said a thing's place anew. */
   thingPlaced(id: number): void {
     this.lingering.delete(id);
+    // The place comes before the figure is seen to let go of it, which is drawn a moment late.
+    for (const other of this.others.values()) if (other.carry === id) other.placed = true;
   }
 
   // --- the user's own walk ---------------------------------------------------------------------------
@@ -397,6 +419,7 @@ export class Roaming {
     const me = this.me;
     if (!me) return;
     me.lastInput = now;
+    if (me.carry) me.carry.going = false;
     this.standUp();
     const way = findWay(this.host.floor(), me.body, point);
     if (!way) {
@@ -422,13 +445,14 @@ export class Roaming {
     }
     this.standUp();
     const floor = this.host.floor();
-    const spot = spotOf(place, me.body, floor, this.seatsTaken(), side);
+    // Taken up, a thing is faced, a chair too.
+    const spot = carry ? carrySpot(place, me.body, floor) : spotOf(place, me.body, floor, this.seatsTaken(), side);
     const face = place.rule.from === 'sides' ? side ?? sideAt(place.box, spot ?? me.body) : undefined;
     // What the page opens needs nobody to stand there: a whiteboard in a full corner is still read and written on.
     const opens = place.rule.menu !== undefined && !carry;
     if (!spot) {
       if (opens) this.open(target, face);
-      else this.host.refuse(place.rule.seats ? 'taken' : 'blocked');
+      else this.host.refuse(place.rule.seats && !carry ? 'taken' : 'blocked');
       return opens;
     }
     if (place.rule.menu && !place.rule.kind && !carry && Math.hypot(spot.x - me.body.x, spot.z - me.body.z) < 1) {
@@ -479,13 +503,16 @@ export class Roaming {
     if (!again) me.using = { kind, target: SELF, started: now, seconds: secondsOf(kind, null), fired: true };
   }
 
-  /** Takes up the thing in reach, or `id`; true when it is in the figure's hands. */
+  /** Takes up the thing `id`, or steps up to the one in reach and takes it; true when it is, or will be, in the figure's hands. */
   pickUp(now: number, id?: number): boolean {
     const me = this.me;
     if (!me || me.carry) return false;
     me.lastInput = now;
-    const wanted = id ?? this.near(me)?.thing;
+    const near = id === undefined ? this.near(me) : null;
+    const wanted = id ?? near?.thing;
     if (wanted === undefined || !this.host.mayCarry(wanted) || this.carried().has(wanted)) return false;
+    // With no room to stand before it, it is taken from where one is.
+    if (near && carrySpot(near, me.body, this.host.floor())) return this.use(near.target, now, true);
     const thing = this.host.thing(wanted);
     if (!thing) return false;
     this.standUp();
@@ -493,7 +520,7 @@ export class Roaming {
     me.then = null;
     // It keeps the way it is turned as the figure turns with it, to the nearest step.
     const turn = Math.round((thing.turn - me.body.heading) / TURN_STEP) * TURN_STEP;
-    me.carry = { id: wanted, item: thing.item, turn, footprint: thing.footprint, to: null };
+    me.carry = { id: wanted, item: thing.item, turn, footprint: thing.footprint, to: null, far: null, going: false };
     me.lastLook = 0;
     this.host.redrawThings();
     return true;
@@ -508,14 +535,26 @@ export class Roaming {
     me.lastLook = 0;
   }
 
-  /** Puts the thing carried down where its outline is; false when it has no room there. */
+  /**
+   * Puts the thing carried down where its outline is; with no room in reach, the figure walks to the
+   * nearest spot that takes it and puts it down there. False when nothing of the office does.
+   */
   putDown(): boolean {
     const me = this.me;
     const carry = me?.carry;
     if (!me || !carry) return false;
     if (!carry.to) {
-      this.host.refuse('noPlace');
-      return false;
+      const { at, turn } = heldAt(me.body, me.body.heading, carry.turn, carry.footprint);
+      const far = carry.far ?? this.host.settle(carry.id, at, Math.round(turn / TURN_STEP) * TURN_STEP, Infinity);
+      const floor = this.host.floor();
+      const way = far && findWay(floor, me.body, pushOut(floor, far.at));
+      if (!way || way.length === 0) {
+        this.host.refuse('noPlace');
+        return false;
+      }
+      carry.going = true;
+      this.setWay(way, null, me.lastInput);
+      return true;
     }
     me.carry = null;
     this.markGroup.visible = false;
@@ -594,7 +633,7 @@ export class Roaming {
       if (!other) {
         const pose = this.host.figure(roamer.id)?.follower;
         other = {
-          track: { places: [] }, legs: { walk: 0, step: 0 }, last: null, sitting: 0, lift: 0, doing: null, carry: null,
+          track: { places: [] }, legs: { walk: 0, step: 0 }, last: null, sitting: 0, lift: 0, doing: null, carry: null, carryTurn: 0, placed: false,
           mix: pose?.joined ? { from: { ...pose.pose }, t: 0 } : null,
         };
         this.others.set(roamer.id, other);
@@ -746,9 +785,9 @@ export class Roaming {
     const { kind } = using;
     const started = 'started' in using ? using.started : (using.since ?? 0) / 1000;
     const gone = Math.max(0, now - started);
-    if (kind === 'water' || kind === 'drink' || kind === 'watch' || kind === 'coffee') {
-      motion.act = kind === 'coffee' ? 'drink' : kind;
-      const seconds = kind === 'watch' ? null : secondsOnTarget(kind === 'water' ? 'water' : 'drink');
+    if (kind === 'water' || kind === 'fill' || kind === 'drink' || kind === 'watch' || kind === 'coffee') {
+      motion.act = kind === 'coffee' ? 'drink' : lookOfAct(kind, using.target);
+      const seconds = kind === 'watch' ? null : secondsOnTarget(kind === 'water' || kind === 'fill' ? kind : 'drink');
       // A look out lasts as long as one stays: eased in, and held in the middle of it.
       motion.actPhase = seconds === null ? Math.min(0.5, gone * 0.25) : Math.min(1, gone / seconds);
       return;
@@ -814,6 +853,7 @@ export class Roaming {
       me.lastInput = now;
       me.way = [];
       me.then = null;
+      if (me.carry) me.carry.going = false;
       this.standUp();
     }
     // Down into a seat and up from it; no step before it is up.
@@ -945,11 +985,22 @@ export class Roaming {
     const { at, turn } = heldAt(body, body.heading, carry.turn, carry.footprint);
     this.host.moveThing(carry.id, { ...at, y: CARRY_HEIGHT + Math.abs(Math.sin(body.step)) * 0.03 * body.walk, turn });
     if (now - me.lastLook >= LOOK_EVERY || me.lastLook === 0) {
-      const to = this.host.settle(carry.id, at, Math.round(turn / TURN_STEP) * TURN_STEP);
-      carry.to = to && Math.hypot(to.at.x - at.x, to.at.z - at.z) <= PUT_REACH ? to : null;
+      const to = this.host.settle(carry.id, at, Math.round(turn / TURN_STEP) * TURN_STEP, SHOW_REACH);
+      const inReach = to !== null && Math.hypot(to.at.x - at.x, to.at.z - at.z) <= PUT_REACH;
+      carry.to = inReach ? to : null;
+      carry.far = inReach ? null : to;
       me.lastLook = now;
+      if (carry.going && (inReach || me.way.length === 0)) {
+        carry.going = false;
+        if (inReach) this.putDown();
+        else this.host.refuse('noPlace');
+        if (!me.carry) {
+          me.way = [];
+          return;
+        }
+      }
     }
-    const shown = carry.to;
+    const shown = carry.to ?? carry.far;
     const spot = shown ? { ...shown.at, turn: shown.place.turn } : { ...at, turn };
     const origin = this.host.origin();
     const { minX, maxX, minZ, maxZ } = carry.footprint;
@@ -963,7 +1014,8 @@ export class Roaming {
     this.mark.scale.set(maxX - minX + 0.06, maxZ - minZ + 0.06, 1);
     this.mark.position.set((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
     this.arrow.position.set((minX + maxX) / 2, 0, maxZ + 0.17);
-    this.markMaterial.color.set(shown ? '#58c26a' : '#e0564a');
+    // Green where it goes, amber on the nearest spot that is still out of reach, red with none near.
+    this.markMaterial.color.set(carry.to ? '#58c26a' : shown ? '#f0b43a' : '#e0564a');
   }
 
   /** What is in reach of the user's figure. */
@@ -986,7 +1038,7 @@ export class Roaming {
         carry: place.thing !== undefined && this.host.mayCarry(place.thing),
       } : null,
       doing: me.using?.kind ?? null,
-      carrying: me.carry ? { item: me.carry.item, fits: me.carry.to !== null } : null,
+      carrying: me.carry ? { item: me.carry.item, fits: me.carry.to !== null, going: me.carry.going } : null,
       running: me.run,
     };
     const key = JSON.stringify(state);
@@ -1021,14 +1073,19 @@ export class Roaming {
     motion.lift = other.lift;
     const carry = at.carry ?? null;
     if (carry !== other.carry) {
-      if (other.carry !== null) this.lingering.set(other.carry, now + LINGER);
+      if (other.carry !== null && !other.placed) this.lingering.set(other.carry, now + LINGER);
       other.carry = carry;
-      if (carry !== null) this.lingering.delete(carry);
+      other.placed = false;
+      if (carry !== null) {
+        this.lingering.delete(carry);
+        // Held the way whoever took it up holds it, not turned to face where they go.
+        other.carryTurn = Math.round(((this.host.thing(carry)?.turn ?? at.heading) - at.heading) / TURN_STEP) * TURN_STEP;
+      }
       this.host.redrawThings();
     }
     const thing = carry === null ? null : this.host.thing(carry);
     if (thing && carry !== null) {
-      const held = heldAt(at, at.heading, 0, thing.footprint);
+      const held = heldAt(at, at.heading, other.carryTurn, thing.footprint);
       this.host.moveThing(carry, { ...held.at, y: CARRY_HEIGHT + Math.abs(Math.sin(other.legs.step)) * 0.03 * other.legs.walk, turn: held.turn });
     }
     this.perform(character, doing, thing !== null, other.sitting > 0.7, now);

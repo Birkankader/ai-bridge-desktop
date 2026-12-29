@@ -266,6 +266,9 @@ struct Inner {
     /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
     /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
     snowmen: Value,
+    /// The bowls of the office's cats (`[{ id, lasts, at, by }]`) as the server sent them; null from a
+    /// server before them.
+    bowls: Value,
     /// The notes on the whiteboards (`{ maxChars, maxNotes, maxEach, days, notes }`) as the server sent
     /// them; null from a server without them, or one whose admin turned writing off.
     board: Value,
@@ -352,6 +355,7 @@ struct PresenceAnswer {
     music: Value,
     foosball: Value,
     snowmen: Value,
+    bowls: Value,
     board: Value,
     roam: Value,
     organization: Option<String>,
@@ -444,6 +448,7 @@ impl Office {
                 music: Value::Null,
                 foosball: Value::Null,
                 snowmen: Value::Null,
+                bowls: Value::Null,
                 board: Value::Null,
                 roam: Value::Null,
                 server_now: None,
@@ -612,6 +617,7 @@ impl Office {
         view.insert("music".into(), inner.music.clone());
         view.insert("foosball".into(), inner.foosball.clone());
         view.insert("snowmen".into(), inner.snowmen.clone());
+        view.insert("bowls".into(), inner.bowls.clone());
         view.insert("board".into(), inner.board.clone());
         view.insert("roam".into(), inner.roam.clone());
         // When this server's settings of the organization came; null while there are none.
@@ -694,6 +700,7 @@ impl Office {
             inner.music = Value::Null;
             inner.foosball = Value::Null;
             inner.snowmen = Value::Null;
+            inner.bowls = Value::Null;
             inner.board = Value::Null;
             inner.roam = Value::Null;
             inner.server_now = None;
@@ -840,6 +847,7 @@ impl Office {
                 inner.music = answer.music;
                 inner.foosball = answer.foosball;
                 inner.snowmen = answer.snowmen;
+                inner.bowls = answer.bowls;
                 inner.board = answer.board;
                 inner.roam = answer.roam;
                 inner.organization_told = answer.organization;
@@ -1268,6 +1276,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.music = Value::Null;
     inner.foosball = Value::Null;
     inner.snowmen = Value::Null;
+    inner.bowls = Value::Null;
     inner.board = Value::Null;
     inner.roam = Value::Null;
     inner.server_now = None;
@@ -1455,6 +1464,11 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(snowmen @ Value::Array(_)) => snowmen.clone(),
         _ => Value::Null,
     };
+    // A server from before the office's cats sends no `bowls`.
+    let bowls = match answer.get("bowls") {
+        Some(bowls @ Value::Array(_)) => bowls.clone(),
+        _ => Value::Null,
+    };
     // One without notes, or whose admin turned writing off, sends no `board`.
     let board = foosball::object(&answer, "board");
     // A server from before walking about sends no `roam`.
@@ -1476,6 +1490,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         music,
         foosball,
         snowmen,
+        bowls,
         board,
         roam,
         // A server from before the organization's settings says nothing of them, and what this computer

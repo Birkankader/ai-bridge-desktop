@@ -1069,6 +1069,29 @@ async fn gifts_a_server_leaves_out_are_null_again() {
 }
 
 #[tokio::test]
+async fn the_cats_bowls_are_shown_as_the_server_sent_them() {
+    let mut answer = room();
+    answer["bowls"] = json!([{ "id": "food", "lasts": 14400, "at": 5, "by": "ayse", "later": true }, { "id": "water", "lasts": 18000 }]);
+    for (sent, seen) in [
+        (answer.clone(), answer["bowls"].clone()),
+        (room(), Value::Null),
+    ] {
+        let server = FakeServer::start(sent).await;
+        let dir = tempfile::tempdir().unwrap();
+        let office = office_in(dir.path());
+        office
+            .update(OfficeUpdate {
+                url: Some(server.url.clone()),
+                ..OfficeUpdate::default()
+            })
+            .unwrap();
+        assert_eq!(office.view()["bowls"], Value::Null);
+        office.beat(false).await;
+        assert_eq!(office.view()["bowls"], seen);
+    }
+}
+
+#[tokio::test]
 async fn snowmen_are_built_and_kept_as_the_server_answers() {
     let mut answer = room();
     answer["theme"] = json!("newyear");

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
+import { ArchiveBoxArrowDownIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import type { ArrangeHandle } from './room/arrange';
@@ -16,6 +16,13 @@ interface Props {
   dirty: boolean;
   busy: boolean;
   error: string | null;
+  /** Per place, the name of the user's own thing there. What every desk comes with has none and cannot be taken off. */
+  own?: Readonly<Record<string, string>>;
+  /** Things the user has that are not on the desk, each by its id in the shop and its name, and whether the desk has room for it. */
+  spare?: readonly { item: string; name: string; fits: boolean }[];
+  /** Takes a thing off the desk, and puts one of the spare ones on it; at once, whatever is saved after. */
+  onTakeOff?: (slot: DeskKey) => void;
+  onPutOn?: (item: string) => void;
   onSave: () => void;
   onCancel: () => void;
 }
@@ -30,6 +37,11 @@ function typing(target: EventTarget | null): boolean {
 function roomHasFocus(): boolean {
   const active = document.activeElement;
   return !active || active === document.body || !!active.closest('.office-room');
+}
+
+/** Whether a key takes the chosen thing off the desk. */
+export function isTakeOffKey(key: string): boolean {
+  return key === 'Delete' || key === 'Backspace';
 }
 
 /** The name of a thing on the desk by its key: its slot's, with its number for a second of a kind and more. */
@@ -72,10 +84,10 @@ export function arrangeKey(
 
 /**
  * The controls of arranging one's own desk, in the side panel: the things on the desk to choose from,
- * turn buttons, a way back to the standard places, and Save and Cancel. The room does the moving; this
- * only asks, and listens for the keys.
+ * turn buttons, taking the chosen one off, the things that are not on the desk to put on it, a way back to
+ * the standard places, and Save and Cancel. The room does the moving; this only asks, and listens for the keys.
  */
-export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSave, onCancel }: Props) {
+export function ArrangePanel({ handle, slots, selected, dirty, busy, error, own = {}, spare = [], onTakeOff, onPutOn, onSave, onCancel }: Props) {
   const { t } = useTranslation('office');
 
   useEffect(() => {
@@ -83,6 +95,12 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || typing(event.target)) return;
       if (event.key === 'Tab' && !roomHasFocus()) return;
+      if (isTakeOffKey(event.key)) {
+        if (!selected || !own[selected] || !onTakeOff || busy) return;
+        event.preventDefault();
+        onTakeOff(selected);
+        return;
+      }
       const action = arrangeKey(event, slots, selected);
       if (!action) return;
       if (action === 'cancel') {
@@ -101,8 +119,14 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handle, slots, selected, onCancel]);
+  }, [handle, slots, selected, own, busy, onTakeOff, onCancel]);
 
+  const thingName = (key: DeskKey) => {
+    const name = own[key];
+    if (!name) return slotName(t, key);
+    return copyNumber(key) > 1 ? t('arrange.copy', { name, number: copyNumber(key) }) : name;
+  };
+  const standard = selected !== null && !own[selected];
   const ready = handle !== null && !busy;
   return (
     <section aria-labelledby="office-arrange-title" className="flex min-h-0 flex-col gap-3">
@@ -123,7 +147,7 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
                   ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
                   : 'border-border-subtle text-text-secondary hover:bg-surface-hover'}`}
               >
-                {slotName(t, slot)}
+                {thingName(slot)}
               </button>
             </li>
           ))}
@@ -136,7 +160,33 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
             <ArrowUturnRightIcon className="h-4 w-4" aria-hidden="true" />{t('arrange.turnRight')}
           </Button>
         </div>
+        {onTakeOff && (
+          <Button variant="line" size="sm" className="w-full" disabled={!ready || !selected || standard} onClick={() => selected && onTakeOff(selected)} title={t(standard ? 'arrange.standard' : 'arrange.takeOffTitle')}>
+            <ArchiveBoxArrowDownIcon className="h-4 w-4" aria-hidden="true" />{t('shop.takeOff')}
+          </Button>
+        )}
       </div>
+
+      {onPutOn && spare.length > 0 && (
+        <div className="space-y-1.5">
+          <h3 className="m-0 text-xs font-medium text-text-secondary">{t('arrange.spare')}</h3>
+          <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+            {spare.map(({ item, name, fits }) => (
+              <li key={item}>
+                <button
+                  type="button"
+                  disabled={!ready || !fits}
+                  title={fits ? t('shop.putOn') : t('shop.noRoom')}
+                  onClick={() => onPutOn(item)}
+                  className="flex items-center gap-1 rounded-full border border-dashed border-border-default px-2.5 py-0.5 text-2xs font-medium text-text-secondary transition-colors hover:bg-surface-hover disabled:opacity-50"
+                >
+                  <PlusIcon className="h-3 w-3" aria-hidden="true" />{name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <Button variant="quiet" size="md" className="w-full" disabled={!ready} onClick={() => handle?.reset()}>
         {t('arrange.reset')}

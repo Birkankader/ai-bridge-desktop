@@ -14,7 +14,7 @@ import type { BoardSide } from './whiteboard';
 
 export const USE_KINDS = [
   'sit', 'rock', 'piano', 'stretch', 'coffee', 'write', 'read', 'warm', 'switch', 'feed', 'dance', 'arcade', 'check',
-  'water', 'watch', 'drink', 'look', 'pat', 'wave', 'clap', 'cheer',
+  'water', 'fill', 'watch', 'drink', 'look', 'pat', 'wave', 'clap', 'cheer',
 ] as const;
 export type UseKind = typeof USE_KINDS[number];
 
@@ -123,6 +123,8 @@ export const ROOM_USES: Readonly<Record<string, UseRule>> = {
   dock: { kind: 'pat', seconds: 3, from: 'around', off: 0.05 },
   /** A coffee from the kitchen's machine. */
   kitchen: { kind: 'coffee', seconds: 8, from: 'front', off: 0.1 },
+  /** The cats' bowls. */
+  bowl: { kind: 'fill', seconds: 5, from: 'front', off: 0.12 },
   jukebox: { kind: null, menu: 'jukebox', from: 'front', off: 0.1 },
   person: { kind: null, menu: 'person', from: 'around', off: 0.3 },
   home: { kind: null, menu: 'home', from: 'around' },
@@ -247,6 +249,11 @@ export function spotOf(place: UsePlace, from: Point, floor: RoamFloor, others: r
     if (isFree(floor, spot)) return { ...spot, heading: facing(at, middle) };
   }
   return null;
+}
+
+/** Where someone goes to take a thing up: before it, facing it, on the side they come from; its seats are not sat in. */
+export function carrySpot(place: UsePlace, from: Point, floor: RoamFloor): UseSpot | null {
+  return spotOf({ ...place, rule: { kind: null, from: 'around', off: 0.04 } }, from, floor);
 }
 
 /** How near a thing is offered to someone who walks by it. */

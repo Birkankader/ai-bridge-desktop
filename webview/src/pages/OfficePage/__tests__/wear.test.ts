@@ -18,6 +18,8 @@ import {
   wearKey,
   wearSlot,
 } from '../room/wear';
+import { dressLegs } from '../room/trousers';
+import { groupClothes, inCut, WEAR_GROUPS, wearGroup, type Cut } from '../wearGroups';
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 
 const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; area?: string; covers?: string[] }[] };
@@ -119,7 +121,7 @@ describe('clothes', () => {
       character.update(1, 10);
       character.motion.stand = 1;
       character.update(2, 10);
-      if (item.slot !== 'top' || isDress(item.id)) expect(meshCount(character), item.id).toBeGreaterThan(plain);
+      if (!['top', 'trousers'].includes(item.slot) || isDress(item.id)) expect(meshCount(character), item.id).toBeGreaterThan(plain);
       character.motion.stand = 0;
       character.update(3, 10);
       if (item.slot === 'hat') expect(labelHeight(character), item.id).toBeGreaterThan(plainLabel);
@@ -130,12 +132,42 @@ describe('clothes', () => {
   });
 
   it('wears a dress in place of a top and a skirt, as the office server does', () => {
-    for (const item of clothes) expect(item.covers ?? [], item.id).toEqual(isDress(item.id) ? ['skirt'] : []);
+    for (const item of clothes) expect(item.covers ?? [], item.id).toEqual(isDress(item.id) ? ['trousers', 'skirt'] : item.slot === 'trousers' ? ['skirt'] : []);
     expect(putOn({ top: 'top.hoodie', hat: 'hat.cap' }, 'skirt', 'skirt.denim')).toEqual({ top: 'top.hoodie', hat: 'hat.cap', skirt: 'skirt.denim' });
     expect(putOn({ top: 'top.hoodie', skirt: 'skirt.denim' }, 'top', 'top.gown')).toEqual({ top: 'top.gown' });
     expect(putOn({ top: 'top.gown', hat: 'hat.cap' }, 'skirt', 'skirt.denim')).toEqual({ hat: 'hat.cap', skirt: 'skirt.denim' });
+    expect(putOn({ skirt: 'skirt.denim', hat: 'hat.cap' }, 'trousers', 'trousers.jeans')).toEqual({ hat: 'hat.cap', trousers: 'trousers.jeans' });
+    expect(putOn({ trousers: 'trousers.jeans' }, 'skirt', 'skirt.denim')).toEqual({ skirt: 'skirt.denim' });
+    expect(putOn({ top: 'top.gown' }, 'trousers', 'trousers.jeans')).toEqual({ trousers: 'trousers.jeans' });
+    expect(putOn({ top: 'top.suit', trousers: 'trousers.suit' }, 'top', 'top.gown')).toEqual({ top: 'top.gown' });
+    expect(putOn({ top: 'top.suit', trousers: 'trousers.suit' }, 'top', 'top.polo')).toEqual({ top: 'top.polo', trousers: 'trousers.suit' });
     expect(legwear({ top: 'top.hoodie' })).toBeNull();
     expect(legwear({ skirt: 'skirt.plaid' })?.tights).toEqual(expect.any(String));
+  });
+
+  it('puts trousers on both legs, and shorts only down to the knee', () => {
+    for (const { id } of clothes.filter(item => item.slot === 'trousers')) {
+      const legs = dressLegs(id, materials, '#c98');
+      expect(legs, id).not.toBeNull();
+      expect(legs!.shin === legs!.thigh, id).toBe(id !== 'trousers.shorts');
+    }
+    expect(dressLegs('skirt.denim', materials, '#c98')).toBeNull();
+    expect(dressLegs(undefined, materials, '#c98')).toBeNull();
+  });
+
+  it('hangs every piece the shop sells in a group of its own kind, on the side it is cut for', () => {
+    for (const { id } of clothes) expect(wearGroup(id), id).not.toBeNull();
+    const grouped = groupClothes(clothes);
+    expect(grouped.flatMap(entry => entry.items)).toHaveLength(clothes.length);
+    expect(grouped.map(entry => entry.group)).toEqual([...WEAR_GROUPS]);
+    expect(wearGroup('scarf.besiktas')).toBe('fan');
+    expect(wearGroup('scarf.wool')).toBe('scarves');
+    const side = (cut: Cut) => clothes.filter(item => inCut(item.id, cut)).map(item => item.id);
+    expect(side('all')).toHaveLength(clothes.length);
+    expect(side('men')).toEqual(expect.arrayContaining(['top.suit', 'top.hoodie', 'trousers.jeans', 'hat.flatcap']));
+    expect(side('men').some(id => wearGroup(id) === 'dresses' || wearGroup(id) === 'skirts')).toBe(false);
+    expect(side('women')).toEqual(expect.arrayContaining(['top.gown', 'skirt.plaid', 'top.hoodie', 'trousers.jeans']));
+    expect(side('women')).not.toContain('top.suit');
   });
 
   it('lays a skirt over the legs in every pose: sitting, standing, striding and on a low seat', () => {
@@ -195,6 +227,6 @@ describe('clothes', () => {
     expect(look.wear).toEqual({ top: 'top.suit' });
     expect(dressed(look, { hat: SANTA_HAT }).wear).toEqual({ top: 'top.suit', hat: SANTA_HAT });
     expect(dressed(look, undefined)).toBe(look);
-    expect(WEAR_SLOTS).toEqual(['top', 'skirt', 'scarf', 'hat']);
+    expect(WEAR_SLOTS).toEqual(['top', 'trousers', 'skirt', 'scarf', 'hat']);
   });
 });

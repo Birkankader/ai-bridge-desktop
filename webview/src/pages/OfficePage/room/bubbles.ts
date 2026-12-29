@@ -1,3 +1,4 @@
+import { isEmojiOnly } from '../emojis';
 import type * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import './bubbles.css';
@@ -94,6 +95,7 @@ export class Bubbles {
       this.onTalk(id, true);
     }
     shown.text.textContent = text;
+    shown.text.classList.toggle('office-bubble-emoji', isEmojiOnly(text));
     shown.element.classList.toggle('office-bubble-still', this.still);
     if (shown.object.parent !== anchor) anchor.add(shown.object);
     const current = shown;

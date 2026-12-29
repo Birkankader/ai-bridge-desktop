@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from '@/i18n';
+import { isEmojiOnly } from './emojis';
 import { lineParts, type Taggable } from './mentions';
 import type { OfficeChatMessage } from './useOfficeChat';
 
@@ -115,7 +116,7 @@ export function OfficeChatHistory({ id, lines, me, nameOf, locale, people = NOBO
                     {time.label}
                   </time>
                 )}
-                <p className={`m-0 whitespace-pre-wrap break-words text-text-secondary ${visitor ? 'italic' : ''}`}>
+                <p className={`m-0 whitespace-pre-wrap break-words text-text-secondary ${visitor ? 'italic' : ''} ${isEmojiOnly(line.text) ? 'text-xl leading-tight' : ''}`}>
                   {parts.map((part, index) => (part.tag
                     ? <span key={index} className="font-medium text-accent-primary-hover">{part.text}</span>
                     : part.text))}

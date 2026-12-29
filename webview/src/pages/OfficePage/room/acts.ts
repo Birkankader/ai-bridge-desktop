@@ -1,3 +1,4 @@
+import { bowlOf, bowlSpot } from './bowls';
 import { LOUNGE_DEPTH, type WallWindow } from './lounge';
 import {
   type Bounds,
@@ -16,18 +17,18 @@ import {
 
 /**
  * Doing something in the room: someone asks for it (looking out of a window, a drink at the water
- * cooler, watering a plant), the office server keeps it with the moment it took it, and every computer
+ * cooler, watering a plant, filling a bowl of the cats), the office server keeps it with the moment it took it, and every computer
  * walks that person's figure there along the aisles, has it do it for a while and walks it back to its
  * chair. As with a walk (wander.ts), where the figure is follows only from the room, the person's chair
  * and the moment on the server's clock, so every computer shows it at the same moment. Pure numbers,
  * so it is tested without a renderer.
  */
 
-export const ACT_KINDS = ['watch', 'drink', 'water'] as const;
+export const ACT_KINDS = ['watch', 'drink', 'water', 'fill'] as const;
 export type ActKind = typeof ACT_KINDS[number];
 
 /** Seconds at the target, doing it. */
-export const ACT_SECONDS: Readonly<Record<ActKind, number>> = { watch: 9, drink: 6, water: 5 };
+export const ACT_SECONDS: Readonly<Record<ActKind, number>> = { watch: 9, drink: 6, water: 5, fill: 5 };
 /** Seconds a kind of act takes at its target. */
 export function secondsOnTarget(kind: ActKind): number {
   return ACT_SECONDS[kind];
@@ -46,6 +47,10 @@ const LOUNGE_IN = 1.3;
 const LOUNGE_OUT = 0.45;
 /** How far from a plant in the lounge someone stands to water it. */
 const PLANT_REACH = 0.75;
+/** How far from the back wall someone stands to fill a bowl. */
+const AT_BOWL = 0.86;
+/** How far to the figure's right its hand is. */
+const RIGHT_HAND = 0.2;
 /** How far a figure keeps off the things in the lounge. */
 const BODY = 0.3;
 /** The step, and the most, a stand in the lounge moves to keep off its things. */
@@ -72,6 +77,8 @@ export interface ActTargets {
    * (a rug is left out). A stand and the way to it keep off them.
    */
   blocks?: ReadonlyMap<number, Bounds>;
+  /** The middle of the mat with the cats' bowls; absent or null in an office without them. */
+  mat?: Point | null;
 }
 
 /** Where to stand and which way to face there, and the way from beside the chair to it. */
@@ -98,6 +105,7 @@ export function isActKind(kind: string): kind is ActKind {
 export function actOf(target: string): ActKind | null {
   if (/^window\.\d+$/.test(target)) return 'watch';
   if (target === 'cooler') return 'drink';
+  if (bowlOf(target)) return 'fill';
   if (target === 'plant.back' || target === 'plant.front' || /^item\.\d+$/.test(target)) return 'water';
   return null;
 }
@@ -222,6 +230,13 @@ export function actSpot(plan: FloorPlan, home: Home, kind: ActKind, target: stri
     const path = routeTo(plan, home, { ...stand, rung: back ? 0 : last, face: null });
     return { path, face: faceToward(stand, plant) };
   }
+  const bowl = bowlOf(target);
+  if (bowl) {
+    if (!targets.mat) return null;
+    // From the back walkway a step up to it, the right hand over it.
+    const stand = { x: bowlSpot(targets.mat, bowl).x - RIGHT_HAND, z: plan.floor.minZ + AT_BOWL };
+    return { path: dedupe([...routeTo(plan, home, { x: stand.x, z: plan.rungs[0], rung: 0, face: null }), stand]), face: Math.PI };
+  }
   const item = /^item\.(\d+)$/.exec(target);
   const id = item ? Number(item[1]) : null;
   const plant = id === null ? undefined : targets.plants.get(id);
@@ -233,6 +248,11 @@ export function actSpot(plan: FloorPlan, home: Home, kind: ActKind, target: stri
   }
   const stand = freeStand(plan, plant.x - PLANT_REACH, plant.z, targets, false, id);
   return { path: loungeWay(plan, home, stand), face: faceToward(stand, plant) };
+}
+
+/** How a figure looks doing it: a bowl's water is poured from the can that waters the plants, its food from a bag. */
+export function lookOfAct(kind: ActKind, target: string): ActKind {
+  return kind === 'fill' && bowlOf(target) === 'water' ? 'water' : kind;
 }
 
 /** The walk of one thing done, from the chair at `start` (seconds on the server's clock) and back. */

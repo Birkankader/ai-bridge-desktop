@@ -8,7 +8,8 @@ spent become things for your desk or for the office. Say something to the room a
 bubble over your figure for a few seconds; click a window, the water cooler or a plant and your figure
 walks there to look outside, drink or water it.
 
-Last updated 2026-12-25. Which tokens count, the office's admin and the admin's own things are in
+Last updated 2026-12-29. The cats, the **My things** tab and the emoji are in
+[The Office: two cats, my things, clothes for men and emoji](../244-office_cats_and_my_things/en.md). Which tokens count, the office's admin and the admin's own things are in
 [The Office: fair play, an admin who can step in, and an admin's own things](../214-office_fair_play_and_admin/en.md).
 
 ## Open it
@@ -70,6 +71,7 @@ Click a window, the water cooler or one of the big plants in the corners, and a 
 | A window | **Look outside** | walks to the window and looks out with its hands behind its back for a few seconds |
 | The water cooler | **Drink water** | fills a paper cup at the cooler and drinks |
 | A plant | **Water the plant** | tips a watering can over it |
+| A bowl of the cats | **Fill the food bowl** or **Fill the water bowl** | fills it, and the cats come |
 
 Your figure gets up, walks along the aisles, does it and walks back to sit down, whatever it was doing.
 Everyone in the office sees it, at the same moment, and you see theirs. The pointer turns into a hand over
@@ -112,7 +114,8 @@ sees your desk as you set it.
 - **Your things stay yours.** Put an item you own back on your desk with **Put on the desk**, or take it
   off with **Take off the desk**; nothing is sold back. Turning the office off and on again keeps your
   wallet and your things.
-- The categories above the list narrow it to monitors, lamps, plants and so on.
+- The list at the top narrows the shop to monitors, lamps, plants and so on.
+- What you own is also on the **My things** tab, where you put it on or take it off without the shop.
 
 The shop needs an office server that has one, and a connection to it. Prices are set by whoever runs the
 office server.
@@ -141,7 +144,7 @@ a carpeted corner beside the desks with a window of its own; the lounge appears 
 ## Arrange your desk
 
 Everything on your desk starts in its usual place. To put things where you like them, press **Arrange my
-desk** on the **Desk** side of the **Shop** tab. The camera turns to the front of your desk, wherever your
+desk** on the **Desk** side of the **Shop** or the **My things** tab. The camera turns to the front of your desk, wherever your
 seat faces, and shows your desk alone: the rest of the room steps away until you are done, so things can
 go only on your desk top. Every thing on it can be moved: what you bought and what every desk starts with,
 such as the plain monitor, keyboard, mouse and mug.
@@ -151,6 +154,8 @@ such as the plain monitor, keyboard, mouse and mug.
   left** and **Turn right** beside the room.
 - **With the keys**: choose a thing with **Tab** (or click its name beside the room), move it with the
   arrow keys, a bigger step with **Shift**.
+- **Take off, put on**: the button beside a thing's name, or **Delete**, takes it off the desk, and what you own that is
+  not on the desk is listed below to put on. Both happen at once, whether you save or cancel.
 - The thing under the pointer has a white ring, the chosen one a yellow ring.
 - A thing whose middle stands on your mouse pad or desk mat sits on top of it, like the mouse does.
 
@@ -188,6 +193,7 @@ speech bubble over your figure, and you see theirs over their figures. A bubble 
 longer for a longer line, and then fades; a new line from the same person replaces their bubble. Escape
 clears the bar.
 
+- The face beside **Send** opens the emoji.
 - A line is up to 280 characters; the bar counts down near the end.
 - Missed something? The speech bubble button at the start of the bar opens the recent messages: who said
   what and when, the last half hour of it, including what was said before you opened the app. While the

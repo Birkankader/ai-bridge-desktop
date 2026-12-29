@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 import turkish from '@/i18n/locales/tr/office.json';
@@ -8,6 +8,7 @@ import { MusicDialog } from '../MusicDialog';
 import { discountOf, readShop, type Campaign, type OfficeShop, type OfficeView } from '../officeTypes';
 import { readMusic } from '../room/music';
 import { RoomShopPanel } from '../RoomShopPanel';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 import { ShopPanel } from '../ShopPanel';
 
 vi.mock('../room/thumbnails', () => ({
@@ -110,17 +111,17 @@ describe('a campaign in the shop', () => {
     const props = { connected: true, night: false, locale: 'en', selected: null, onSelect: vi.fn(), buy: vi.fn(), equip: vi.fn() };
     const { rerender } = render(<ShopPanel shop={shop()} {...props} />);
     expect(screen.getByRole('region', { name: 'New Year sale' })).toBeInTheDocument();
-    const things = () => within(screen.getByRole('list', { name: 'Desk shop' })).getAllByRole('button').map(b => b.textContent);
+    const things = () => screen.getAllByRole('listitem').flatMap(item => within(item).queryAllByRole('button')).map(b => b.textContent);
     expect(things()).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'New Year' }));
+    chooseValue(screen.getByRole('combobox', { name: 'What to show' }), 'newyear');
     expect(things()).toHaveLength(1);
     expect(things()[0]).toContain('−30%');
     rerender(<ShopPanel shop={shop({ items: [{ id: 'lamp.lava', slot: 'lamp', price: 1 }], campaigns: undefined })} {...props} />);
-    expect(screen.queryByRole('button', { name: 'New Year' })).toBeNull();
+    expect(offeredOptions(screen.getByRole('combobox', { name: 'What to show' })).map(option => option.value)).not.toContain('newyear');
   });
 
   it('stands in the office shop with the lower price', () => {
-    render(<RoomShopPanel shop={shop()} things={[]} me="ada" connected night={false} locale="en" onPlace={vi.fn()} putAway={vi.fn()} />);
+    render(<RoomShopPanel shop={shop()} things={[]} me="ada" connected night={false} locale="en" onPlace={vi.fn()} />);
     expect(screen.getByRole('region', { name: 'New Year sale' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /fireplace/i })).toHaveTextContent('49M tokens');
   });

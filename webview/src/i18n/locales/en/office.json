@@ -65,10 +65,22 @@
     "happy": "Happy New Year",
     "year": "{{year}}!"
   },
+  "cats": {
+    "meow": "Meow!",
+    "purr": "Purrr… 💛",
+    "food": "The cats’ food",
+    "water": "The cats’ water",
+    "full": "{{percent}} full",
+    "empty": "Empty",
+    "by": "Filled by {{name}}",
+    "enough": "It is still nearly full."
+  },
   "acts": {
     "watch": "Look outside",
     "drink": "Drink water",
     "water": "Water the plant",
+    "fillFood": "Fill the food bowl",
+    "fillWater": "Fill the water bowl",
     "notConnected": "The office is not connected right now.",
     "notInRoom": "You are not in the room yet.",
     "busy": "Finish placing or arranging first."
@@ -85,7 +97,11 @@
     "finish": "Stop",
     "carry": "Carry",
     "carrying": "Carrying: {{item}}",
+    "carryByHand": "Carry it there on foot",
     "putDown": "Put down",
+    "putDownFar": "Put down nearby",
+    "putDownFarTitle": "It does not fit here. Your figure takes it to the nearest free spot, where the yellow outline is, and puts it down there.",
+    "going": "On the way…",
     "putBack": "Put it back",
     "turnLeft": "Turn it left (Q)",
     "turnRight": "Turn it right (R)",
@@ -93,7 +109,7 @@
     "elsewhere": "You walk about in another window now.",
     "blocked": "There is no way there.",
     "taken": "Someone sits there already.",
-    "noPlace": "It does not fit here. Try a little further off.",
+    "noPlace": "There is no free spot in the office for this. Try turning it, or another place.",
     "emotes": {
       "label": "Gestures",
       "title": "{{name}} ({{key}})",
@@ -125,6 +141,7 @@
       "arcade": "Play a game",
       "check": "Check the servers",
       "water": "Water the plant",
+      "fill": "Fill the bowl",
       "watch": "Look outside",
       "drink": "Drink water",
       "look": "Take a look",
@@ -369,6 +386,16 @@
     }
   },
   "chat": {
+    "emoji": {
+      "label": "Add an emoji",
+      "recent": "Recent",
+      "faces": "Faces",
+      "hands": "Hands and people",
+      "office": "Office and fun",
+      "food": "Food and drink",
+      "nature": "Animals and nature",
+      "signs": "Hearts and signs"
+    },
     "label": "Say something to the office",
     "placeholder": "Say something to the room, @ tags someone…",
     "hint": "Everyone in the room sees it as a bubble over your figure for a few seconds. The office keeps it for half an hour, in memory only.",
@@ -449,8 +476,11 @@
     "open": "Office settings"
   },
   "arrange": {
+    "standard": "Every desk comes with this. You can put your own in its place, but not take it off.",
+    "takeOffTitle": "Takes the chosen thing off the desk (Delete). It stays yours.",
+    "spare": "Not on the desk",
     "title": "Arranging your desk",
-    "hint": "Drag a thing along the desk. Scroll over it, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps) and Tab chooses the next one.",
+    "hint": "Drag a thing along the desk. Scroll over it, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps) Tab chooses the next one, and Delete takes it off the desk.",
     "roomHint": "Drag a thing to move it, scroll over it to turn it.",
     "things": "Things on your desk",
     "turnLeft": "Turn left",
@@ -485,10 +515,23 @@
     "lounge": "Lounge"
   },
   "tabs": {
-    "label": "Office, shop or figure",
+    "label": "The office, your things, the shop or your figure",
     "office": "Office",
+    "things": "My things",
     "shop": "Shop",
     "look": "Figure"
+  },
+  "own": {
+    "areas": "Your clothes, your desk’s things or what you bought for the office",
+    "toShop": "Go to the shop",
+    "notConnected": "Your things show while you are connected to the office.",
+    "noClothes": "You have no clothes yet.",
+    "noDesk": "You have nothing for your desk yet.",
+    "noRoom": "You have not bought anything for the office yet.",
+    "wearHint": "Click a piece to put it on or take it off. You are wearing {{count}}.",
+    "offDesk": "Not on the desk",
+    "put": "Put on",
+    "takeOff": "Take off"
   },
   "shopTabs": {
     "label": "Things for the office, for your desk or to wear",
@@ -527,7 +570,25 @@
       "capReached": "You have reached the most tokens that count in one day. They count again tomorrow."
     },
     "arrange": "Arrange my desk",
-    "arrangeHint": "Put the things on your desk where you like them. Everyone sees it. To take one off, click it in the room.",
+    "arrangeHint": "Put the things on your desk where you like them. Everyone sees it. To take one off, choose it and press Take off the desk, or click it in the room.",
+    "cut": "Whom for",
+    "cuts": {
+      "all": "Everyone",
+      "men": "Men",
+      "women": "Women"
+    },
+    "groups": {
+      "shirts": "T-shirts and shirts",
+      "knitwear": "Jumpers and sweatshirts",
+      "jackets": "Jackets and coats",
+      "suits": "Suits",
+      "dresses": "Dresses",
+      "trousers": "Trousers and shorts",
+      "skirts": "Skirts",
+      "hats": "Hats",
+      "scarves": "Scarves",
+      "fan": "For fans"
+    },
     "filter": "What to show",
     "all": "All",
     "newYear": "New Year",
@@ -543,6 +604,7 @@
       "deco": "Ornaments",
       "gadget": "Gadgets",
       "top": "Tops and dresses",
+      "trousers": "Trousers",
       "skirt": "Skirts",
       "scarf": "Scarves",
       "hat": "Hats"
@@ -746,6 +808,18 @@
         "yoga": "Yoga corner"
       },
       "top": {
+        "polo": "Polo shirt",
+        "breton": "Striped sailor top",
+        "linen": "Linen shirt",
+        "lumberjack": "Lumberjack shirt",
+        "rollneck": "Roll-neck jumper",
+        "argyle": "Argyle vest over a shirt",
+        "tracksuit": "Track jacket",
+        "varsity": "Varsity jacket",
+        "bomber": "Bomber jacket",
+        "waistcoat": "Waistcoat, shirt and tie",
+        "peacoat": "Pea coat",
+        "blazer": "Blazer over a T-shirt",
         "dressshirt": "Dress shirt",
         "hoodie": "Hoodie",
         "hawaiian": "Hawaiian shirt",
@@ -766,6 +840,15 @@
         "sequindress": "Sequin party dress",
         "gown": "Evening gown"
       },
+      "trousers": {
+        "shorts": "Shorts",
+        "jeans": "Jeans",
+        "joggers": "Joggers",
+        "chinos": "Chinos",
+        "cargo": "Cargo trousers",
+        "plaid": "Checked trousers",
+        "suit": "Suit trousers"
+      },
       "skirt": {
         "denim": "Denim skirt",
         "pleated": "Pleated skirt",
@@ -784,6 +867,10 @@
         "besiktas": "Beşiktaş scarf"
       },
       "hat": {
+        "watchcap": "Watch cap",
+        "bucket": "Bucket hat",
+        "flatcap": "Flat cap",
+        "captain": "Captain’s hat",
         "cap": "Cap",
         "elf": "Elf hat",
         "antlers": "Reindeer antlers",
@@ -816,11 +903,12 @@
       "takeOff": "Take it off",
       "putOn": "Wear it",
       "previewing": "Your figure wears it in the room until you choose something else.",
-      "hint": "One top, one skirt, one scarf and one hat at a time. A dress takes the place of a top and a skirt. Everyone in the office sees what you wear.",
+      "hint": "One top, trousers or a skirt, one scarf and one hat at a time. A dress takes the place of a top and what is under it. Everyone in the office sees what you wear.",
       "worn": "Worn"
     }
   },
   "roomShop": {
+    "own": "Mine ({{count}})",
     "hint": "Things for the office stand among the desks or in the lounge beside them. Everyone sees them and can carry them about; only the one who bought a thing can put it away.",
     "noRoom": "This office server does not sell things for the office yet.",
     "yours": "Your things in the office",

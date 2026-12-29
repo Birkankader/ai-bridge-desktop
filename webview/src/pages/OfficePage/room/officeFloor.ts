@@ -1,5 +1,6 @@
 import { clampRoomPlace, LOUNGE_DEPTH, MAX_OFFICE_X, MAX_OFFICE_Z, type RoomPlace } from './lounge';
 import { normalizeTurn, turnedFootprint, type Footprint } from './places';
+import { BOWL_MAT, matSpot } from './bowls';
 import { FIGURE_RADIUS, type Bounds, type FloorPlan } from './wander';
 
 /**
@@ -60,6 +61,9 @@ export function officeFloorOf(plan: FloorPlan): OfficeFloor {
   blocks.push(local({ minX: plan.shelf.minX, maxX: plan.shelf.maxX + 0.1, minZ: plan.shelf.minZ - 0.1, maxZ: plan.shelf.maxZ + 0.1 }));
   // The kitchen, and the robot that waits at its end.
   blocks.push(local({ minX: plan.kitchen.minX - 0.1, maxX: plan.dock.x + 0.4, minZ: plan.kitchen.minZ, maxZ: plan.kitchen.maxZ + 0.1 }));
+  // The cats' bowls past it, where they stand unless something stood there before them.
+  const mat = matSpot(plan);
+  blocks.push(local({ minX: mat.x - BOWL_MAT.wide / 2 - 0.05, maxX: mat.x + BOWL_MAT.wide / 2 + 0.05, minZ: floor.minZ, maxZ: mat.z + BOWL_MAT.deep / 2 + 0.3 }));
   for (const round of plan.rounds) {
     const r = round.r + 0.1;
     blocks.push(local({ minX: round.x - r, maxX: round.x + r, minZ: round.z - r, maxZ: round.z + r }));
@@ -126,16 +130,19 @@ export function settleOffice(floor: OfficeFloor, place: RoomPlace, footprint: Fo
 /** How much two things in the lounge may stand into each other: a cushion gives way. */
 const LOUNGE_SLACK = 0.03;
 
+/** Whether the `base` of a thing at `place` in the lounge stands in none of `others`. */
+export function fitsLounge(place: RoomPlace, base: Footprint, others: readonly Bounds[]): boolean {
+  const cover = coverOf(place, base);
+  return !others.some(other => overlaps(cover, other, -LOUNGE_SLACK));
+}
+
 /**
  * Where a thing someone puts down in the lounge stands: at `place`, or the nearest spot within `most`
  * metres where its `base` stands in none of `others`; at `place` after all in a lounge too full for that.
  */
 export function settleLounge(place: RoomPlace, footprint: Footprint, base: Footprint, others: readonly Bounds[], most: number): RoomPlace {
   const wanted = clampRoomPlace(place, footprint);
-  const isFree = (spot: RoomPlace) => {
-    const cover = coverOf(spot, base);
-    return !others.some(other => overlaps(cover, other, -LOUNGE_SLACK));
-  };
+  const isFree = (spot: RoomPlace) => fitsLounge(spot, base, others);
   if (isFree(wanted)) return wanted;
   for (let reach = STEP; reach <= most; reach += STEP) {
     const steps = Math.max(8, Math.round((Math.PI * 2 * reach) / STEP));

@@ -65,10 +65,22 @@
     "happy": "Mutlu yıllar",
     "year": "{{year}}!"
   },
+  "cats": {
+    "meow": "Miyav!",
+    "purr": "Mırrr… 💛",
+    "food": "Kedilerin maması",
+    "water": "Kedilerin suyu",
+    "full": "{{percent}} dolu",
+    "empty": "Boş",
+    "by": "Son dolduran: {{name}}",
+    "enough": "Kap zaten neredeyse dolu."
+  },
   "acts": {
     "watch": "Dışarıyı izle",
     "drink": "Su iç",
     "water": "Saksıya su ver",
+    "fillFood": "Mama koy",
+    "fillWater": "Su koy",
     "notConnected": "Ofis şu anda bağlı değil.",
     "notInRoom": "Henüz odada değilsiniz.",
     "busy": "Önce yerleştirmeyi ya da düzenlemeyi bitirin."
@@ -85,7 +97,11 @@
     "finish": "Bitir",
     "carry": "Taşı",
     "carrying": "Elinizde: {{item}}",
+    "carryByHand": "Yürüyerek taşı",
     "putDown": "Bırak",
+    "putDownFar": "Yakına bırak",
+    "putDownFarTitle": "Buraya sığmıyor. Figürünüz onu sarı çerçevenin olduğu en yakın boş yere götürüp bırakır.",
+    "going": "Götürüyor…",
     "putBack": "Yerine geri koy",
     "turnLeft": "Sola çevir (Q)",
     "turnRight": "Sağa çevir (R)",
@@ -93,7 +109,7 @@
     "elsewhere": "Artık başka bir pencerede geziyorsunuz.",
     "blocked": "Oraya giden bir yol yok.",
     "taken": "Orada zaten biri oturuyor.",
-    "noPlace": "Buraya sığmıyor. Biraz ötesini deneyin.",
+    "noPlace": "Bu eşya için ofiste boş yer bulunamadı. Çevirmeyi ya da başka bir yeri deneyin.",
     "emotes": {
       "label": "Hareketler",
       "title": "{{name}} ({{key}})",
@@ -125,6 +141,7 @@
       "arcade": "Oyun oyna",
       "check": "Sunuculara bak",
       "water": "Saksıya su ver",
+      "fill": "Kabı doldur",
       "watch": "Dışarıyı izle",
       "drink": "Su iç",
       "look": "Yakından bak",
@@ -369,6 +386,16 @@
     }
   },
   "chat": {
+    "emoji": {
+      "label": "Emoji ekle",
+      "recent": "Son kullanılanlar",
+      "faces": "Yüzler",
+      "hands": "Eller ve insanlar",
+      "office": "Ofis ve eğlence",
+      "food": "Yiyecek ve içecek",
+      "nature": "Hayvanlar ve doğa",
+      "signs": "Kalpler ve işaretler"
+    },
     "label": "Ofise bir şey yazın",
     "placeholder": "Odaya yazın, @ ile birini etiketleyin…",
     "hint": "Odadaki herkes bunu birkaç saniye boyunca karakterinizin üstünde bir balon olarak görür. Ofis onu yarım saat boyunca yalnızca bellekte tutar.",
@@ -449,8 +476,11 @@
     "open": "Ofis ayarları"
   },
   "arrange": {
+    "standard": "Bu her masada hazır gelir. Yerine kendi eşyanızı koyabilirsiniz ama masadan kaldıramazsınız.",
+    "takeOffTitle": "Seçili eşyayı masadan kaldırır (Delete). Eşya sizde kalır.",
+    "spare": "Masada olmayanlar",
     "title": "Masanızı düzenliyorsunuz",
-    "hint": "Bir eşyayı masanın üstünde sürükleyin. Döndürmek için imleç eşyanın üstündeyken tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla), Tab sıradakini seçer.",
+    "hint": "Bir eşyayı masanın üstünde sürükleyin. Döndürmek için imleç eşyanın üstündeyken tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla), Tab sıradakini seçer, Delete masadan kaldırır.",
     "roomHint": "Taşımak için bir eşyayı sürükleyin, döndürmek için üstünde tekerleği çevirin.",
     "things": "Masanızdaki eşyalar",
     "turnLeft": "Sola çevir",
@@ -485,10 +515,23 @@
     "lounge": "Oturma köşesi"
   },
   "tabs": {
-    "label": "Ofis, mağaza ya da karakter",
+    "label": "Ofis, eşyalarınız, mağaza ya da karakter",
     "office": "Ofis",
+    "things": "Eşyalarım",
     "shop": "Mağaza",
     "look": "Karakter"
+  },
+  "own": {
+    "areas": "Giysileriniz, masanız ya da ofis için aldıklarınız",
+    "toShop": "Mağazaya git",
+    "notConnected": "Eşyalarınız, ofise bağlıyken görünür.",
+    "noClothes": "Henüz giysiniz yok.",
+    "noDesk": "Masanız için henüz bir şeyiniz yok.",
+    "noRoom": "Ofis için henüz bir şey almadınız.",
+    "wearHint": "Giymek ya da çıkarmak için tıklayın. Üzerinizde {{count}} parça var.",
+    "offDesk": "Kenarda",
+    "put": "Masaya koy",
+    "takeOff": "Çıkar"
   },
   "shopTabs": {
     "label": "Ofis için, masanız için ya da giymek için",
@@ -527,7 +570,25 @@
       "capReached": "Bir günde sayılan en fazla token'a ulaştınız. Yarın yeniden sayılır."
     },
     "arrange": "Masamı düzenle",
-    "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür. Birini masadan kaldırmak için odada üzerine tıklayın.",
+    "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür. Birini masadan çıkarmak için seçip Masadan kaldır'a basın ya da odada üzerine tıklayın.",
+    "cut": "Kimin için",
+    "cuts": {
+      "all": "Hepsi",
+      "men": "Erkek",
+      "women": "Kadın"
+    },
+    "groups": {
+      "shirts": "Tişört ve gömlek",
+      "knitwear": "Kazak ve sweatshirt",
+      "jackets": "Ceket ve kaban",
+      "suits": "Takım ve smokin",
+      "dresses": "Elbise",
+      "trousers": "Pantolon ve şort",
+      "skirts": "Etek",
+      "hats": "Şapka ve bere",
+      "scarves": "Atkı",
+      "fan": "Taraftar"
+    },
     "filter": "Neler gösterilsin",
     "all": "Tümü",
     "newYear": "Yılbaşı",
@@ -543,6 +604,7 @@
       "deco": "Süsler",
       "gadget": "Aletler",
       "top": "Üstler ve elbiseler",
+      "trousers": "Pantolonlar",
       "skirt": "Etekler",
       "scarf": "Atkılar",
       "hat": "Şapkalar"
@@ -746,6 +808,18 @@
         "yoga": "Yoga köşesi"
       },
       "top": {
+        "polo": "Polo yaka tişört",
+        "breton": "Çizgili denizci tişörtü",
+        "linen": "Keten gömlek",
+        "lumberjack": "Oduncu gömleği",
+        "rollneck": "Balıkçı yaka kazak",
+        "argyle": "Gömlek üstüne süveter",
+        "tracksuit": "Eşofman üstü",
+        "varsity": "Kolej ceketi",
+        "bomber": "Bomber ceket",
+        "waistcoat": "Yelek, gömlek ve kravat",
+        "peacoat": "Kaban",
+        "blazer": "Blazer ceket ve tişört",
         "dressshirt": "Gömlek",
         "hoodie": "Kapüşonlu sweatshirt",
         "hawaiian": "Hawaii gömleği",
@@ -766,6 +840,15 @@
         "sequindress": "Pullu yılbaşı elbisesi",
         "gown": "Uzun gece elbisesi"
       },
+      "trousers": {
+        "shorts": "Şort",
+        "jeans": "Kot pantolon",
+        "joggers": "Eşofman altı",
+        "chinos": "Bej kumaş pantolon",
+        "cargo": "Kargo pantolon",
+        "plaid": "Ekose kumaş pantolon",
+        "suit": "Takım elbise pantolonu"
+      },
       "skirt": {
         "denim": "Kot etek",
         "pleated": "Pileli etek",
@@ -784,6 +867,10 @@
         "besiktas": "Beşiktaş atkısı"
       },
       "hat": {
+        "watchcap": "Balıkçı beresi",
+        "bucket": "Balıkçı şapkası",
+        "flatcap": "Sekiz köşe kasket",
+        "captain": "Kaptan şapkası",
         "cap": "Kasket",
         "elf": "Elf şapkası",
         "antlers": "Ren geyiği boynuzları",
@@ -816,11 +903,12 @@
       "takeOff": "Çıkar",
       "putOn": "Giy",
       "previewing": "Siz başka bir şey seçene kadar figürünüz odada bunu giyer.",
-      "hint": "Aynı anda bir üst, bir etek, bir atkı ve bir şapka. Elbise, üst ile eteğin yerine geçer. Ne giydiğinizi ofisteki herkes görür.",
+      "hint": "Aynı anda bir üst, bir pantolon ya da etek, bir atkı ve bir şapka. Elbise, üst ile alt giysinin yerine geçer. Ne giydiğinizi ofisteki herkes görür.",
       "worn": "Giyili"
     }
   },
   "roomShop": {
+    "own": "Aldıklarım ({{count}})",
     "hint": "Ofis için alınan eşyalar masaların arasında ya da yanlarındaki oturma köşesinde durur. Herkes görür ve taşıyabilir; bir eşyayı yalnızca onu alan kişi kaldırabilir.",
     "noRoom": "Bu ofis sunucusu henüz ofis için eşya satmıyor.",
     "yours": "Ofisteki eşyalarınız",

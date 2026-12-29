@@ -19,7 +19,7 @@ const kept = new Map<string, string>();
 
 /**
  * A piece of clothing worn by a standing figure, and the part of the figure's height, from the top, that
- * the picture shows: the head for a hat, the legs for a skirt, all of it for a dress, the chest for the
+ * the picture shows: the head for a hat, the legs for trousers or a skirt, all of it for a dress, the chest for the
  * rest. Null for an id that is no clothing.
  */
 function wornBy(id: string, materials: Materials, geometries: Geometries): { object: THREE.Object3D; from: number; to: number } | null {
@@ -32,7 +32,7 @@ function wornBy(id: string, materials: Materials, geometries: Geometries): { obj
   character.setState('idle');
   character.motion.stand = 1;
   character.update(0, 10);
-  const [from, to] = dress ? [0, 1] : slot === 'skirt' ? [0.42, 1] : [0, slot === 'hat' ? 0.3 : 0.55];
+  const [from, to] = dress ? [0, 1] : slot === 'skirt' || slot === 'trousers' ? [0.42, 1] : [0, slot === 'hat' ? 0.3 : 0.55];
   return { object: character.root, from, to };
 }
 
@@ -74,9 +74,11 @@ export async function drawThumbnails(
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.setClearColor(0x000000, 0);
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity + 0.4));
-    scene.add(new THREE.AmbientLight('#ffffff', palette.ambient + 0.2));
-    const sun = new THREE.DirectionalLight(palette.sun, palette.sunIntensity);
+    // Always the light of the day, as in a shop: the room's night left clothes dark on a dark tile and
+    // tinted their colours. At night only the lamps among the things are lit.
+    scene.add(new THREE.HemisphereLight(DAY.hemiSky, DAY.hemiGround, DAY.hemiIntensity + 0.4));
+    scene.add(new THREE.AmbientLight('#ffffff', DAY.ambient + 0.2));
+    const sun = new THREE.DirectionalLight(DAY.sun, DAY.sunIntensity);
     sun.position.set(2, 4, 3);
     scene.add(sun);
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
@@ -116,7 +118,8 @@ export async function drawThumbnails(
       camera.position.copy(center).addScaledVector(direction, 10);
       camera.lookAt(center);
       const aspect = WIDTH / HEIGHT;
-      const half = radius * 1.08;
+      // A figure is cut to the part that wears the thing, so it fills the picture by that part's height.
+      const half = worn ? (box.max.y - box.min.y) * 0.56 : radius * 1.08;
       camera.left = -half * aspect;
       camera.right = half * aspect;
       camera.top = half;

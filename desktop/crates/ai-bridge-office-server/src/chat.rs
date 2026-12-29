@@ -579,6 +579,15 @@ pub(crate) fn interact(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer
     match taken {
         Ok(interaction) => {
             debug!(user = %interact.user, kind = %interact.kind, target = %interact.target, %peer, "interaction");
+            let filled = office.state().fill_bowl(
+                &interact.user,
+                &interact.kind,
+                &interact.target,
+                interaction.at,
+            );
+            if filled {
+                office.chat().room_changed();
+            }
             json_answer(
                 StatusCode::OK,
                 &json!({ "protocol": PROTOCOL, "interaction": interaction }),

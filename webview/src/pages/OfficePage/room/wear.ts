@@ -2,18 +2,19 @@ import * as THREE from 'three';
 import { coatOf } from './itemColors';
 import type { Geometries, Materials } from './materials';
 import { addSkirt, denim, dots, flowers, leopard, onCloth, sequins, shaded, tartan, type Pattern, type Skirt, type SkirtSpec } from './skirts';
+import { TROUSERS } from './trousers';
 
 /**
  * What a figure wears from the office's shop (`"area": "wear"`): a top over the body, or a dress in its
- * place, a skirt, a scarf round the neck and a hat. Each is drawn with the room's own shapes and a small picture of its pattern on
+ * place, trousers or a skirt, a scarf round the neck and a hat. Each is drawn with the room's own shapes and a small picture of its pattern on
  * the body; the club kits are their colours and stripes only, with no badge or name. `top.santa` and
  * `hat.santa` are sold nowhere: the New Year theme puts the hat on everyone and the suit on the
  * office's visitor.
  */
 
-export type WearSlot = 'top' | 'skirt' | 'scarf' | 'hat';
+export type WearSlot = 'top' | 'trousers' | 'skirt' | 'scarf' | 'hat';
 
-export const WEAR_SLOTS: readonly WearSlot[] = ['top', 'skirt', 'scarf', 'hat'];
+export const WEAR_SLOTS: readonly WearSlot[] = ['top', 'trousers', 'skirt', 'scarf', 'hat'];
 
 /** Per slot, the id of what is worn. */
 export type Wear = Partial<Record<WearSlot, string>>;
@@ -30,7 +31,7 @@ interface TopSpec {
   /** A little glossier, as leather is. */
   gloss?: boolean;
   /** What is built on the body besides the pattern. */
-  extra?: 'collar' | 'hood' | 'bowtie' | 'fur' | 'pearls';
+  extra?: 'collar' | 'hood' | 'bowtie' | 'fur' | 'pearls' | 'rollneck';
   /** The skirt of a dress, which goes on in place of a skirt of its own. */
   skirt?: SkirtSpec;
   /** The pattern, on a canvas `SIZE` square wrapped round the body (see {@link FRONT}); `skin` shows at the neck. */
@@ -149,6 +150,27 @@ function belt(context: CanvasRenderingContext2D, color: string, buckle?: string)
   context.fillRect(FRONT - 3.5, 68, 7, 8);
 }
 
+/** A tie from the collar down to `depth`: the knot and the blade. */
+function tie(context: CanvasRenderingContext2D, color: string, depth: number) {
+  context.fillStyle = color;
+  context.fillRect(FRONT - 2, 31, 4, 5);
+  context.beginPath();
+  context.moveTo(FRONT - 1.6, 36);
+  context.lineTo(FRONT + 1.6, 36);
+  context.lineTo(FRONT + 3, depth - 4);
+  context.lineTo(FRONT, depth);
+  context.lineTo(FRONT - 3, depth - 4);
+  context.closePath();
+  context.fill();
+}
+
+/** The placket of a shirt or a polo, `width` wide from the collar down to `to`. */
+function placket(context: CanvasRenderingContext2D, color: string, to: number, width = 5) {
+  context.fillStyle = color;
+  context.fillRect(FRONT - width / 2, 30, width, to - 30);
+}
+
+const LUMBERJACK = tartan('#b3352f', '#1f1d20', '#e8c9a0');
 const SUMMER = flowers('#fdf1dc', ['#e8708e', '#f29a52', '#7f8fe0']);
 const POLKA = dots('#c9293a', '#fff8f0');
 const GOLDEN = sequins(['#c99a3a', '#e6c066', '#fbe7a6', '#a87a26', '#d9ad4c']);
@@ -426,17 +448,8 @@ const TOPS: Record<string, TopSpec> = {
     draw: c => {
       fill(c, '#2f3a4f');
       openFront(c, '#f6f7f9', 76);
-      // The tie: a knot at the collar, the blade widening down to the jacket's button.
-      c.fillStyle = '#b3262e';
-      c.fillRect(FRONT - 2, 31, 4, 5);
-      c.beginPath();
-      c.moveTo(FRONT - 1.6, 36);
-      c.lineTo(FRONT + 1.6, 36);
-      c.lineTo(FRONT + 3, 72);
-      c.lineTo(FRONT, 76);
-      c.lineTo(FRONT - 3, 72);
-      c.closePath();
-      c.fill();
+      // The blade of the tie widens down to the jacket's button.
+      tie(c, '#b3262e', 76);
       lapels(c, '#263044', 76, 3);
       buttons(c, '#1c2333', 84, 96, 12, 1.8);
     },
@@ -452,6 +465,209 @@ const TOPS: Record<string, TopSpec> = {
       // Satin lapels, a little brighter than the cloth.
       lapels(c, '#2c2e34', 80, 4, 12);
       buttons(c, '#2c2e34', 88, 88, 12, 2);
+    },
+  },
+  'top.polo': {
+    sleeve: '#1f4e6b',
+    long: false,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#1f4e6b');
+      placket(c, '#1a4059', 56, 7);
+      buttons(c, '#eef2f4', 39, 53, 7, 1.2);
+      c.fillStyle = '#e8b04a';
+      c.fillRect(0, 74, SIZE, 3);
+      c.fillStyle = '#f4f1ea';
+      c.fillRect(0, 77, SIZE, 6);
+    },
+  },
+  'top.breton': {
+    sleeve: '#f4f1ea',
+    long: true,
+    draw: c => {
+      fill(c, '#f4f1ea');
+      c.fillStyle = '#24365c';
+      for (let y = 46; y < SIZE; y += 9) c.fillRect(0, y, SIZE, 3.6);
+    },
+  },
+  'top.linen': {
+    sleeve: '#e9e0cd',
+    long: false,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#e9e0cd');
+      // Worn open at the neck, with a chest pocket; the weave shows a little.
+      c.fillStyle = 'rgba(160, 140, 105, 0.16)';
+      for (let y = 0; y < SIZE; y += 4) c.fillRect(0, y, SIZE, 1);
+      placket(c, '#dccfb6', SIZE, 6);
+      buttons(c, '#8b7350', 58, 106, 11, 1.4);
+      c.fillStyle = '#dccfb6';
+      c.fillRect(FRONT + 7, 56, 12, 13);
+      c.fillStyle = '#cbbb9d';
+      c.fillRect(FRONT + 7, 56, 12, 2.5);
+    },
+  },
+  'top.lumberjack': {
+    sleeve: '#a5302b',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      bodice(c, LUMBERJACK);
+      placket(c, 'rgba(30, 22, 22, 0.45)', SIZE, 5);
+      buttons(c, '#f0e6d6', 42, 106, 11, 1.4);
+    },
+  },
+  'top.rollneck': {
+    sleeve: '#2c3b35',
+    long: true,
+    extra: 'rollneck',
+    draw: c => {
+      fill(c, '#2c3b35');
+      // Knitted in upright ribs, with a plain hem.
+      c.fillStyle = '#25322d';
+      for (let x = 2; x < SIZE; x += 6) c.fillRect(x, 34, 2, 66);
+      c.fillStyle = '#33443d';
+      c.fillRect(0, 100, SIZE, 8);
+    },
+  },
+  'top.argyle': {
+    // A sleeveless pullover over a shirt: the sleeves are the shirt's.
+    sleeve: '#dbe6f3',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#3f4f7a');
+      for (let i = 0; i < 8; i += 1) {
+        const x = i * 16;
+        c.fillStyle = i % 2 === 0 ? '#c9a45c' : '#7d8db8';
+        for (const y of [62, 92]) {
+          c.beginPath();
+          c.moveTo(x, y - 14);
+          c.lineTo(x + 8, y);
+          c.lineTo(x, y + 14);
+          c.lineTo(x - 8, y);
+          c.closePath();
+          c.fill();
+        }
+      }
+      openFront(c, '#dbe6f3', 58, 9);
+      lapels(c, '#2f3c60', 58, 3, 9);
+      c.fillStyle = '#2f3c60';
+      c.fillRect(0, 105, SIZE, 6);
+    },
+  },
+  'top.tracksuit': {
+    sleeve: '#23407a',
+    long: true,
+    draw: c => {
+      fill(c, '#23407a');
+      neckBand(c, '#f4f5f7', 30);
+      // White over the shoulders, a zip down the front and two stripes round the body.
+      c.fillStyle = '#d9dde4';
+      c.fillRect(FRONT - 1, 26, 2, SIZE);
+      c.fillStyle = '#f4f5f7';
+      c.fillRect(0, 58, SIZE, 4);
+      c.fillRect(0, 65, SIZE, 2);
+    },
+  },
+  'top.varsity': {
+    sleeve: '#efe6d2',
+    long: true,
+    draw: c => {
+      fill(c, '#7a2331');
+      // The ribbed collar and hem with their two lines, press studs, and a letter for the office on the chest.
+      neckBand(c, '#efe6d2', 32);
+      c.fillStyle = '#7a2331';
+      c.fillRect(0, 24, SIZE, 3);
+      c.fillStyle = '#5f1a26';
+      c.fillRect(FRONT - 1, 32, 2, SIZE);
+      buttons(c, '#efe6d2', 44, 100, 11, 1.8);
+      c.fillStyle = '#efe6d2';
+      c.font = '700 17px Georgia, serif';
+      c.textAlign = 'center';
+      c.fillText('O', FRONT + 13, 68);
+      c.fillRect(0, 104, SIZE, 3);
+      c.fillRect(0, 109, SIZE, 3);
+    },
+  },
+  'top.bomber': {
+    sleeve: '#4e5a3b',
+    long: true,
+    gloss: true,
+    draw: c => {
+      fill(c, '#4e5a3b');
+      openFront(c, '#f2f0eb', 48, 8);
+      neckBand(c, '#39432b', 32);
+      // The zip, its orange lining at the neck and the slanting pockets.
+      lapels(c, '#d9742f', 46, 2.5, 8);
+      c.fillStyle = '#b8bcc4';
+      c.fillRect(FRONT - 1, 48, 2, SIZE);
+      c.strokeStyle = '#39432b';
+      c.lineWidth = 2.5;
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(FRONT + side * 9, 78);
+        c.lineTo(FRONT + side * 17, 92);
+        c.stroke();
+      }
+      c.fillStyle = '#39432b';
+      c.fillRect(0, 102, SIZE, 9);
+    },
+  },
+  'top.peacoat': {
+    sleeve: '#28304a',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#28304a');
+      openFront(c, '#cfd3da', 50, 9);
+      lapels(c, '#1e253b', 52, 6, 10);
+      // Double-breasted: two rows of gold buttons, and a pocket flap on each side.
+      c.fillStyle = '#e0b04c';
+      for (const x of [FRONT - 7, FRONT + 7]) for (const y of [62, 74, 86]) {
+        c.beginPath();
+        c.arc(x, y, 1.9, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = '#1e253b';
+      for (const x of [FRONT - 23, FRONT + 13]) c.fillRect(x, 88, 10, 4);
+    },
+  },
+  'top.waistcoat': {
+    // Shirt sleeves under a waistcoat with a tie.
+    sleeve: '#f4f5f7',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#5b6270');
+      c.fillStyle = '#4c525f';
+      for (let x = 0; x < SIZE; x += 5) c.fillRect(x, 0, 1, SIZE);
+      openFront(c, '#f4f5f7', 68, 12);
+      tie(c, '#2f6b57', 68);
+      lapels(c, '#454b57', 68, 2, 12);
+      buttons(c, '#23262d', 74, 102, 9, 1.6);
+      c.fillStyle = '#454b57';
+      for (const x of [FRONT - 19, FRONT + 9]) c.fillRect(x, 86, 10, 2.5);
+    },
+  },
+  'top.blazer': {
+    sleeve: '#b48a5a',
+    long: true,
+    draw: c => {
+      fill(c, '#b48a5a');
+      // Over a black T-shirt, with a pocket square on the left.
+      openFront(c, '#232326', 82, 13);
+      lapels(c, '#9a7347', 82, 5, 13);
+      buttons(c, '#5a3f25', 88, 98, 10, 1.9);
+      c.fillStyle = '#9a7347';
+      c.fillRect(FRONT + 13, 60, 9, 2.5);
+      c.fillStyle = '#f7f3ea';
+      c.beginPath();
+      c.moveTo(FRONT + 14, 60);
+      c.lineTo(FRONT + 17, 54);
+      c.lineTo(FRONT + 21, 60);
+      c.closePath();
+      c.fill();
     },
   },
   'top.sundress': {
@@ -547,7 +763,8 @@ const SCARVES: Record<string, readonly string[]> = {
   'scarf.besiktas': ['#151515', '#f5f5f5'],
 };
 
-type HatShape = 'cap' | 'beret' | 'fedora' | 'cowboy' | 'tophat' | 'santa' | 'elf' | 'antlers' | 'chef' | 'graduation';
+type HatShape = 'cap' | 'beret' | 'fedora' | 'cowboy' | 'tophat' | 'santa' | 'elf' | 'antlers' | 'chef' | 'graduation'
+  | 'flatcap' | 'watchcap' | 'bucket' | 'captain';
 
 const HATS: Record<string, { shape: HatShape; color: string; band?: string }> = {
   'hat.cap': { shape: 'cap', color: '#22365e' },
@@ -555,6 +772,10 @@ const HATS: Record<string, { shape: HatShape; color: string; band?: string }> = 
   'hat.antlers': { shape: 'antlers', color: '#8a5a34', band: '#c8202b' },
   'hat.chef': { shape: 'chef', color: '#fbfaf6', band: '#eeebe3' },
   'hat.beret': { shape: 'beret', color: '#7a1f2b' },
+  'hat.flatcap': { shape: 'flatcap', color: '#6b6153' },
+  'hat.watchcap': { shape: 'watchcap', color: '#c76b2f', band: '#b25d26' },
+  'hat.bucket': { shape: 'bucket', color: '#c8b78f', band: '#a8966c' },
+  'hat.captain': { shape: 'captain', color: '#f7f7f4', band: '#1c2742' },
   'hat.fedora': { shape: 'fedora', color: '#5b4a3c', band: '#2a211b' },
   'hat.graduation': { shape: 'graduation', color: '#1f222b', band: '#e2b43c' },
   'hat.cowboy': { shape: 'cowboy', color: '#b07a44', band: '#5d3b22' },
@@ -572,12 +793,13 @@ export function newYearWear(wear: Wear | undefined): Wear {
 
 /** How much higher the name hangs over each hat. */
 const HAT_ROOM: Record<HatShape, number> = {
-  cap: 0.02, beret: 0.02, fedora: 0.06, cowboy: 0.08, tophat: 0.2, santa: 0.12, elf: 0.24, antlers: 0.2, chef: 0.16, graduation: 0.05,
+  cap: 0.02, flatcap: 0.02, watchcap: 0.05, bucket: 0.06, captain: 0.06, beret: 0.02, fedora: 0.06, cowboy: 0.08, tophat: 0.2, santa: 0.12, elf: 0.24, antlers: 0.2, chef: 0.16, graduation: 0.05,
 };
 
 /** The slot of something this version can draw on a figure, or undefined. */
 export function wearSlot(id: string): WearSlot | undefined {
   if (id in TOPS) return 'top';
+  if (id in TROUSERS) return 'trousers';
   if (id in SKIRTS) return 'skirt';
   if (id in SCARVES) return 'scarf';
   if (id in HATS) return 'hat';
@@ -606,13 +828,16 @@ export function isDress(id: string | undefined): boolean {
 }
 
 /**
- * The clothes with `id` put on in `slot`: a dress takes off a skirt and a skirt a dress, as the office
- * server does it (`covers` in its catalog).
+ * The clothes with `id` put on in `slot`: a dress, a skirt and trousers each take off the others, as the
+ * office server does it (`covers` in its catalog).
  */
 export function putOn(wear: Wear | undefined, slot: WearSlot, id: string): Wear {
   const next: Wear = { ...wear, [slot]: id };
-  if (slot === 'top' && isDress(id)) delete next.skirt;
-  if (slot === 'skirt' && isDress(next.top)) delete next.top;
+  const legs = slot === 'trousers' || slot === 'skirt' || isDress(id);
+  if (!legs) return next;
+  if (slot !== 'trousers') delete next.trousers;
+  if (slot !== 'skirt') delete next.skirt;
+  if (slot !== 'top' && isDress(next.top)) delete next.top;
   return next;
 }
 
@@ -751,6 +976,15 @@ export function addTopExtra(body: THREE.Group, id: string | undefined, width: nu
       body.add(knot);
       break;
     }
+    case 'rollneck': {
+      // The collar, rolled over once round the neck.
+      const roll = mesh(geometries.get('wear:roll', () => new THREE.TorusGeometry(0.092, 0.036, 8, 20)), materials.matte(mixLight(color)));
+      roll.position.y = 0.405;
+      roll.rotation.x = Math.PI / 2;
+      roll.scale.set(width, 0.9, 1.25);
+      body.add(roll);
+      break;
+    }
     case 'pearls': {
       // A string of pearls lying on the chest, lower in front.
       const pearl = geometries.get('wear:pearl', () => new THREE.SphereGeometry(0.0115, 8, 6));
@@ -830,6 +1064,41 @@ export function addHat(head: THREE.Group, id: string | undefined, materials: Mat
       brim.rotation.x = 0.22;
       brim.scale.set(1, 1, 1.15);
       add(geometries.get('wear:capButton', () => new THREE.SphereGeometry(0.018, 8, 6)), color, 0, 0.39, -0.03);
+      break;
+    }
+    case 'flatcap': {
+      // Flat and leaning forward over a short stiff peak.
+      const crown = add(geometries.get('wear:flatCrown', () => new THREE.SphereGeometry(0.216, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)), color, 0, 0.275, 0.01);
+      crown.scale.set(1.02, 0.52, 1.1);
+      crown.rotation.x = 0.14;
+      const peak = add(geometries.get('wear:flatPeak', () => new THREE.CylinderGeometry(0.15, 0.15, 0.014, 18, 1, false, -Math.PI / 2, Math.PI)), color, 0, 0.262, 0.115);
+      peak.rotation.x = 0.3;
+      peak.scale.set(1.05, 1, 0.95);
+      add(geometries.get('wear:capButton', () => new THREE.SphereGeometry(0.018, 8, 6)), color, 0, 0.385, 0.005);
+      break;
+    }
+    case 'watchcap': {
+      const crown = add(geometries.get('wear:watchCrown', () => new THREE.SphereGeometry(0.218, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45)), color, 0, 0.2, -0.01);
+      crown.scale.y = 0.98;
+      const cuff = add(geometries.get('wear:watchCuff', () => new THREE.CylinderGeometry(0.214, 0.222, 0.07, 24)), band, 0, 0.268, -0.01);
+      cuff.rotation.x = -0.08;
+      break;
+    }
+    case 'bucket': {
+      add(geometries.get('wear:bucketCrown', () => new THREE.CylinderGeometry(0.165, 0.206, 0.13, 22)), color, 0, 0.35, 0);
+      add(geometries.get('wear:bucketBand', () => new THREE.CylinderGeometry(0.203, 0.208, 0.022, 22)), band, 0, 0.296, 0);
+      add(geometries.get('wear:bucketBrim', () => new THREE.CylinderGeometry(0.207, 0.285, 0.075, 24, 1, true)), materials.shared(`wear:brim:${hat.color}`, () => new THREE.MeshStandardMaterial({ color: hat.color, roughness: 0.85, side: THREE.DoubleSide })), 0, 0.255, 0);
+      break;
+    }
+    case 'captain': {
+      // A navy band under a wide white top, a black peak and a gold badge in front.
+      add(geometries.get('wear:captainBand', () => new THREE.CylinderGeometry(0.2, 0.203, 0.07, 24)), band, 0, 0.315, 0);
+      const top = add(geometries.get('wear:captainTop', () => new THREE.CylinderGeometry(0.255, 0.205, 0.075, 26)), color, 0, 0.385, 0.005);
+      top.rotation.x = -0.12;
+      const peak = add(geometries.get('wear:captainPeak', () => new THREE.CylinderGeometry(0.15, 0.15, 0.014, 18, 1, false, -Math.PI / 2, Math.PI)), materials.shiny('#15161a'), 0, 0.283, 0.12);
+      peak.rotation.x = 0.35;
+      const badge = add(geometries.get('wear:captainBadge', () => new THREE.SphereGeometry(0.026, 12, 8)), materials.shiny('#e0b04c'), 0, 0.335, 0.2);
+      badge.scale.set(1, 1.2, 0.5);
       break;
     }
     case 'beret': {

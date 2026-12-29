@@ -102,6 +102,25 @@ describe('ArrangePanel', () => {
     expect(changed.props.onSave).toHaveBeenCalled();
   });
 
+  it("takes the user's own thing off with its button or Delete, never what every desk comes with, and puts spare ones on", () => {
+    const onTakeOff = vi.fn();
+    const onPutOn = vi.fn();
+    const own = { monitor: 'Wide monitor' };
+    const spare = [{ item: 'deco.duck', name: 'Rubber duck', fits: true }, { item: 'lamp.lava', name: 'Lava lamp', fits: false }];
+    const { props, rerender } = renderPanel({ selected: 'monitor', own, spare, onTakeOff, onPutOn });
+    expect(screen.getByRole('button', { name: 'Wide monitor' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the desk' }));
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(onTakeOff.mock.calls).toEqual([['monitor'], ['monitor']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Rubber duck' }));
+    expect(onPutOn).toHaveBeenCalledWith('deco.duck');
+    expect(screen.getByRole('button', { name: 'Lava lamp' })).toBeDisabled();
+    rerender(<ArrangePanel {...props} selected="keyboard" />);
+    expect(screen.getByRole('button', { name: 'Take off the desk' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Delete' });
+    expect(onTakeOff).toHaveBeenCalledTimes(2);
+  });
+
   it('waits while there is no handle or a save is under way, but can always be cancelled', () => {
     renderPanel({ handle: null, dirty: true });
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();

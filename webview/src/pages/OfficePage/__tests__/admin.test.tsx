@@ -238,7 +238,7 @@ describe("the admin's things in the shop", () => {
 
   it('offers the server rack for the office with an empty wallet, and nothing that costs', () => {
     const onPlace = vi.fn();
-    render(<RoomShopPanel shop={shop()} things={[]} me="me" connected night={false} locale="en" onPlace={onPlace} putAway={() => Promise.resolve(outcome())} />);
+    render(<RoomShopPanel shop={shop()} things={[]} me="me" connected night={false} locale="en" onPlace={onPlace} />);
     const rack = screen.getByRole('button', { name: /Server rack/ });
     expect(rack).toBeEnabled();
     expect(within(rack).getByText('Admin')).toBeInTheDocument();
@@ -292,21 +292,27 @@ describe('the fair-play line by the wallet', () => {
     expect(screen.getByText(/older than the office asks for/)).toBeInTheDocument();
   });
 
+  const unfold = () => fireEvent.click(screen.getByRole('button', { name: /Tokens to spend/ }));
+
   it('stands in the wallet of both sides of the shop', () => {
     const fairPlay: FairPlay = { today: 1_000, dailyCap: 5_000 };
     const { unmount } = render(<ShopPanel shop={shop({ fairPlay })} connected night={false} locale="en" selected={null} onSelect={() => undefined} buy={() => Promise.resolve(outcome())} equip={() => Promise.resolve(outcome())} />);
+    unfold();
     expect(screen.getByText('Counted today: 1K of 5K tokens')).toBeInTheDocument();
     unmount();
-    render(<RoomShopPanel shop={shop({ fairPlay })} things={[]} me="me" connected night={false} locale="en" onPlace={() => undefined} putAway={() => Promise.resolve(outcome())} />);
+    render(<RoomShopPanel shop={shop({ fairPlay })} things={[]} me="me" connected night={false} locale="en" onPlace={() => undefined} />);
+    unfold();
     expect(screen.getByText('Counted today: 1K of 5K tokens')).toBeInTheDocument();
   });
 
   it('says that a computer nobody is at does not count, unless the office lets it', () => {
     const draw = (fairPlay: FairPlay) => render(<ShopPanel shop={shop({ fairPlay })} connected night={false} locale="en" selected={null} onSelect={() => undefined} buy={() => Promise.resolve(outcome())} equip={() => Promise.resolve(outcome())} />);
     const { unmount } = draw({ today: 0 });
+    unfold();
     expect(screen.getByText(/unused for half an hour, does not count/)).toBeInTheDocument();
     unmount();
     draw({ today: 0, countsUnattended: true });
+    unfold();
     expect(screen.queryByText(/unused for half an hour/)).not.toBeInTheDocument();
     expect(screen.getByText(/What a scheduled task uses does not count/)).toBeInTheDocument();
 

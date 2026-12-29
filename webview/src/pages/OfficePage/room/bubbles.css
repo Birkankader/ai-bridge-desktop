@@ -58,3 +58,9 @@
     transform: translateY(4px) scale(0.92);
   }
 }
+
+/* A few emoji and nothing else are the message: large enough to be seen across the room. */
+.office-bubble-emoji {
+  font-size: 24px;
+  line-height: 1.15;
+}

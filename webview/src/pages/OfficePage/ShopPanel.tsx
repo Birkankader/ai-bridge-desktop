@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircleIcon, CubeIcon, ShoppingBagIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ShoppingBagIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import { AdminCrown } from './AdminCrown';
 import { CampaignCards, DiscountBadge, Price } from './Campaigns';
@@ -10,11 +11,12 @@ import { deskCount, shownColor, takeOffKey, type DeskSpot } from './room/deskSpo
 import { coatOf, colorsOf, inColor } from './room/itemColors';
 import { DESK_SLOTS, itemSlot, type DeskSlot } from './room/items';
 import type { DeskPlace } from './room/places';
-import { drawThumbnails, keptThumbnail } from './room/thumbnails';
-import { WEAR_SLOTS, wearSlot, type WearSlot } from './room/wear';
+import { WEAR_SLOTS, wearSlot } from './room/wear';
+import { HaveBadge, Said, Shelf, ShelfBar, Tile, useAsk, usePictures } from './Shelf';
 import type { ShopOutcome } from './useOffice';
+import { CUTS, groupClothes, inCut, type Cut, type WearGroup } from './wearGroups';
 
-type Filter = DeskSlot | WearSlot | 'all' | 'newyear';
+type Filter = DeskSlot | WearGroup | 'all' | 'newyear';
 
 interface Props {
   /** Null while the office server has no shop or has not answered. */
@@ -108,7 +110,7 @@ export function shopColors(item: ShopItem): string[] {
 }
 
 /** The colours a thing comes in, each a round piece of its cloth, the chosen one ringed. */
-function ColorPicker({ item, value, disabled, onChange }: {
+export function ColorPicker({ item, value, disabled, onChange }: {
   item: ShopItem;
   value: string;
   disabled: boolean;
@@ -193,34 +195,48 @@ export function FairPlayLine({ fairPlay, locale }: { fairPlay: FairPlay | undefi
   );
 }
 
-/** The user's tokens to spend: the balance, what was earned and spent, and where tokens come from. */
+/** The user's tokens to spend, in a row; where they come from and how much of today's counts unfold under it. */
 export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string }) {
   const { t } = useTranslation('office');
   const tokens = (n: number) => formatTokens(n, locale);
+  // What keeps tokens from counting now is said without a click.
+  const [open, setOpen] = useState(() => shop.fairPlay !== undefined && fairPlayNotes(shop.fairPlay).length > 0);
   return (
-    <div className="rounded-[12px] border border-border-subtle bg-surface-overlay p-3 shadow-token-sm">
-      <h2 id="office-shop-title" className="m-0 flex items-center gap-2 text-xs font-medium text-text-secondary">
-        <ShoppingBagIcon className="h-4 w-4 text-text-tertiary" aria-hidden="true" />{t('shop.balance')}
+    <div className="rounded-[12px] border border-border-subtle bg-surface-overlay shadow-token-sm">
+      <h2 id="office-shop-title" className="m-0">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center gap-2 rounded-[12px] px-3 py-2 text-start hover:bg-surface-hover"
+          title={t('shop.exact', { tokens: shop.wallet.balance.toLocaleString(locale) })}
+        >
+          <ShoppingBagIcon className="h-4 w-4 shrink-0 text-text-tertiary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-text-secondary">{t('shop.balance')}</span>
+          <span className="text-lg font-semibold tabular-nums text-text-primary">{tokens(shop.wallet.balance)}</span>
+          <ChevronDownIcon className={`h-3.5 w-3.5 shrink-0 text-text-tertiary transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
       </h2>
-      <p className="m-0 mt-1 text-2xl font-semibold tabular-nums text-text-primary" title={t('shop.exact', { tokens: shop.wallet.balance.toLocaleString(locale) })}>
-        {tokens(shop.wallet.balance)} <span className="text-sm font-medium text-text-secondary">{t('shop.unit')}</span>
-      </p>
-      <p className="m-0 mt-1 text-caption text-text-tertiary">
-        {shop.wallet.received
-          ? t('shop.earnedWithGifts', { earned: tokens(shop.wallet.earned), received: tokens(shop.wallet.received), spent: tokens(shop.wallet.spent) })
-          : t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
-      </p>
-      <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
-        {t(shop.fairPlay?.countsUnattended ? 'shop.howUnattendedCounts' : 'shop.how', { days: shop.creditDays ?? 31 })}
-      </p>
-      <FairPlayLine fairPlay={shop.fairPlay} locale={locale} />
+      {open && (
+        <div className="px-3 pb-3">
+          <p className="m-0 text-caption text-text-tertiary">
+            {shop.wallet.received
+              ? t('shop.earnedWithGifts', { earned: tokens(shop.wallet.earned), received: tokens(shop.wallet.received), spent: tokens(shop.wallet.spent) })
+              : t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
+          </p>
+          <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
+            {t(shop.fairPlay?.countsUnattended ? 'shop.howUnattendedCounts' : 'shop.how', { days: shop.creditDays ?? 31 })}
+          </p>
+          <FairPlayLine fairPlay={shop.fairPlay} locale={locale} />
+        </div>
+      )}
     </div>
   );
 }
 
 /**
  * The desk shop, or the clothes shop with `area` `wear`: the user's tokens to spend, the things for
- * sale with a picture each, and what a chosen one does: tried on the user's own desk (or figure) in
+ * sale on shelves of their kind with a picture each, and what a chosen one does: tried on the user's own desk (or figure) in
  * the room, bought after a second click, put on the desk (worn) or taken off. Every purchase is the
  * office server's; this only asks.
  */
@@ -230,36 +246,24 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   // The words of the clothes shop where they differ from the desk's.
   const say = (key: string) => (wear ? `shop.wear.${key}` : `shop.${key}`);
   const [filter, setFilter] = useState<Filter>('all');
+  const [cut, setCut] = useState<Cut>('all');
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const { busy, told, ask } = useAsk();
   const items = useMemo(() => (wear ? wearableItems(shop) : drawableItems(shop)), [shop, wear]);
   // A thing in colours is pictured in the one on the desk, or the one being chosen.
   const equipped = shop?.equipped;
   const pictured = (item: ShopItem) => (shopColors(item).length > 0
     ? inColor(item.id, shownColor(item.id, equipped ?? {}, selected?.id === item.id ? color : null))
     : item.id);
-  const idsKey = [...new Set(items.flatMap(item => [item.id, pictured(item)]))].join(' ');
-  const ids = useMemo(() => idsKey.split(' ').filter(Boolean), [idsKey]);
-  const [pictures, setPictures] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const first: Record<string, string> = {};
-    for (const id of ids) {
-      const url = keptThumbnail(id, night);
-      if (url) first[id] = url;
-    }
-    setPictures(first);
-    const abort = new AbortController();
-    void drawThumbnails(ids, night, (id, url) => {
-      setPictures(previous => ({ ...previous, [id]: url }));
-    }, abort.signal).catch(() => undefined);
-    return () => abort.abort();
-  }, [ids, night]);
+  const pictures = usePictures(items.flatMap(item => [item.id, pictured(item)]), night);
 
   useEffect(() => {
     setConfirming(false);
   }, [selected?.id]);
+  // The two halves of the shop have shelves of their own.
+  useEffect(() => {
+    setFilter('all');
+  }, [area]);
 
   const tokens = (n: number) => formatTokens(n, locale);
   const name = (id: string) => t(`shop.items.${id}`, { defaultValue: id });
@@ -275,9 +279,25 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
     );
   }
 
-  const slots = (wear ? WEAR_SLOTS : DESK_SLOTS).filter(slot => items.some(item => item.slot === slot));
-  const seasonal = items.some(item => item.season === 'newyear');
-  const shown = filter === 'all' ? items : items.filter(item => (filter === 'newyear' ? item.season === 'newyear' : item.slot === filter));
+  const offered = wear ? items.filter(item => inCut(item.id, cut)) : items;
+  const all: { id: DeskSlot | WearGroup; title: string; items: ShopItem[] }[] = wear
+    ? groupClothes(offered).map(({ group, items: hung }) => ({ id: group, title: t(`shop.groups.${group}`), items: hung }))
+    : DESK_SLOTS
+      .map(slot => ({ id: slot, title: t(`shop.slots.${slot}`), items: offered.filter(item => item.slot === slot) }))
+      .filter(shelf => shelf.items.length > 0);
+  const seasonal = offered.some(item => item.season === 'newyear');
+  const wanted = filter === 'newyear' ? seasonal : all.some(shelf => shelf.id === filter);
+  // The men's side has no dresses: a shelf that is gone leaves the whole shop.
+  const kind: Filter = wanted ? filter : 'all';
+  const shelves = kind === 'all' ? all
+    : kind === 'newyear'
+      ? all.map(shelf => ({ ...shelf, items: shelf.items.filter(item => item.season === 'newyear') })).filter(shelf => shelf.items.length > 0)
+      : all.filter(shelf => shelf.id === kind);
+  const kinds = [
+    { value: 'all', label: t('shop.all') },
+    ...(seasonal ? [{ value: 'newyear', label: t('shop.newYear') }] : []),
+    ...all.map(shelf => ({ value: shelf.id, label: shelf.title })),
+  ];
   const standing = selected ? itemStanding(shop, selected) : null;
   // A desk item's choices count the ones on the desk and the room left there; clothes stay one of each.
   const offer = selected && !wear ? deskOffer(shop, selected, spot) : null;
@@ -285,24 +305,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   const canBuy = offer ? offer.buy === 'affordable' : standing === 'affordable';
   const blocked = offer ? !offer.room : false;
 
-  const act = async (run: () => Promise<ShopOutcome>, done: (outcome: ShopOutcome) => string | null) => {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const outcome = await run();
-      if (outcome.refused) {
-        setMessage({ tone: 'error', text: t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }) });
-      } else {
-        const text = done(outcome);
-        if (text) setMessage({ tone: 'ok', text });
-      }
-    } catch (error) {
-      setMessage({ tone: 'error', text: error instanceof Error ? error.message : String(error) });
-    } finally {
-      setBusy(false);
-      setConfirming(false);
-    }
-  };
+  const act = (run: () => Promise<ShopOutcome>, done: (outcome: ShopOutcome) => string | null) => ask(run, done).finally(() => setConfirming(false));
 
   // A desk item bought or put on is let go of: it stands on the desk now, and kept chosen it would try one
   // more of it beside it. Clothes stay chosen, worn.
@@ -333,78 +336,77 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
       <WalletCard shop={shop} locale={locale} />
       <CampaignCards campaigns={shop.campaigns} locale={locale} />
 
-      {wear && <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.wear.hint')}</p>}
-
-      {onArrange && !wear && (
-        <div className="space-y-1.5">
-          <Button variant="line" size="md" className="w-full" onClick={onArrange}>
+      <ShelfBar>
+        <Select
+          value={kind}
+          options={kinds}
+          onChange={next => setFilter(next as Filter)}
+          ariaLabel={t('shop.filter')}
+          className="min-w-0 flex-1"
+          searchable={false}
+        />
+        {wear && (
+          <Select
+            value={cut}
+            options={CUTS.map(side => ({ value: side, label: t(`shop.cuts.${side}`) }))}
+            onChange={next => setCut(next as Cut)}
+            ariaLabel={t('shop.cut')}
+            className="w-[104px] shrink-0"
+          />
+        )}
+        {onArrange && !wear && (
+          <Button variant="line" size="md" className="shrink-0" onClick={onArrange} title={t('shop.arrangeHint')}>
             <Squares2X2Icon className="h-4 w-4" aria-hidden="true" />{t('shop.arrange')}
           </Button>
-          <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.arrangeHint')}</p>
-        </div>
-      )}
+        )}
+      </ShelfBar>
+      {wear && <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.wear.hint')}</p>}
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label={t('shop.filter')}>
-        {(['all', ...(seasonal ? ['newyear'] : []), ...slots] as Filter[]).map(slot => (
-          <button
-            key={slot}
-            type="button"
-            aria-pressed={filter === slot}
-            onClick={() => setFilter(slot)}
-            className={`rounded-full border px-2.5 py-0.5 text-2xs font-medium transition-colors ${filter === slot
-              ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
-              : 'border-border-subtle text-text-secondary hover:bg-surface-hover'}`}
-          >
-            {slot === 'all' ? t('shop.all') : slot === 'newyear' ? t('shop.newYear') : t(`shop.slots.${slot}`)}
-          </button>
+      <div className="space-y-4">
+        {shelves.map(shelf => (
+          <Shelf key={shelf.id} id={`office-shelf-${shelf.id}`} title={shelf.title} count={shelf.items.length}>
+            <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+              {shelf.items.map(item => {
+                const state = wear ? itemStanding(shop, item) : deskStanding(shop, item);
+                const count = wear ? 0 : deskCount(item.id, shop.owned, shop.copies, shop.equipped).owned;
+                const have = state === 'equipped' || state === 'owned';
+                const chosen = selected?.id === item.id;
+                return (
+                  <li key={item.id}>
+                    <Tile
+                      picture={pictures[pictured(item)] ?? pictures[item.id]}
+                      name={name(item.id)}
+                      line={have ? t('shop.yours') : <span className={state === 'short' ? 'text-text-tertiary' : ''}><Price item={item} locale={locale} /></span>}
+                      chosen={chosen}
+                      on={state === 'equipped'}
+                      dim={state === 'short' && !chosen}
+                      onClick={() => onSelect(chosen ? null : item)}
+                      over={(
+                        <>
+                          {item.only === 'admin' && <AdminOnlyBadge />}
+                          {!have && <DiscountBadge item={item} />}
+                          {have && (
+                            <HaveBadge on={state === 'equipped'}>
+                              {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}{count > 1 ? ` ×${count}` : ''}
+                            </HaveBadge>
+                          )}
+                        </>
+                      )}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </Shelf>
         ))}
       </div>
 
-      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0" aria-label={t(say('title'))}>
-        {shown.map(item => {
-          const state = wear ? itemStanding(shop, item) : deskStanding(shop, item);
-          const count = wear ? 0 : deskCount(item.id, shop.owned, shop.copies, shop.equipped).owned;
-          const chosen = selected?.id === item.id;
-          const picture = pictures[pictured(item)] ?? pictures[item.id];
-          return (
-            <li key={item.id}>
-              <button
-                type="button"
-                aria-pressed={chosen}
-                onClick={() => onSelect(chosen ? null : item)}
-                className={`flex w-full flex-col overflow-hidden rounded-[10px] border text-start transition-colors ${chosen
-                  ? 'border-accent-primary ring-1 ring-accent-primary'
-                  : 'border-border-subtle hover:border-border-default'} bg-surface-overlay`}
-              >
-                <span className="relative flex aspect-[4/3] w-full items-center justify-center bg-surface-sunken">
-                  {picture
-                    ? <img src={picture} alt="" className="h-full w-full object-contain" draggable={false} />
-                    : <CubeIcon className="h-7 w-7 text-text-tertiary/60" aria-hidden="true" />}
-                  {item.only === 'admin' && <AdminOnlyBadge />}
-                  {state !== 'equipped' && state !== 'owned' && <DiscountBadge item={item} />}
-                  {(state === 'equipped' || state === 'owned') && (
-                    <span className={`absolute end-1 top-1 rounded-full px-1.5 py-px text-2xs font-semibold ${state === 'equipped' ? 'bg-[#3fb468] text-white' : 'bg-surface-overlay/90 text-text-secondary'}`}>
-                      {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}{count > 1 ? ` ×${count}` : ''}
-                    </span>
-                  )}
-                </span>
-                <span className="flex flex-col gap-0.5 px-2 py-1.5">
-                  <span className="truncate text-xs font-medium text-text-primary">{name(item.id)}</span>
-                  <span className={`text-2xs tabular-nums ${state === 'short' ? 'text-text-tertiary' : 'text-text-secondary'}`}>
-                    {state === 'equipped' || state === 'owned' ? t('shop.yours') : <Price item={item} locale={locale} />}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-
+      <Said told={told} />
       {selected && standing && (
-        <div className="sticky -bottom-4 -mx-4 -mb-4 space-y-2 border-t border-border-default bg-surface-sunken/95 px-4 py-3 backdrop-blur-sm" aria-live="polite">
+        <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 space-y-2 border-t border-border-default bg-surface-sunken/95 px-4 py-3 backdrop-blur-sm" aria-live="polite">
           <div className="flex items-baseline justify-between gap-2">
             <p className="m-0 min-w-0 truncate text-sm font-semibold text-text-primary">{name(selected.id)}</p>
-            <p className="m-0 shrink-0 text-xs tabular-nums text-text-secondary">{t(`shop.slots.${selected.slot}`)}</p>
+            <p className="m-0 shrink-0 text-xs tabular-nums text-text-secondary">{canBuy || short ? <Price item={selected} locale={locale} /> : t('shop.yours')}</p>
           </div>
           {shopColors(selected).length > 0 && (
             <ColorPicker item={selected} value={shade ?? colorsOf(selected.id)[0]} disabled={busy} onChange={next => onPaint(selected, next)} />
@@ -465,15 +467,6 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
             <p className="m-0 text-caption text-text-tertiary">{t(say('previewing'))}</p>
           )}
         </div>
-      )}
-      {message && (
-        <p
-          role={message.tone === 'error' ? 'alert' : 'status'}
-          className={`m-0 flex items-start gap-1.5 text-xs ${message.tone === 'error' ? 'text-state-error-fg' : 'text-text-secondary'}`}
-        >
-          {message.tone === 'ok' && <CheckCircleIcon className="mt-px h-4 w-4 shrink-0 text-[#3fb468]" aria-hidden="true" />}
-          {message.text}
-        </p>
       )}
     </section>
   );

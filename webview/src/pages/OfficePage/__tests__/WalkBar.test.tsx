@@ -40,7 +40,7 @@ describe('promptLines', () => {
 
   it('says nothing while the hands are full or something is being done', () => {
     expect(promptLines({ ...NEAR, doing: 'sit' }, false, t)).toEqual([]);
-    expect(promptLines({ ...NEAR, carrying: { item: 'seating.sofa', fits: true } }, false, t)).toEqual([]);
+    expect(promptLines({ ...NEAR, carrying: { item: 'seating.sofa', fits: true, going: false } }, false, t)).toEqual([]);
     expect(promptLines(null, false, t)).toEqual([]);
   });
 });
@@ -71,13 +71,15 @@ describe('WalkBar', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
   });
 
-  it('puts down what is carried only where it has room', () => {
-    const roam = hands({ ...NEAR, carrying: { item: 'seating.sofa', fits: false } });
+  it('puts down what is carried, or takes it to the nearest spot with room', () => {
+    const roam = hands({ ...NEAR, carrying: { item: 'seating.sofa', fits: false, going: true } });
     const { rerender } = render(<WalkBar roam={roam} off={false} />);
-    expect(screen.getByRole('button', { name: 'Put down' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'On the way…' })).toBeDisabled();
+    rerender(<WalkBar roam={{ ...roam, state: { ...NEAR, carrying: { item: 'seating.sofa', fits: false, going: false } } }} off={false} />);
+    expect(screen.getByRole('button', { name: 'Put down nearby' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Turn it left (Q)' }));
     expect(roam.turn).toHaveBeenCalledWith(1);
-    rerender(<WalkBar roam={{ ...roam, state: { ...NEAR, carrying: { item: 'seating.sofa', fits: true } } }} off={false} />);
+    rerender(<WalkBar roam={{ ...roam, state: { ...NEAR, carrying: { item: 'seating.sofa', fits: true, going: false } } }} off={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Put down' }));
     expect(roam.carry).toHaveBeenCalledTimes(1);
   });
@@ -97,6 +99,16 @@ describe('the menu of a thing', () => {
     entries.find(entry => entry.id === 'carry')?.onSelect?.();
     expect(walk.onUse).toHaveBeenCalledWith('item.3');
     expect(walk.onCarry).toHaveBeenCalledWith('item.3');
+  });
+
+  it('moves anyone’s thing where everyone may carry, and names the two ways apart', () => {
+    const walk: WalkMenu = { blocked: null, carryAll: true, onUse: vi.fn(), onCarry: vi.fn() };
+    const entries = menu(walk);
+    expect(entries.map(entry => entry.id)).toEqual(['use.sit', 'move', 'carry']);
+    expect(new Set(entries.map(entry => entry.label)).size).toBe(entries.length);
+    entries.find(entry => entry.id === 'move')?.onSelect?.();
+    expect(nothing.onMove).toHaveBeenCalledWith(sofa.thing);
+    expect(menu({ ...walk, carryAll: false }).map(entry => entry.id)).toEqual(['use.sit']);
   });
 
   it('opens a whiteboard people can write on without getting up', () => {

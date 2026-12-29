@@ -7,6 +7,7 @@ import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './offi
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
 import type { Play } from './room/music';
+import type { Bowls } from './room/bowls';
 import type { SnowAction, Snowman } from './room/snowman';
 import type { Board } from './room/whiteboard';
 import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type RoomWords, type VisitorTalk } from './room/OfficeScene';
@@ -59,6 +60,8 @@ interface Props {
   onVisitorTalk?: (talk: VisitorTalk) => void;
   /** The gifts under way (the robot, the desk, the sips), null from a server without gifts. */
   gifts?: readonly OfficeGift[] | null;
+  /** The bowls of the office's cats, null from a server that keeps none. */
+  bowls?: Bowls | null;
   /** The snowmen the office server keeps at New Year, null from a server that keeps none. */
   snowmen?: readonly Snowman[] | null;
   /** The songs on the office's music box; null for an office without one. */
@@ -102,7 +105,7 @@ const NO_MATCHES: readonly FoosballMatch[] = [];
  */
 export function OfficeRoom({
   people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, snowmen = null, board = null, foosball = NO_MATCHES, onSnowman,
+  theme = null, visitor = null, gifts = null, music = null, onVisitorTalk, bowls = null, snowmen = null, board = null, foosball = NO_MATCHES, onSnowman,
   walkBar = null, walkButton = null,
 }: Props) {
   const { t } = useTranslation('office');
@@ -114,6 +117,8 @@ export function OfficeRoom({
   // What the room's own boards say: the kitchen's name, and the days left to the new year.
   const words = useMemo((): RoomWords => ({
     kitchen: t('room.kitchen'),
+    meow: t('cats.meow'),
+    purr: t('cats.purr'),
     countdown: left => (left.kind === 'days' ? [t('countdown.to'), t('countdown.days', { count: left.days })]
       : left.kind === 'tonight' ? [t('countdown.eve'), t('countdown.tonight')]
         : [t('countdown.happy'), t('countdown.year', { year: left.year })]),
@@ -191,6 +196,9 @@ export function OfficeRoom({
   useEffect(() => {
     scene.current?.setFoosball(foosball);
   }, [foosball, roomThings]);
+  useEffect(() => {
+    scene.current?.setBowls(bowls);
+  }, [bowls]);
   useEffect(() => {
     scene.current?.setSnowmen(snowmen);
   }, [snowmen]);

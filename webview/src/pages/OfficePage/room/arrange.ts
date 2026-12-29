@@ -154,9 +154,10 @@ export class DeskArranger implements ArrangeHandle {
   /** The desk was built again (someone came or left, the palette changed): carry on on the new one. */
   attach(frame: THREE.Object3D, desk: Desk): void {
     if (this.disposed) return;
-    // The old desk is already disposed; only its places are carried over.
+    // The old desk is already disposed; only its places are carried over. A copy taken off is gone with
+    // its place, as on the office server.
     for (const [slot, place] of this.places) {
-      if (!desk.parts.has(slot)) this.kept[slot] = place;
+      if (!desk.parts.has(slot) && !isCopy(slot)) this.kept[slot] = place;
     }
     this.drag = null;
     this.take(frame, desk);

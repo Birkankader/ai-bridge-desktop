@@ -12,6 +12,7 @@ import { readMusic, type MusicBox } from './room/music';
 import type { DeskSpot } from './room/deskSpots';
 import { inColor } from './room/itemColors';
 import { readArrangement, type DeskArrangement } from './room/places';
+import { readBowls, type Bowls } from './room/bowls';
 import { readSnowmen, type Snowman } from './room/snowman';
 import { isWearSlot, putOn, readWear, type Wear } from './room/wear';
 import { readBoard, type Board } from './room/whiteboard';
@@ -260,6 +261,8 @@ export interface OfficeView {
    * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
    */
   snowmen?: unknown;
+  /** The bowls of the office's cats (`[{ id, lasts, at, by }]`); null or absent from an office server before them. */
+  bowls?: unknown;
   /** The whiteboards' notes and rules (`{ maxChars, maxNotes, maxEach, days, notes }`); null or absent when nobody can write. */
   board?: unknown;
   /**
@@ -422,6 +425,11 @@ export function readViewMusic(view: OfficeView | null): MusicBox | null {
 /** The view's snowmen as this version draws them; null while the office server keeps none. */
 export function readViewSnowmen(view: OfficeView | null): Snowman[] | null {
   return readSnowmen(view?.snowmen);
+}
+
+/** The cats' bowls; null from an office server that keeps none. */
+export function readViewBowls(view: OfficeView | null): Bowls | null {
+  return readBowls(view?.bowls);
 }
 
 /** What is written on the office's whiteboards; null while nobody can write on them. */

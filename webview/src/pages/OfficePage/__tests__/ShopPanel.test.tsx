@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { OfficeShop, OfficeView, ShopItem } from '../officeTypes';
 import { drawableItems, itemStanding, ShopPanel } from '../ShopPanel';
 import type { ShopOutcome } from '../useOffice';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 // jsdom has no WebGL: the shop shows its items without pictures, as such a computer does.
 vi.mock('../room/thumbnails', () => ({
@@ -172,6 +173,20 @@ describe('ShopPanel', () => {
     renderPanel({ shop: shop({ copies: { 'deco.duck': 1 } }), selected: duck, equip, spot: { slot: 'deco.2', place } });
     fireEvent.click(screen.getByRole('button', { name: 'Put on the desk' }));
     await waitFor(() => expect(equip).toHaveBeenCalledWith('deco.2', 'deco.duck', place));
+  });
+
+  it('lays the clothes out by kind, and narrows them to a kind or a side', () => {
+    const wear = (id: string, more: Partial<ShopItem> = {}): ShopItem => ({ id, slot: id.split('.')[0], area: 'wear', price: 1_000_000, ...more });
+    const items = [wear('top.gown'), wear('hat.cap'), wear('top.polo'), wear('top.xmassweater', { season: 'newyear' }), wear('trousers.jeans')];
+    renderPanel({ shop: shop({ items }), area: 'wear' });
+    const shelves = () => screen.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent);
+    expect(shelves()).toEqual(['T-shirts and shirts1', 'Jumpers and sweatshirts1', 'Dresses1', 'Trousers and shorts1', 'Hats1']);
+    chooseValue(screen.getByRole('combobox', { name: 'Whom for' }), 'men');
+    expect(shelves()).not.toContain('Dresses1');
+    chooseValue(screen.getByRole('combobox', { name: 'What to show' }), 'trousers');
+    expect(shelves()).toEqual(['Trousers and shorts1']);
+    chooseValue(screen.getByRole('combobox', { name: 'What to show' }), 'newyear');
+    expect(shelves()).toEqual(['Jumpers and sweatshirts1']);
   });
 
   it('offers to arrange the desk only when the office server keeps arrangements', () => {

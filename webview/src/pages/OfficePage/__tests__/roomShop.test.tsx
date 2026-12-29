@@ -79,6 +79,11 @@ describe('the menu of a click in the room', () => {
     expect(onTakeOff).toHaveBeenCalledWith('mousepad', 'mousepad.leopard.blue');
     expect(menu({ mousepad: 'mousepad.leopard.blue' }, 'not connected')[1]).toMatchObject({ disabled: true, title: 'not connected' });
     expect(menu({})).toEqual([]);
+    const onArrange = vi.fn();
+    const arranging = roomMenuEntries(pick, 'ada', null, null, t, actions, null, null, null, null, { equipped: { mousepad: 'mousepad.leopard.blue' }, onTakeOff, onArrange });
+    expect(arranging.map(entry => entry.id)).toEqual(['desk', 'desk.takeOff', 'desk.arrange']);
+    (arranging[2] as { onSelect: () => void }).onSelect();
+    expect(onArrange).toHaveBeenCalledWith('mousepad');
     expect(roomMenuEntries(pick, 'ada', null, null, t, actions)).toEqual([]);
   });
 

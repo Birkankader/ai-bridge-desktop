@@ -1,7 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ChatBubbleLeftRightIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ChatBubbleLeftRightIcon, FaceSmileIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import { useTranslation } from '@/i18n';
+import { EmojiPicker } from './EmojiPicker';
+import { insertEmoji, rememberEmoji } from './emojis';
 import { MentionList, mentionOptionId } from './MentionList';
 import { insertMention, mentionQuery, suggestPeople } from './mentions';
 import { OfficeChatHistory } from './OfficeChatHistory';
@@ -54,7 +56,7 @@ interface Props {
  * with the reason under it. The button at its start opens and closes the recent lines, and counts
  * the ones that came while they were closed; lines that tagged the user count apart, with an `@`,
  * until they are read. An `@` in the box offers the people of the office: the arrows choose, Enter or
- * Tab puts the name in, Escape closes the list.
+ * Tab puts the name in, Escape closes the list. The face beside Send opens the emoji.
  */
 export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale, people, mentions, guest = null }: Props) {
   const { t } = useTranslation('office');
@@ -64,6 +66,8 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
   const problemId = useId();
   const historyId = useId();
   const listId = useId();
+  const pickerId = useId();
+  const [picking, setPicking] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(0);
   // Where the caret goes once a name is in the box.
@@ -94,7 +98,10 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
     try {
       const outcome = await say(text.trim());
       if (outcome.refused) setProblem(t(refusedKey(outcome.refused)));
-      else setText('');
+      else {
+        setText('');
+        setPicking(false);
+      }
     } catch {
       setProblem(t('chat.failed'));
     } finally {
@@ -119,9 +126,20 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
     write(next.text, next.caret);
     setCaretAfter({ at: next.caret });
   };
+  const pickEmoji = (emoji: string) => {
+    const box = input.current;
+    const next = insertEmoji(text, box?.selectionStart ?? text.length, box?.selectionEnd ?? text.length, emoji);
+    rememberEmoji(emoji);
+    write(next.text, next.caret);
+    setCaretAfter({ at: next.caret });
+  };
+  const closePicker = useCallback((back: boolean) => {
+    setPicking(false);
+    if (back) input.current?.focus();
+  }, []);
   /** The keys of the open list; false for a key that is not one of them. */
   const listKey = (event: KeyboardEvent<HTMLInputElement>): boolean => {
-    if (offered.length === 0 || event.nativeEvent.isComposing) return false;
+    if (offered.length === 0 || picking || event.nativeEvent.isComposing) return false;
     if (event.key === 'ArrowDown') setActive((chosen + 1) % offered.length);
     else if (event.key === 'ArrowUp') setActive((chosen + offered.length - 1) % offered.length);
     else if (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey)) pick(offered[chosen]);
@@ -150,7 +168,8 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
         onSubmit={event => void submit(event)}
         className="pointer-events-auto relative flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-1 shadow-token-sm backdrop-blur-sm"
       >
-        {offered.length > 0 && (
+        {picking && blocked === null && <EmojiPicker id={pickerId} onPick={pickEmoji} onClose={closePicker} />}
+        {offered.length > 0 && !picking && (
           <MentionList id={listId} people={offered} active={chosen} onActive={setActive} onPick={pick} />
         )}
         <button
@@ -199,6 +218,11 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
               event.preventDefault();
               return;
             }
+            if (event.key === 'Escape' && picking) {
+              event.preventDefault();
+              setPicking(false);
+              return;
+            }
             if (event.key === 'Escape' && (text || problem)) {
               event.preventDefault();
               setText('');
@@ -223,6 +247,21 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
             {left}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => setPicking(!picking)}
+          // The box keeps the focus, and with it the place the emoji goes to.
+          onMouseDown={event => event.preventDefault()}
+          disabled={blocked !== null}
+          aria-expanded={picking}
+          aria-controls={picking ? pickerId : undefined}
+          title={t('chat.emoji.label')}
+          aria-label={t('chat.emoji.label')}
+          data-office-emoji-toggle
+          className={`${ICON_BUTTON_CLASS} rounded-full ${picking ? 'bg-surface-pressed text-text-primary' : ''}`}
+        >
+          <FaceSmileIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
         <button
           type="submit"
           className={ICON_BUTTON_CLASS}

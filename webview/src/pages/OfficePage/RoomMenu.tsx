@@ -1,12 +1,13 @@
 import {
   ArchiveBoxArrowDownIcon, ArrowsPointingOutIcon, BeakerIcon, CakeIcon, CircleStackIcon, CursorArrowRaysIcon, EyeIcon,
-  HandRaisedIcon, MusicalNoteIcon, PencilSquareIcon, SparklesIcon, TrophyIcon,
+  HandRaisedIcon, MusicalNoteIcon, PencilSquareIcon, SparklesIcon, Squares2X2Icon, TrophyIcon,
 } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
 import { discountOf, formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopItem } from './officeTypes';
 import { FOOSBALL_ITEM, type FoosballMatch, type InviteBlock } from './foosball/foosball';
 import type { ActKind } from './room/acts';
+import { bowlOf, type BowlId } from './room/bowls';
 import type { OfficeGift } from './room/gifts';
 import { splitColor } from './room/itemColors';
 import type { RoomPick } from './room/OfficeScene';
@@ -82,6 +83,15 @@ export interface DeskMenu {
   /** Per slot, what the office server has on the user's desk: a thing only tried there is not theirs to take off. */
   equipped: Readonly<Record<string, string>>;
   onTakeOff: (slot: string, item: string) => void;
+  /** Starts arranging the desk, with this thing chosen; absent while it cannot be arranged. */
+  onArrange?: (slot: string) => void;
+}
+
+/** The cats' bowls, for a click on one: how full it is now (0 to 1) and the name of who filled it last. */
+export interface BowlsMenu {
+  levelOf: (id: BowlId) => number;
+  filledBy: (id: BowlId) => string | null;
+  locale: string;
 }
 
 interface Props {
@@ -105,15 +115,42 @@ interface Props {
   walk?: WalkMenu | null;
   /** Taking things off the user's own desk; null while there is no shop. */
   desk?: DeskMenu | null;
+  /** The cats' bowls; null in an office without them. */
+  bowls?: BowlsMenu | null;
   /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
   onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
+}
+
+/** A bowl this full is not filled again. */
+const FULL_ENOUGH = 0.95;
+
+/** The entries for a click on a bowl of the cats: how full it is, who filled it last, and filling it. */
+function bowlEntries(id: BowlId, bowls: BowlsMenu, target: string, blocked: string | null, t: (key: string, options?: Record<string, unknown>) => string, onAct: Props['onAct']): RailMenuEntry[] {
+  const level = bowls.levelOf(id);
+  const by = bowls.filledBy(id);
+  const enough = level > FULL_ENOUGH;
+  // Never "0% full" while there is something in it.
+  const percent = new Intl.NumberFormat(bowls.locale, { style: 'percent' }).format(Math.max(0.01, level));
+  const said = [t(`cats.${id}`), level > 0 ? t('cats.full', { percent }) : t('cats.empty'), ...(by !== null ? [t('cats.by', { name: by })] : [])];
+  return [
+    { id: 'bowl', caption: said.join(' · ') },
+    {
+      id: 'act.fill',
+      label: t(id === 'food' ? 'acts.fillFood' : 'acts.fillWater'),
+      icon: ACT_ICON.fill,
+      disabled: blocked !== null || enough,
+      title: blocked ?? (enough ? t('cats.enough') : undefined),
+      onSelect: () => onAct('fill', target),
+    },
+  ];
 }
 
 const ACT_ICON: Record<ActKind, JSX.Element> = {
   watch: <EyeIcon className="h-4 w-4" />,
   drink: <BeakerIcon className="h-4 w-4" />,
   water: <SparklesIcon className="h-4 w-4" />,
+  fill: <SparklesIcon className="h-4 w-4" />,
 };
 
 /**
@@ -287,13 +324,19 @@ function walkEntries(pick: RoomPick, me: string | null, walk: WalkMenu, t: (key:
     const kind = off ? 'switch' : rule.kind;
     add(`use.${kind}`, wordsFor(kind, null, off, t), <CursorArrowRaysIcon className="h-4 w-4" />, () => walk.onUse(target));
   }
-  if (thing?.place && (walk.carryAll || (me !== null && thing.owner === me))) {
-    add('carry', t('walk.carry'), <HandRaisedIcon className="h-4 w-4" />, () => walk.onCarry(target));
+  if (mayMove(thing, me, walk)) {
+    add('carry', t('walk.carryByHand'), <HandRaisedIcon className="h-4 w-4" />, () => walk.onCarry(target));
   }
   return entries;
 }
 
-/** The entries for a thing on the user's own desk: what it is, and taking it off. */
+/** Whether the user may stand `thing` somewhere else: their own, and anyone's while everyone may carry. */
+function mayMove(thing: RoomThing | null | undefined, me: string | null, walk: WalkMenu | null | undefined): boolean {
+  if (!thing) return false;
+  return (me !== null && thing.owner === me) || (walk?.carryAll === true && thing.place !== null);
+}
+
+/** The entries for a thing on the user's own desk: what it is, taking it off, and arranging the desk. */
 function deskEntries(
   { slot, item }: { slot: string; item: string },
   blocked: string | null,
@@ -312,6 +355,14 @@ function deskEntries(
       title: blocked ?? undefined,
       onSelect: () => desk.onTakeOff(slot, item),
     },
+    ...(desk.onArrange ? [{
+      id: 'desk.arrange',
+      label: t('shop.arrange'),
+      icon: <Squares2X2Icon className="h-4 w-4" />,
+      disabled: blocked !== null,
+      title: blocked ?? undefined,
+      onSelect: () => desk.onArrange?.(slot),
+    }] : []),
   ];
 }
 
@@ -328,7 +379,10 @@ export function roomMenuEntries(
   foosball?: FoosballMenu | null,
   walk?: WalkMenu | null,
   desk?: DeskMenu | null,
+  bowls?: BowlsMenu | null,
 ): RailMenuEntry[] {
+  const bowl = bowlOf(pick.target);
+  if (bowl) return bowls ? bowlEntries(bowl, bowls, pick.target, blocked, t, actions.onAct) : [];
   if (pick.desk) return deskEntries(pick.desk, blocked, desk, t);
   if (pick.target === 'jukebox') return musicEntries(music, blocked, t);
   if (pick.person) {
@@ -368,14 +422,20 @@ export function roomMenuEntries(
       onSelect: () => actions.onAct(act, pick.target),
     });
   }
-  if (walk) entries.push(...walkEntries(pick, me, walk, t));
-  if (thing && me !== null && thing.owner === me) {
+  const walking = walk ? walkEntries(pick, me, walk, t) : [];
+  const byHand = walking.filter(entry => entry.id === 'carry');
+  entries.push(...walking.filter(entry => entry.id !== 'carry'));
+  // Dragged to another place from above, or carried there on foot: two ways, never one word for both.
+  if (thing && mayMove(thing, me, walk)) {
     entries.push({
       id: 'move',
       label: t('roomShop.move'),
       icon: <ArrowsPointingOutIcon className="h-4 w-4" />,
       onSelect: () => actions.onMove(thing),
     });
+  }
+  entries.push(...byHand);
+  if (thing && me !== null && thing.owner === me) {
     entries.push({
       id: 'putAway',
       label: t('roomShop.putAwayAction'),
@@ -388,11 +448,11 @@ export function roomMenuEntries(
 
 /**
  * The small menu at a click in the room: watch outside, drink water, water a plant, walk up to a thing
- * to use or carry it, move one's own thing, take something off one's desk, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
+ * to use or carry it, move a thing to another place, take something off one's desk, send someone a gift, play foosball, choose a song at the music box, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, walk = null, desk = null, onDecorate, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, music = null, foosball = null, walk = null, desk = null, bowls = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball, walk, desk);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts, music, foosball, walk, desk, bowls);
   if (items.length === 0) return null;
   const label = pick.person ? t(gifts ? 'gifts.menuLabel' : 'menu.person', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : pick.target === 'jukebox' ? t('music.box') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;

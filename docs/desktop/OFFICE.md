@@ -372,6 +372,10 @@ Answer `200`:
   `board` the number of the thing it is written on, `pen` `black`, `blue`, `red` or `green`, `erasable`
   whether the caller may wipe it off (absent when not). A note is left out for the one who reported it, for
   everyone once two people did, and while its writer is closed out of the office.
+- `bowls`: the cats' two bowls, `food` and `water`: `{ "id": "food", "lasts": 14400, "at": <ms>, "by": "bkader" }`.
+  `lasts` is how many seconds a full bowl takes to empty, `at` when it was filled and `by` by whom; both are
+  absent for a bowl nobody filled yet, which is empty. Absent from a server from before the cats, and the
+  app then draws neither cats nor bowls.
 - `organization`: the version of the organization's settings the server has, `""` when it has none, absent from
   a server from before them. An app that keeps another version asks for them with `POST /v1/organization`.
 
@@ -673,10 +677,11 @@ it. Nothing of it is on disk. `403` with `unknownInstall` and `banned` as elsewh
 `200 { "protocol": 1, "interaction": { "id": 1765190000124, "user": "bkader", "kind": "drink",
 "target": "cooler", "at": 1765190000460 } }`. Someone sends their figure somewhere in the room to do
 something. `kind` is 1 to 24 lower-case letters and digits starting with a letter, `target` 1 to 48
-lower-case letters, digits and `.`; the server knows none of them and the app draws them: `watch` at
+lower-case letters, digits and `.`; the server knows only `fill` and the app draws them all: `watch` at
 `window.<n>` (the windows of the back wall, numbered from the left, the lounge's last), `drink` at
 `cooler`, and `water` at `plant.back`, `plant.front` (the two big plants in the corners) or `item.<id>`
-(a plant bought for the office). An interaction goes into the chat's log as an entry without `text`, so
+(a plant bought for the office), and `fill` at `bowl.food` or `bowl.water`, by which the server also keeps
+the bowl full from now on (`pets.rs`; within 30 seconds of the last time it changes nothing). An interaction goes into the chat's log as an entry without `text`, so
 `/v1/chat/wait` hands it to every client with the lines, and a client from before them passes it by. It
 stays in the log for two minutes (the newest 100) and is never in a `recent` answer, so a walk that is over
 is not walked again. Four
@@ -1042,15 +1047,19 @@ other server, client or file knows them.
   once, up to nine of the very same item, each bought at its price: the first is in `owned`, the others
   are its `copies`, and each can stand in a slot of its own (its own slot and the copy slots `lamp.2` to
   `lamp.9`), so a desk can hold two lamps or three plants. Clothes are owned once.
-- **Clothes.** Forty-one items to wear (`"area": "wear"`) in four slots: tops (a dress shirt, a hoodie,
+- **Clothes.** Sixty-four items to wear (`"area": "wear"`) in five slots: tops (a striped sailor shirt, a polo
+  shirt, a linen shirt, a lumberjack shirt, a roll-neck, an argyle slipover, a track top, a varsity jacket, a bomber
+  jacket, a pea coat, a waistcoat with shirt and tie, a blazer, a dress shirt, a hoodie,
   a Hawaiian shirt, a raincoat, a Christmas sweater, a reindeer sweater, a denim jacket, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
   Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens) and, in the same slot,
   dresses (a floral sundress, a polka dot dress, a little black dress, a sequin party dress, an evening gown;
-  90 to 280 million), skirts (denim, pleated, plaid, tulle, leopard, leather; 45 to 95 million), scarves (wool,
-  candy cane, rainbow, Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, an elf
+  90 to 280 million), trousers (shorts, jeans, joggers, chinos, cargo, plaid, suit; 40 to 120 million), skirts (denim, pleated, plaid, tulle, leopard, leather; 45 to 95 million), scarves (wool,
+  candy cane, rainbow, Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, a watch cap,
+  a bucket hat, a flat cap, a captain's hat, an elf
   hat, reindeer antlers, a beret, a chef's hat, a fedora, a graduation cap, a cowboy hat, a top hat; 35 to 300
   million). They are dearer than the desk's things on purpose: a club's
-  jersey is 180 million tokens.
+  jersey is 180 million tokens. `covers` names the slots a piece takes the place of: trousers a skirt's, a dress
+  both, so putting one on takes the other off.
 - **An admin's own things.** Four more items carry `"only": "admin"` and cost nothing: a golden name plate
   that says ADMIN (`deco.nameplate`), a ban hammer on a stand (`gadget.banhammer`) and a jewelled goblet
   (`drink.goblet`) for the desk, and a server rack with a crown on it (`fun.serverrack`) for the lounge.
@@ -1146,6 +1155,10 @@ memory, never on disk.
   (`Host::show_notification`, "@ Can sizi ofiste etiketledi" with the line, in English when the app is in
   English); an ordinary line never is one. The lines the server kept from before are history: never
   unread, never a mention, never a notification.
+- **Emoji.** The face beside Send opens the picker (`EmojiPicker`, the list in `emojis.ts`, without flags, which
+  Windows draws as two letters); the last sixteen picked are kept on this computer (`localStorage`
+  `aibridge:officeEmoji`). A line of a few emoji alone is drawn larger in its bubble and in the recent lines. To
+  the server it is text like any other.
 - **Tagging.** An `@` in the chat bar offers the people of the office as they are typed, by the start of
   the name, of a word of it or of the login; the arrows choose, Enter, Tab or a click puts the whole name
   in, Escape closes the list. The recent lines mark each tag, and a line that tags the user stands out
@@ -1171,7 +1184,8 @@ data folder (`wallets` among it: per person `earned`, `spent`, the `credited` da
 `frozen`, `hidden`, `muted`, `banned` and `note`; `admins`: the ids of the office's admins; `log`: the
 admin's last 300 acts, each `at`, `target` and `what`; `looks`: per person their choices; `arrangements`: per person, per slot its place `x`,
 `z`, `turn`; `seats`: per person their seat; `roomItems`: the things bought for the office, each `id`,
-`item`, `owner` and `place`, and `nextRoomItem`, the number the next one gets; a file without `looks`,
+`item`, `owner` and `place`, and `nextRoomItem`, the number the next one gets; `bowls`: when each of the
+cats' bowls was filled last, `at`, and `by` whom; a file without `looks`,
 `arrangements` or `roomItems` reads as none,
 and one without `seats` seats everyone listed at start in the order of their ids, as clients drew the room
 before; one from before fair play reads every credited day as counted in full, until the admin counts the
@@ -1484,7 +1498,8 @@ drawn still, and a line over it says which; its **Play anyway** animates the roo
 frames a second and stops while the page or the window is hidden. The camera pans and zooms (drag, wheel)
 and turns around the room: a drag with the right mouse button, or the two turn buttons beside the reset
 button in the room's lower corner, 45° a press, gliding unless the room is still (`room/view.ts` holds the
-view's maths). It always looks down at the same angle. The room has four walls, and the ones between the
+view's maths). How near it comes is a matter of metres, not of a fixed zoom: zoom 1 shows the whole office, so a
+limit in zoom kept the user further off with every desk, lounge or garden added (`closestZoom`). It always looks down at the same angle. The room has four walls, and the ones between the
 camera and the room are left out with what hangs on them, so the room is always seen cut open toward the
 viewer, whichever way it is turned; at first that is the front and the right wall, as before. The reset
 button puts back the first view, turned as at first. The user's own chair has a ring and their name tag is
@@ -1537,7 +1552,12 @@ ends hanging in front, in the club's colours; a hat sits on the head, hair that 
 short, and the name tag rises over a tall one. A crown stays a crown: an admin who wears one wears no hat.
 An id this version does not know is not drawn. The **Clothes** side of the Shop tab sells and puts on and
 off what can be worn, tried on the user's own figure in the room first, with a picture of each piece on a
-figure.
+figure, sorted into groups (`wearGroups.ts`: shirts, knitwear, jackets, suits, dresses, trousers, skirts, hats,
+scarves and what is for fans). The pictures are always lit as by day.
+
+The **My things** tab (`BelongingsPanel`) lists what the user owns, apart from the shop: clothes, put on and taken
+off with a click, the things for their desk, with **Arrange my desk**, and what they bought for the office, with
+**Move** and **Put away**. It buys nothing, and each of its sides leads to the same side of the shop.
 
 A bar over the bottom of the room says something to everyone: Enter sends, Escape clears, a counter shows
 from 240 characters, and while the office is off, not connected or its server has no chat it is turned off
@@ -1562,7 +1582,7 @@ on a window, the water cooler, one of the two big plants in the corners or a thi
 small menu there (`RoomMenu`): **Look outside**, **Drink water** or **Water the plant**, for everything else what one
 does with it and **Carry**, which get the user's figure up to do it ([Walking about](#walking-about)), and for the
 user's own thing **Move** and **Put away**. A click on something the user bought that stands on their own
-desk offers **Take off the desk** (`EQUIP_OFFICE_ITEM` with a null item, as the shop's button does), so
+desk offers **Take off the desk** (`EQUIP_OFFICE_ITEM` with a null item, as the button of **My things** does), so
 clearing a desk needs no visit to the shop; what every desk starts with, and a thing only being tried there,
 offer nothing. The pointer becomes a hand over what can be clicked.
 While the office is not connected, the user is not in the room, or a thing is being placed or the desk
@@ -1578,6 +1598,23 @@ server's `at`, the chair and the room, so every computer shows the same figure a
 hears of it only after it began shows it only when it next draws the room afresh, never with a jump. A
 second thing the person asked for waits until the first is over, and a wander of the room's own under way
 then is let finish first. It works whatever the person's state: a working figure gets up too.
+
+### The cats and their bowls
+
+Two cats live in the room (`room/cats.ts`, the figures in `room/catFigure.ts`): `ginger`, a tabby that leaves
+for another spot every 24 seconds and plays, sits and washes itself, and `black`, which walks a third as fast, once in
+160 seconds, and lies or sleeps in between. As with the visitor, where each is follows from the room, the bowls and
+the server's clock alone, so every computer shows them at the same place. They keep off the desks, the chairs and
+what stands about, and are in nobody's way.
+
+Their bowls (`room/bowls.ts`) stand on a mat by a wall, at the first place where nothing of the office stands; it is
+kept clear as a block of the floor is. Food lasts four hours and water five, the server's word (`lasts`), and the
+level sinks from full to nothing in that time on every screen by itself. A click offers **Fill** with how full it is
+and who filled it last (`BowlsMenu`), dimmed while it is nearly full; walking about, `E` does the same (`fill` in
+`room/uses.ts`). The figure pours from a bag or the watering can (`room/acts.ts`), the level rises with the pour, and
+both cats come to it a few seconds later. While a bowl is empty they sit by it, and a bubble over the one there says
+so now and then. A click on a cat strokes it: a purr in a bubble, on this computer only. A server from before them
+sends no `bowls`, and there are no cats then. Filling costs nothing and earns nothing.
 
 ### Walking about
 
@@ -1876,7 +1913,7 @@ light up in the evening.
 
 A desk is built with its owner's `arrangement` over the standard places (`PLACES` in `room/desk.ts`), and
 a desk is built again when a place changes (`deskKey` includes the places). **Arrange my desk** in the Shop
-tab, shown while the app is connected to a server that keeps arrangements, turns the side panel into the
+tab and in **My things**, shown while the app is connected to a server that keeps arrangements, turns the side panel into the
 arranging controls (`ArrangePanel`) and hands the user's desk to the room's arranger (`room/arrange.ts`;
 the place maths are `room/places.ts`):
 
@@ -1913,7 +1950,9 @@ the place maths are `room/places.ts`):
   that is the mouse, and on a desk mat the keyboard too. The rule is the same at build time and while
   arranging (`buildDesk`'s `settle`), so every app draws a desk the same way.
 - **The panel** lists the things on the desk to choose from, the two turn buttons, **Reset to the
-  standard places** (a copy has none, so it stays where it stands), **Cancel**, **Save** and a hint on the gestures; nothing is laid over the room
+  standard places** (a copy has none, so it stays where it stands), beside each thing the user owns a button
+  that takes it off the desk (Delete does the same), below them what they own that is not on it, to put on
+  (both at once, whatever is saved after), **Cancel**, **Save** and a hint on the gestures; nothing is laid over the room
   but its usual hint, which says what a drag and the wheel do while arranging. **Save** is on only while
   the desk differs from what the server keeps, and sends only the slots away from their standard place,
   rounded to a millimetre and a thousandth of a radian; a saved place of a slot that has nothing on the

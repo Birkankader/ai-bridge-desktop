@@ -4,8 +4,11 @@ import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRe
 import { awayFromDesk, poseOf, shownState, staysSeated, type OfficePerson, type OfficeVisitor, type RoomThing, type ShownState } from '../officeTypes';
 import { sideOf, type FoosballMatch } from '../foosball/foosball';
 import { readFrame } from '../foosball/sim';
-import { actOf, actPhase, actStart, actWalk, followAct, isActKind, type ActKind, type ActTargets, type Interaction } from './acts';
+import { actOf, actPhase, actStart, actWalk, followAct, isActKind, lookOfAct, type ActKind, type ActTargets, type Interaction } from './acts';
+import { BOWL_GAP, BOWLS, bowlSpot, bowlTarget, levelAt as bowlLevelAt, matSpot, type BowlId, type Bowls } from './bowls';
 import { Bubbles } from './bubbles';
+import { buildBowls, buildCat, type BowlSet, type CatFigure } from './catFigure';
+import { catPose, CATS, catSlot, catSpots, catStop, NATURES, type CatId, type CatSpot, type CatStop } from './cats';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
 import { buildCharacter, SEAT_HEIGHT, type Character, type Treat } from './character';
 import { buildGiftModel, buildHeldModel, HELD, HELD_SCALE, type GiftModel } from './giftModels';
@@ -39,7 +42,7 @@ import { buildJukebox, type Jukebox } from './jukebox';
 import { buildKitchen, buildKitchenMat, buildKitchenWall, ORDER_SPOT } from './kitchen';
 import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
-import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleLounge, settleOffice, type OfficeFloor } from './officeFloor';
+import { coverOf, fitsLounge, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleLounge, settleOffice, type OfficeFloor } from './officeFloor';
 import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint } from './places';
 import { playingAt, type Play } from './music';
 import { buildDock, buildRobot, type Robot } from './robot';
@@ -73,7 +76,7 @@ import {
 import { SeeThrough } from './seeThrough';
 import { SnowField } from './snowField';
 import type { SnowAction, Snowman } from './snowman';
-import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
+import { closestZoom, focusZoom, nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
 import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, visitTalks, type VisitSpot } from './visitor';
 import {
   buildWalk,
@@ -132,6 +135,9 @@ export interface RoomWords {
   kitchen: string;
   /** On the sign that counts the days to the new year: a small line and a big one under it. */
   countdown: (left: Countdown) => readonly [string, string];
+  /** What a cat says by an empty bowl, and when it is stroked. */
+  meow: string;
+  purr: string;
 }
 
 export interface PersonLabel {
@@ -390,10 +396,6 @@ const TURN_STEP = Math.PI / 4;
 /** While arranging, the desk is seen from its owner's side, from this high above it. */
 const ARRANGE_ELEVATION = THREE.MathUtils.degToRad(52);
 const CAMERA_DISTANCE = 60;
-/** How close the camera comes to a desk it is asked to look at. */
-const FOCUS_ZOOM = 2.6;
-/** How close the user may zoom; arranging a desk comes closer for a while. */
-const MAX_ZOOM = 3.5;
 /** While arranging, the desk top and what stands on it (this high) fill this share of the view. */
 const ARRANGE_FILL = 0.8;
 const ARRANGE_HEIGHT = 0.55;
@@ -428,7 +430,7 @@ interface SnowPress {
 const WHEEL_NOTCH = 60;
 /** How high what belongs to the room reaches, for what is written over it. */
 const PROMPT_HEIGHTS: Readonly<Record<string, number>> = {
-  window: 1.75, clock: 1.8, poster: 1.7, shelf: 1.8, cooler: 1.2, plant: 1.5, tree: 1.8, dock: 0.55, kitchen: 1.25, jukebox: 1.55, person: 1.45, home: 1.1,
+  window: 1.75, clock: 1.8, poster: 1.7, shelf: 1.8, cooler: 1.2, plant: 1.5, tree: 1.8, dock: 0.55, bowl: 0.3, kitchen: 1.25, jukebox: 1.55, person: 1.45, home: 1.1,
 };
 /** How far the view goes past the walls at New Year, so the garden shows. */
 const GARDEN_SEEN = 1.4;
@@ -533,6 +535,16 @@ export class OfficeScene {
   private visitorSaid: { since: number; slots: Set<number> } | null = null;
   /** Per person, what they asked to do, by when they get up for it. */
   private readonly acts = new Map<string, SceneAct[]>();
+  /** The cats' bowls as the server keeps them (null for none), their models, and since when each is full as shown here. */
+  private bowls: Bowls | null = null;
+  private bowlSet: BowlSet | null = null;
+  private readonly filled: Record<BowlId, { at: number | null; heard: number; full: number | null }> = {
+    food: { at: null, heard: 0, full: null }, water: { at: null, heard: 0, full: null },
+  };
+  /** The cats, and where each goes in the slots it was seen in; the spots of the room as it is, made again when it changes. */
+  private readonly cats = new Map<CatId, { figure: CatFigure; stops: Map<number, CatStop | null>; meowed: number }>();
+  private readonly catGroup = new THREE.Group();
+  private catGround: { plan: FloorPlan; mat: Point; spots: CatSpot[] } | null = null;
   /** What there is to do something at, made again when the room or the lounge changes. */
   private targets: ActTargets | null = null;
   private placing: Placing | null = null;
@@ -642,7 +654,6 @@ export class OfficeScene {
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
     this.controls.minZoom = 0.6;
-    this.controls.maxZoom = MAX_ZOOM;
     this.controls.zoomSpeed = 0.8;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -666,7 +677,7 @@ export class OfficeScene {
     this.scene.add(this.room);
     this.scene.add(this.lounge);
     this.scene.add(this.people);
-    this.scene.add(this.visitorGroup);
+    this.scene.add(this.visitorGroup, this.catGroup);
     this.scene.add(this.robots);
     this.buildLights();
     this.buildRoom();
@@ -822,7 +833,7 @@ export class OfficeScene {
         (this.camera.right - this.camera.left) / room.width,
         (this.camera.top - this.camera.bottom) / room.height,
       );
-      this.focusGoal = { target: room.target, zoom: THREE.MathUtils.clamp(zoom, this.controls.minZoom, MAX_ZOOM) };
+      this.focusGoal = { target: room.target, zoom: THREE.MathUtils.clamp(zoom, this.controls.minZoom, this.closest()) };
       if (!glide) this.stepFocus(1);
     }
   }
@@ -849,8 +860,8 @@ export class OfficeScene {
     this.azimuth = azimuth;
     this.elevation = VIEW_ELEVATION;
     this.fitted = false;
-    this.controls.maxZoom = MAX_ZOOM;
     this.fit();
+    this.controls.maxZoom = this.closest();
     this.updateWalls();
     this.schedule(true);
   }
@@ -903,7 +914,7 @@ export class OfficeScene {
     // The closer zoom stays allowed while the camera glides back (`stepFocus` lowers it as it goes),
     // so the controls do not snap it.
     if (!this.disposed && this.focusId) this.aimAt(this.focusId, !this.still);
-    else this.controls.maxZoom = MAX_ZOOM;
+    else this.controls.maxZoom = this.closest();
   }
 
   /** Carries on with the desk arranged when someone came or left or the room was drawn again. */
@@ -956,12 +967,12 @@ export class OfficeScene {
       (this.camera.right - this.camera.left) / Math.max(0.01, maxX - minX),
       (this.camera.top - this.camera.bottom) / Math.max(0.01, maxY - minY),
     );
-    const zoom = Math.max(FOCUS_ZOOM, share * ARRANGE_FILL);
+    const zoom = Math.max(this.deskZoom(), share * ARRANGE_FILL);
     const raise = ((this.camera.top - this.camera.bottom) / zoom) * ARRANGE_RAISE;
     const target = middle
       .addScaledVector(right, (minX + maxX) / 2)
       .addScaledVector(up, (minY + maxY) / 2 - raise);
-    this.controls.maxZoom = Math.max(MAX_ZOOM, zoom);
+    this.controls.maxZoom = Math.max(this.closest(), zoom);
     this.focusGoal = { target, zoom };
     if (!glide) this.stepFocus(1);
     this.schedule(true);
@@ -972,7 +983,7 @@ export class OfficeScene {
     if (!seat) return;
     const target = new THREE.Vector3(0, DESK_HEIGHT, 0.1);
     seat.group.localToWorld(target);
-    this.focusGoal = { target, zoom: FOCUS_ZOOM };
+    this.focusGoal = { target, zoom: this.deskZoom() };
     if (!glide) this.stepFocus(1);
     this.schedule(true);
   }
@@ -990,7 +1001,7 @@ export class OfficeScene {
     }
     this.placeCamera();
     // Back from arranging, the zoom the user may reach comes down with the camera.
-    if (!this.arranging) this.controls.maxZoom = Math.max(MAX_ZOOM, Math.min(this.controls.maxZoom, this.camera.zoom));
+    if (!this.arranging) this.controls.maxZoom = Math.max(this.closest(), Math.min(this.controls.maxZoom, this.camera.zoom));
   }
 
   /** Turn the view to these angles: at once, or gliding over the next frames. */
@@ -1057,6 +1068,7 @@ export class OfficeScene {
     this.room.visible = !seat;
     this.lounge.visible = !seat;
     this.visitorGroup.visible = !seat;
+    this.catGroup.visible = !seat;
     this.robots.visible = !seat;
     if (this.snowField) this.snowField.group.visible = !seat;
     for (const child of this.people.children) child.visible = !seat || child === seat.group;
@@ -1191,6 +1203,135 @@ export class OfficeScene {
     this.dirty = true;
   }
 
+  // --- the cats --------------------------------------------------------------------------------------
+
+  /** The cats' bowls as the office server keeps them; null while it keeps none. */
+  setBowls(bowls: Bowls | null): void {
+    if (this.disposed) return;
+    const came = (bowls === null) !== (this.bowls === null);
+    this.bowls = bowls;
+    for (const id of BOWLS) {
+      const at = bowls?.[id].at ?? null;
+      if (at === this.filled[id].at) continue;
+      this.filled[id].at = at;
+      this.filled[id].heard = this.now();
+    }
+    if (came) {
+      this.targets = null;
+      this.roamRoom = null;
+      this.standBowls();
+    }
+    this.dirty = true;
+    this.schedule(true);
+  }
+
+  /** Where the bowls stand and the cats settle in the room as it is, clear of the things among the desks. */
+  private ground(): { plan: FloorPlan; mat: Point; spots: CatSpot[] } {
+    if (this.catGround?.plan === this.plan) return this.catGround;
+    const { floor } = this.plan;
+    const covers = this.officeCovers().map(cover => ({
+      minX: cover.minX + floor.minX, maxX: cover.maxX + floor.minX, minZ: cover.minZ + floor.minZ, maxZ: cover.maxZ + floor.minZ,
+    }));
+    const chairs = [...this.seated.values()].map(seat => ({ ...seat.home.chair, rung: seat.home.rung }));
+    const windows = windowsOf(floor, false).map(pane => pane.x);
+    this.catGround = { plan: this.plan, mat: matSpot(this.plan, covers), spots: catSpots(this.plan, chairs, windows, covers) };
+    for (const cat of this.cats.values()) cat.stops.clear();
+    return this.catGround;
+  }
+
+  private standBowls(): void {
+    if (!this.bowlSet) return;
+    this.bowlSet.object.visible = this.bowls !== null;
+    const { mat } = this.ground();
+    this.bowlSet.object.position.set(mat.x, 0, mat.z);
+  }
+
+  /**
+   * Shows how full the bowls are. The server says a bowl is full from the moment someone asked to fill
+   * it; here it fills once their figure stands there and pours, or at once when no figure is on its way.
+   */
+  private showBowls(now: number): void {
+    const { bowls, bowlSet } = this;
+    if (!bowls || !bowlSet) return;
+    for (const id of BOWLS) {
+      const state = this.filled[id];
+      const at = state.at === null ? null : state.at / 1000;
+      if (at === null) state.full = null;
+      else if (state.full === null || state.full < at) {
+        const pours = this.still ? at : this.poursAt(id, bowls[id].by, at, now, state.heard);
+        if (pours !== null && now >= pours) state.full = Math.max(at, pours);
+      }
+      bowlSet.fill(id, bowlLevelAt(state.full === null ? null : state.full * 1000, bowls[id].lasts, now));
+    }
+  }
+
+  /** When the food or water of a filling asked for at `at` falls into the bowl, or null while that is not known yet. */
+  private poursAt(id: BowlId, by: string | null, at: number, now: number, heard: number): number | null {
+    if (by !== null) {
+      const act = this.acts.get(by)?.find(one => one.kind === 'fill' && one.interaction.target === bowlTarget(id) && !one.skipped && one.start >= at);
+      const stay = act && this.actWalkFor(this.seated.get(by), act)?.segments.find(segment => segment.kind === 'stay');
+      if (stay) return (stay.t0 + stay.t1) / 2;
+    }
+    // The walk may be heard of a moment after the bowl; without one, someone who walks about poured it.
+    return now - heard > 2 || now - at > 60 ? at + 2 : null;
+  }
+
+  /** Whether a bowl had nothing in it at `t`, as far as is known here. */
+  private bowlEmptyAt(id: BowlId, t: number): boolean {
+    const { bowls } = this;
+    if (!bowls) return false;
+    const { full } = this.filled[id];
+    return full === null || full > t || bowlLevelAt(full * 1000, bowls[id].lasts, t) <= 0;
+  }
+
+  /** Where a cat goes in a slot, worked out once the slot began, so filling a bowl never moves a cat under way. */
+  private catStopFor(id: CatId, stops: Map<number, CatStop | null>, slot: number, now: number): CatStop | null {
+    const kept = stops.get(slot);
+    if (kept !== undefined) return kept;
+    const { mat, spots } = this.ground();
+    const start = slot * NATURES[id].slot;
+    const stop = catStop(id, this.plan, spots, this.bowls ? mat : null, bowl => this.bowlEmptyAt(bowl, start), slot);
+    if (start > now) return stop;
+    stops.set(slot, stop);
+    for (const old of stops.keys()) if (old < catSlot(id, now) - 8) stops.delete(old);
+    return stop;
+  }
+
+  /** Both cats where they are at `now`. */
+  private moveCats(now: number, animate: boolean, delta: number): void {
+    if (this.seated.size === 0) return;
+    const { mat } = this.ground();
+    const fillings = this.bowls ? BOWLS.flatMap(bowl => {
+      const { full } = this.filled[bowl];
+      return full === null ? [] : [{ bowl, at: full }];
+    }) : [];
+    for (const id of CATS) {
+      let cat = this.cats.get(id);
+      if (!cat) {
+        cat = { figure: buildCat(id, this.materials, this.geometries), stops: new Map(), meowed: 0 };
+        this.cats.set(id, cat);
+        this.catGroup.add(cat.figure.root);
+        this.bubbles.anchor(id, cat.figure.labelAnchor);
+      }
+      const { figure, stops } = cat;
+      const pose = catPose(id, this.plan, this.bowls ? mat : null, slot => this.catStopFor(id, stops, slot, now), fillings, now);
+      figure.root.visible = pose !== null;
+      if (!pose) continue;
+      figure.update(pose, now, delta, !animate);
+      // By an empty bowl it says so, once each time it comes.
+      if (animate && pose.doing === 'beg' && cat.meowed !== pose.since && now - pose.since > 1.5 && now - pose.since < 6) {
+        cat.meowed = pose.since;
+        this.bubbles.say(id, this.words.meow);
+      }
+    }
+  }
+
+  /** A click on a cat strokes it: it purrs, on this computer alone. False for anything else. */
+  private strokeCat(target: string): boolean {
+    const id = CATS.find(cat => target === `cat.${cat}`);
+    return id !== undefined && this.bubbles.say(id, this.words.purr);
+  }
+
   /** The office's visitor while the server says one visits, walking the aisles; null for none. */
   setVisitor(visitor: OfficeVisitor | null): void {
     if (this.disposed) return;
@@ -1238,7 +1379,7 @@ export class OfficeScene {
     if (!visitor) return;
     this.visitor = null;
     clearInterval(visitor.timer);
-    this.bubbles.retain(this.seated.keys());
+    this.bubbles.retain([...this.seated.keys(), ...this.cats.keys()]);
     visitor.labelObject.removeFromParent();
     visitor.character.root.removeFromParent();
     visitor.character.dispose();
@@ -1835,6 +1976,8 @@ export class OfficeScene {
     }
     this.targets = null;
     this.roamRoom = null;
+    this.catGround = null;
+    this.standBowls();
     this.pickables = [
       ...this.roomPickables,
       ...[...this.drawnThings].map(([id, drawn]) => ({ object: drawn.object, target: `item.${id}`, thing: id })),
@@ -1941,7 +2084,7 @@ export class OfficeScene {
       (this.camera.right - this.camera.left) / frame.width,
       (this.camera.top - this.camera.bottom) / frame.height,
     ));
-    this.controls.maxZoom = Math.max(MAX_ZOOM, zoom);
+    this.controls.maxZoom = Math.max(this.closest(), zoom);
     this.focusGoal = { target: frame.target, zoom };
     if (!glide) this.stepFocus(1);
     this.schedule(true);
@@ -1999,17 +2142,30 @@ export class OfficeScene {
         const drawn = this.drawnThings.get(id);
         if (drawn) drawn.part.object.rotation.x = tip;
       },
-      settle: (id, at, turn) => {
+      settle: (id, at, turn, most) => {
         const drawn = this.drawnThings.get(id);
         if (!drawn) return null;
         const office = this.officeFloor();
         const wanted = placeAt(office, { x: at.x - office.width, z: at.z }, turn);
-        const place = isOfficePlace(wanted)
-          ? settleOffice(office, wanted, drawn.footprint, this.officeCovers(), 1.5)
-          : settleLounge(wanted, drawn.footprint, ITEM_BASES[drawn.item] ?? drawn.footprint, liesFlat(drawn.item) ? [] : this.loungeCovers(), 1.2);
-        if (!place) return null;
-        const point = pointOf(office, place);
-        return { place, at: { x: point.x + office.width, z: point.z } };
+        // The nearest of what the desks' floor and the lounge offer: the way between them takes nothing itself.
+        const places: (RoomPlace | null)[] = [];
+        const base = ITEM_BASES[drawn.item] ?? drawn.footprint;
+        const covers = liesFlat(drawn.item) ? [] : this.loungeCovers();
+        const beside = settleLounge({ x: at.x - office.width, z: at.z, turn }, drawn.footprint, base, covers, 1.2);
+        if (!isOfficePlace(wanted) || fitsLounge(beside, base, covers)) places.push(beside);
+        if (isOfficePlace(wanted)) places.push(settleOffice(office, wanted, drawn.footprint, this.officeCovers(), most));
+        let best: { place: RoomPlace; at: Point } | null = null;
+        let nearest = most;
+        for (const place of places) {
+          if (!place) continue;
+          const point = pointOf(office, place);
+          const spot = { x: point.x + office.width, z: point.z };
+          const far = Math.hypot(spot.x - at.x, spot.z - at.z);
+          if (far > nearest) continue;
+          nearest = far;
+          best = { place, at: spot };
+        }
+        return best;
       },
       redrawThings: () => this.drawThings(),
       put: (id, place) => this.leave(id, { place }, this.roamListener?.put(id, place)),
@@ -2107,6 +2263,13 @@ export class OfficeScene {
       if (target === 'poster') add(target, onWall(x - b.minX, z - b.minZ, Math.PI / 2, 0.7, 0.03), ruleOf(target));
       else if (target === 'jukebox') add(target, { ...onWall(x - b.minX, z - b.minZ, Math.PI / 2, 0.7, 0.3), minZ: -0.25 }, ruleOf(target));
       else if (target === 'cooler') add(target, round(x - b.minX, z - b.minZ, 0.2), ruleOf(target));
+      else if (target.startsWith('bowl.')) {
+        if (!this.bowls) continue;
+        const spot = bowlSpot(this.ground().mat, target === 'bowl.food' ? 'food' : 'water');
+        const box: Box = { ...onWall(spot.x - b.minX, 0, 0, BOWL_GAP, 0.44) };
+        boxes.push(box);
+        add(target, box, ruleOf(target));
+      }
       else if (target.startsWith('plant.')) add(target, round(x - b.minX, z - b.minZ, target === 'plant.back' ? 0.32 : 0.26), ruleOf(target));
       else if (target === 'tree') {
         rounds.push({ x: x - b.minX, z: z - b.minZ, r: TREE_REACH });
@@ -2300,6 +2463,7 @@ export class OfficeScene {
       return;
     }
     const found = this.pickableAt(x, y);
+    if (found && this.strokeCat(found.target)) return;
     if (found && (this.roaming.use(found.target, now, false, found.side) || ruleOf(found.target) !== null)) return;
     const point = this.floorAt(x, y);
     if (!point) return;
@@ -2354,7 +2518,8 @@ export class OfficeScene {
       .filter(seat => seat.person.you)
       .flatMap(seat => boughtParts(seat.desk, seat.person.desk))
       .map(({ key, item, object }): Pickable => ({ object, target: `desk.${key}`, desk: { slot: key, item } }));
-    const shown = [...this.pickables, ...people, ...own].filter(pickable => drawnInScene(pickable.object));
+    const cats = [...this.cats].map(([id, { figure }]): Pickable => ({ object: figure.root, target: `cat.${id}` }));
+    const shown = [...this.pickables, ...people, ...own, ...cats].filter(pickable => drawnInScene(pickable.object));
     if (shown.length === 0) return null;
     this.aim(clientX, clientY);
     for (const hit of this.raycaster.intersectObjects(shown.map(pickable => pickable.object), true)) {
@@ -2686,6 +2851,7 @@ export class OfficeScene {
     if (!press || press.pointer !== event.pointerId || this.arranging) return;
     if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP || performance.now() - press.at > CLICK_MS) return;
     const found = this.pickableAt(event.clientX, event.clientY);
+    if (found && this.strokeCat(found.target)) return;
     this.onPick?.(found ? { ...found, x: event.clientX, y: event.clientY } : null);
   };
 
@@ -2756,7 +2922,7 @@ export class OfficeScene {
       const at = point(place);
       blocks.set(thing.id, { minX: at.x + reach.minX, maxX: at.x + reach.maxX, minZ: at.z + reach.minZ, maxZ: at.z + reach.maxZ });
     }
-    this.targets = { windows: windowsOf(floor, this.loungeShown), plants, blocks };
+    this.targets = { windows: windowsOf(floor, this.loungeShown), plants, blocks, mat: this.bowls ? this.ground().mat : null };
     return this.targets;
   }
 
@@ -2802,7 +2968,7 @@ export class OfficeScene {
         }
         act.shown = true;
       }
-      return { kind: act.kind, walk };
+      return { kind: lookOfAct(act.kind, act.interaction.target), walk };
     }
     return null;
   }
@@ -2856,6 +3022,10 @@ export class OfficeScene {
 
   private clearRoom(): void {
     this.removeVisitor();
+    // Built again at the next frame.
+    for (const { figure } of this.cats.values()) figure.root.removeFromParent();
+    this.cats.clear();
+    this.bowlSet = null;
     this.clearGifts();
     this.snow?.dispose();
     this.snow = null;
@@ -3086,6 +3256,13 @@ export class OfficeScene {
     const under = buildBlob(this.blob, 1, 0.3, m);
     under.scale.set(KITCHEN.wide + 0.5, KITCHEN.deep + 0.5, 1);
     room.add(this.place(under, (corner.minX + corner.maxX) / 2, corner.minZ + KITCHEN.deep / 2));
+
+    // The cats' bowls past the kitchen, there while the office server keeps them.
+    const bowls = buildBowls(p.night, m, g);
+    room.add(bowls.object);
+    this.bowlSet = bowls;
+    this.catGround = null;
+    for (const id of BOWLS) this.roomPickables.push({ object: bowls.parts[id], target: bowlTarget(id) });
 
     // On the left wall: a tall bookshelf, a picture and a cooler.
     const shelf = buildBookshelf(shelfWidth, p, m, g);
@@ -3365,7 +3542,7 @@ export class OfficeScene {
         sitter.add(this.marker);
       }
     });
-    this.bubbles.retain([...people.map(person => person.id), ...(this.visitor ? [VISITOR_ID] : [])]);
+    this.bubbles.retain([...people.map(person => person.id), ...(this.visitor ? [VISITOR_ID] : []), ...this.cats.keys()]);
     // Chairs came or went: they are in the way of a walk.
     this.roamRoom = null;
     this.fit();
@@ -3497,7 +3674,19 @@ export class OfficeScene {
       this.controls.target.copy(room.target);
       this.fitted = true;
     }
+    // Zoom counts from the whole room, which has just changed: as close as before, in metres.
+    if (!this.arranging && !this.placing) this.controls.maxZoom = this.closest();
     this.placeCamera();
+  }
+
+  /** How close the user may zoom; arranging a desk comes closer for a while. */
+  private closest(): number {
+    return closestZoom(this.camera.right - this.camera.left, this.camera.top - this.camera.bottom);
+  }
+
+  /** How close the camera comes to a desk it is asked to look at. */
+  private deskZoom(): number {
+    return focusZoom(this.camera.right - this.camera.left, this.camera.top - this.camera.bottom);
   }
 
   /**
@@ -3638,6 +3827,8 @@ export class OfficeScene {
       this.snowField?.update();
       this.writeSign();
       this.moveVisitor(now, animate, elapsed, delta);
+      this.showBowls(now);
+      this.moveCats(now, animate, delta);
       this.clock?.update();
       this.jukebox?.update(elapsed, playingAt(this.music ?? [], now * 1000) !== null);
       if (this.marker) {

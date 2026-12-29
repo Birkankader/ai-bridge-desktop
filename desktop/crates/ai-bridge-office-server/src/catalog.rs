@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(slots(Area::Desk), desk.into_iter().collect());
         let room = ["fun", "furniture", "greenery", "lighting", "seating"];
         assert_eq!(slots(Area::Room), room.into_iter().collect());
-        let wear = ["hat", "scarf", "skirt", "top"];
+        let wear = ["hat", "scarf", "skirt", "top", "trousers"];
         assert_eq!(slots(Area::Wear), wear.into_iter().collect());
         // A desk's things and the clothes share one `equipped` by slot, so no slot is both.
         assert!(slots(Area::Desk).is_disjoint(&slots(Area::Wear)));

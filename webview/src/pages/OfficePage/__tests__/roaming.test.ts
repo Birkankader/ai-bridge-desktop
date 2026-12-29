@@ -38,6 +38,7 @@ function room() {
     put: vi.fn(), toggle: vi.fn(), open: vi.fn(), refuse: vi.fn(), ended: vi.fn(), moved: vi.fn(),
   };
   let carryAll = true;
+  let freeFrom = 0;
   const extra: UsePlace[] = [];
   let roaming: Roaming;
   const boxes = (): { id: number; box: Box; item: string }[] => [...things].filter(([id]) => !roaming?.carried().has(id))
@@ -61,7 +62,12 @@ function room() {
     mayCarry: () => carryAll,
     moveThing: (id, at) => told.moved(id, at),
     tipThing: () => undefined,
-    settle: (_id, at, turn) => (at.x > 0.4 && at.x < 7.6 && at.z > 0.4 && at.z < 5.6 ? { place: { x: at.x, z: at.z, turn }, at } : null),
+    // Nothing may stand left of `freeFrom`: the nearest spot is there.
+    settle: (_id, at, turn, most) => {
+      const to = { x: Math.max(freeFrom, at.x), z: at.z };
+      if (!(to.x > 0.4 && to.x < 7.6 && to.z > 0.4 && to.z < 5.6) || to.x - at.x > most) return null;
+      return { place: { ...to, turn }, at: to };
+    },
     redrawThings: () => undefined,
     put: (id, place) => {
       told.put(id, place);
@@ -92,6 +98,7 @@ function room() {
     get now() { return now; },
     get state() { return state; },
     forbid: () => { carryAll = false; },
+    keepFreeLeftOf: (x: number) => { freeFrom = x; },
   };
 }
 
@@ -142,7 +149,7 @@ describe('the walk of the user', () => {
     expect(r.roaming.sent()?.carry).toBe(CHAIR);
     expect(r.roaming.carried()).toEqual(new Set([CHAIR]));
     r.run(0.3);
-    expect(r.state?.carrying).toEqual({ item: 'seating.armchair', fits: true });
+    expect(r.state?.carrying).toEqual({ item: 'seating.armchair', fits: true, going: false });
     r.roaming.turnCarried(1, r.now);
     r.roaming.walkTo({ x: 4, z: 4 }, r.now);
     r.run(3);
@@ -154,6 +161,56 @@ describe('the walk of the user', () => {
     expect(id).toBe(CHAIR);
     expect(Math.hypot(place.x - 4, place.z - 4)).toBeLessThan(1.4);
     expect(r.roaming.sent()?.carry).toBeUndefined();
+  });
+
+  it('faces a chair it takes up, so the chair stays before it', () => {
+    r.roaming.use(`item.${CHAIR}`, r.now, true);
+    expect(r.run(8, () => r.roaming.carrying)).toBe(true);
+    const at = r.roaming.sent();
+    const toChair = Math.atan2(5 - (at?.x ?? 0), 2 - (at?.z ?? 0));
+    expect(Math.cos((at?.heading ?? 0) - toChair)).toBeGreaterThan(0.95);
+    const [, held] = r.told.moved.mock.calls[r.told.moved.mock.calls.length - 1] ?? [CHAIR, { x: 5, z: 2 }];
+    expect(Math.hypot(held.x - 5, held.z - 2)).toBeLessThan(0.35);
+  });
+
+  it('steps up to the thing in reach before it takes it', () => {
+    r.roaming.walkTo({ x: 5, z: 3.1 }, r.now);
+    r.run(6);
+    expect(r.state?.near).toMatchObject({ target: `item.${CHAIR}`, carry: true });
+    expect(r.roaming.pickUp(r.now)).toBe(true);
+    expect(r.run(3, () => r.roaming.carrying)).toBe(true);
+  });
+
+  it('takes a thing to the nearest spot with room for it, and puts it down there', () => {
+    r.roaming.use(`item.${LAMP}`, r.now, true);
+    r.run(8, () => r.roaming.carrying);
+    r.keepFreeLeftOf(6);
+    r.run(0.3);
+    expect(r.state?.carrying).toMatchObject({ fits: false, going: false });
+    expect(r.roaming.putDown()).toBe(true);
+    expect(r.told.put).not.toHaveBeenCalled();
+    r.run(0.1);
+    expect(r.state?.carrying).toMatchObject({ going: true });
+    expect(r.run(10, () => r.told.put.mock.calls.length > 0)).toBe(true);
+    expect(r.told.put.mock.calls[0]).toEqual([LAMP, expect.objectContaining({ x: 6 })]);
+    expect(r.roaming.carrying).toBe(false);
+  });
+
+  it('keeps what it carries when the user walks on instead, and says so when nothing has room', () => {
+    r.roaming.use(`item.${LAMP}`, r.now, true);
+    r.run(8, () => r.roaming.carrying);
+    r.keepFreeLeftOf(6);
+    r.run(0.3);
+    r.roaming.putDown();
+    r.roaming.key('KeyD', true, r.now);
+    r.run(0.3);
+    r.roaming.releaseKeys();
+    r.run(4);
+    expect(r.told.put).not.toHaveBeenCalled();
+    r.keepFreeLeftOf(9);
+    r.run(0.3);
+    expect(r.roaming.putDown()).toBe(false);
+    expect(r.told.refuse).toHaveBeenCalledWith('noPlace');
   });
 
   it('puts a thing back where it stood on Escape, then goes back to the desk', () => {
@@ -254,6 +311,36 @@ describe('the walks of the others', () => {
       tell([]);
       expect(r.run(20, () => !r.roaming.holds('can'))).toBe(true);
       expect(r.told.put).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leave a thing on the floor as soon as they let go of it, when its new place came before', () => {
+    const r = room();
+    const began = Date.now();
+    vi.useFakeTimers({ now: began, toFake: ['Date'] });
+    try {
+      const go = (seconds: number, carry?: number) => {
+        for (let t = 0; t < seconds; t += 0.1) {
+          r.roaming.setRoamers([{ id: 'can', x: 2, z: 4, heading: 0, at: Date.now(), ...(carry ? { carry } : {}) }], Date.now());
+          vi.setSystemTime(Date.now() + 100);
+          r.run(0.1);
+        }
+      };
+      go(1, LAMP);
+      expect(r.roaming.carried()).toEqual(new Set([LAMP]));
+      // The office server says the place at once, the figure is drawn a moment late.
+      r.roaming.thingPlaced(LAMP);
+      expect(r.roaming.carried()).toEqual(new Set([LAMP]));
+      go(1);
+      expect(r.roaming.carried()).toEqual(new Set());
+      // Without a word of it yet, it waits where they let go of it.
+      go(1, LAMP);
+      go(1);
+      expect(r.roaming.carried()).toEqual(new Set([LAMP]));
+      go(2);
+      expect(r.roaming.carried()).toEqual(new Set());
     } finally {
       vi.useRealTimers();
     }

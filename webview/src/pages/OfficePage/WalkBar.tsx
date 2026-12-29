@@ -64,8 +64,8 @@ export function WalkBar({ roam, off }: { roam: Roam; /** The thing in reach is a
       {carrying ? (
         <>
           <span className="min-w-0 max-w-[160px] shrink truncate font-semibold text-text-primary">{t('walk.carrying', { item })}</span>
-          <Button size="sm" variant="primary" onClick={roam.carry} disabled={!carrying.fits} title={carrying.fits ? undefined : t('walk.noPlace')}>
-            <Key>G</Key>{t('walk.putDown')}
+          <Button size="sm" variant="primary" onClick={roam.carry} disabled={carrying.going} title={carrying.fits ? undefined : t('walk.putDownFarTitle')}>
+            <Key>G</Key>{t(carrying.going ? 'walk.going' : carrying.fits ? 'walk.putDown' : 'walk.putDownFar')}
           </Button>
           <button type="button" className={ICON_BUTTON_CLASS} onClick={() => roam.turn(1)} title={t('walk.turnLeft')} aria-label={t('walk.turnLeft')}>
             <ArrowUturnLeftIcon className="h-4 w-4" aria-hidden="true" />

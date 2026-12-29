@@ -21,6 +21,7 @@ use crate::foosball::{Foosball, FoosballView};
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
 use crate::music::{MusicView, Play, Song};
 use crate::organization::Organization;
+use crate::pets::{BowlRow, Bowls};
 use crate::protocol::{
     day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage,
     MAX_ARRANGEMENT_ENTRIES, PROTOCOL,
@@ -846,6 +847,8 @@ pub struct PresenceAnswer {
     /// Who walks about the office freely, and whether everyone may carry its things. Its presence says
     /// this server lets people walk about.
     pub roam: RoamView,
+    /// The bowls of the office's cats. Their presence says this server lets people fill them.
+    pub bowls: Vec<BowlRow>,
 }
 
 /// The answer to `POST /v1/look`.
@@ -1035,6 +1038,9 @@ struct FileIn {
     /// Added with writing on the whiteboard; a file without it has the default rules and no notes.
     #[serde(default)]
     boards: Boards,
+    /// Added with the office's cats; a file without them has both bowls empty.
+    #[serde(default)]
+    bowls: Bowls,
     /// Added with the organization's settings; a file without it has none.
     #[serde(default)]
     organization: Organization,
@@ -1068,6 +1074,7 @@ struct FileOut<'a> {
     next_campaign: u64,
     foosball: &'a Foosball,
     boards: &'a Boards,
+    bowls: &'a Bowls,
     organization: &'a Organization,
 }
 
@@ -1121,6 +1128,8 @@ pub struct State {
     pub(crate) foosball: Foosball,
     /// What people wrote on the whiteboards, and what the admin set for them.
     pub(crate) boards: Boards,
+    /// When the cats' bowls were filled last.
+    pub(crate) bowls: Bowls,
     /// What the apps of the office start with, as the admin uploaded it, and its version.
     pub(crate) organization: Organization,
     pub(crate) organization_version: String,
@@ -1211,6 +1220,7 @@ impl State {
             next_campaign,
             foosball: file.foosball.checked(),
             boards: file.boards.checked(),
+            bowls: file.bowls,
             organization_version: file.organization.version(),
             organization: file.organization,
             day: String::new(),
@@ -1261,6 +1271,7 @@ impl State {
             next_campaign: self.next_campaign,
             foosball: &self.foosball,
             boards: &self.boards,
+            bowls: &self.bowls,
             organization: &self.organization,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
@@ -2117,6 +2128,7 @@ impl State {
             Left::Install
         };
         self.roaming.forget(user);
+        self.bowls.forget(user);
         self.changes += 1;
         self.remake_snapshot(now);
         left
@@ -2281,6 +2293,7 @@ impl State {
             board: self.board_for(caller, now),
             organization: self.organization_version.clone(),
             roam: self.roam_view(now),
+            bowls: self.bowls.rows(),
         }
     }
 

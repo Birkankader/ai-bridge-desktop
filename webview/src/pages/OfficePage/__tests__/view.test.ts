@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { nearestAngle, VIEW, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from '../room/view';
+import { closestZoom, focusZoom, nearestAngle, VIEW, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from '../room/view';
 
 describe('viewDirection', () => {
   it('gives back the first view from its angles', () => {
@@ -28,6 +28,24 @@ describe('viewBasis', () => {
     expect(up.y).toBeGreaterThan(0);
     expect(right.length()).toBeCloseTo(1);
     expect(up.length()).toBeCloseTo(1);
+  });
+});
+
+describe('the closest zoom', () => {
+  it('comes as close to a desk in a big office as in a small one', () => {
+    // At zoom 1 the view shows the whole office, in metres.
+    const small = { width: 12, height: 8 };
+    const big = { width: 48, height: 32 };
+    const metres = ({ width, height }: typeof small, zoom: number) => Math.min(width, height) / zoom;
+    expect(closestZoom(small.width, small.height)).toBeCloseTo(3.5, 1);
+    expect(metres(big, closestZoom(big.width, big.height))).toBeCloseTo(metres(small, closestZoom(small.width, small.height)), 1);
+    expect(metres(big, focusZoom(big.width, big.height))).toBeLessThanOrEqual(3.6);
+    expect(focusZoom(big.width, big.height)).toBeLessThan(closestZoom(big.width, big.height));
+  });
+
+  it('never allows less than it did', () => {
+    expect(closestZoom(4, 3)).toBe(3.5);
+    expect(focusZoom(4, 3)).toBe(2.6);
   });
 });
 

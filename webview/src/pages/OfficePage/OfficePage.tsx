@@ -12,6 +12,7 @@ import { Route } from '@/router/routes';
 import { SettingKey } from '@/types/settings';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { ArrangePanel } from './ArrangePanel';
+import { BelongingsPanel } from './BelongingsPanel';
 import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
 import { readHistoryOpen, writeHistoryOpen } from './OfficeChatHistory';
@@ -37,7 +38,7 @@ import {
   readTheme,
   readViewGifts,
   readViewMusic,
-  readViewBoard, readViewSnowmen,
+  readViewBoard, readViewBowls, readViewSnowmen,
   readVisitor,
   roomPeople,
   shownState,
@@ -55,13 +56,14 @@ import {
 import { PlacePanel } from './PlacePanel';
 import type { ActKind, Interaction } from './room/acts';
 import type { RoomPlace } from './room/lounge';
-import { RoomMenu, type FoosballMenu, type GiftMenu, type MusicMenu } from './RoomMenu';
+import { RoomMenu, type BowlsMenu, type FoosballMenu, type GiftMenu, type MusicMenu } from './RoomMenu';
+import { levelAt } from './room/bowls';
 import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
 import { isCopy, type DeskKey } from './room/deskKeys';
 import { deskOutline } from './room/deskOutlines';
-import { deskSpot, shownColor, type DeskSpot } from './room/deskSpots';
+import { deskCount, deskSpot, shownColor, type DeskSpot } from './room/deskSpots';
 import { splitColor } from './room/itemColors';
 import { compactArrangement, sameArrangement, type DeskArrangement, type DeskPlace } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
@@ -71,15 +73,15 @@ import type { SnowAction } from './room/snowman';
 import { WHITEBOARD, type BoardAction, type BoardSide } from './room/whiteboard';
 import { VISITOR_ID, VISITOR_WORDS, visitWord } from './room/visitor';
 import { wearKey } from './room/wear';
-import { deskOffer, ShopPanel } from './ShopPanel';
+import { deskOffer, drawableItems, ShopPanel } from './ShopPanel';
 import { useOffice, type ShopOutcome } from './useOffice';
 import { useRoam } from './useRoam';
 import { promptLines, WalkBar } from './WalkBar';
 import { WhiteboardDialog } from './WhiteboardDialog';
 import { HISTORY_MAX, useOfficeChat, useOfficeChatHistory, type OfficeChatHistory as ChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
-type AsideTab = 'office' | 'shop' | 'look';
-/** The sides of the shop: things for the office, things for one's own desk, and clothes for one's figure. */
+type AsideTab = 'office' | 'things' | 'shop' | 'look';
+/** The sides of the shop and of the user's own things: things for the office, things for one's own desk, and clothes for one's figure. */
 type ShopArea = 'room' | 'desk' | 'wear';
 
 const DOT: Record<ShownState, string> = {
@@ -258,6 +260,9 @@ export function OfficePage() {
   // The gifts under way, a new list only when one was sent or one is over.
   const giftsKey = JSON.stringify(readViewGifts(view));
   const gifts = useMemo(() => readViewGifts(view), [giftsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The cats' bowls, new only when one was filled.
+  const bowlsKey = JSON.stringify(readViewBowls(view));
+  const bowls = useMemo(() => readViewBowls(view), [bowlsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The snowmen at New Year, a new list only when one was rolled, moved, stacked, dressed or melted.
   const snowmenKey = JSON.stringify(readViewSnowmen(view));
   const snowmen = useMemo(() => readViewSnowmen(view), [snowmenKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -296,8 +301,8 @@ export function OfficePage() {
   // What was kept goes first, so a thing tried at a place of the desk keeps it.
   const shown = useMemo(() => {
     const base = kept ? withArrangement(people, kept) : people;
-    return tab === 'shop' && shopArea !== 'room' ? withPreview(base, tried, spot, triedColor) : tab === 'look' ? withLook(base, lookDraft) : base;
-  }, [people, tried, triedColor, spot, lookDraft, tab, shopArea, kept]);
+    return tab === 'shop' && shopArea !== 'room' && !arranging ? withPreview(base, tried, spot, triedColor) : tab === 'look' ? withLook(base, lookDraft) : base;
+  }, [people, tried, triedColor, spot, lookDraft, tab, shopArea, kept, arranging]);
   const me = mine?.id ?? null;
   const savedArrangement = mine?.arrangement;
   // A server that keeps arrangements, and the user in its room. Losing the connection for a while ends
@@ -343,7 +348,19 @@ export function OfficePage() {
     [arranging, me, listener],
   );
 
-  const startArranging = () => {
+  // A thing to choose once the room has the desk in hand: the one clicked there, or the one just put on it.
+  const toChoose = useRef<DeskKey | null>(null);
+  useEffect(() => {
+    const key = toChoose.current;
+    if (!handle || !key || !slots.includes(key)) return;
+    toChoose.current = null;
+    handle.select(key);
+  }, [handle, slots]);
+  const startArranging = (first: DeskKey | null = null) => {
+    toChoose.current = first;
+    setMenu(null);
+    if (tab !== 'shop') setTab('things');
+    setShopArea('desk');
     setPreview(null);
     setChosen(null);
     setSlots([]);
@@ -378,6 +395,37 @@ export function OfficePage() {
       setArrangeBusy(false);
     }
   };
+
+  // Things are taken off the desk and put on it while it is arranged, too: at once, as everywhere else.
+  const askWhileArranging = async (run: () => Promise<ShopOutcome>) => {
+    setArrangeBusy(true);
+    setArrangeError(null);
+    try {
+      const outcome = await run();
+      if (outcome.refused) setArrangeError(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+    } catch (error) {
+      setArrangeError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setArrangeBusy(false);
+    }
+  };
+  // Where a thing of the user's would go on the desk as it stands, moved things and all.
+  const spotFor = useCallback(
+    (item: string) => deskSpot(item, mine?.desk, arranging ? placed : kept ?? mine?.arrangement, deskOutline, keepsCopies),
+    [mine?.desk, mine?.arrangement, arranging, placed, kept, keepsCopies],
+  );
+  const ownNames = useMemo(() => Object.fromEntries(Object.entries(shop?.equipped ?? {}).map(([slot, item]) => {
+    const id = splitColor(item).item;
+    return [slot, t(`shop.items.${id}`, { defaultValue: id })];
+  })), [shop?.equipped, t]);
+  const spare = useMemo(() => (arranging && shop
+    ? drawableItems(shop)
+      .filter(item => {
+        const { owned, onDesk } = deskCount(item.id, shop.owned, shop.copies, shop.equipped);
+        return owned > onDesk;
+      })
+      .map(item => ({ item: item.id, name: t(`shop.items.${item.id}`, { defaultValue: item.id }), fits: spotFor(item.id) !== null }))
+    : []), [arranging, shop, spotFor, t]);
 
   // What was kept stands in the room until the view has it too; then the view is the truth again.
   useEffect(() => {
@@ -457,7 +505,8 @@ export function OfficePage() {
     setPreview(null);
     setArranging(false);
     setPlaceError(null);
-    setTab('shop');
+    // Back to where it was asked for once it stands.
+    setTab(current => (current === 'things' ? current : 'shop'));
     setShopArea('room');
     setPlacing(target);
   }, []);
@@ -496,7 +545,7 @@ export function OfficePage() {
 
   // A click in the room opens its menu; what the user can do there goes to the office server.
   const blocked = !connected ? t('acts.notConnected') : me === null ? t('acts.notInRoom') : arranging || placing ? t('acts.busy') : null;
-  const deskUpClose = !(tab === 'office' || (tab === 'shop' && shopArea === 'room'));
+  const deskUpClose = !(tab === 'office' || (tab !== 'look' && shopArea === 'room'));
 
   // Walking about: the user's figure gets up and goes where the keys and clicks say (useRoam.ts).
   const roam = useRoam({ scene, view, me, connected, still: still || playingHere !== null, place: placeRoomItem, toggle: switchRoomItem });
@@ -669,6 +718,12 @@ export function OfficePage() {
     locale,
     onSend: (person, item) => void giveGift(person, item),
   };
+  // What a click on a bowl of the cats offers, read when the menu opens.
+  const bowlsMenu: BowlsMenu | null = bowls && menu?.target.startsWith('bowl.') ? {
+    levelOf: id => levelAt(bowls[id].at, bowls[id].lasts, (Date.now() + offset) / 1000),
+    filledBy: id => people.find(person => person.id === bowls[id].by)?.name ?? null,
+    locale,
+  } : null;
   // What a click on the music box offers, read when the menu opens.
   const musicPlay = music && menu?.target === 'jukebox' ? playingAt(music.plays, Date.now() + offset) : null;
   const musicMenu: MusicMenu | null = music && menu?.target === 'jukebox' ? {
@@ -749,7 +804,7 @@ export function OfficePage() {
               label={label}
               focus={deskUpClose ? me : null}
               onScene={onScene}
-              arrange={tab === 'shop' ? request : null}
+              arrange={request}
               clockOffset={clockOffsetOf(view)}
               roomThings={things ?? undefined}
               onPick={onPick}
@@ -760,6 +815,7 @@ export function OfficePage() {
               music={music?.plays ?? null}
               foosball={matches}
               onVisitorTalk={onVisitorTalk}
+              bowls={bowls}
               snowmen={snowmen}
               board={board}
               onSnowman={blocked === null ? onSnowman : undefined}
@@ -798,7 +854,8 @@ export function OfficePage() {
                 board: canWrite,
                 onBoard: (id, side) => setOpenBoard({ id, side }),
               }}
-              desk={shop ? { equipped: shop.equipped, onTakeOff: (slot, item) => void takeOffDesk(slot, item) } : null}
+              desk={shop ? { equipped: shop.equipped, onTakeOff: (slot, item) => void takeOffDesk(slot, item), onArrange: canArrange ? startArranging : undefined } : null}
+              bowls={bowlsMenu}
               onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
             />
@@ -851,17 +908,16 @@ export function OfficePage() {
           <Tabs
             items={[
               { id: 'office', label: t('tabs.office') },
+              { id: 'things', label: t('tabs.things') },
               { id: 'shop', label: t('tabs.shop') },
               { id: 'look', label: t('tabs.look') },
             ]}
             value={tab}
             onSelect={next => {
               setTab(next);
-              if (next !== 'shop') {
-                setPreview(null);
-                cancelArranging();
-                cancelPlacing();
-              }
+              setPreview(null);
+              cancelArranging();
+              cancelPlacing();
               if (next !== 'look') setLookDraft(null);
             }}
             label={t('tabs.label')}
@@ -888,7 +944,7 @@ export function OfficePage() {
               onDraft={setLookDraft}
               save={updateLook}
             />
-          ) : tab === 'shop' && placing ? (
+          ) : placing ? (
             <PlacePanel
               handle={placeHandle}
               item={placing.item}
@@ -901,7 +957,7 @@ export function OfficePage() {
               onCancel={cancelPlacing}
               floor={placeHandle ? placeFloor : null}
             />
-          ) : tab === 'shop' && arranging ? (
+          ) : arranging ? (
             <ArrangePanel
               handle={handle}
               slots={slots}
@@ -909,16 +965,44 @@ export function OfficePage() {
               dirty={dirty}
               busy={arrangeBusy}
               error={arrangeError}
+              own={ownNames}
+              spare={spare}
+              onTakeOff={slot => void askWhileArranging(() => equipItem(slot, null))}
+              onPutOn={item => {
+                const to = spotFor(item);
+                if (!to) return;
+                toChoose.current = to.slot;
+                void askWhileArranging(() => equipItem(to.slot, item, to.place));
+              }}
               onSave={() => void saveArranging()}
               onCancel={cancelArranging}
+            />
+          ) : tab === 'things' ? (
+            <BelongingsPanel
+              shop={shop}
+              things={things}
+              me={me}
+              connected={connected}
+              night={isDark}
+              area={shopArea}
+              onArea={setShopArea}
+              equip={equipItem}
+              spotFor={spotFor}
+              onArrange={canArrange ? () => startArranging() : undefined}
+              onPlace={startPlacing}
+              putAway={id => placeRoomItem(id, null)}
+              onShop={area => {
+                setShopArea(area);
+                setTab('shop');
+              }}
             />
           ) : tab === 'shop' ? (
             <>
               <Tabs
                 items={[
-                  { id: 'room', label: t('shopTabs.room') },
-                  { id: 'desk', label: t('shopTabs.desk') },
                   { id: 'wear', label: t('shopTabs.wear') },
+                  { id: 'desk', label: t('shopTabs.desk') },
+                  { id: 'room', label: t('shopTabs.room') },
                 ]}
                 value={shopArea}
                 onSelect={next => {
@@ -939,7 +1023,7 @@ export function OfficePage() {
                   night={isDark}
                   locale={locale}
                   onPlace={startPlacing}
-                  putAway={id => placeRoomItem(id, null)}
+                  onOwn={() => setTab('things')}
                 />
               ) : (
                 <ShopPanel
@@ -954,7 +1038,7 @@ export function OfficePage() {
                   buy={buyItem}
                   equip={equipItem}
                   spot={spot}
-                  onArrange={canArrange ? startArranging : undefined}
+                  onArrange={canArrange ? () => startArranging() : undefined}
                   area={shopArea}
                 />
               )}
