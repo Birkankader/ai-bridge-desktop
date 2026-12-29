@@ -710,6 +710,9 @@ html.ledger [data-ledger-welcome-meta] [data-mono] { font-family: var(--ide-font
 
 /* The composer is the record's first line. */
 html.ledger [data-ledger-welcome] [data-composer] { padding-top: 34px; padding-bottom: 50px; }
+/* The folder and branch belong to the composer: the room under it comes after them. */
+html.ledger [data-ledger-welcome] [data-composer]:has(~ [data-chat-place]) { padding-bottom: 8px; }
+html.ledger [data-ledger-welcome] [data-chat-place] { padding-bottom: 28px; }
 html.ledger [data-ledger-welcome] [data-composer][data-ledger-next]::before {
   content: '#0001\A' attr(data-ledger-first);
   top: 50px;

@@ -1,6 +1,6 @@
 # The history of a branch in the Git panel
 
-The Git panel has two tabs now: **Changes**, as before, and **History**.
+**History** stands beside **Git** in the **Changes** tab of the panels ([how the tab is laid out](../243-project_summary_and_explaining_your_own_change/en.md)).
 
 History lists the commits of the branch you are on, newest first, each with who made it, when, and the branches and tags that
 point at it. The lines beside the list show where a branch was merged in. **Show older commits** goes further back.

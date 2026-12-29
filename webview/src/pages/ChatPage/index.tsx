@@ -78,6 +78,11 @@ import { JournalStatusLine } from './JournalStatusLine';
 import { IdleCompactionNotice } from './IdleCompactionNotice';
 import { WhereWeLeftOff } from './assist/WhereWeLeftOff';
 import { NativeProcessesBar } from './NativeProcessesBar';
+import { ChangeExplanationHost } from './summary/ChangeExplanationHost';
+import { ChatPlaceLine } from './summary/ChatPlaceLine';
+import { SummaryColumn } from './summary/SummaryColumn';
+import { SUMMARY_WIDTH_PX } from './summary/summaryState';
+import { useChatSummary } from './summary/useChatSummary';
 import { ChatFindBar } from './find/ChatFindBar';
 import { QuoteSelectionButton } from './QuoteSelectionButton';
 import { TaskBoard } from './taskBoard/TaskBoard';
@@ -522,13 +527,16 @@ function ChatPageContent() {
   // panels. The chat column gives both their room.
   const boardEnd = boardShown && board.docked ? board.width : 0;
   const sideDockWidth = useSideDockWidth();
+  // The summary stands where the side dock and the board do, while neither is open.
+  const summary = useChatSummary({ page: pageRef, working: isStreaming, changes: sessionChanges, covered: boardShown });
+  const summaryEnd = summary.place === 'beside' ? SUMMARY_WIDTH_PX : 0;
 
   return (
     <ChatHarnessContext.Provider value={harness}>
     <div ref={pageRef} className="scene-through flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
       data-ledger-welcome={ledger && mergedMessages.length === 0 && !historyPending && !childChat ? '' : undefined}
-      style={boardEnd > 0 || sideDockWidth > 0
-        ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd }
+      style={boardEnd > 0 || sideDockWidth > 0 || summaryEnd > 0
+        ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd || summaryEnd }
         : undefined}>
       {/* This root fills the box it is given: the app shell's main area, or the window when there
           is no shell. (It used to be fixed to the viewport, which put it under the session rail.) */}
@@ -670,7 +678,7 @@ function ChatPageContent() {
             )}
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
-            {harness === 'native' && <NativeProcessesBar />}
+            {harness === 'native' && !summary.place && <NativeProcessesBar />}
             {/* The Ledger view sets the turn's state and the changes on one deck over the composer. */}
             {ledger ? (
               <div data-ledger-deck>
@@ -682,12 +690,17 @@ function ChatPageContent() {
             <QueueStatusBanner key={currentSessionId} />
           </div>
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
+          {summary.folders.length > 0 && <ChatPlaceLine folder={summary.folders[0]} name={summary.environment} />}
           {/* The Ledger view's welcome puts its starters here, under the composer (LedgerWelcome). */}
           {ledger && <div id={LEDGER_WELCOME_SLOT_ID} className="mx-auto w-full max-w-column px-4" />}
         </div>
 
+      {summary.place && (
+        <SummaryColumn place={summary.place} top={headerHeight} folders={summary.folders} sessionId={currentSessionId} native={harness === 'native'} />
+      )}
       {boardShown && <TaskBoard onClose={() => setBoardOpen(false, currentSessionId)} goal={goal} width={board.width} onWidth={board.setWidth}
         docked={board.docked} top={headerHeight} leadChat={childChat ? { rootSessionId: childChat.rootSessionId } : null} />}
+      <ChangeExplanationHost top={headerHeight} />
       <BackgroundTasksPanel />
       <ScheduledMessagesPanel />
       <ScheduledMessageEditOverlay />

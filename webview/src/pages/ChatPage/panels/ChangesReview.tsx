@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useRef } from 'react';
 import { openSessionChanges, type ReviewSessionView } from '@/components/ReviewSheet/reviewSheetStore';
-import { SessionFiles, TurnReview, WorkingTreeReview } from '@/components/ReviewSheet/SessionReview';
+import { SessionFiles, TurnReview } from '@/components/ReviewSheet/SessionReview';
 import { SheetContext, type SheetContextValue } from '@/components/ReviewSheet/SheetParts';
 import { useTranslation } from '@/i18n';
 import type { SessionFileChange } from '../changes/sessionChanges';
@@ -9,14 +9,15 @@ import '@/components/ReviewSheet/reviewSheet.css';
 
 /**
  * The review's own views, drawn in the Changes tab: the same panes the review sheet holds, so a
- * file reads, answers and reverts the same way in both. Loaded the first time the tab opens.
+ * file reads, answers and reverts the same way in both. The working tree is not among them: in the
+ * tab it is the Git view (`GitPanel`). Loaded the first time the tab opens.
  *
  * The tab has its own close, so the panes draw none; their expand button opens the larger review
  * sheet on the same view and file, and the tab steps aside for it.
  */
 export default function ChangesReview({ changes, view, focusPath }: {
   changes: readonly SessionFileChange[];
-  view: ReviewSessionView;
+  view: Exclude<ReviewSessionView, 'tree'>;
   focusPath?: string;
 }) {
   const { t } = useTranslation('review');
@@ -61,7 +62,6 @@ export default function ChangesReview({ changes, view, focusPath }: {
       <SheetContext.Provider value={context}>
         {view === 'conversation' && <SessionFiles files={changes} focusPath={focusPath} empty={t('views.noChanges')} />}
         {view === 'turns' && <TurnReview />}
-        {view === 'tree' && <WorkingTreeReview focusPath={focusPath} />}
       </SheetContext.Provider>
     </div>
   );

@@ -9,10 +9,17 @@ import { setPanelOpen } from '../panels/panelState';
  * panels and the top bar's menu are, so this is a small store like `panelState`. `key` changes on
  * every request, so asking for the same file twice still selects it again after the user moved on.
  */
-export interface ChangesDockRequest {
+export interface ChangesDockRequest extends ChangesDockAsk {
+  key: number;
+}
+
+export interface ChangesDockAsk {
   view?: ReviewSessionView;
   focusPath?: string;
-  key: number;
+  /** The Git view's folder, for an environment of several. */
+  folder?: string;
+  /** What the Git view does once it is there: ready to write a message, reviewing, or with the pull request's form open. */
+  action?: 'commit' | 'review' | 'pullRequest';
 }
 
 let current: ChangesDockRequest | null = null;
@@ -32,10 +39,17 @@ export function changesDockRequest(): ChangesDockRequest | null {
 }
 
 /** Open the Changes tab on [view] (the conversation's files by default), with [focusPath] selected. */
-export function showChangesInDock(request: { view?: ReviewSessionView; focusPath?: string } = {}): void {
+export function showChangesInDock(request: ChangesDockAsk = {}): void {
   current = { ...request, key: ++counter };
   for (const listener of listeners) listener();
   setPanelOpen('changes', true);
+}
+
+/** The action the last request asked for, once: a tab drawn again later does not do it again. */
+export function takeChangesAction(): ChangesDockAsk['action'] | null {
+  const action = current?.action ?? null;
+  if (current && action) current = { ...current, action: undefined };
+  return action;
 }
 
 export function useChangesDockRequest(): ChangesDockRequest | null {

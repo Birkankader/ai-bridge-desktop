@@ -21,22 +21,22 @@ describe('the bottom panels', () => {
     panel.id = 'window-a';
     setPanelOpen('terminal', false);
     setPanelOpen('files', false);
-    setPanelOpen('git', false);
+    setPanelOpen('changes', false);
     window.localStorage.clear();
   });
 
   afterEach(() => {
     setPanelOpen('terminal', false);
     setPanelOpen('files', false);
-    setPanelOpen('git', false);
+    setPanelOpen('changes', false);
   });
 
-  it('opens the Git panel in place of the others', () => {
+  it('opens the changes in place of the others', () => {
     setPanelOpen('terminal', true);
-    togglePanel('git');
-    expect(isPanelOpen('git')).toBe(true);
-    togglePanel('git');
-    expect(isPanelOpen('git')).toBe(false);
+    togglePanel('changes');
+    expect(isPanelOpen('changes')).toBe(true);
+    togglePanel('changes');
+    expect(isPanelOpen('changes')).toBe(false);
   });
 
   it('opens one panel at a time: the chat has one foot, not two', () => {

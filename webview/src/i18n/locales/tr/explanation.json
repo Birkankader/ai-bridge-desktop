@@ -173,6 +173,7 @@
   },
   "step": {
     "pullRequest": "Pull request okunuyor",
+    "change": "Değişiklik okunuyor",
     "fetch": "Dal alınıyor",
     "checkout": "Okunacak kopya hazırlanıyor",
     "overview": "Özet yazılıyor",
@@ -204,5 +205,39 @@
     "title": "Anlatım silinsin mi?",
     "message": "Anlatım ve onun üzerine sorduğunuz sorular bu bilgisayardan silinir. Bitbucket'a dokunulmaz.",
     "confirm": "Sil"
+  },
+  "change": {
+    "label": "{{branch}} dalındaki değişikliğin anlatımı",
+    "start": {
+      "title": "Geliştirme anlatımı",
+      "text": "Yerleşik ajan burada neyin değiştiğini okur ve adım adım anlatır; pull request açmanız gerekmez.",
+      "note": "Birkaç dakika sürer; bu sırada çalışmaya devam edebilirsiniz, şu an alınan bir kopya okunur. Depoda hiçbir şey değişmez."
+    },
+    "scope": {
+      "label": "Ne anlatılsın",
+      "branch": "Bu daldaki her şey",
+      "uncommitted": "Yalnızca commit edilmemişler",
+      "base": "Karşılaştırılan dal",
+      "branchHint": "Bu dal ötekinden ayrıldığından beri yapılan her şey; henüz commit edilmemiş değişiklikler ve yeni dosyalar dahil.",
+      "uncommittedHint": "Son commit'ten beri yapılan değişiklikler, yeni dosyalar dahil."
+    },
+    "writing": {
+      "reading": "Değişiklik okunuyor."
+    },
+    "stale": {
+      "text": "Bu yazıldıktan sonra dosyalar değişti."
+    },
+    "remove": {
+      "message": "Anlatım ve onun üzerine sorduğunuz sorular bu bilgisayardan silinir. Koda dokunulmaz."
+    },
+    "export": {
+      "foot": "Değişiklikten bir yapay zeka modeli tarafından yazıldı, {{date}}. Gösterilen kod depodan okundu."
+    },
+    "onlyUncommitted": "Burada yalnızca o an commit edilmemiş olanlar anlatılıyor.",
+    "withheld": "Değişen şu dosyalar okunmadı, çünkü gizli bilgi içerebilirler ya da ajana kapalılar: {{files}}",
+    "tooLarge": "Değişen şu dosyalar çok büyük oldukları için okunmadı: {{files}}",
+    "partly": "Değişiklik bir seferde okunandan uzun, bu yüzden son kısmı anlatılmadı.",
+    "andMore_one": "{{files}} ve {{count}} dosya daha",
+    "andMore_other": "{{files}} ve {{count}} dosya daha"
   }
 }

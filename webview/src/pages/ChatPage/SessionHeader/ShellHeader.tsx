@@ -3,6 +3,7 @@ import { ChatTabs } from './ChatTabs';
 import { CommandsButton } from './CommandsButton';
 import { MoreMenu } from './MoreMenu';
 import { PanelsButton } from './PanelsButton';
+import { SummaryButton } from '../summary/SummaryButton';
 import { TaskBoardButton } from './TaskBoardButton';
 import { YourTurnButton } from './YourTurnButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
@@ -31,7 +32,7 @@ const NARROW_PX = 480;
  * row, minus the window buttons the operating system draws): the open chats as a
  * browser's tabs (where they have no room, the session's title and a quiet chip naming the
  * project), and at the end the way to a chat that waits for the user, the project's
- * commands, the button of the panels, the subtasks of a built-in chat once it has any, and the ⋮ menu with the
+ * commands, the buttons of the summary and of the panels, the subtasks of a built-in chat once it has any, and the ⋮ menu with the
  * chat's tools. The model is a chip in the composer's bottom row now, where
  * board 2A puts it.
  *
@@ -112,6 +113,7 @@ export function ShellHeader() {
         {workingDirectory && !folderless && !(width > 0 && width < NARROW_PX) && (
           <CommandsButton key={workingDirectory} workingDir={workingDirectory} compact={compact} />
         )}
+        <SummaryButton />
         <PanelsButton />
         <TaskBoardButton />
         <MoreMenu />

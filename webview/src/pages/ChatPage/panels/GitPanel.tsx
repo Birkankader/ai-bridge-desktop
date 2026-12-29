@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowPathIcon, MinusIcon, PlusIcon } from '@heroicons/react/20/solid';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowPathIcon, ArrowsPointingOutIcon, MinusIcon, PlusIcon } from '@heroicons/react/20/solid';
 import { getAdapter } from '@/adapters';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContextOrNull } from '@/contexts/SessionContext';
@@ -17,11 +17,10 @@ import {
   type GitReviewAnswer,
 } from '@/shared';
 import { GitReviewResult } from './GitReviewResult';
-import { PanelChrome } from './PanelChrome';
-import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
+import { takeChangesAction, useChangesDockRequest } from '../changes/changesDock';
+import { openChangeExplanation } from '../summary/changeExplanation';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
-import { Tabs } from '@/components/Tabs';
 
 /** The diff brings the review's diff model; a chat that opens the panel to commit may never need it. */
 const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').then((module) => ({ default: module.GitFileDiff })));
@@ -49,18 +48,21 @@ export function splitGitFiles(files: readonly GitFileStatus[]): { staged: GitFil
 const fieldClass = 'w-full rounded-md border border-border-default bg-surface-raised px-2 py-1 text-label text-text-primary outline-none focus:border-border-focus';
 
 /**
- * The Git panel: the branch, the changed files staged and not, a commit message, and Commit, Push
- * and Create PR; and on its second tab the branch's history, each commit with what it changed.
+ * The Git views of the Changes tab: `changes` is the branch, the changed files staged and not, a
+ * commit message, and Commit, Push and Create PR; `history` is the branch's commits, each with what
+ * it changed.
  *
- * Reads only when it opens and after an action; it does not watch the repository. Every action is
- * the user's click on the user's own `git` or `gh`, and what fails is shown in the tool's own words.
- * Nothing that could lose work is here: no discard, no hard reset, no force.
+ * Reads only when it comes on screen ([open]) and after an action; it does not watch the
+ * repository. Every action is the user's click on the user's own `git` or `gh`, and what fails is
+ * shown in the tool's own words. Nothing that could lose work is here: no discard, no hard reset,
+ * no force. It stays mounted while another view is shown, so a message half written is still there.
+ *
+ * The summary beside the chat can ask for one of its actions (`changesDock`): it is done once the
+ * folder's status is there.
  */
-export function GitPanel() {
+export function GitPanel({ open, tab, onExpand }: { open: boolean; tab: 'changes' | 'history'; onExpand: (path?: string) => void }) {
   const { t } = useTranslation('chat');
   const { send } = useBridgeContext();
-  const open = usePanelOpen('git');
-  const [height, setHeight] = useState(() => readPanelHeight('git'));
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
   const sessionId = useSessionContextOrNull()?.currentSessionId ?? null;
   const projects = useChatWorkspace()?.projects ?? [];
@@ -78,7 +80,6 @@ export function GitPanel() {
   const [prBody, setPrBody] = useState('');
   const [prUrl, setPrUrl] = useState<string | null>(null);
   const [review, setReview] = useState<GitReview | null>(null);
-  const [tab, setTab] = useState<'changes' | 'history'>('changes');
   const [commitShown, setCommitShown] = useState<GitCommit | null>(null);
 
   // A chat in another project starts over; a commit message written for one is not for the other.
@@ -191,29 +192,49 @@ export function GitPanel() {
     }
   }, [prBody, prTitle, run]);
 
+  const request = useChangesDockRequest();
+  const [asked, setAsked] = useState<'commit' | 'review' | 'pullRequest' | null>(null);
+  const messageBox = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (request?.view !== 'tree') return;
+    if (request.folder) setPicked(request.folder);
+    const action = takeChangesAction();
+    if (action) setAsked(action);
+  }, [request]);
+  useEffect(() => {
+    if (!asked || !open || !answer || busy) return;
+    setAsked(null);
+    if (!root) return;
+    if (asked === 'commit') messageBox.current?.focus();
+    else if (asked === 'pullRequest') setPrOpen(true);
+    else void reviewChanges();
+  }, [answer, asked, busy, open, reviewChanges, root]);
+
   const canCommit = staged.length > 0 && message.trim() !== '' && !busy;
 
   const summary = root && (
-    <span className="flex min-w-0 items-center gap-2 text-caption text-text-secondary">
-      <span dir="ltr" className="truncate font-mono text-text-primary" title={answer?.upstream ?? undefined}>
+    <div className="flex min-w-0 shrink-0 items-center gap-2 text-caption text-text-secondary">
+      <span dir="ltr" className="min-w-0 truncate font-mono text-text-primary" title={answer?.upstream ?? undefined}>
         {answer?.detached ? t('git.detached') : answer?.branch}
       </span>
       {answer?.upstream
         ? <span className="shrink-0">{t('git.aheadBehind', { ahead: answer.ahead ?? 0, behind: answer.behind ?? 0 })}</span>
         : !answer?.detached && <span className="shrink-0">{t('git.noUpstream')}</span>}
-    </span>
+      <span className="ms-auto flex shrink-0 items-center gap-1.5">
+        {tab === 'changes' && (
+          <Button variant="line" size="sm" className="w-6 !px-0" aria-label={t('git.expand')} title={t('git.expand')} onClick={() => onExpand(viewing ?? undefined)}>
+            <ArrowsPointingOutIcon className="h-3.5 w-3.5" aria-hidden />
+          </Button>
+        )}
+        <Button variant="line" size="sm" className="w-6 !px-0" disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
+          <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
+        </Button>
+      </span>
+    </div>
   );
 
   return (
     <div className={open ? 'contents' : 'hidden'}>
-      <PanelChrome
-        id="git"
-        title={t('git.title')}
-        height={height}
-        onHeight={setHeight}
-        onClose={() => setPanelOpen('git', false)}
-        footer={summary || null}
-      >
         <div className="git-panel-files flex shrink-0 flex-col gap-2 overflow-auto border-border-subtle p-2" aria-busy={loading || busy !== null}>
           {projects.length > 1 && (
             <label className="flex items-center gap-2 text-caption text-text-secondary">
@@ -227,6 +248,7 @@ export function GitPanel() {
               />
             </label>
           )}
+          {summary}
 
           {!folder && <p className="m-0 text-label text-text-secondary">{t('git.noProject')}</p>}
           {folder && !answer && <p role="status" className="m-0 text-label text-text-secondary">{t('git.loading')}</p>}
@@ -235,15 +257,6 @@ export function GitPanel() {
             <pre dir="auto" className="m-0 whitespace-pre-wrap text-label text-text-secondary">{answer.message}</pre>
           )}
 
-          {root && (
-            <div className="flex items-center gap-1.5">
-              <Tabs label={t('git.title')} size="sm" fill className="flex-1" value={tab} onSelect={setTab}
-                items={[{ id: 'changes', label: t('git.unstaged') }, { id: 'history', label: t('git.history.title') }]} />
-              <Button variant="line" size="sm" className="w-6 !px-0" disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
-                <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
-              </Button>
-            </div>
-          )}
           {root && tab === 'history' && (
             <Suspense fallback={null}>
               <GitHistory root={root} version={diffVersion} selected={commitShown?.sha ?? null} onSelect={setCommitShown} />
@@ -252,6 +265,7 @@ export function GitPanel() {
           {root && tab === 'changes' && (
             <>
               <textarea
+                ref={messageBox}
                 rows={3}
                 value={message}
                 dir="auto"
@@ -275,6 +289,9 @@ export function GitPanel() {
                 </Button>
                 <Button variant="line" size="sm" disabled={busy !== null || files.length === 0} title={t('git.reviewHint')} onClick={() => void reviewChanges()}>
                   {busy === 'review' ? t('git.reviewing') : t('git.review')}
+                </Button>
+                <Button variant="line" size="sm" title={t('summary.explainHint')} onClick={() => openChangeExplanation(root)}>
+                  {t('summary.explain')}
                 </Button>
               </div>
 
@@ -382,7 +399,6 @@ export function GitPanel() {
             )
             : <p className="m-0 p-1 text-label text-text-secondary">{t('git.selectFile')}</p>}
         </div>
-      </PanelChrome>
     </div>
   );
 }

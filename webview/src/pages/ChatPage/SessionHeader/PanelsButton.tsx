@@ -2,8 +2,8 @@ import { useTranslation } from '@/i18n';
 import { toggleLastPanel, useOpenPanel, usePanelDock } from '@/pages/ChatPage/panels/panelState';
 
 /**
- * Shows and hides the chat's panels (terminal, files, Git, browser preview) from the top bar: the
- * panel that was open last comes back, on the side or at the bottom, wherever the window docks
+ * Shows and hides the chat's panels (changes, terminal, files, browser preview) from the top bar: the
+ * panel that was open last comes back, the changes the first time, on the side or at the bottom, wherever the window docks
  * them. The icon draws the dock it opens and is coloured while a panel is open.
  */
 export function PanelsButton() {

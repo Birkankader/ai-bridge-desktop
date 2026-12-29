@@ -20,6 +20,7 @@ use crate::cli::command::{Command, CommandError, CommandErrorKind, CommandOption
 use crate::cli::env::Env;
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
+use crate::vcs::change_snapshot::KeepOut;
 use crate::vcs::safe_git::{GitError, Limits, SafeGit, GIT};
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -106,22 +107,22 @@ pub(super) fn git_words(error: &GitError) -> String {
 
 /// A parsed `git status --porcelain=v2 --branch -z`.
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Status {
-    branch: Option<String>,
-    detached: bool,
-    upstream: Option<String>,
-    ahead: u64,
-    behind: u64,
-    files: Vec<StatusFile>,
+pub(super) struct Status {
+    pub(super) branch: Option<String>,
+    pub(super) detached: bool,
+    pub(super) upstream: Option<String>,
+    pub(super) ahead: u64,
+    pub(super) behind: u64,
+    pub(super) files: Vec<StatusFile>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct StatusFile {
-    path: String,
-    orig_path: Option<String>,
+pub(super) struct StatusFile {
+    pub(super) path: String,
+    pub(super) orig_path: Option<String>,
     index: String,
     worktree: String,
-    kind: &'static str,
+    pub(super) kind: &'static str,
 }
 
 /// The XY letters of a changed entry, split.
@@ -248,15 +249,15 @@ fn status_json(status: Status, root: &str) -> Map<String, Value> {
 }
 
 /// The repository's top level, in git's own spelling; every path of the panel is relative to it.
-async fn top_level(git: &SafeGit, working_dir: &str) -> Result<String, GitError> {
+pub(super) async fn top_level(git: &SafeGit, working_dir: &str) -> Result<String, GitError> {
     let done = git
         .exec(working_dir, &[], &["rev-parse", "--show-toplevel"], READ)
         .await?;
     Ok(done.stdout.trim().to_owned())
 }
 
-async fn read_status(git: &SafeGit, root: &str) -> Result<Status, GitError> {
-    let blanks = git.blanked_filters(root).await?;
+pub(super) async fn read_status(git: &SafeGit, root: &str) -> Result<Status, GitError> {
+    let blanks = git.for_reading(root).await?;
     let done = git
         .exec_raw(
             root,
@@ -275,36 +276,44 @@ async fn read_status(git: &SafeGit, root: &str) -> Result<Status, GitError> {
     Ok(parse_status(&done.stdout))
 }
 
-/// `GET_GIT_STATUS`. A folder that is no repository is an answer, with git's sentence, not an error.
-pub(super) async fn get_status(ctx: Ctx, request: Envelope) -> HandlerResult {
+/// The top level of the repository `workingDir` of the request is in. `None` when there is none, and
+/// the request is answered then: a folder that is no repository is an answer, with git's sentence,
+/// not an error.
+pub(super) async fn repository_root(ctx: &Ctx, request: &Envelope) -> Option<String> {
     let Some(working_dir) = request.payload_non_empty_str("workingDir") else {
-        fail(&ctx, &request, "workingDir is required.");
-        return Ok(());
+        fail(ctx, request, "workingDir is required.");
+        return None;
     };
     if !installed(GIT) {
-        missing(&ctx, &request, GIT, "git_missing");
-        return Ok(());
+        missing(ctx, request, GIT, "git_missing");
+        return None;
     }
-    let git = SafeGit::new();
-    let root = match top_level(&git, working_dir).await {
-        Ok(root) => root,
+    match top_level(&SafeGit::new(), working_dir).await {
+        Ok(root) => Some(root),
         Err(GitError::Failed(error)) if matches!(error.kind, CommandErrorKind::Exited(_)) => {
             ctx.ack(
-                &request,
+                request,
                 fields([
                     ("status", "ok".into()),
                     ("repository", false.into()),
                     ("message", words(&error).into()),
                 ]),
             );
-            return Ok(());
+            None
         }
         Err(error) => {
-            fail(&ctx, &request, git_words(&error));
-            return Ok(());
+            fail(ctx, request, git_words(&error));
+            None
         }
+    }
+}
+
+/// `GET_GIT_STATUS`.
+pub(super) async fn get_status(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(root) = repository_root(&ctx, &request).await else {
+        return Ok(());
     };
-    match read_status(&git, &root).await {
+    match read_status(&SafeGit::new(), &root).await {
         Ok(status) => ctx.ack(&request, status_json(status, &root)),
         Err(error) => fail(&ctx, &request, git_words(&error)),
     }
@@ -330,7 +339,7 @@ async fn diff_text(
     path: &str,
     side: &str,
 ) -> Result<(String, bool), GitError> {
-    let blanks = git.blanked_filters(root).await?;
+    let blanks = git.for_reading(root).await?;
     let mut args: Vec<&str> = vec!["--literal-pathspecs", "diff"];
     args.extend(["--no-color", "--no-ext-diff", "--no-textconv"]);
     match side {
@@ -741,7 +750,7 @@ fn bounded(text: &str, limit: usize) -> String {
 /// What the model is shown: the staged change, or with nothing staged what Commit would have to
 /// stage, and how the repository's recent subjects read. `None` when there is no change at all.
 async fn message_context(git: &SafeGit, root: &str) -> Result<Option<String>, GitError> {
-    let blanks = git.blanked_filters(root).await?;
+    let blanks = git.for_reading(root).await?;
     let diff = |extra: &'static [&'static str]| {
         let mut args: Vec<&str> = vec!["diff", "--no-color", "--no-ext-diff", "--no-textconv"];
         args.extend(extra);
@@ -904,7 +913,7 @@ pub(super) async fn write_commit_message(ctx: Ctx, request: Envelope) -> Handler
 /// What the review of a working tree is shown: every tracked change against `HEAD`, staged or not;
 /// in a repository with no commit yet, what is staged. Files Git does not track are not in it.
 async fn review_diff(git: &SafeGit, root: &str) -> Result<String, GitError> {
-    let mut blanks = git.blanked_filters(root).await?;
+    let mut blanks = git.for_reading(root).await?;
     // Paths as they are, not escaped byte by byte: a file whose name has a letter outside ASCII
     // would otherwise be named in the diff by a path no comment could be put on.
     blanks.push("core.quotepath=false".to_owned());
@@ -946,12 +955,20 @@ async fn review_diff(git: &SafeGit, root: &str) -> Result<String, GitError> {
     }
 }
 
-/// Leaves out of a review's diff the files the agent's own `git_diff` would not show: names that
-/// say they hold secrets, and the files the user keeps from the agent. Their paths come back.
-fn withhold_from_review(data_dir: &std::path::Path, root: &str, diff: &mut Value) -> Vec<String> {
+/// The files of the repository at `root` that the agent's own `git_diff` would not show: names that
+/// say they hold secrets, and the files the user keeps from the agent.
+pub(super) fn kept_from_agent(data_dir: &std::path::Path, root: &str) -> KeepOut {
     let deny = crate::native::read_deny::ReadDeny::load(Some(data_dir));
-    let top = std::path::Path::new(root);
-    let roots = [top.to_path_buf()];
+    let top = std::path::PathBuf::from(root);
+    let roots = [top.clone()];
+    std::sync::Arc::new(move |path: &str| {
+        crate::native::tools::paths::is_secret_file(std::path::Path::new(path))
+            || deny.denies(&roots, &top.join(path))
+    })
+}
+
+/// Leaves out of a diff the files that are kept from the agent. Their paths come back.
+pub(super) fn withhold(keep_out: &KeepOut, diff: &mut Value) -> Vec<String> {
     let mut withheld = Vec::new();
     if let Some(files) = diff["diffs"].as_array_mut() {
         files.retain(|file| {
@@ -959,10 +976,10 @@ fn withhold_from_review(data_dir: &std::path::Path, root: &str, diff: &mut Value
                 &file["source"]["toString"],
                 &file["destination"]["toString"],
             ];
-            let kept = sides.iter().filter_map(|side| side.as_str()).any(|path| {
-                crate::native::tools::paths::is_secret_file(std::path::Path::new(path))
-                    || deny.denies(&roots, &top.join(path))
-            });
+            let kept = sides
+                .iter()
+                .filter_map(|side| side.as_str())
+                .any(|path| keep_out(path));
             if kept {
                 if let Some(path) = crate::atlassian::bitbucket::diff_entry_path(file) {
                     withheld.push(path.to_owned());
@@ -995,7 +1012,10 @@ pub(super) async fn review_changes(ctx: Ctx, request: Envelope) -> HandlerResult
         }
     };
     let mut diff = crate::atlassian::bitbucket::diff_from_unified(&text);
-    let withheld = withhold_from_review(&ctx.services.paths.data_dir(), root, &mut diff);
+    let withheld = withhold(
+        &kept_from_agent(&ctx.services.paths.data_dir(), root),
+        &mut diff,
+    );
     let files = diff["diffs"].as_array().map_or(0, Vec::len);
     let shown = bounded(
         &crate::atlassian::bitbucket::diff_text(&diff),
@@ -1203,7 +1223,7 @@ pub(super) async fn commit_change(
         Err(error) => return Err(git_words(&error)),
     };
     let mut diff = crate::atlassian::bitbucket::diff_from_unified(&text);
-    withhold_from_review(data_dir, root, &mut diff);
+    withhold(&kept_from_agent(data_dir, root), &mut diff);
     let files: Vec<&str> = diff["diffs"]
         .as_array()
         .into_iter()
@@ -1513,7 +1533,7 @@ pub(super) mod tests {
             "export default {\"nativeReadDeny\":[\"private\"]};\n",
         )
         .unwrap();
-        let mut withheld = withhold_from_review(data.path(), root, &mut diff);
+        let mut withheld = withhold(&kept_from_agent(data.path(), root), &mut diff);
         withheld.sort();
         assert_eq!(withheld, [".env", "private/plan.md"]);
         let shown = crate::atlassian::bitbucket::diff_text(&diff);

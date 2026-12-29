@@ -10,7 +10,6 @@ import { TerminalPanel } from './TerminalPanel';
 import { ProjectUnavailable } from '../ProjectUnavailable';
 import { PanelChrome } from './PanelChrome';
 import { FilesPanel } from './FilesPanel';
-import { GitPanel } from './GitPanel';
 import { PreviewPanel } from './PreviewPanel';
 import {
   PANEL_IDS,
@@ -43,7 +42,6 @@ const TITLE_KEY: Record<BottomPanelId, string> = {
   notes: 'notes.title',
   terminal: 'terminal.title',
   files: 'files.title',
-  git: 'git.title',
   preview: 'preview.title',
 };
 
@@ -99,8 +97,8 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
 }
 
 /**
- * The chat's panels: what the conversation changed, the canvas, the user's notes, the user's terminal, the project file panel,
- * the Git panel and the controls of the browser preview. Docked on the side they are one tabbed panel beside the chat; docked at
+ * The chat's panels: what changed (in the conversation and in Git), the canvas, the user's notes, the user's terminal, the
+ * project file panel and the controls of the browser preview. Docked on the side they are one tabbed panel beside the chat; docked at
  * the bottom they are the foot of the chat, one at a time.
  *
  * Once any has been opened they stay mounted while hidden, so a terminal keeps
@@ -108,7 +106,7 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
  * message half written is still there. Before that nothing is mounted: a chat that
  * never uses them pays for nothing (and fetches no directory, runs no `git`).
  *
- * The four panels keep their place in the tree whichever way they are docked (one wrapper, whose
+ * The panels keep their place in the tree whichever way they are docked (one wrapper, whose
  * layout changes), so moving the dock does not start them again.
  *
  * `top` is where the side dock starts: under the chat's header. `end` is what already stands at
@@ -182,13 +180,12 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, projec
       <CanvasPanel />
       <NotesPanel />
       <TerminalPanel />
-      {projectUnavailable && (open === 'files' || open === 'git') && (
+      {projectUnavailable && open === 'files' && (
         <PanelChrome id={open} height={noticeHeight} onHeight={setNoticeHeight} title={t(TITLE_KEY[open])} onClose={closePanels}>
           <div className="w-full"><ProjectUnavailable /></div>
         </PanelChrome>
       )}
       {!projectUnavailable && <FilesPanel key={sessionId} />}
-      {!projectUnavailable && <GitPanel />}
       <PreviewPanel />
     </div>
   );

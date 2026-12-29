@@ -72,7 +72,7 @@ async fn git_state_with(git: &SafeGit, working_dir: &str) -> GitState {
             max_buffer: MAX_BRANCH_OUTPUT,
         },
     );
-    let blanks = git.blanked_filters(working_dir);
+    let blanks = git.for_reading(working_dir);
     let (branch, blanks) = tokio::join!(branch, blanks);
 
     let branch = branch

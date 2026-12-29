@@ -64,9 +64,9 @@
       "how": "Her zamanki gibi yazıp gönderin: mesajınız, mesaj kutusunun üstünde Bekleyen mesajlar altında görünür; oradaki Şimdi ilet, ajanın o anki adımı biter bitmez bu mesaja dönmesini sağlar. {{interruptKey}} yanıtı durdurup hemen gönderir, durdur düğmesi de yanıtı bitirir. Başka bir sohbete geçtiğinizde bu sohbet çalışmaya devam eder."
     },
     "panels": {
-      "title": "Sohbetin yanında terminal, dosyalar, Git ve tarayıcı kullan",
-      "body": "Sohbetin yanındaki panelde kendi terminaliniz, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir web sayfasının önizlemesi bulunur; her biri ayrı sekmededir.",
-      "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız; Geçmiş sekmesi daldaki commit'leri sıralar ve her birinin neyi değiştirdiğini gösterir. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
+      "title": "Sohbetin yanında Git, terminal, dosyalar ve tarayıcı kullan",
+      "body": "Git projesinde sohbetin yanında bir özet durur: ne değişti, sıradaki adım ne (commit, push ya da pull request), hangi daldasınız ve ajan ne üretti. Arkasındaki panelde Git'le birlikte değişiklikler, kendi terminaliniz, projenin dosyaları ve bir web sayfasının önizlemesi bulunur; her biri ayrı sekmededir.",
+      "how": "Sohbetin sağ üstündeki iki düğme özeti ve paneli açıp kapatır; {{terminalKey}} doğrudan terminale gider. Değişiklikler sekmesinde Git'i seçince dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız; yanındaki Geçmiş daldaki commit'leri sıralar ve her birinin neyi değiştirdiğini gösterir. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
     },
     "palette": {
       "title": "Komut paletiyle her şeyi bul",
@@ -121,9 +121,9 @@
       "try": "$t(shell:rail.board) sayfasını aç"
     },
     "explain": {
-      "title": "Başkasının yaptığı bir geliştirmeyi anla",
-      "body": "Yerleşik ajan pull request'in dalını okur ve bölüm bölüm anlatır: ne değişti ve neden, önce bilinmesi gereken kelimeler, kodun izlediği yol adım adım ve önceki haliyle yan yana, kararlar ve riskler, sonunda kısa bir sınav. Her bölümde soru sorabilirsiniz. Gösterilen kodu model yazmaz, uygulama daldan okur.",
-      "how": "$t(shell:rail.board) sayfasının ikinci sekmesinde bir pull request açıp Anlat'ı seçin. Listelerde olmayan, örneğin merge edilmiş bir pull request için adresini oradaki aramaya yapıştırın. Anlatım bu bilgisayarda kalır; Dosya olarak kaydet onu ekip arkadaşlarınız için tek bir HTML dosyası yapar.",
+      "title": "Bir geliştirmeyi anla: arkadaşınızın ya da ajanınızın",
+      "body": "Yerleşik ajan dalı okur ve bölüm bölüm anlatır: ne değişti ve neden, önce bilinmesi gereken kelimeler, kodun izlediği yol adım adım ve önceki haliyle yan yana, kararlar ve riskler, sonunda kısa bir sınav. Her bölümde soru sorabilirsiniz. Gösterilen kodu model yazmaz, uygulama daldan okur.",
+      "how": "Kendi işiniz için sohbetin yanındaki özette Anlat'ı seçin: pull request gerekmez, henüz commit edilmemiş değişiklikler de anlatılır. Bir pull request için onu $t(shell:rail.board) sayfasının ikinci sekmesinde açıp Anlat'ı seçin; listelerde olmayan, örneğin merge edilmiş biri için adresini oradaki aramaya yapıştırın. Anlatım bu bilgisayarda kalır; Dosya olarak kaydet onu ekip arkadaşlarınız için tek bir HTML dosyası yapar.",
       "try": "$t(shell:rail.board) sayfasını aç"
     },
     "changelog": {

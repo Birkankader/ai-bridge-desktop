@@ -1,3 +1,5 @@
+import type { BitbucketExplanation, BitbucketExplanationView } from './atlassian';
+
 /** What the Git panel and the review's working tree section read from the core (`handlers/git.rs`). */
 
 /** One path `git status` lists. `index` and `worktree` are its XY letters, `.` meaning unchanged. */
@@ -27,6 +29,48 @@ export interface GitStatusAnswer {
   ahead?: number;
   behind?: number;
   files?: GitFileStatus[];
+}
+
+/** How far the working tree and its branch are, for the summary beside a chat (`handlers/git_summary.rs`). */
+export interface GitSummaryAnswer {
+  status: 'ok' | 'error';
+  error?: string;
+  /** `git_missing` when no `git` is on PATH. */
+  reason?: string;
+  /** False for a folder git does not call a repository. */
+  repository?: boolean;
+  message?: string;
+  root?: string;
+  branch?: string | null;
+  detached?: boolean;
+  /** The commit the folder is at; null in a repository without one. */
+  head?: string | null;
+  upstream?: string | null;
+  ahead?: number;
+  behind?: number;
+  /** Whether the repository has a remote to push to. */
+  remote?: boolean;
+  /** Files that differ from the last commit, the ones git does not track yet included. */
+  files?: number;
+  /** The ones of them with a conflict to resolve. */
+  unmerged?: number;
+  added?: number;
+  removed?: number;
+  /** Some new files were too many or too large to count: `added` is a part. */
+  partly?: boolean;
+  /** The branch this one left, and the commits each has beyond the other. */
+  base?: { name: string; ahead: number; behind: number } | null;
+}
+
+export interface GitBranchesAnswer {
+  status: 'ok' | 'error';
+  error?: string;
+  reason?: string;
+  repository?: boolean;
+  current?: string | null;
+  /** The branch the current one most likely left. */
+  base?: string | null;
+  branches?: string[];
 }
 
 export type GitDiffSide = 'staged' | 'unstaged' | 'untracked';
@@ -133,4 +177,39 @@ export function gitDiffSides(file: GitFileStatus): GitDiffSide[] {
   if (file.index !== '.') sides.push('staged');
   if (file.worktree !== '.') sides.push('unstaged');
   return sides;
+}
+
+export type GitChangesScope = 'branch' | 'uncommitted';
+
+/**
+ * The app's explanation of a development without a pull request, as `~/.ai-bridge/change-explanations/`
+ * keeps it: a pull request's, with what was compared in place of the author and the commit.
+ */
+export interface GitChangesExplanation extends BitbucketExplanation {
+  /** The name of the repository's folder, and its path. */
+  folder?: string;
+  root?: string;
+  scope?: GitChangesScope;
+  /** The commit it was compared with, and the files that were explained. */
+  base?: string;
+  tree?: string;
+  /** Changed files that were not read: they may hold secrets or are closed to the agent. */
+  withheld?: string[];
+  /** Changed files that were not read because of their size. */
+  tooLarge?: string[];
+  /** The change was longer than what was read of it. */
+  partly?: boolean;
+}
+
+/** Where it stands: `GIT_CHANGES_EXPLANATION_CHANGED` and the answers. */
+export interface GitChangesExplanationView extends BitbucketExplanationView {
+  explanation: GitChangesExplanation | null;
+}
+
+export interface GitChangesExplanationAnswer {
+  explanation: GitChangesExplanationView;
+  root: string;
+  folder: string;
+  /** Null on a detached `HEAD`. */
+  branch: string | null;
 }

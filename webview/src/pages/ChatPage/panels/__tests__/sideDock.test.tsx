@@ -6,7 +6,6 @@ vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => panel.id }
 // The panels themselves are not this test's subject: each is a marker that says it is mounted.
 vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => <div data-testid="terminal" /> }));
 vi.mock('../FilesPanel', () => ({ FilesPanel: () => <div data-testid="files" /> }));
-vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
 vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
 vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="changes" /> }));
 
@@ -46,13 +45,13 @@ describe('the side dock of the panels', () => {
     expect(host()!.getAttribute('data-panel-host')).toBe('right');
     expect(host()!.style.top).toBe('44px');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['changes', 'canvas', 'notes', 'terminal', 'files', 'git', 'preview']);
+    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['changes', 'canvas', 'notes', 'terminal', 'files', 'preview']);
     expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true');
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Git' }));
-    expect(openPanel()).toBe('git');
+    fireEvent.click(screen.getByRole('tab', { name: 'Files' }));
+    expect(openPanel()).toBe('files');
     expect(isPanelOpen('terminal')).toBe(false);
-    expect(screen.getByRole('tab', { name: 'Git' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Files' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('is one stop of the Tab key, whose arrows move the focus and whose Enter opens the panel', () => {
@@ -60,15 +59,16 @@ describe('the side dock of the panels', () => {
     act(() => setPanelOpen('files', true));
     const tab = (name: string) => screen.getByRole('tab', { name });
     // Only the open panel's tab is in the Tab order, and each tab names the panel it controls.
-    expect(screen.getAllByRole('tab').map(each => each.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1, -1]);
+    expect(screen.getAllByRole('tab').map(each => each.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1]);
     expect(tab('Files').getAttribute('aria-controls')).toBe('side-dock-panel-files');
 
     tab('Files').focus();
     fireEvent.keyDown(tab('Files'), { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(tab('Git'));
+    expect(document.activeElement).toBe(tab('Preview'));
     // Moving the focus opens nothing: a panel's first opening starts its work.
     expect(openPanel()).toBe('files');
-    fireEvent.keyDown(tab('Git'), { key: 'End' });
+    fireEvent.keyDown(tab('Preview'), { key: 'Home' });
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
     expect(document.activeElement).toBe(tab('Preview'));
     fireEvent.keyDown(tab('Preview'), { key: 'ArrowRight' });
     expect(document.activeElement).toBe(screen.getAllByRole('tab')[0]);
@@ -109,6 +109,12 @@ describe('the side dock of the panels', () => {
     expect(screen.getByTestId('terminal')).toBe(terminal);
   });
 
+  it('opens the changes first, before any panel was opened in the window', () => {
+    render(<><PanelsButton /><BottomPanelHost /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Show or hide the panels' }));
+    expect(openPanel()).toBe('changes');
+  });
+
   it('a window that chose the bottom keeps it, and another window keeps its own choice', () => {
     setPanelDock('bottom');
     resetPanelLayout();
@@ -137,15 +143,15 @@ describe('the side dock of the panels', () => {
   });
 
   it('gives a panel its own grip and close only at the bottom', () => {
-    const { rerender } = render(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
+    const { rerender } = render(<PanelChrome id="files" title="Files" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
     // On the side it is its tab's panel, and the dock has the grip and the close button.
-    expect(screen.getByRole('tabpanel', { name: 'Git' }).id).toBe('side-dock-panel-git');
+    expect(screen.getByRole('tabpanel', { name: 'Files' }).id).toBe('side-dock-panel-files');
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close panel' })).toBeNull();
     expect(screen.getByText('branch')).toBeTruthy();
 
     act(() => setPanelDock('bottom'));
-    rerender(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
+    rerender(<PanelChrome id="files" title="Files" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeTruthy();
     expect(screen.queryByRole('tabpanel')).toBeNull();
     expect(screen.getByRole('button', { name: 'Close panel' })).toBeTruthy();
@@ -167,7 +173,7 @@ describe('the side dock of the panels', () => {
     press('Dock the panels at the bottom');
     cleanup();
 
-    render(<><PanelsButton /><PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}}>content</PanelChrome></>);
+    render(<><PanelsButton /><PanelChrome id="files" title="Files" height={260} onHeight={() => {}} onClose={() => {}}>content</PanelChrome></>);
     press('Close panel');
     press('Dock the panels on the side');
   });

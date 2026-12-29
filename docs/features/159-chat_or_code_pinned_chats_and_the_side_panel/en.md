@@ -43,18 +43,18 @@ Where each pinned chat is (its folder, its title, its environment) is kept with 
 
 ## Panels on the side
 
-The terminal, the file panel, the Git panel and the browser preview are now one **tabbed panel on
+The terminal, the file panel, Git and the browser preview are now one **tabbed panel on
 the side of the chat** (its inline end), instead of one panel at a time at the foot. What the
 conversation changed, the canvas and your notes have joined them there.
 
 - Open it with the panels button in the top bar or Ctrl+J (both open the panel you used last), with
   Ctrl+backtick for the terminal, or by a panel's name in the command palette (Ctrl+K).
-- The tabs **Changes**, **Canvas**, **Notes**, **Terminal**, **Files**, **Git** and **Preview**
-  switch between the panels. A panel you leave keeps running: a terminal keeps its shells, a
+- The tabs **Changes**, **Canvas**, **Notes**, **Terminal**, **Files** and **Preview** switch between
+  the panels; Git is a view of **Changes** ([since then](../243-project_summary_and_explaining_your_own_change/en.md)). A panel you leave keeps running: a terminal keeps its shells, a
   commit message half written is still there.
 - Drag the panel's edge to resize it (320 to 960 px, or the arrow keys on the edge; a double
   click resets it). The chat always keeps at least 360 px.
-- In **Files** and **Git** the list stands above the file or the diff, and beside it once the panel is
+- In **Files** and in **Changes** under **Git** the list stands above the file or the diff, and beside it once the panel is
   wider than 700 px.
 - The button at the end of the tab row **docks the panels at the bottom**, as they were; the
   bottom panel's own header has the button that brings them back to the side. At the bottom they

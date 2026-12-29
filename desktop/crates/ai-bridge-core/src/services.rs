@@ -111,6 +111,9 @@ pub struct Services {
     /// The app's explanations of Bitbucket pull requests (`~/.ai-bridge/atlassian-explanations/`)
     /// and which of them are being written.
     pub atlassian_explanations: Arc<crate::atlassian::explanations::Explanations>,
+    /// The explanations of changes that have no pull request (`~/.ai-bridge/change-explanations/`)
+    /// and which of them are being written.
+    pub change_explanations: Arc<crate::atlassian::explanations::Explanations>,
     /// Voice control: the open session, the user's choices and the local speech engine.
     pub voice_control: Arc<crate::voice_control::VoiceControl>,
     /// Updating AI Bridge itself: the check, the announcement to the windows and the install.
@@ -369,6 +372,9 @@ impl Services {
         let atlassian_reviews = Arc::new(crate::atlassian::reviews::Reviews::new(&paths));
         let atlassian_explanations =
             Arc::new(crate::atlassian::explanations::Explanations::new(&paths));
+        let change_explanations = Arc::new(
+            crate::atlassian::explanations::Explanations::of_changes(&paths),
+        );
         native.set_atlassian(Arc::clone(&atlassian), Arc::clone(&atlassian_work));
         native
             .mcp
@@ -419,6 +425,7 @@ impl Services {
             atlassian_work,
             atlassian_reviews,
             atlassian_explanations,
+            change_explanations,
             voice_control,
             app_updates,
             install_gate,

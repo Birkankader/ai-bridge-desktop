@@ -34,18 +34,6 @@ import { requestNativeChatExport, requestNativeChatImport } from './nativeChatTr
 
 const ICON = 'h-4 w-4';
 
-/** The branch glyph: the icon set has none, and the review's project headers draw the same one. */
-function GitBranchIcon() {
-  return (
-    <svg className={ICON} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true">
-      <circle cx="5" cy="4" r="1.6" />
-      <circle cx="5" cy="12" r="1.6" />
-      <circle cx="11" cy="6" r="1.6" />
-      <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
-    </svg>
-  );
-}
-
 /**
  * The rows of the ⋮ menu. `chat`: what can be done with this chat, how it is saved and read back,
  * and what shows how it runs, each group under a caption. `panels`: the chat's panels, each a
@@ -66,7 +54,6 @@ export function useMoreMenuItems(): { chat: RailMenuEntry[]; panels: RailMenuEnt
     notes: usePanelOpen('notes'),
     terminal: usePanelOpen('terminal'),
     files: usePanelOpen('files'),
-    git: usePanelOpen('git'),
     preview: usePanelOpen('preview'),
   };
 
@@ -174,12 +161,11 @@ export function useMoreMenuItems(): { chat: RailMenuEntry[]; panels: RailMenuEnt
   const panels: RailMenuEntry[] = [
     { id: 'separator-panels', separator: true },
     { id: 'caption-panels', caption: t('panels.tabs') },
-    panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />, 'changes diff review files değişiklik fark inceleme dosyalar'),
+    panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />, 'changes diff review files git commit push branch stage pull request değişiklik fark inceleme dosyalar dal'),
     panel('canvas', t('canvas.title'), <PencilSquareIcon className={ICON} />, 'canvas document draft belge doküman taslak tuval'),
     panel('notes', t('notes.title'), <BookmarkSquareIcon className={ICON} />, 'notes note not notlar'),
     panel('terminal', t('terminal.title'), <CommandLineIcon className={ICON} />, 'terminal console shell command line uçbirim konsol komut satırı', shortcutLabel('toggle-terminal')),
     panel('files', t('files.title'), <FolderIcon className={ICON} />, 'files folder tree explorer dosya klasör ağaç proje'),
-    panel('git', t('git.title'), <GitBranchIcon />, 'git commit push branch stage pull request dal'),
     panel('preview', t('preview.title'), <GlobeAltIcon className={ICON} />, 'browser preview web page site localhost tarayıcı önizleme sayfa'),
   ];
   return { chat, panels };

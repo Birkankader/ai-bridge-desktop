@@ -19,11 +19,11 @@
   background: transparent;
 }
 
-/* The Git panel's changed files stand beside the diff of one of them, and the file tree beside its
+/* The Git view's changed files stand beside the diff of one of them, and the file tree beside its
    viewer; in a side dock too narrow for both they stand above it: at the dock's first width the
    diff was left 140px. The panel's own width decides, not the window's. At the foot of the chat
    they always stand side by side: a panel there is too low to stack them. */
-[data-panel-dock='right']:is([data-bottom-panel='git'], [data-bottom-panel='files']) {
+[data-panel-dock='right']:is([data-bottom-panel='changes'], [data-bottom-panel='files']) {
   container: list-dock / inline-size;
 }
 

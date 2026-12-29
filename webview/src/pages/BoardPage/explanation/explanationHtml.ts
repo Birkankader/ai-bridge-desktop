@@ -9,6 +9,9 @@ import { questionsAt, shuffledOptions, type Chapter } from './chapters';
  * anything. Every text in it came from a model or a repository, so every one of them is escaped.
  */
 
+/** What an explanation is of. */
+export type ExplainedKind = 'pullRequest' | 'change';
+
 export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`);
 }
@@ -62,13 +65,16 @@ dl{display:grid;grid-template-columns:120px 1fr;gap:4px 16px}dd{margin:0}dd p:fi
 @media (max-width:640px){.pair,dl{grid-template-columns:1fr}nav ol{columns:1}}@media print{main{max-width:none;padding:0}details{break-inside:avoid}}
 `;
 
-export function explanationHtml({ t, language, explanation, chapters, title, url }: {
+export function explanationHtml({ t, language, explanation, chapters, title, kind, name, url }: {
   t: TFunction;
   language: string;
   explanation: BitbucketExplanation;
   chapters: Chapter[];
   title: string;
-  /** The pull request's page on Bitbucket. */
+  kind: ExplainedKind;
+  /** Which one it is. Never a path of this computer: the file is for others. */
+  name: string;
+  /** The pull request's page on Bitbucket; a change has none. */
   url: string | null;
 }): string {
   const { overview, concepts, decisions, quiz } = explanation.parts;
@@ -130,7 +136,7 @@ export function explanationHtml({ t, language, explanation, chapters, title, url
     return '';
   };
 
-  const link = url && /^https?:\/\//i.test(url) ? `<a href="${escapeHtml(url)}" rel="noreferrer noopener">${escapeHtml(explanation.key)}</a>` : escapeHtml(explanation.key);
+  const link = url && /^https?:\/\//i.test(url) ? `<a href="${escapeHtml(url)}" rel="noreferrer noopener">${escapeHtml(name)}</a>` : escapeHtml(name);
   const made = explanation.explainedAt ? new Date(explanation.explainedAt).toLocaleString(language) : '';
   const sections = shown.map((chapter, index) => (index === 0
     ? `<section id="c0">${bodyOf(chapter)}${asked(chapter)}</section>`
@@ -138,11 +144,11 @@ export function explanationHtml({ t, language, explanation, chapters, title, url
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(language)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>${escapeHtml(title || explanation.key)}</title><style>${STYLE}</style></head>
+<title>${escapeHtml(title || name)}</title><style>${STYLE}</style></head>
 <body><main><header>${link}${title ? ` · ${escapeHtml(title)}` : ''}${explanation.commit ? ` · <code>${escapeHtml(explanation.commit.slice(0, 7))}</code>` : ''}</header>
 <h1>${line(overview?.headline ?? title)}</h1>
 <nav><ol>${shown.map((chapter, index) => `<li><a href="#c${index}">${nameOf(chapter)}</a></li>`).join('')}</ol></nav>
 ${sections}
-<footer>${say('export.foot', { date: made })}</footer></main></body></html>
+<footer>${say(kind === 'change' ? 'change.export.foot' : 'export.foot', { date: made })}</footer></main></body></html>
 `;
 }

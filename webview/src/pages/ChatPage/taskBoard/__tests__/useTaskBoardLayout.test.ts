@@ -45,7 +45,7 @@ describe('where the subtasks panel stands', () => {
   it('leaves an open side dock its room too, and goes over it where there is none', () => {
     const chat = page(1000);
     const { result } = renderHook(() => useTaskBoardLayout(chat.ref, true));
-    act(() => setPanelOpen('git', true));
+    act(() => setPanelOpen('files', true));
     expect(result.current.docked).toBe(true);
     chat.resize(900);
     expect(result.current.docked).toBe(false);

@@ -173,6 +173,7 @@
   },
   "step": {
     "pullRequest": "Reading the pull request",
+    "change": "Reading what changed",
     "fetch": "Fetching the branch",
     "checkout": "Preparing a copy to read",
     "overview": "Writing the overview",
@@ -204,5 +205,39 @@
     "title": "Delete this explanation?",
     "message": "The explanation and the questions you asked on it are removed from this computer. Bitbucket is not touched.",
     "confirm": "Delete"
+  },
+  "change": {
+    "label": "Explanation of the change on {{branch}}",
+    "start": {
+      "title": "Have this development explained",
+      "text": "The built-in agent reads what changed here and explains it step by step, before there is a pull request.",
+      "note": "It takes a few minutes, and you can go on working: it reads a copy taken now. Nothing in the repository changes."
+    },
+    "scope": {
+      "label": "What to explain",
+      "branch": "Everything on this branch",
+      "uncommitted": "Only what is not committed",
+      "base": "Compared with",
+      "branchHint": "Everything since this branch left the other one, with what is not committed yet and new files.",
+      "uncommittedHint": "The changes since the last commit, new files included."
+    },
+    "writing": {
+      "reading": "The change is being read."
+    },
+    "stale": {
+      "text": "The files have changed since this was written."
+    },
+    "remove": {
+      "message": "The explanation and the questions you asked on it are removed from this computer. The code is not touched."
+    },
+    "export": {
+      "foot": "Written by an AI model from the change, {{date}}. The code shown was read from the repository."
+    },
+    "onlyUncommitted": "Only what was not committed yet is explained here.",
+    "withheld": "These changed files were not read, because they may hold secrets or are closed to the agent: {{files}}",
+    "tooLarge": "These changed files were not read, because they are very large: {{files}}",
+    "partly": "The change is longer than what is read of it at once, so its end is not explained.",
+    "andMore_one": "{{files}} and {{count}} more",
+    "andMore_other": "{{files}} and {{count}} more"
   }
 }

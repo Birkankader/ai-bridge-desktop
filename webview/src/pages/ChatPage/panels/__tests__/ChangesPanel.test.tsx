@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => 'window-a' }));
 // The review's panes have their own tests; here a marker says which view and file they were given.
@@ -9,6 +9,17 @@ vi.mock('../ChangesReview', () => ({
   ),
 }));
 
+vi.mock('../GitPanel', () => ({
+  GitPanel: ({ open, onExpand }: { open: boolean; onExpand: (path?: string) => void }) => (
+    <button type="button" data-testid="git" data-open={open} onClick={() => onExpand('/repo/c.ts')}>expand</button>
+  ),
+}));
+const bridge = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('@/api/bridge/BridgeClient', () => ({ getBridgeClient: () => ({ request: bridge.request, subscribe: () => () => undefined }) }));
+vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ workingDirectory: '/repo' }) }));
+
+import { resetReviewSheet, useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore';
+import { refreshGitSummary, resetGitSummaries } from '../../summary/gitSummary';
 import { ChangesPanel } from '../ChangesPanel';
 import { openPanel, resetPanelLayout, setPanelOpen } from '../panelState';
 import { resetChangesDock, showChangesInDock } from '../../changes/changesDock';
@@ -20,6 +31,8 @@ beforeEach(() => {
   window.localStorage.clear();
   resetPanelLayout();
   resetChangesDock();
+  resetGitSummaries();
+  bridge.request.mockReset().mockResolvedValue({ status: 'ok', repository: true, root: '/repo', files: 1 });
 });
 afterEach(cleanup);
 
@@ -44,8 +57,51 @@ describe('the Changes tab', () => {
     expect((await screen.findByTestId('changes-review')).dataset.focus).toBe(other.path);
 
     act(() => showChangesInDock({ view: 'tree' }));
-    expect(review()!.dataset.view).toBe('tree');
-    expect(screen.getByRole('radio', { name: 'Working tree' })).toHaveAttribute('aria-checked', 'true');
+    expect(review()).toBeNull();
+    expect(screen.getByTestId('git').dataset.open).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Git' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('opens on Git while the conversation changed nothing, and stays there when it does', async () => {
+    await refreshGitSummary('/repo');
+    const { rerender } = render(<ChangesPanel changes={[]} />);
+    act(() => setPanelOpen('changes', true));
+    expect(screen.getByTestId('git').dataset.open).toBe('true');
+    rerender(<ChangesPanel changes={[applied]} />);
+    expect(screen.getByTestId('git').dataset.open).toBe('true');
+
+    act(() => setPanelOpen('changes', false));
+    act(() => setPanelOpen('changes', true));
+    expect((await screen.findByTestId('changes-review')).dataset.view).toBe('conversation');
+  });
+
+  it('opens on the conversation in a folder that is in no repository', async () => {
+    bridge.request.mockResolvedValue({ status: 'ok', repository: false, message: 'not a git repository' });
+    await refreshGitSummary('/repo');
+    render(<ChangesPanel changes={[]} />);
+    act(() => setPanelOpen('changes', true));
+    expect((await screen.findByTestId('changes-review')).dataset.view).toBe('conversation');
+    expect(screen.queryByTestId('git')).toBeNull();
+  });
+
+  it('keeps the Git view, and a message half written in it, behind the other views', async () => {
+    render(<ChangesPanel changes={[applied]} />);
+    act(() => showChangesInDock({ view: 'tree' }));
+    const git = screen.getByTestId('git');
+    fireEvent.click(screen.getByRole('radio', { name: 'By turn' }));
+    await screen.findByTestId('changes-review');
+    expect(screen.getByTestId('git')).toBe(git);
+    expect(git.dataset.open).toBe('false');
+  });
+
+  it('opens the working tree larger, in place of the tab', () => {
+    render(<ChangesPanel changes={[applied]} />);
+    act(() => showChangesInDock({ view: 'tree' }));
+    fireEvent.click(screen.getByTestId('git'));
+    expect(openPanel()).toBeNull();
+    const sheet = renderHook(() => useReviewSheetRequest());
+    expect(sheet.result.current).toMatchObject({ view: 'tree', focusPath: '/repo/c.ts' });
+    act(() => resetReviewSheet());
   });
 
   it('switches views from its own picker, and the asked-for file belongs only to its view', async () => {

@@ -345,7 +345,7 @@ fn commits_text(commits: &Value) -> String {
     cut(&out, COMMITS_LIMIT)
 }
 
-fn issue_text(issue: &Value) -> String {
+pub(super) fn issue_text(issue: &Value) -> String {
     let fields = &issue["fields"];
     let mut out = format!(
         "Jira issue {}: {}\nType: {}. Status: {}.\n",
@@ -833,6 +833,11 @@ async fn check_out(
 /// through: a file, a folder or a link there ends the review instead. Created without following
 /// anything, and each file is new.
 pub(super) fn write_review_notes(checkout: &Path, notes: &Notes) -> Result<(), String> {
+    write_notes(checkout, "pull-request.txt", notes)
+}
+
+/// The same with what is known of the change in a file of another name.
+pub(super) fn write_notes(checkout: &Path, brief_file: &str, notes: &Notes) -> Result<(), String> {
     let dir = checkout.join(REVIEW_NOTES_DIR);
     if std::fs::symlink_metadata(&dir).is_ok() {
         return Err(
@@ -845,7 +850,7 @@ pub(super) fn write_review_notes(checkout: &Path, notes: &Notes) -> Result<(), S
     write_new(&dir.join("files.txt"), &notes.files)?;
     // What the pull request says is its author's text: it is a file the agent reads, never an
     // argument of the process.
-    write_new(&dir.join("pull-request.txt"), &notes.brief)?;
+    write_new(&dir.join(brief_file), &notes.brief)?;
     // What the app tells of its earlier reviews is in a file of its own: the reviewer is told to
     // do what that file says, and to take the author's text only as data.
     if !notes.earlier.trim().is_empty() {

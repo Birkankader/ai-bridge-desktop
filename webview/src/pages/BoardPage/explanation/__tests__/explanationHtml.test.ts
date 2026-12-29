@@ -7,8 +7,8 @@ import { DONE, EXPLANATION } from './sample';
 
 beforeAll(async () => { await i18n.loadNamespaces('explanation'); });
 
-const html = (explanation: BitbucketExplanation = EXPLANATION, url: string | null = 'https://bitbucket.example.com/pr/7', title = 'Make thumbnails in the process') =>
-  explanationHtml({ t: i18n.getFixedT('en', 'explanation'), language: 'en', explanation, chapters: chaptersOf({ ...DONE, explanation }), title, url });
+const html = (explanation: BitbucketExplanation = EXPLANATION, url: string | null = 'https://bitbucket.example.com/pr/7', title = 'Make thumbnails in the process', kind: 'pullRequest' | 'change' = 'pullRequest') =>
+  explanationHtml({ t: i18n.getFixedT('en', 'explanation'), language: 'en', explanation, chapters: chaptersOf({ ...DONE, explanation }), title, kind, name: 'files · thumbs', url });
 
 describe('an explanation saved as a file', () => {
   it('holds every chapter, with its code, its answers folded away and the questions that were asked', () => {
@@ -22,6 +22,14 @@ describe('an explanation saved as a file', () => {
     expect(page.body.textContent).toContain('Is the old file removed?');
     // Every key has a text.
     expect(page.body.textContent).not.toMatch(/\b(?:overview|flow|quiz|decisions|chapter|code|export|source|concepts)\.[a-z]/);
+  });
+
+  it('says of a change without a pull request what it is, and never where it is on this computer', () => {
+    const saved = html({ ...EXPLANATION, key: 'C:/Users/someone/files#thumbs' }, null, 'thumbs', 'change');
+    expect(saved).not.toContain('C:/Users');
+    const page = new DOMParser().parseFromString(saved, 'text/html');
+    expect(page.querySelector('header')?.textContent).toContain('files · thumbs');
+    expect(page.querySelector('footer')?.textContent).toContain('from the change');
   });
 
   it('runs nothing and asks nobody, whatever a text holds', () => {

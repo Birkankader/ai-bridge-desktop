@@ -20,6 +20,7 @@ mod atlassian_work;
 mod background;
 mod bug_report;
 mod canvas_notes;
+mod change_explanations;
 mod changelog;
 mod chat;
 mod cli_config;
@@ -27,9 +28,11 @@ mod cli_update;
 mod client;
 mod connection;
 mod conversation;
+mod explanation_writing;
 mod files;
 mod git;
 mod git_history;
+mod git_summary;
 mod harness;
 mod host_actions;
 mod logging;
@@ -527,7 +530,7 @@ pub fn register_all(router: &mut Router) {
             atlassian_explanations::ask_explanation,
         )
         .register(
-            MessageType::EXPORT_BITBUCKET_EXPLANATION,
+            MessageType::EXPORT_EXPLANATION,
             atlassian_explanations::export_explanation,
         )
         .register(
@@ -1072,6 +1075,8 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::GET_GIT_DIFF, git::get_diff)
         .register(MessageType::GET_GIT_HISTORY, git_history::get_history)
         .register(MessageType::GET_GIT_COMMIT, git_history::get_commit)
+        .register(MessageType::GET_GIT_SUMMARY, git_summary::get_summary)
+        .register(MessageType::GET_GIT_BRANCHES, git_summary::get_branches)
         .register(MessageType::STAGE_GIT_FILES, git::stage_files)
         .register(MessageType::UNSTAGE_GIT_FILES, git::unstage_files)
         .register(MessageType::CREATE_GIT_COMMIT, git::create_commit)
@@ -1084,7 +1089,31 @@ pub fn register_all(router: &mut Router) {
             MessageType::WRITE_GIT_COMMIT_MESSAGE,
             git::write_commit_message,
         )
-        .register(MessageType::REVIEW_GIT_CHANGES, git::review_changes);
+        .register(MessageType::REVIEW_GIT_CHANGES, git::review_changes)
+        .register(
+            MessageType::EXPLAIN_GIT_CHANGES,
+            change_explanations::explain_changes,
+        )
+        .register(
+            MessageType::STOP_GIT_CHANGES_EXPLANATION,
+            change_explanations::stop_explanation,
+        )
+        .register(
+            MessageType::GET_GIT_CHANGES_EXPLANATION,
+            change_explanations::get_explanation,
+        )
+        .register(
+            MessageType::DELETE_GIT_CHANGES_EXPLANATION,
+            change_explanations::delete_explanation,
+        )
+        .register(
+            MessageType::ASK_GIT_CHANGES_EXPLANATION,
+            change_explanations::ask_explanation,
+        )
+        .register(
+            MessageType::CHECK_GIT_CHANGES_EXPLANATION,
+            change_explanations::check_explanation,
+        );
 }
 
 /// A JSON object from `(key, value)` pairs, in order.

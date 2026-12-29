@@ -718,6 +718,19 @@ export enum MessageType {
    */
   GET_GIT_COMMIT = 'GET_GIT_COMMIT',
   /**
+   * What the summary beside a chat says of its project, read only and without a fetch:
+   * `{ workingDir }` → ACK `GitSummaryAnswer` (branch, changed files and lines, how far the branch
+   * is from its remote one and from the main branch it left).
+   * inbound webview→backend.
+   */
+  GET_GIT_SUMMARY = 'GET_GIT_SUMMARY',
+  /**
+   * The branches of a repository, here and on its remotes, the ones worked on last first, and the
+   * one the current branch most likely left: `{ workingDir }` → ACK `GitBranchesAnswer`.
+   * inbound webview→backend.
+   */
+  GET_GIT_BRANCHES = 'GET_GIT_BRANCHES',
+  /**
    * The user's click on Stage: `git add`. `{ workingDir, paths }`, or `{ workingDir, all: true }` for
    * `git add -A` → ACK `GitActionAnswer`. inbound webview→backend.
    */
@@ -756,6 +769,30 @@ export enum MessageType {
    * inbound webview→backend.
    */
   REVIEW_GIT_CHANGES = 'REVIEW_GIT_CHANGES',
+  /**
+   * Inbound webview→core: explain a development that has no pull request yet, part by part, as
+   * EXPLAIN_BITBUCKET_PULL_REQUEST explains one: `{ workingDir, scope?, base?, language?, focus?,
+   * parts? }` → ACK at once `{ status, explanation: <as GIT_CHANGES_EXPLANATION_CHANGED> }`; the
+   * parts follow as GIT_CHANGES_EXPLANATION_CHANGED. `scope` is `branch` (the default: everything
+   * since the branch left `base`, what is not committed and new files included; without `base` the
+   * branch it left is found) or `uncommitted`. It is written from a copy taken at the start, so the
+   * user can go on working, and nothing in the repository changes. Files whose names say they hold
+   * secrets and the ones closed to the agent are left out and named. `parts` adds to the saved
+   * explanation, and is refused once the files are others. An ERROR while that branch is explained.
+   */
+  EXPLAIN_GIT_CHANGES = 'EXPLAIN_GIT_CHANGES',
+  /** Inbound webview→core: stop the explanation of the branch `workingDir` is on; the parts that are there are kept → ACK `{ status, stopped }`. */
+  STOP_GIT_CHANGES_EXPLANATION = 'STOP_GIT_CHANGES_EXPLANATION',
+  /** Inbound webview→core: the explanation of the branch `workingDir` is on → ACK `{ explanation: <as GIT_CHANGES_EXPLANATION_CHANGED>, root, folder, branch }`. */
+  GET_GIT_CHANGES_EXPLANATION = 'GET_GIT_CHANGES_EXPLANATION',
+  /** Inbound webview→core: remove the saved explanation of the branch `workingDir` is on → ACK `{ status, explanation }`. */
+  DELETE_GIT_CHANGES_EXPLANATION = 'DELETE_GIT_CHANGES_EXPLANATION',
+  /** Inbound webview→core: ask the model about the explained change of the branch `workingDir` is on, as ASK_BITBUCKET_EXPLANATION does; it reads the explanation and the diff it was written from. */
+  ASK_GIT_CHANGES_EXPLANATION = 'ASK_GIT_CHANGES_EXPLANATION',
+  /** Inbound webview→core: whether the files `workingDir` has now are the ones its saved explanation is of → ACK `{ status, current }`. Committing alone changes nothing. */
+  CHECK_GIT_CHANGES_EXPLANATION = 'CHECK_GIT_CHANGES_EXPLANATION',
+  /** Outbound core→webview (every window): where the explanation of one branch of a folder stands: `{ key, state, … }` as BITBUCKET_EXPLANATION_CHANGED, `step` being `change` (reading what changed) or `checkout` before the parts. Its record has `folder`, `root`, `from` (the branch), `to` (what it is compared with, or null), `scope`, `base` (the commit), `tree` (the files that were explained), `withheld?` and `tooLarge?` (files that changed and were not read) and `partly?` (the diff was cut) in place of the author and the commit. */
+  GIT_CHANGES_EXPLANATION_CHANGED = 'GIT_CHANGES_EXPLANATION_CHANGED',
   /** Resolve the on-disk output path of a background task. */
   FIND_BG_TASK_OUTPUT_PATH = 'FIND_BG_TASK_OUTPUT_PATH',
 
@@ -1448,8 +1485,8 @@ export enum MessageType {
   DELETE_BITBUCKET_EXPLANATION = 'DELETE_BITBUCKET_EXPLANATION',
   /** Inbound webview→core: ask the model about an explained pull request (`projectKey`, `slug`, `id`, `language?`). With `question` (and `place`: what the reader has open, in words) → ACK `{ status, answer }`, and the two are kept with the explanation (`questions`). With `exercise: { question, expected, answer }`, the reader's own answer to an open question of the quiz → ACK `{ status, verdict: 'right' | 'partly' | 'wrong', feedback }`, kept nowhere. The model reads the explanation and the diff. */
   ASK_BITBUCKET_EXPLANATION = 'ASK_BITBUCKET_EXPLANATION',
-  /** Inbound webview→core: save an explanation as one HTML page where the system's save dialog says (`fileName`, `html`: the whole page, already in the user's language, with no script and nothing loaded from elsewhere). Waits on the user, so the request uses the dialog timeout → ACK `{ status: 'saved', path }`, `{ status: 'cancelled' }` or `{ status: 'error', error }`. Refused from a paired device (it opens a dialog on the computer). */
-  EXPORT_BITBUCKET_EXPLANATION = 'EXPORT_BITBUCKET_EXPLANATION',
+  /** Inbound webview→core: save an explanation, of a pull request or of a change without one, as one HTML page where the system's save dialog says (`fileName`, `html`: the whole page, already in the user's language, with no script and nothing loaded from elsewhere). Waits on the user, so the request uses the dialog timeout → ACK `{ status: 'saved', path }`, `{ status: 'cancelled' }` or `{ status: 'error', error }`. Refused from a paired device (it opens a dialog on the computer). */
+  EXPORT_EXPLANATION = 'EXPORT_EXPLANATION',
   /** Outbound core→webview (every window): where the explanation of one pull request stands: `{ key, state: 'none' | 'explaining' | 'done' | 'failed', explanation, since?, step?, stepSince?, wanted?, source?, flows?, diffStats?, error? }`. `explanation` is the record: `{ key, title, author, from, to, commit, explainedAt?, durationMs?, language?, focus?, source: 'agent' | 'model', fallback?, parts: { overview?, flows?, concepts?, decisions?, quiz? }, missing?: { <part>: why }, leftOut?, questions? }`, see `BitbucketExplanation`; the one saved before stays until the new one has its overview, and from then on it grows part by part. Every piece of code in it was read by the app from the branch or the diff; `leftOut` counts the places the model named that are not there. While `explaining`: `step` is what it waits for (`pullRequest`, `fetch`, `checkout`, or the part being written), `wanted` the parts this run writes, `flows: { done, total }` how many flows are written. `error`: why the last run left nothing to read. */
   BITBUCKET_EXPLANATION_CHANGED = 'BITBUCKET_EXPLANATION_CHANGED',
   /** Inbound webview→core: move one profile's key from the provider file into Windows Credential Manager, after writing and reading it back. */

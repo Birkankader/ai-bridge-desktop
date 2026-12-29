@@ -197,6 +197,7 @@ pub(super) async fn work_in_the_way(services: &Services) -> Option<Work> {
     }
     if services.atlassian_reviews.reviewing() > 0
         || services.atlassian_explanations.explaining() > 0
+        || services.change_explanations.explaining() > 0
     {
         return Some(Work::PullRequestReview);
     }

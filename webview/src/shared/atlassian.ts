@@ -1009,7 +1009,8 @@ export interface BitbucketExplanation {
   questions?: Array<{ id: string; question: string; answer: string; place?: string; askedAt?: string }>;
 }
 
-export type BitbucketExplanationStep = 'pullRequest' | 'fetch' | 'checkout' | BitbucketExplanationPart;
+/** What a run waits for before the parts: `change` reads a local change, the first two a pull request. */
+export type BitbucketExplanationStep = 'pullRequest' | 'fetch' | 'change' | 'checkout' | BitbucketExplanationPart;
 
 /** Where the explanation of one pull request stands: `BITBUCKET_EXPLANATION_CHANGED` and the answers. */
 export interface BitbucketExplanationView {

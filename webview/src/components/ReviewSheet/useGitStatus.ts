@@ -29,23 +29,26 @@ export function useGitStatus(workingDir: string | null, enabled: boolean): {
   loading: boolean;
   reload: () => Promise<void>;
 } {
-  const [answer, setAnswer] = useState<GitStatusAnswer | null>(null);
+  // With the folder it is of: until the next one is read there is no answer, not the last folder's.
+  const [read, setRead] = useState<{ workingDir: string | null; answer: GitStatusAnswer } | null>(null);
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
 
   const reload = useCallback(async () => {
     const asked = ++generation.current;
     if (!workingDir) {
-      setAnswer(null);
+      setRead(null);
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
       const next = await getBridgeClient().request<GitStatusAnswer>(MessageType.GET_GIT_STATUS, { workingDir });
-      if (asked === generation.current) setAnswer(next);
+      if (asked === generation.current) setRead({ workingDir, answer: next });
     } catch (reason) {
-      if (asked === generation.current) setAnswer({ status: 'error', error: reason instanceof Error ? reason.message : String(reason) });
+      if (asked === generation.current) {
+        setRead({ workingDir, answer: { status: 'error', error: reason instanceof Error ? reason.message : String(reason) } });
+      }
     } finally {
       if (asked === generation.current) setLoading(false);
     }
@@ -58,5 +61,5 @@ export function useGitStatus(workingDir: string | null, enabled: boolean): {
     };
   }, [enabled, reload]);
 
-  return { answer, loading, reload };
+  return { answer: read?.workingDir === workingDir ? read.answer : null, loading, reload };
 }

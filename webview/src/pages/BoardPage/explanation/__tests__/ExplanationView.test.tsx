@@ -237,14 +237,14 @@ describe('checking oneself', () => {
 describe('what can be done with an explanation', () => {
   it('is saved as one HTML file and deleted after a question', async () => {
     core(DONE, {
-      [MessageType.EXPORT_BITBUCKET_EXPLANATION]: { status: 'saved', path: 'C:/out/files-7.html' },
+      [MessageType.EXPORT_EXPLANATION]: { status: 'saved', path: 'C:/out/files-7.html' },
       [MessageType.DELETE_BITBUCKET_EXPLANATION]: { status: 'ok', explanation: NONE },
     });
     show();
     await heading(EXPLANATION.parts.overview!.headline);
     fireEvent.click(screen.getByRole('button', { name: 'Save as a file' }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Saved: C:/out/files-7.html'));
-    const [file] = sent(MessageType.EXPORT_BITBUCKET_EXPLANATION);
+    const [file] = sent(MessageType.EXPORT_EXPLANATION);
     expect(file.fileName).toBe('files-7-explanation');
     expect(file.html).toMatch(/^<!DOCTYPE html>/);
 

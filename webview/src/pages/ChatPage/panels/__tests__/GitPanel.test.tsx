@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { gitDiffSides, MessageType } from '@/shared';
 
 const bridge = vi.hoisted(() => ({
@@ -16,6 +16,9 @@ vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => 'window' }
 import { useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 // The history is loaded when its tab is opened; here it is already there, so no test waits for it.
 import '../GitHistory';
+import { resetChangesDock, showChangesInDock } from '../../changes/changesDock';
+import { closeChangeExplanation, useChangeExplanation } from '../../summary/changeExplanation';
+import { ChangesPanel } from '../ChangesPanel';
 import { GitPanel, splitGitFiles } from '../GitPanel';
 import { resetPanelLayout, setPanelDock, setPanelOpen } from '../panelState';
 import panelsCss from '../panels.css?raw';
@@ -43,13 +46,18 @@ beforeEach(() => {
   });
 });
 
+const onExpand = vi.fn();
+
 afterEach(() => {
-  act(() => setPanelOpen('git', false));
+  act(() => {
+    setPanelOpen('changes', false);
+    resetChangesDock();
+  });
+  onExpand.mockClear();
 });
 
 async function openPanel() {
-  render(<GitPanel />);
-  act(() => setPanelOpen('git', true));
+  render(<GitPanel open tab="changes" onExpand={onExpand} />);
   await screen.findByRole('textbox', { name: 'Commit message' });
 }
 
@@ -90,8 +98,10 @@ describe('the history', () => {
       }
       return { status: 'ok', message: 'Fix the login page\n\nThe reason.', diff: 'diff --git a/login.ts b/login.ts\n--- a/login.ts\n+++ b/login.ts\n@@ -1 +1 @@\n-old line\n+new line\n' };
     });
-    await openPanel();
-    fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    render(<ChangesPanel changes={[]} />);
+    act(() => showChangesInDock({ view: 'tree' }));
+    await screen.findByRole('textbox', { name: 'Commit message' });
+    fireEvent.click(screen.getByRole('radio', { name: 'History' }));
     const list = await screen.findByRole('list', { name: 'History' });
     expect(within(list).getAllByRole('button')).toHaveLength(1);
     expect(within(list).getByText('v1')).toBeInTheDocument();
@@ -107,11 +117,13 @@ describe('the history', () => {
   });
 });
 
-describe('the Git panel', () => {
+describe('the Git view of the Changes tab', () => {
   it('has its files above the diff in a side dock too narrow for both, whatever the window', async () => {
     act(() => setPanelDock('right'));
-    await openPanel();
-    const files = document.querySelector('[data-bottom-panel="git"][data-panel-dock="right"] > .workbench-panel-body > .git-panel-files');
+    render(<ChangesPanel changes={[]} />);
+    act(() => showChangesInDock({ view: 'tree' }));
+    await screen.findByRole('textbox', { name: 'Commit message' });
+    const files = document.querySelector('[data-bottom-panel="changes"][data-panel-dock="right"] > .workbench-panel-body .git-panel-files');
     expect(files).toContainElement(screen.getByRole('textbox', { name: 'Commit message' }));
     // jsdom lays nothing out, so the rule those names belong to is read.
     const narrow = /@container list-dock \(max-width: 700px\) \{([\s\S]*?)\r?\n\}/.exec(panelsCss)?.[1];
@@ -120,11 +132,48 @@ describe('the Git panel', () => {
     act(() => resetPanelLayout());
   });
 
-  it('runs nothing until it is opened', () => {
-    render(<GitPanel />);
+  it('asks for the explanation of the repository it shows', async () => {
+    const { result } = renderHook(() => useChangeExplanation());
+    await openPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain' }));
+    expect(result.current).toBe('/repo');
+    act(() => closeChangeExplanation());
+  });
+
+  it('runs nothing until it is on screen', () => {
+    render(<GitPanel open={false} tab="changes" onExpand={onExpand} />);
 
     expect(bridge.request).not.toHaveBeenCalled();
     expect(bridge.send).not.toHaveBeenCalled();
+  });
+
+  it('does what the summary asked for once the status is there, and only once', async () => {
+    act(() => showChangesInDock({ view: 'tree', action: 'commit' }));
+    await openPanel();
+    const box = screen.getByRole('textbox', { name: 'Commit message' });
+    await waitFor(() => expect(box).toHaveFocus());
+    expect(bridge.send).not.toHaveBeenCalled();
+
+    act(() => showChangesInDock({ view: 'tree', action: 'review' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.REVIEW_GIT_CHANGES, expect.objectContaining({ workingDir: '/repo' }), expect.anything()));
+    expect(bridge.send).toHaveBeenCalledTimes(1);
+
+    act(() => showChangesInDock({ view: 'tree', action: 'pullRequest' }));
+    expect(await screen.findByRole('button', { name: 'Create pull request' })).toBeInTheDocument();
+    expect(bridge.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens on the folder it was asked for', async () => {
+    act(() => showChangesInDock({ view: 'tree', folder: '/other' }));
+    await openPanel();
+    expect(bridge.request).toHaveBeenLastCalledWith(MessageType.GET_GIT_STATUS, { workingDir: '/other' });
+  });
+
+  it('opens larger on the file being read', async () => {
+    await openPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'new.ts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open larger' }));
+    expect(onExpand).toHaveBeenCalledWith('new.ts');
   });
 
   it('opening only reads: no action goes out without a click', async () => {
@@ -246,8 +295,7 @@ describe('the Git panel', () => {
 
   it('shows git\'s sentence for a folder that is no repository, and no actions', async () => {
     bridge.request.mockImplementation(async () => ({ status: 'ok', repository: false, message: 'fatal: not a git repository' }));
-    render(<GitPanel />);
-    act(() => setPanelOpen('git', true));
+    render(<GitPanel open tab="changes" onExpand={onExpand} />);
 
     expect(await screen.findByText('fatal: not a git repository')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();

@@ -45,7 +45,7 @@ const renderMenu = (harness?: string) => render(
   { wrapper: QueryWrapper },
 );
 
-const PANELS = ['Changes', 'Canvas', 'Notes', expect.stringMatching(/^Terminal/), 'Files', 'Git', 'Preview'];
+const PANELS = ['Changes', 'Canvas', 'Notes', expect.stringMatching(/^Terminal/), 'Files', 'Preview'];
 const rowsOf = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((item) => item.textContent);
 /** The captions, in order: text over a group, never an item. */
 const captionsOf = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role="presentation"]')).map((item) => item.textContent);
@@ -61,7 +61,7 @@ describe('the ⋮ menu of the top bar', () => {
   it('draws nothing beside ⋮ for a dock layout an older version saved', () => {
     mockSettingsValue.settings.dockLayout = { order: [], visible: ['newTab', 'terminal', 'files', 'git', 'preview', 'mcpServers'] };
     renderMenu();
-    for (const name of ['Open New Tab', 'Terminal', 'Files', 'Git', 'Preview', 'MCP Servers', 'Export as Markdown', 'Search conversations and bookmarks']) {
+    for (const name of ['Open New Tab', 'Terminal', 'Files', 'Preview', 'MCP Servers', 'Export as Markdown', 'Search conversations and bookmarks']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
@@ -97,7 +97,7 @@ describe('the ⋮ menu of the top bar', () => {
     const menu = screen.getByRole('menu', { name: 'More' });
     expect(captionsOf(menu)).toEqual(['This chat', 'Export and import', 'Diagnostics', 'Panels']);
     expect(rowsOf(menu).slice(4)).toEqual(PANELS);
-    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(7);
+    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(6);
   });
 
   it('offers the command palette the panels wherever they are docked, and nothing once the chat is gone', () => {
@@ -135,14 +135,14 @@ describe('the ⋮ menu of the top bar', () => {
     setPanelDock('bottom');
     renderMenu();
     await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Git' })).toHaveAttribute('aria-checked', 'false');
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Git' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Changes' })).toHaveAttribute('aria-checked', 'false');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Changes' }));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(isPanelOpen('git')).toBe(true);
+    expect(isPanelOpen('changes')).toBe(true);
     await user.click(screen.getByRole('button', { name: 'More' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Git' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Git' }));
-    expect(isPanelOpen('git')).toBe(false);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Changes' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Changes' }));
+    expect(isPanelOpen('changes')).toBe(false);
   });
 
   it('supports keyboard traversal and restores focus on Escape', async () => {

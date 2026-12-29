@@ -56,4 +56,6 @@ Everything explained on this computer is listed at the foot of the tab under **E
   `~/.ai-bridge/atlassian-explanations/`, the newest 200; **Delete this explanation** is in the page's ⋯ menu.
 - On a paired device everything works except **Save as a file**.
 
+Your own development can be explained too, before it has a pull request: [see here](../243-project_summary_and_explaining_your_own_change/en.md).
+
 See also [reviews of pull requests](../219-review_results_that_hold_still/en.md).

@@ -64,9 +64,9 @@
       "how": "Type and send as usual: the message appears under Queued messages above the message box, where Send now makes the agent turn to it as soon as its current step ends. {{interruptKey}} stops the reply and sends at once, and the stop button ends the reply. A chat goes on working when you move to another one."
     },
     "panels": {
-      "title": "Use a terminal, the files, Git and a browser beside the chat",
-      "body": "A panel on the side of the chat holds your own terminal, the project's files, the working tree's changes and a preview of a web page, each on its own tab.",
-      "how": "The panels button at the top right of the chat opens it, and {{terminalKey}} goes straight to the terminal. In Git you stage files, let the model write the commit message with Write message, then commit and push; its History tab lists the branch's commits and shows what each one changed. In the preview, Pick element puts a part of the page into your message."
+      "title": "Use Git, a terminal, the files and a browser beside the chat",
+      "body": "In a Git project a summary stands beside the chat: what changed, the next step (commit, push or pull request), the branch and what the agent made. The panel behind it holds the changes with Git, your own terminal, the project's files and a preview of a web page, each on its own tab.",
+      "how": "Two buttons at the top right of the chat show and hide the summary and the panel, and {{terminalKey}} goes straight to the terminal. On the Changes tab, Git is where you stage files, let the model write the commit message with Write message, then commit and push; History beside it lists the branch's commits and shows what each one changed. In the preview, Pick element puts a part of the page into your message."
     },
     "palette": {
       "title": "Find anything with the command palette",
@@ -121,9 +121,9 @@
       "try": "Open $t(shell:rail.board)"
     },
     "explain": {
-      "title": "Understand a change somebody else made",
-      "body": "The built-in agent reads a pull request's branch and explains it in chapters: what changed and why, the words to know first, the path through the code step by step with the code as it was and as it is, the decisions and risks, and a short quiz. You can ask about any part. The code shown is read from the branch by the app, never written by the model.",
-      "how": "Open a pull request on the second tab of $t(shell:rail.board) and choose Explain. For one that is not in the lists, a merged one for example, paste its address into the search there. The explanation stays on this computer, and Save as a file makes one HTML file of it for your colleagues.",
+      "title": "Understand a change, a colleague's or your agent's",
+      "body": "The built-in agent reads a branch and explains it in chapters: what changed and why, the words to know first, the path through the code step by step with the code as it was and as it is, the decisions and risks, and a short quiz. You can ask about any part. The code shown is read from the branch by the app, never written by the model.",
+      "how": "For your own work, choose Explain in the summary beside the chat: it needs no pull request and takes in what is not committed yet. For a pull request, open it on the second tab of $t(shell:rail.board) and choose Explain; for one that is not in the lists, a merged one for example, paste its address into the search there. The explanation stays on this computer, and Save as a file makes one HTML file of it for your colleagues.",
       "try": "Open $t(shell:rail.board)"
     },
     "changelog": {

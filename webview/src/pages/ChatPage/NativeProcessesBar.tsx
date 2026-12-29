@@ -1,28 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StopIcon } from '@heroicons/react/24/outline';
-import { useBridgeContext } from '@/contexts/BridgeContext';
-import { useSessionContext } from '@/contexts/SessionContext';
-import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { NativeProcessOutput } from './message-renderers/components/NativeProcessOutput';
-
-export interface NativeProcess {
-  processId: string;
-  command: string;
-  cwd: string;
-  shell: string;
-  startedAt: string;
-  running: boolean;
-  stopped: boolean;
-  exitCode: number | null;
-  bytes: number;
-  outputCap: number;
-}
-
-interface ListAnswer {
-  sessionId?: string;
-  processes?: NativeProcess[];
-}
+import { useNativeProcesses, type NativeProcess } from './useNativeProcesses';
 
 /**
  * The compact line above the composer that says the agent left something running,
@@ -32,56 +12,24 @@ interface ListAnswer {
  */
 export function NativeProcessesBar() {
   const { t } = useTranslation('chat');
-  const { send, subscribe } = useBridgeContext();
-  const { currentSessionId } = useSessionContext();
-  const [processes, setProcesses] = useState<NativeProcess[]>([]);
+  const { sessionId, running, stop: stopProcess } = useNativeProcesses();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showOutput, setShowOutput] = useState(false);
 
-  useEffect(() => {
-    if (!currentSessionId) {
-      setProcesses([]);
-      return;
-    }
-    let live = true;
-    void send<ListAnswer>(MessageType.GET_NATIVE_PROCESSES, {
-      sessionId: currentSessionId,
-    })
-      .then((answer) => {
-        if (live) setProcesses(answer?.processes ?? []);
-      })
-      .catch(() => undefined);
-    const unsubscribe = subscribe(MessageType.NATIVE_PROCESSES, (message) => {
-      const payload = (message.payload ?? {}) as ListAnswer;
-      if (payload.sessionId !== currentSessionId) return;
-      setProcesses(payload.processes ?? []);
-    });
-    return () => {
-      live = false;
-      unsubscribe();
-    };
-  }, [currentSessionId, send, subscribe]);
-
-  const running = processes.filter((process) => process.running);
-
   const stop = useCallback(
     async (process: NativeProcess) => {
-      if (!currentSessionId) return;
       setBusy(true);
       setError(null);
       try {
-        await send(MessageType.STOP_NATIVE_PROCESS, {
-          sessionId: currentSessionId,
-          processId: process.processId,
-        });
+        await stopProcess(process);
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : t('processes.stopFailed'));
       } finally {
         setBusy(false);
       }
     },
-    [currentSessionId, send, t],
+    [stopProcess, t],
   );
 
   if (running.length === 0) return null;
@@ -140,7 +88,7 @@ export function NativeProcessesBar() {
                   {process.command}
                 </p>
               )}
-              <NativeProcessOutput sessionId={currentSessionId ?? undefined} processId={process.processId} />
+              <NativeProcessOutput sessionId={sessionId ?? undefined} processId={process.processId} />
             </div>
           ))}
         </div>

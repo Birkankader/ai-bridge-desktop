@@ -46,6 +46,9 @@
 //!   with the same environment and flags, so it shows the repository's drivers only. When it
 //!   fails, or a driver's name holds an `=` (`-c` splits at the first one, so it cannot be spelled),
 //!   the real command is not run: the caller answers "unknown".
+//! * **Reads line endings as the user's git does** where files are compared with the repository
+//!   ([`SafeGit::for_reading`]): the one word of the user's config that is taken, because a file
+//!   that is CRLF on disk and LF in the repository would otherwise differ in every line.
 //!
 //! `status` keeps `--ignore-submodules=all` (a submodule's own config, filters included, is never
 //! consulted), and every command is bounded in time and output by its [`Limits`].
@@ -373,6 +376,43 @@ impl SafeGit {
             .await;
         blanks_from_listing(listing)
     }
+
+    /// [`Self::blanked_filters`] for a command that compares files with the repository, together
+    /// with how the user's own git reads line endings (`core.autocrlf`). Git for Windows sets it in
+    /// the system config, which this git does not read: without it a file that has CRLF on disk
+    /// and LF in the repository counts as changed in every line once one line of it is edited.
+    pub async fn for_reading(&self, working_dir: &str) -> Result<Vec<String>, Refused> {
+        let (blanks, endings) = tokio::join!(
+            self.blanked_filters(working_dir),
+            line_endings(&self.program, working_dir, None)
+        );
+        let mut settings = blanks?;
+        settings.extend(endings);
+        Ok(settings)
+    }
+}
+
+/// The user's own `core.autocrlf` in `working_dir` as a setting, or nothing when they have none.
+/// Asked of the user's own git (`git config` starts no program); only its three words are taken.
+async fn line_endings(program: &str, working_dir: &str, env: Option<Env>) -> Option<String> {
+    let done = Command::new(
+        program,
+        ["config", "--get", "core.autocrlf"]
+            .map(str::to_owned)
+            .to_vec(),
+    )
+    .with_options(CommandOptions {
+        cwd: Some(PathBuf::from(working_dir)),
+        timeout: Some(LISTING.timeout),
+        max_buffer: Some(LISTING.max_buffer),
+        env,
+        ..CommandOptions::default()
+    })
+    .exec()
+    .await
+    .ok()?;
+    let value = done.stdout.trim().to_ascii_lowercase();
+    matches!(value.as_str(), "true" | "false" | "input").then(|| format!("core.autocrlf={value}"))
 }
 
 /// `-c` arguments for a command of the user's own git (their config, credentials and network) that
@@ -917,6 +957,63 @@ mod tests {
         // The run's own slot makes its folder in the system temp folder.
         let shared = shared_support().unwrap();
         assert!(shared.empty_config().starts_with(std::env::temp_dir()));
+    }
+
+    // A file that is CRLF on disk and LF in the repository, as Git for Windows writes it: the
+    // user's git knows, and the safe one is told, so one edited line is one changed line.
+    #[tokio::test]
+    async fn line_ends_are_read_as_the_users_git_reads_them() {
+        let folder = tempfile::tempdir().unwrap();
+        let config = folder.path().join("users.gitconfig");
+        std::fs::write(&config, "[core]\n\tautocrlf = true\n").unwrap();
+        let root = folder.path().join("project");
+        std::fs::create_dir(&root).unwrap();
+        let working_dir = root.to_str().unwrap();
+        let own = Env::new()
+            .with("GIT_CONFIG_NOSYSTEM", "1")
+            .with("GIT_CONFIG_GLOBAL", config.to_string_lossy().into_owned());
+        std::fs::write(root.join("a.txt"), "one\r\ntwo\r\nthree\r\n").unwrap();
+        for args in [
+            vec!["init", "-q"],
+            vec!["add", "a.txt"],
+            vec![
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.invalid",
+                "commit",
+                "-qm",
+                "a",
+            ],
+        ] {
+            Command::new(GIT, args.into_iter().map(str::to_owned).collect())
+                .with_options(CommandOptions {
+                    cwd: Some(root.clone()),
+                    env: Some(own.clone()),
+                    ..CommandOptions::default()
+                })
+                .exec()
+                .await
+                .unwrap();
+        }
+        std::fs::write(root.join("a.txt"), "one\r\n2\r\nthree\r\n").unwrap();
+        let setting = line_endings(GIT, working_dir, Some(own)).await;
+        assert_eq!(setting.as_deref(), Some("core.autocrlf=true"));
+        let git = SafeGit::new();
+        let counted = |settings: Vec<String>| {
+            let git = git.clone();
+            async move {
+                git.exec(working_dir, &settings, &["diff", "--numstat"], LIMITS)
+                    .await
+                    .unwrap()
+                    .stdout
+            }
+        };
+        assert_eq!(
+            counted(setting.into_iter().collect()).await,
+            "1\t1\ta.txt\n"
+        );
+        assert_eq!(counted(vec![]).await, "3\t3\ta.txt\n");
     }
 
     // A `git` that is not installed is a failed command, not a panic.

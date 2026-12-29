@@ -20,6 +20,10 @@
 //! A missing file means nothing was explained. One that cannot be read means the same, and it is
 //! never rewritten until that pull request is explained again, which first keeps the old bytes as
 //! `<id>.json.bad`. The newest [`MAX_SAVED`] are kept.
+//!
+//! The same store with another folder keeps the explanations of changes that have no pull request
+//! (`vcs::change_snapshot`, `handlers::change_explanations`: [`CHANGES_DIR_NAME`]). Their records
+//! also hold the diff they were written from ([`DIFF_TEXT`]), because nobody else keeps it.
 
 use super::bitbucket::{DiffStats, Repo};
 use super::explanation_parts::Part;
@@ -33,15 +37,23 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
 pub const DIR_NAME: &str = "atlassian-explanations";
+/// Where the explanations of local changes are.
+pub const CHANGES_DIR_NAME: &str = "change-explanations";
 /// Explanations kept on disk; the ones made longest ago go first.
 const MAX_SAVED: usize = 200;
 /// Questions kept with one explanation; the oldest go first.
 const MAX_QUESTIONS: usize = 50;
 
+/// The field of a record that holds the diff it was written from, where nobody else keeps it: it is
+/// for the reader's later questions and no window is sent it.
+pub const DIFF_TEXT: &str = "diffText";
+
 /// What an explanation that is being written waits for: Bitbucket, git, or the part it writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     PullRequest,
+    /// The change of a local branch is being read, which has no pull request.
+    Change,
     Fetch,
     Checkout,
     Writing(Part),
@@ -51,6 +63,7 @@ impl Step {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::PullRequest => "pullRequest",
+            Self::Change => "change",
             Self::Fetch => "fetch",
             Self::Checkout => "checkout",
             Self::Writing(part) => part.as_str(),
@@ -101,6 +114,11 @@ fn has(record: &Value, part: Part) -> bool {
 impl Explanations {
     pub fn new(paths: &Paths) -> Self {
         Self::at(&paths.data_dir().join(DIR_NAME))
+    }
+
+    /// The explanations of changes that have no pull request.
+    pub fn of_changes(paths: &Paths) -> Self {
+        Self::at(&paths.data_dir().join(CHANGES_DIR_NAME))
     }
 
     pub fn at(dir: &Path) -> Self {
@@ -190,8 +208,24 @@ impl Explanations {
         }
     }
 
+    /// The diff an explanation was written from, when its record keeps it ([`DIFF_TEXT`]).
+    pub fn diff_text(&self, key: &str) -> Option<String> {
+        let of = |record: Value| record[DIFF_TEXT].as_str().map(str::to_owned);
+        self.draft(key)
+            .and_then(of)
+            .or_else(|| self.saved(key).and_then(of))
+    }
+
     /// Where the explanation of one pull request stands, as the windows are told.
     pub fn view(&self, key: &str) -> Value {
+        let mut view = self.whole_view(key);
+        if let Some(record) = view["explanation"].as_object_mut() {
+            record.remove(DIFF_TEXT);
+        }
+        view
+    }
+
+    fn whole_view(&self, key: &str) -> Value {
         let live = lock(&self.live);
         if let Some(live) = live.get(key) {
             // The saved explanation stays readable until the new one has something to read.
@@ -243,7 +277,7 @@ impl Explanations {
     pub fn start(&self, key: &str, wanted: &[Part], now: &str) -> Result<Arc<Notify>, String> {
         let mut live = lock(&self.live);
         if live.contains_key(key) {
-            return Err("This pull request is being explained already.".into());
+            return Err("It is being explained already.".into());
         }
         lock(&self.failed).remove(key);
         let stop = Arc::new(Notify::new());
@@ -312,7 +346,7 @@ impl Explanations {
         let _gate = lock(&self.gate);
         let (mut record, since) = self
             .change(key, |live| (live.draft.clone(), live.since.clone()))
-            .ok_or("This pull request is not being explained.")?;
+            .ok_or("It is not being explained.")?;
         let saved = if has(&record, Part::Overview) {
             record["explainedAt"] = json!(now);
             if let (Some(start), Some(end)) = (
