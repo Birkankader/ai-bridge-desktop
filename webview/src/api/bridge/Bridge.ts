@@ -3,6 +3,7 @@
 import type { Connector, ConnectionChangeHandler } from './Connector';
 import { TauriConnector } from './TauriConnector';
 import { RemoteConnector } from './RemoteConnector';
+import { readRemoteToken } from './remoteSession';
 import { isDesktop, isRemotePage } from '../../config/environment';
 import { MessageType } from '@/shared';
 
@@ -309,7 +310,9 @@ export function getBridge(): Bridge {
     // Start connecting (async, fire-and-forget): registers the ipc-push listener and announces the client.
     // A page Tauri does not host has no host to connect to: its bridge stays unconnected, and a request
     // sent through it fails with 'No bridge available'.
-    if (isDesktop() || remote) {
+    // Nor does a device that has no key yet: modules ask for the bridge as they load, before the pairing
+    // page is drawn, and a connection without a key loads the page again, without end.
+    if (isDesktop() || (remote && readRemoteToken())) {
       bridgeInstance.connect().catch((error) => {
         console.error('[Bridge] Initial connection failed:', error);
       });

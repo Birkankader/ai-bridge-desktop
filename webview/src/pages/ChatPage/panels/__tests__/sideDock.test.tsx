@@ -12,6 +12,7 @@ vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="change
 import { PanelsButton } from '../../SessionHeader/PanelsButton';
 import { BottomPanelHost } from '../BottomPanelHost';
 import { PanelChrome } from '../PanelChrome';
+import { setRemoteContentHidden } from '@/api/bridge/remoteContent';
 import {
   SIDE_DEFAULT_PX,
   SIDE_MAX_PX,
@@ -36,6 +37,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const host = () => document.querySelector('[data-panel-host]') as HTMLElement | null;
+
+describe('on a device that does not see file contents', () => {
+  afterEach(() => act(() => setRemoteContentHidden(false)));
+
+  it('says over the panel that the blocks are hidden text, and nothing in a window', () => {
+    render(<BottomPanelHost />);
+    act(() => setPanelOpen('files', true));
+    expect(document.querySelector('[data-contents-hidden]')).toBeNull();
+    act(() => setRemoteContentHidden(true));
+    expect(document.querySelector('[data-contents-hidden]')?.textContent).toMatch(/hidden on this device/);
+    expect(screen.getByTestId('files')).toBeTruthy();
+  });
+});
 
 describe('the side dock of the panels', () => {
   it('mounts nothing until a panel is opened, then shows a tab for each panel beside the chat', () => {

@@ -65,6 +65,7 @@ pub mod projects;
 pub mod protocol;
 pub mod recovery;
 pub mod remote;
+pub mod remote_content;
 pub mod review;
 pub mod rewind;
 pub mod router;

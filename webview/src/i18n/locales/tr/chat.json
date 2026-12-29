@@ -1,4 +1,9 @@
 {
+  "contentsHidden": {
+    "panel": "Dosya içerikleri bu cihazda gizli. Bloklar metin satırlarının yerini tutar.",
+    "approval": "Dosyalara yazılan metin bu cihazda gizli. Önce okumanız gerekiyorsa bilgisayarda yanıtlayın.",
+    "terminal": "Bu cihaz dosya içeriklerini görmez; bu yüzden terminal yalnızca bilgisayarda çalışır."
+  },
   "missingFolder": {
     "details": "Teknik ayrıntılar",
     "label": "Bu klasöre ulaşılamıyor.",

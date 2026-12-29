@@ -21,6 +21,7 @@
 use ai_bridge_core::remote::{
     connection_is_busy, refusal, PairingRefusal, AUTH_SUBPROTOCOL, CONNECTION_PREFIX, TOKEN_HEADER,
 };
+use ai_bridge_core::remote_content::{ContentFilter, Verdict, REFUSED_WORD};
 use ai_bridge_core::{Envelope, MessageType, Router, Sink, SinkError};
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
@@ -166,6 +167,9 @@ impl Socket {
 
 struct Client {
     device: String,
+    /// Present on a device that does not see contents. Held while its message is filtered and queued,
+    /// so that messages leave in the order they were filtered.
+    filter: Option<Arc<Mutex<ContentFilter>>>,
     socket: Option<Socket>,
     parked_at: Instant,
 }
@@ -232,7 +236,18 @@ impl RemoteHub {
     }
 
     fn send(&self, connection: &str, envelope: &Envelope) -> Result<(), SinkError> {
-        let text = Self::serialize(envelope)?;
+        let filter = match self.clients().get(connection) {
+            Some(client) => client.filter.clone(),
+            None => return Ok(()),
+        };
+        if let Some(filter) = filter {
+            return self.send_filtered(connection, &filter, envelope);
+        }
+        self.push(connection, Self::serialize(envelope)?);
+        Ok(())
+    }
+
+    fn push(&self, connection: &str, text: Utf8Bytes) {
         if let Some(socket) = self
             .clients()
             .get(connection)
@@ -240,7 +255,27 @@ impl RemoteHub {
         {
             socket.push(text);
         }
+    }
+
+    /// The only way anything reaches a device that does not see contents. A connection without a
+    /// socket still follows what goes by, so that the page finds the filter where the chat is.
+    fn send_filtered(
+        &self,
+        connection: &str,
+        filter: &Mutex<ContentFilter>,
+        envelope: &Envelope,
+    ) -> Result<(), SinkError> {
+        let mut filter = filter.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(shown) = filter.outgoing(envelope) {
+            self.push(connection, Self::serialize(&shown)?);
+        }
         Ok(())
+    }
+
+    fn filter(&self, connection: &str) -> Option<Arc<Mutex<ContentFilter>>> {
+        self.clients()
+            .get(connection)
+            .and_then(|client| client.filter.clone())
     }
 
     fn has_sockets(&self) -> bool {
@@ -253,9 +288,25 @@ impl RemoteHub {
         if !self.has_sockets() {
             return Ok(());
         }
-        let text = Self::serialize(envelope)?;
-        for socket in self.clients().values().filter_map(|c| c.socket.as_ref()) {
-            socket.push(text.clone());
+        let mut filtered = Vec::new();
+        let mut text = None;
+        for (connection, client) in self.clients().iter() {
+            let Some(socket) = &client.socket else {
+                continue;
+            };
+            if let Some(filter) = &client.filter {
+                filtered.push((connection.clone(), Arc::clone(filter)));
+                continue;
+            }
+            if text.is_none() {
+                text = Some(Self::serialize(envelope)?);
+            }
+            if let Some(text) = &text {
+                socket.push(text.clone());
+            }
+        }
+        for (connection, filter) in filtered {
+            self.send_filtered(&connection, &filter, envelope)?;
         }
         Ok(())
     }
@@ -273,6 +324,7 @@ impl RemoteHub {
         &self,
         connection: &str,
         device: &str,
+        content_hidden: bool,
         outgoing: mpsc::UnboundedSender<Utf8Bytes>,
         queued: Arc<AtomicUsize>,
         kill: watch::Sender<Option<u16>>,
@@ -289,6 +341,7 @@ impl RemoteHub {
             .entry(connection.to_owned())
             .or_insert_with(|| Client {
                 device: device.to_owned(),
+                filter: content_hidden.then(Arc::default),
                 socket: None,
                 parked_at: Instant::now(),
             });
@@ -784,7 +837,7 @@ fn deliver(shared: &Shared, connection: &str, text: &str) {
     let envelope = serde_json::from_str::<Value>(text)
         .map_err(|error| error.to_string())
         .and_then(|value| Envelope::from_value(value).map_err(|error| error.to_string()));
-    let envelope = match envelope {
+    let mut envelope = match envelope {
         Ok(envelope) => envelope,
         Err(error) => {
             tracing::debug!(connection, %error, "a device sent something that is not a message");
@@ -793,19 +846,45 @@ fn deliver(shared: &Shared, connection: &str, text: &str) {
     };
     if let Some((word, reason)) = refusal(&envelope.kind) {
         tracing::debug!(connection, kind = %envelope.kind, "refused for a device");
-        if let Some(id) = &envelope.request_id {
-            let mut payload = Map::new();
-            payload.insert("requestId".into(), id.clone().into());
-            payload.insert("error".into(), reason.into());
-            payload.insert("refused".into(), word.into());
-            let answer = Envelope::to_connection(MessageType::ERROR, payload, None);
-            if let Err(error) = shared.hub.send(connection, &answer) {
-                tracing::warn!(connection, %error, "could not answer a device");
-            }
-        }
+        refuse(shared, connection, &envelope, reason, Some(word));
         return;
     }
+    if let Some(filter) = shared.hub.filter(connection) {
+        let looked = filter
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .incoming(&mut envelope);
+        if let Verdict::Refuse(reason, told) = looked {
+            tracing::debug!(connection, kind = %envelope.kind, "refused: contents are hidden");
+            let word = told.then_some(REFUSED_WORD);
+            refuse(shared, connection, &envelope, reason, word);
+            return;
+        }
+    }
     shared.router.receive(connection, envelope);
+}
+
+/// Answer a request with why not. `word` is the one the page tells the user in its own language.
+fn refuse(
+    shared: &Shared,
+    connection: &str,
+    envelope: &Envelope,
+    reason: &str,
+    word: Option<&str>,
+) {
+    let Some(id) = &envelope.request_id else {
+        return;
+    };
+    let mut payload = Map::new();
+    payload.insert("requestId".into(), id.clone().into());
+    payload.insert("error".into(), reason.into());
+    if let Some(word) = word {
+        payload.insert("refused".into(), word.into());
+    }
+    let answer = Envelope::to_connection(MessageType::ERROR, payload, None);
+    if let Err(error) = shared.hub.send(connection, &answer) {
+        tracing::warn!(connection, %error, "could not answer a device");
+    }
 }
 
 /// Read until the socket has to go, then leave the connection parked: never a disconnect from here.
@@ -854,13 +933,22 @@ async fn run_socket(
     let (outgoing, messages) = mpsc::unbounded_channel();
     let queued = Arc::new(AtomicUsize::new(0));
     let (kill, mut killed) = watch::channel(None);
+    let content_hidden = services.remote.content_hidden(&device);
     let generation = shared.hub.attach(
         &connection,
         &device,
+        content_hidden,
         outgoing,
         Arc::clone(&queued),
         kill.clone(),
     );
+    if content_hidden {
+        // First on the socket, so the page knows before it draws anything that is hidden.
+        let told = Envelope::to_connection(MessageType::REMOTE_CONTENT_HIDDEN, Map::new(), None);
+        if let Err(error) = shared.hub.send(&connection, &told) {
+            tracing::warn!(connection, %error, "could not tell a device that contents are hidden");
+        }
+    }
     services.remote.touch_device(&device);
     let mut writer = tokio::spawn(write_messages(
         write,

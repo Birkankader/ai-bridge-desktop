@@ -48,7 +48,9 @@ pub(super) async fn update_remote_access(ctx: Ctx, request: Envelope) -> Handler
 
 /// The one message that carries the code: to the window that asked, and only as this ACK.
 pub(super) async fn create_remote_pairing_code(ctx: Ctx, request: Envelope) -> HandlerResult {
-    match ctx.services.remote.create_pairing_code() {
+    // Absent is false, what a code always gave: the settings page sends its choice every time.
+    let content_hidden = request.payload_bool("contentHidden").unwrap_or(false);
+    match ctx.services.remote.create_pairing_code(content_hidden) {
         Ok((code, expires_at)) => ctx.ack(
             &request,
             fields([("code", code.into()), ("expiresAt", expires_at.into())]),

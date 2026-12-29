@@ -18,6 +18,8 @@ interface RemoteDevice {
   name: string;
   createdAt: number;
   lastUsedAt: number | null;
+  /** It sees names and states, and not what is in the files. */
+  contentHidden: boolean;
 }
 
 /** GET_REMOTE_ACCESS. The code is not here: it comes once, in the answer that created it. */
@@ -50,6 +52,8 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
   const [port, setPort] = useState('');
   const [hostName, setHostName] = useState('');
   const [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null);
+  // On until the user turns it off: what a device may read is given away, never left open.
+  const [contentHidden, setContentHidden] = useState(true);
   const [now, setNow] = useState(() => Date.now());
 
   const show = useCallback((next: RemoteAccess) => {
@@ -118,7 +122,7 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
   const createCode = async () => {
     setError('');
     try {
-      const answer = await send<{ code: string; expiresAt: number }>(MessageType.CREATE_REMOTE_PAIRING_CODE, {});
+      const answer = await send<{ code: string; expiresAt: number }>(MessageType.CREATE_REMOTE_PAIRING_CODE, { contentHidden });
       setNow(Date.now());
       setCode(answer);
     } catch (caught) {
@@ -238,6 +242,23 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center gap-2">
+                <ToggleSwitch
+                  checked={contentHidden}
+                  onChange={(next) => {
+                    // A code that is waiting was made for the other choice.
+                    setCode(null);
+                    setContentHidden(next);
+                  }}
+                />
+                {t('remote.hideContents')}
+              </label>
+              <span className="text-xs text-text-tertiary">
+                {t(contentHidden ? 'remote.hideContentsOn' : 'remote.hideContentsOff')}
+              </span>
+            </div>
+
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="line" disabled={!view.enabled || !view.listening} onClick={() => void createCode()}>
                 {t('remote.createCode')}
@@ -258,6 +279,8 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
                   <div className="min-w-0">
                     <p className="truncate">{device.name}</p>
                     <p className="text-xs text-text-tertiary">
+                      {t(device.contentHidden ? 'remote.deviceHidden' : 'remote.deviceFull')}
+                      {' · '}
                       {t('remote.lastUsed', {
                         when: new Date(device.lastUsedAt ?? device.createdAt).toLocaleString(),
                       })}

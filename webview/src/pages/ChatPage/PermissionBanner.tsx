@@ -17,6 +17,7 @@ import type { PermissionAnswerOptions } from '../../hooks/usePendingToolRequests
 import { parseWorkflowName } from '@/utils/workflowName';
 import { humanizeMcpToolName, mcpToolSessionScopeLabel } from './message-renderers/ToolRenderers/Mcp/humanize';
 import { useTranslation } from '@/i18n';
+import { useRemoteContentHidden } from '@/api/bridge/remoteContent';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { FILE_EDIT_TOOLS } from '@/shared';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
@@ -268,6 +269,7 @@ export function PermissionBanner(props: Props) {
   const { stop } = useChatStreamContext();
   const openDiffReview = useOpenDiffReview();
   const { t } = useTranslation('chat');
+  const contentHidden = useRemoteContentHidden();
   const agent = agentName(useChatHarness());
   // Network is one command's extra reach, and a prefix rule is one command's remembered word
   // prefix. Both start off and neither ever widens the other.
@@ -531,7 +533,8 @@ export function PermissionBanner(props: Props) {
           <span className="min-w-0"><VisibleText text={preview.text} /></span>
         </pre>
       ))}
-      beforeOptions={permission.runId || hiddenCharTexts.some(hasHiddenChars) ? <>
+      beforeOptions={contentHidden || permission.runId || hiddenCharTexts.some(hasHiddenChars) ? <>
+        {contentHidden && <p data-contents-hidden className="text-caption text-text-secondary">{t('contentsHidden.approval')}</p>}
         {/* In the fixed area, so it cannot scroll away from the answers. */}
         <HiddenCharsWarning texts={hiddenCharTexts} />
         {permission.runId && <CommandApprovalExtras

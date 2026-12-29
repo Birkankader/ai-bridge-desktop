@@ -16,6 +16,28 @@ No firewall rule is opened for you. On a network address Windows may ask whether
 
 A paired device can do everything a window can, including running commands on this computer through the agent. Pair only your own devices.
 
+### A device that does not see file contents
+
+**Hide file contents from this device**, above **Create pairing code**, is on until you turn it off. It is part of the code, so choose before you make one. A device paired this way can still run the app: it has every panel, writes to the agent, answers approval cards and sees which files changed and by how many lines.
+
+The computer takes these out before anything is sent, so they are never on the network or on the device:
+
+- the text of files and diffs, code blocks in replies, attachments, the canvas, notes and mail;
+- what commands and tools print;
+- the provider's own records;
+- passwords, tokens and keys it recognizes in a message or a command.
+
+Blocks (`▒▒░▓█▒▒`) stand where a line was. Two equal lines have equal blocks, so a diff still shows what changed place. The terminal and the search inside files work only on the computer, and a text with blocks in it cannot be saved from the device.
+
+What to know:
+
+- **The agent's own sentences are shown.** If it writes a value from a file into its reply, you read it on the device. Recognizing keys in a sentence is a help, not a guarantee.
+- Chat messages, chat titles, file names, branch names, the commands themselves, the titles of Jira issues and the text of your `/` commands and skills are shown, code blocks in them hidden.
+- Whoever holds the device can still tell the agent what to do, and ask it to say what a file holds.
+- An approval card hides the text that is written into a file. Answer on the computer when you need to read it.
+- Devices paired before this existed see everything. Remove one and pair it again to change what it sees.
+- A version of the app from before this choice does not know it, and gives such a device everything.
+
 **The connection is not encrypted.** On a network address, anyone who can see the traffic can read your chats and code, and can copy the device's key and act as that device. Use a private network such as Tailscale, which encrypts everything between your devices. Do not use this on public or shared Wi-Fi.
 
 ### Why no certificate

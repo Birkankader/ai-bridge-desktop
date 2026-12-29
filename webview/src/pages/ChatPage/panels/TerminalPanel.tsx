@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useRemoteContentHidden } from '@/api/bridge/remoteContent';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useThemeContext } from '@/contexts/ThemeContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
@@ -65,6 +66,8 @@ export function TerminalPanel() {
   const chrome = useWindowChrome();
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
   const open = usePanelOpen('terminal');
+  // The computer refuses this device a shell, so none is asked for.
+  const contentHidden = useRemoteContentHidden();
 
   const terminals = useTerminals();
   const tabs = terminalsOf(terminals, workingDir);
@@ -79,6 +82,7 @@ export function TerminalPanel() {
   // A chunk that cannot load must say so: the shell waits for its emulator's cursor reply, so a
   // terminal box that never answers would sit empty forever.
   useEffect(() => {
+    if (contentHidden) return;
     let live = true;
     void loadXterm()
       .then((module) => {
@@ -90,7 +94,7 @@ export function TerminalPanel() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [contentHidden]);
 
   // One ordered queue per terminal: keystrokes of one terminal are sent one batch at
   // a time, in the order they were typed (the host runs handlers concurrently).
@@ -108,8 +112,8 @@ export function TerminalPanel() {
 
   // The panel starts a shell where the folder has none, unless a command is on its way there.
   useEffect(() => {
-    if (open && workingDir && tabs.length === 0 && !isOpening(workingDir)) openShell();
-  }, [open, workingDir, tabs.length, openShell]);
+    if (open && !contentHidden && workingDir && tabs.length === 0 && !isOpening(workingDir)) openShell();
+  }, [open, contentHidden, workingDir, tabs.length, openShell]);
 
   const onInput = useCallback(
     (id: string, data: string) => {
@@ -138,6 +142,16 @@ export function TerminalPanel() {
   ].filter(Boolean).join('\n');
 
   const closePanel = useCallback(() => setPanelOpen('terminal', false), []);
+
+  if (contentHidden) {
+    return (
+      <div className={open ? 'contents' : 'hidden'}>
+        <PanelChrome id="terminal" title={t('terminal.title')} height={height} onHeight={setHeight} onClose={closePanel}>
+          <p data-contents-hidden className="px-3 py-2 text-label text-text-secondary">{t('contentsHidden.terminal')}</p>
+        </PanelChrome>
+      </div>
+    );
+  }
 
   return (
     <div className={open ? 'contents' : 'hidden'}>

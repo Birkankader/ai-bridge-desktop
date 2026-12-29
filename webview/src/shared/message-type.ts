@@ -1538,7 +1538,8 @@ export enum MessageType {
   // -- Access from another device --
   /**
    * inbound webview→backend. The state of access from another device: `{ enabled, address, port,
-   * hostName, listening, addresses, devices, pairingExpiresAt, notice }`. Never a code or a key.
+   * hostName, listening, addresses, devices, pairingExpiresAt, notice }`. Never a code or a key. A device
+   * is `{ id, name, createdAt, lastUsedAt, contentHidden }`.
    * Refused from a paired device, like the three below.
    */
   GET_REMOTE_ACCESS = 'GET_REMOTE_ACCESS',
@@ -1547,12 +1548,20 @@ export enum MessageType {
    * stops and, when enabled, starts on the new address. ACK is the state; ERROR says why it did not.
    */
   UPDATE_REMOTE_ACCESS = 'UPDATE_REMOTE_ACCESS',
-  /** inbound webview→backend. A new one-time code in place of any other; ACK `{ code, expiresAt }`. */
+  /**
+   * inbound webview→backend. A new one-time code in place of any other, `{ contentHidden? }`: whether the
+   * device that uses it sees names and states and not what is in the files. ACK `{ code, expiresAt }`.
+   */
   CREATE_REMOTE_PAIRING_CODE = 'CREATE_REMOTE_PAIRING_CODE',
   /** inbound webview→backend. Forget a paired device `{ id }` and cut it off; ACK is the state. */
   DELETE_REMOTE_DEVICE = 'DELETE_REMOTE_DEVICE',
   /** outbound backend→webview, to every window. It changed: ask GET_REMOTE_ACCESS again. No payload. */
   REMOTE_ACCESS_CHANGED = 'REMOTE_ACCESS_CHANGED',
+  /**
+   * outbound backend→webview, to a page on a paired device, first on its socket: contents are hidden from
+   * this device (`ai-bridge-core/src/remote_content.rs`), so the page says so. No payload.
+   */
+  REMOTE_CONTENT_HIDDEN = 'REMOTE_CONTENT_HIDDEN',
 
   // -- The office (docs/desktop/OFFICE.md) --
   /**

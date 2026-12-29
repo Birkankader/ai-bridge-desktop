@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
+import { useRemoteContentHidden } from '@/api/bridge/remoteContent';
 import { Tabs } from '@/components/Tabs';
 import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
 import { ChangesPanel } from './ChangesPanel';
@@ -119,6 +120,7 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, partia
   const dock = usePanelDock();
   const open = useOpenPanel();
   const width = useSideDockWidth();
+  const contentHidden = useRemoteContentHidden();
   const [noticeHeight, setNoticeHeight] = useState(180);
   const [everOpened, setEverOpened] = useState(open !== null);
   useEffect(() => {
@@ -177,6 +179,9 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, partia
     >
       {shown && resize}
       {shown && <SideDockTabs open={open} changes={changes} />}
+      {shown && contentHidden && open !== 'terminal' && (
+        <p data-contents-hidden className="shrink-0 border-b border-border-default px-3 py-1.5 text-caption text-text-secondary">{t('contentsHidden.panel')}</p>
+      )}
       <ChangesPanel changes={changes} partial={partial} loadOlder={loadOlder} projectUnavailable={projectUnavailable} />
       <CanvasPanel />
       <NotesPanel />

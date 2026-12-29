@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REMOTE_CLOSE_REVOKED, REMOTE_CLOSE_TAKEN_OVER, REMOTE_REFUSED_EVENT, RemoteConnector } from '../RemoteConnector';
 import { clearRemoteToken, readRemoteToken, remoteClientId, saveRemoteToken } from '../remoteSession';
 import { MessageType } from '@/shared';
+import { renderHook } from '@testing-library/react';
+import { setRemoteContentHidden, useRemoteContentHidden } from '../remoteContent';
 
 class FakeSocket {
   sent: string[] = [];
@@ -189,5 +191,21 @@ describe('RemoteConnector', () => {
     expect(sockets).toHaveLength(0);
     expect(reload).toHaveBeenCalledTimes(1);
     connector.disconnect();
+  });
+});
+
+describe('contents hidden from this device', () => {
+  afterEach(() => setRemoteContentHidden(false));
+
+  it('is what the computer says first, and no handler sees the message', () => {
+    const { connector, sockets } = setup();
+    const heard = vi.fn();
+    connector.onMessage(heard);
+    void connector.connect();
+    sockets[0].onopen?.();
+    expect(renderHook(() => useRemoteContentHidden()).result.current).toBe(false);
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: MessageType.REMOTE_CONTENT_HIDDEN, payload: {} }) });
+    expect(renderHook(() => useRemoteContentHidden()).result.current).toBe(true);
+    expect(heard).not.toHaveBeenCalled();
   });
 });

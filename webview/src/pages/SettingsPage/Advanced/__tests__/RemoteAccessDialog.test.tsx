@@ -89,7 +89,7 @@ describe('RemoteAccessDialog', () => {
     await renderDialog();
     answerWith(ON);
     await act(async () => {
-      fireEvent.click(screen.getByRole('switch'));
+      fireEvent.click(screen.getByRole('switch', { name: 'Let other devices connect' }));
     });
     expect(confirmAnswer.asked).toBe(0);
     expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_REMOTE_ACCESS, { enabled: true });
@@ -139,12 +139,41 @@ describe('RemoteAccessDialog', () => {
     expect(create.disabled).toBe(true);
     answerWith(ON);
     await act(async () => {
-      fireEvent.click(screen.getByRole('switch'));
+      fireEvent.click(screen.getByRole('switch', { name: 'Let other devices connect' }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /pairing code/i }));
     });
     expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
+  });
+
+  it('makes a code that hides file contents unless that is turned off, and drops a code made for the other choice', async () => {
+    answerWith(ON);
+    await renderDialog();
+    const create = () => act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /pairing code/i }));
+    });
+    const hide = screen.getByRole('switch', { name: 'Hide file contents from this device' });
+    expect(hide.getAttribute('aria-checked')).toBe('true');
+    await create();
+    expect(bridge.send).toHaveBeenLastCalledWith(MessageType.CREATE_REMOTE_PAIRING_CODE, { contentHidden: true });
+    await act(async () => {
+      fireEvent.click(hide);
+    });
+    expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+    await create();
+    expect(bridge.send).toHaveBeenLastCalledWith(MessageType.CREATE_REMOTE_PAIRING_CODE, { contentHidden: false });
+  });
+
+  it('says of each device what it sees', async () => {
+    const device = { createdAt: 1, lastUsedAt: null };
+    answerWith({ ...ON, devices: [
+      { ...device, id: 'd1', name: 'iPhone', contentHidden: true },
+      { ...device, id: 'd2', name: 'Laptop', contentHidden: false },
+    ] });
+    await renderDialog();
+    expect(screen.getByText(/File contents hidden/)).toBeTruthy();
+    expect(screen.getByText(/Sees everything/)).toBeTruthy();
   });
 
   it('lists devices and removes one after asking', async () => {

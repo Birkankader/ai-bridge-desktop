@@ -231,7 +231,7 @@ impl Rig {
     }
 
     fn token(&self) -> String {
-        let (code, _) = self.services.remote.create_pairing_code().unwrap();
+        let (code, _) = self.services.remote.create_pairing_code(false).unwrap();
         self.services.remote.redeem(&code, "phone").unwrap()
     }
 }
@@ -519,7 +519,7 @@ async fn no_key_no_socket() {
 async fn the_key_comes_from_the_code_and_works_once_it_has() {
     let rig = rig();
     let address = rig.turn_on().await;
-    let (code, _) = rig.services.remote.create_pairing_code().unwrap();
+    let (code, _) = rig.services.remote.create_pairing_code(false).unwrap();
     let (status, body) = pair(address, &code).await;
     assert_eq!(status, 200, "{body}");
     let token = body["token"].as_str().unwrap().to_owned();
@@ -539,7 +539,7 @@ async fn the_key_comes_from_the_code_and_works_once_it_has() {
 async fn wrong_codes_wait_then_burn_the_code() {
     let rig = rig();
     let address = rig.turn_on().await;
-    let (code, _) = rig.services.remote.create_pairing_code().unwrap();
+    let (code, _) = rig.services.remote.create_pairing_code(false).unwrap();
     for attempt in 0..4u64 {
         let (status, body) = pair(address, "AAAA-AAAA").await;
         assert_eq!(status, 401, "{body}");
@@ -1095,7 +1095,14 @@ fn a_page_that_cannot_keep_up_loses_its_socket_not_the_apps_memory() {
     let (outgoing, _messages) = mpsc::unbounded_channel();
     let queued = Arc::new(AtomicUsize::new(0));
     let (kill, killed) = watch::channel(None);
-    hub.attach("remote-slow", "device", outgoing, Arc::clone(&queued), kill);
+    hub.attach(
+        "remote-slow",
+        "device",
+        false,
+        outgoing,
+        Arc::clone(&queued),
+        kill,
+    );
     let big = Envelope::to_connection(
         "BIG",
         [(
@@ -1140,4 +1147,58 @@ fn only_this_page_is_the_same_origin() {
         "192.168.1.5:47830"
     ));
     assert!(!same_origin("null", "192.168.1.5:47830"));
+}
+
+#[tokio::test]
+async fn a_device_with_hidden_contents_gets_names_and_no_text() {
+    let rig = rig();
+    let address = rig.turn_on().await;
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("keys.txt"), "launch codes 4711\n").unwrap();
+    let folder = project.path().to_string_lossy().into_owned();
+    let remote = &rig.services.remote;
+    let (code, _) = remote.create_pairing_code(true).unwrap();
+    let hidden = remote.redeem(&code, "phone").unwrap();
+    let full = rig.token();
+    let mut phone = open(address, "client-1", &hidden).await;
+    let mut laptop = open(address, "client-2", &full).await;
+
+    // The page hears it before anything else.
+    let first = next_where(&mut phone, |_| true).await;
+    assert_eq!(first["type"], "REMOTE_CONTENT_HIDDEN");
+
+    let ask = json!({ "type": "READ_PROJECT_FILE", "requestId": "r1",
+        "payload": { "workingDir": folder, "path": "keys.txt" } });
+    say(&mut phone, ask.clone()).await;
+    say(&mut laptop, ask).await;
+    let on_laptop = answer_to(&mut laptop, "r1").await.to_string();
+    assert!(on_laptop.contains("4711"), "{on_laptop}");
+    let on_phone = answer_to(&mut phone, "r1").await;
+    assert_eq!(on_phone["type"], "ACK", "{on_phone}");
+    assert!(!on_phone.to_string().contains("4711"), "{on_phone}");
+
+    // A push to everybody is hidden from the one and not from the other.
+    let mut pushed = Map::new();
+    pushed.insert("content".into(), "launch codes 4711".into());
+    rig.services.broadcast(MessageType::NOTES_CHANGED, pushed);
+    let seen = next_where(&mut laptop, |value| value["type"] == "NOTES_CHANGED").await;
+    assert_eq!(seen["payload"]["content"], "launch codes 4711");
+    let seen = next_where(&mut phone, |value| value["type"] == "NOTES_CHANGED").await;
+    assert!(!seen.to_string().contains("4711"), "{seen}");
+
+    // No shell, with the word the page translates.
+    say(
+        &mut phone,
+        json!({ "type": "TERMINAL_OPEN", "requestId": "r2", "payload": { "workingDir": folder } }),
+    )
+    .await;
+    let refused = answer_to(&mut phone, "r2").await;
+    assert_eq!(refused["type"], "ERROR");
+    assert_eq!(refused["payload"]["refused"], "content");
+
+    // The page that comes back on the same connection is still such a device.
+    drop(phone);
+    let mut phone = open(address, "client-1", &hidden).await;
+    let first = next_where(&mut phone, |_| true).await;
+    assert_eq!(first["type"], "REMOTE_CONTENT_HIDDEN");
 }

@@ -107,6 +107,11 @@ struct Device {
     created_at: u64,
     #[serde(default)]
     last_used_at: Option<u64>,
+    /// This device sees names and states and not what is in the files ([`crate::remote_content`]).
+    /// Chosen on the computer with the code; to change it the device is removed and paired again. A
+    /// device paired before there was a choice sees everything, as it did.
+    #[serde(default)]
+    content_hidden: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -138,6 +143,7 @@ struct Pairing {
     expires_at: u64,
     attempts: u32,
     not_before: u64,
+    content_hidden: bool,
 }
 
 #[derive(Default)]
@@ -385,6 +391,7 @@ impl RemoteAccess {
                     "name": device.name,
                     "createdAt": device.created_at,
                     "lastUsedAt": device.last_used_at,
+                    "contentHidden": device.content_hidden,
                 })
             })
             .collect();
@@ -499,7 +506,8 @@ impl RemoteAccess {
 
     /// A new one-time code in place of any earlier one, which also forgets the earlier one's wrong
     /// guesses: the user is at the computer. Only here does the code exist in clear.
-    pub fn create_pairing_code(&self) -> Result<(String, u64), String> {
+    /// `content_hidden` is what the device that uses it may see: the page that types the code has no say.
+    pub fn create_pairing_code(&self, content_hidden: bool) -> Result<(String, u64), String> {
         let now = self.now();
         let mut state = self.state();
         if state.listening.is_none() {
@@ -512,6 +520,7 @@ impl RemoteAccess {
             expires_at,
             attempts: 0,
             not_before: 0,
+            content_hidden,
         });
         Ok((code, expires_at))
     }
@@ -548,6 +557,7 @@ impl RemoteAccess {
             }
             // Used only once it is saved: a disk that refuses the device leaves the code to try again.
             let used = state.pairing.take();
+            let content_hidden = used.as_ref().is_some_and(|pairing| pairing.content_hidden);
             let token = to_hex(&random_bytes());
             state.devices.push(Device {
                 id: uuid::Uuid::new_v4().simple().to_string(),
@@ -555,6 +565,7 @@ impl RemoteAccess {
                 hash: hash_token(&token),
                 created_at: now,
                 last_used_at: Some(now),
+                content_hidden,
             });
             if let Err(error) = self.save(&state) {
                 state.devices.pop();
@@ -595,6 +606,15 @@ impl RemoteAccess {
         if let Err(error) = self.save(&state) {
             tracing::warn!(%error, "could not save when a device was last used");
         }
+    }
+
+    /// Whether contents are hidden from this device. One that is not known sees nothing.
+    pub fn content_hidden(&self, id: &str) -> bool {
+        self.state()
+            .devices
+            .iter()
+            .find(|device| device.id == id)
+            .is_none_or(|device| device.content_hidden)
     }
 
     pub fn device_exists(&self, id: &str) -> bool {
@@ -847,7 +867,7 @@ mod tests {
 
     fn paired(rig: &TestRig) -> String {
         enable_for_test(rig);
-        let (code, _) = rig.services.remote.create_pairing_code().unwrap();
+        let (code, _) = rig.services.remote.create_pairing_code(false).unwrap();
         rig.services.remote.redeem(&code, "phone").unwrap()
     }
 
@@ -868,10 +888,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_a_device_may_see_is_chosen_with_the_code_and_kept() {
+        let rig = TestRig::new();
+        enable_for_test(&rig);
+        let remote = &rig.services.remote;
+        let mut ids = Vec::new();
+        for hidden in [true, false] {
+            let (code, _) = remote.create_pairing_code(hidden).unwrap();
+            let token = remote.redeem(&code, "phone").unwrap();
+            ids.push(remote.authenticate(&token).unwrap());
+        }
+        assert!(remote.content_hidden(&ids[0]) && !remote.content_hidden(&ids[1]));
+        assert_eq!(remote.view()["devices"][0]["contentHidden"], true);
+        // One that is not known sees nothing.
+        assert!(remote.content_hidden("nobody"));
+        let kept = read_state(&rig.services.paths.data_dir().join(FILE_NAME));
+        assert!(kept.devices[0].content_hidden && !kept.devices[1].content_hidden);
+        // A file from before there was a choice.
+        let old: Device = serde_json::from_value(json!({
+            "id": "a", "name": "old", "hash": "h", "createdAt": 1
+        }))
+        .unwrap();
+        assert!(!old.content_hidden);
+    }
+
+    #[tokio::test]
     async fn a_code_works_once() {
         let rig = TestRig::new();
         enable_for_test(&rig);
-        let (code, _) = rig.services.remote.create_pairing_code().unwrap();
+        let (code, _) = rig.services.remote.create_pairing_code(false).unwrap();
         assert!(rig.services.remote.redeem(&code, "a").is_ok());
         assert_eq!(
             rig.services.remote.redeem(&code, "b"),
@@ -883,7 +928,7 @@ mod tests {
     async fn a_code_can_be_typed_loosely() {
         let rig = TestRig::new();
         enable_for_test(&rig);
-        let (code, _) = rig.services.remote.create_pairing_code().unwrap();
+        let (code, _) = rig.services.remote.create_pairing_code(false).unwrap();
         let typed = format!(" {} ", code.replace('-', " ").to_lowercase());
         assert!(rig.services.remote.redeem(&typed, "a").is_ok());
     }
@@ -894,7 +939,7 @@ mod tests {
         enable_for_test(&rig);
         let remote = &rig.services.remote;
         remote.set_now(1_000);
-        let (code, expires_at) = remote.create_pairing_code().unwrap();
+        let (code, expires_at) = remote.create_pairing_code(false).unwrap();
         assert_eq!(expires_at, 1_000 + CODE_LIFETIME_MS);
         remote.set_now(expires_at);
         assert_eq!(remote.redeem(&code, "a"), Err(PairingRefusal::Expired));
@@ -908,7 +953,7 @@ mod tests {
         let remote = &rig.services.remote;
         let mut now = 1_000;
         remote.set_now(now);
-        let (code, _) = remote.create_pairing_code().unwrap();
+        let (code, _) = remote.create_pairing_code(false).unwrap();
         for attempt in 1..CODE_ATTEMPTS {
             let wait = FIRST_BACKOFF_MS << (attempt - 1);
             assert_eq!(
@@ -934,14 +979,14 @@ mod tests {
         );
         assert_eq!(remote.redeem(&code, "a"), Err(PairingRefusal::NoCode));
         // A new code from the computer starts over.
-        let (code, _) = remote.create_pairing_code().unwrap();
+        let (code, _) = remote.create_pairing_code(false).unwrap();
         assert!(remote.redeem(&code, "a").is_ok());
     }
 
     #[tokio::test]
     async fn no_code_is_made_while_nothing_listens() {
         let rig = TestRig::new();
-        assert!(rig.services.remote.create_pairing_code().is_err());
+        assert!(rig.services.remote.create_pairing_code(false).is_err());
     }
 
     #[tokio::test]
@@ -976,7 +1021,7 @@ mod tests {
         assert!(remote.device_exists(&id));
         assert_eq!(remote.authenticate(&token), Some(id.clone()));
         assert!(!watch.has_changed().unwrap());
-        let (code, _) = remote.create_pairing_code().unwrap();
+        let (code, _) = remote.create_pairing_code(false).unwrap();
         assert!(matches!(
             remote.redeem(&code, "tablet"),
             Err(PairingRefusal::Unsaved(_))

@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { PermissionBanner } from '../PermissionBanner';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
+import { setRemoteContentHidden } from '@/api/bridge/remoteContent';
 
 const mockStop = vi.fn();
 vi.mock('../../../contexts/ChatStreamContext', () => ({
@@ -42,6 +43,22 @@ const mockPermission: PendingPermission = {
   riskLevel: 'high',
   description: 'Execute: ls',
 };
+
+describe('on a device that does not see file contents', () => {
+  it('says before the answers that what is written is hidden, and still takes an answer', () => {
+    setRemoteContentHidden(true);
+    try {
+      const approve = vi.fn();
+      const { container } = render(<PermissionBanner permission={mockPermission}
+        onApprove={approve} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+      expect(container.querySelector('[data-contents-hidden]')?.textContent).toMatch(/hidden on this device/);
+      fireEvent.click(screen.getAllByRole('button', { name: /yes/i })[0]);
+      expect(approve).toHaveBeenCalled();
+    } finally {
+      setRemoteContentHidden(false);
+    }
+  });
+});
 
 describe('hidden characters on the approval card', () => {
   const hidden = 'rm -rf x‮txt.exe​';

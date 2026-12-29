@@ -9,6 +9,7 @@ import {
   readRemoteToken,
   remoteClientId,
 } from './remoteSession';
+import { setRemoteContentHidden } from './remoteContent';
 import { MessageType } from '@/shared';
 
 /** The close codes of `desktop/src-tauri/src/remote`. */
@@ -235,6 +236,10 @@ export class RemoteConnector implements Connector {
       return;
     }
     const envelope = message as IPCMessage;
+    if (envelope.type === MessageType.REMOTE_CONTENT_HIDDEN) {
+      setRemoteContentHidden(true);
+      return;
+    }
     const refused = (envelope.payload as { refused?: unknown } | undefined)?.refused;
     if (envelope.type === MessageType.ERROR && typeof refused === 'string') {
       window.dispatchEvent(new CustomEvent(REMOTE_REFUSED_EVENT, { detail: { code: refused } }));

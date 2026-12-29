@@ -1,4 +1,9 @@
 {
+  "contentsHidden": {
+    "panel": "File contents are hidden on this device. The blocks stand for lines of text.",
+    "approval": "What is written into files is hidden on this device. Answer on the computer if you need to read it first.",
+    "terminal": "This device does not see file contents, so the terminal works only on the computer."
+  },
   "missingFolder": {
     "details": "Technical details",
     "label": "Cannot access this folder.",
