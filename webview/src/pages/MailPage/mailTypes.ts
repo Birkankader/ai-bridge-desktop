@@ -7,6 +7,8 @@ export interface MailEntry {
   /** When it came, in milliseconds. */
   received: number;
   from: string;
+  /** The sender's e-mail address, when Outlook knows it. */
+  address?: string;
   subject: string;
   /** Absent for a private mail and for one the model gave no summary of. */
   summary?: string;
@@ -27,6 +29,8 @@ export interface MailEntry {
   draft?: string;
   /** Who the reply goes to, when that is not the sender. */
   replyTo?: string;
+  /** The rule of the user's list that keeps this mail, which waits, without a draft. */
+  noDraftRule?: string;
   /** The user sent the reply from here. */
   replied?: boolean;
 }
@@ -42,6 +46,8 @@ export interface MailView {
   status: { phase: MailPhase; error: string | null; checkedAt: number | null };
   /** The mail a reply is being written to. Absent from an older core. */
   drafting?: string | null;
+  /** The senders no reply is drafted for: a name, an address or `@` and a domain. */
+  noDraftFor: string[];
   /** How many mails wait for the user's answer. */
   waiting: number;
   mails: MailEntry[];

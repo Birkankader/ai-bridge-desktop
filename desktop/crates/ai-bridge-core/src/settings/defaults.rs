@@ -54,7 +54,9 @@ pub fn is_launch_key(key: &str) -> bool {
 ///   lock, which is the app's to decide and not a project's.
 /// * `ledgerView`: which of the two interfaces the person works in. Every window follows it, and a
 ///   cloned repository must not be able to switch the person's interface.
-pub const APP_WIDE_KEYS: [&str; 8] = [
+/// * `autoTextLanguage`: the language of mail summaries, reply drafts and the notes the app learns. The inbox
+///   belongs to no project, and a project's memory is kept outside its folder.
+pub const APP_WIDE_KEYS: [&str; 9] = [
     "checkForUpdatesOnStart",
     "updateChannel",
     "autoInstallUpdates",
@@ -63,6 +65,7 @@ pub const APP_WIDE_KEYS: [&str; 8] = [
     "keepAwake",
     "keepScreenAwake",
     "ledgerView",
+    "autoTextLanguage",
 ];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
@@ -100,6 +103,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("chatPagination", "true", "Load chat history page by page (older messages are added on scroll). false = load everything at once"),
     ("includeNestedSessions", "false", "Include sessions from subdirectories of the working directory in the session list. false = only the current directory"),
     ("uiLanguage", r#""turkish""#, r#"GUI display language: "turkish" or "english". null = Turkish. Independent of the agent's response language"#),
+    ("autoTextLanguage", r#""turkish""#, r#"Language of what the app writes by itself, mail summaries, reply drafts and learned notes: "turkish" or "english". Independent of uiLanguage. Global only"#),
     ("useCtrlEnterToSend", "false", "true = send with Ctrl/Cmd+Enter and Enter inserts a newline. false = send with Enter"),
     ("enterWhileRunning", r#""queue""#, r#"What the send key does while a reply is running: "queue" adds the message to the queue, "steer" sends it now (the built-in agent ends its reply at the next step), "interrupt" stops the reply and sends it. Alt+Enter always stops and sends."#),
     ("focusInputOnEditorContext", "true", "true = after Alt+K inserts a file path, focus moves to the chat input"),
@@ -192,6 +196,8 @@ mod tests {
         // A new install: small text, a Turkish interface, the compact density.
         assert_eq!(defaults["fontSize"], json!(12));
         assert_eq!(defaults["uiLanguage"], json!("turkish"));
+        assert_eq!(defaults["autoTextLanguage"], json!("turkish"));
+        assert!(is_global_only_key("autoTextLanguage"));
         assert_eq!(defaults["uiDensity"], json!("compact"));
         // The classic interface until the person turns the Ledger view on, and only they can.
         assert_eq!(defaults["ledgerView"], json!(false));

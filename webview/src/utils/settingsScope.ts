@@ -19,6 +19,7 @@ import { SettingKey } from '@/types/settings';
  * - `keepAwake`, `keepScreenAwake`: whether this computer may sleep, and its screen turn off and
  *   lock, is the app's choice, not a project's.
  * - `ledgerView`: which interface the person works in; a cloned repository must not switch it.
+ * - `autoTextLanguage`: the inbox belongs to no project, and learned notes are kept outside its folder.
  *
  * The backend ignores them in a project file; the settings UI offers them in
  * the global scope only.
@@ -37,6 +38,7 @@ export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
   SettingKey.KEEP_AWAKE,
   SettingKey.KEEP_SCREEN_AWAKE,
   SettingKey.LEDGER_VIEW,
+  SettingKey.AUTO_TEXT_LANGUAGE,
 ];
 
 /** Whether [key] can only be set globally (see {@link GLOBAL_ONLY_SETTING_KEYS}). */

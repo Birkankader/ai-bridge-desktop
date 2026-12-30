@@ -1816,15 +1816,18 @@ export enum MessageType {
    * model }`. `phase` is `off`, `waiting` (not checked yet), `checking`, `ok`, `noOutlook` (it is not
    * running), `noModel` or `failed`; `waiting` is how many mails wait for the user's answer; `mails` is
    * newest first, each `{ id, received, from, subject, summary?, needsReply, ask?, due?, private,
-   * answered, done, gone, draft?, replyTo?, replied? }`, empty while mail is off; `draft` is the reply
+   * answered, done, gone, draft?, replyTo?, replied?, address?, noDraftRule? }`, empty while mail is off; `draft` is the reply
    * that waits for the user, `replyTo` who gets it when that is not the sender, `drafting` the id of
-   * the mail a reply is being written to; `model` `{ name, host }` is where the text of a
+   * the mail a reply is being written to; `noDraftFor` the senders no reply is drafted for and
+   * `noDraftRule` the one of them a waiting mail falls under; `model` `{ name, host }` is where the text of a
    * mail goes, null when no provider profile can be used. The text of a mail is never in it.
    */
   GET_MAIL = 'GET_MAIL',
   /**
    * inbound webview→backend. Turn mail on or off, or say how often it is read: `{ enabled?,
-   * everyMinutes? }` (5 to 240). Off deletes the summaries. ACK is the view of GET_MAIL; ERROR says
+   * everyMinutes?, noDraftAdd?, noDraftRemove? }` (5 to 240 minutes; the last two put a sender on
+   * the list no reply is drafted for, or take one off: a name, an address or `@` and a domain).
+   * Off deletes the summaries and keeps that list. ACK is the view of GET_MAIL; ERROR says
    * why it did not change.
    */
   UPDATE_MAIL = 'UPDATE_MAIL',

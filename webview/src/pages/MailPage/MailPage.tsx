@@ -7,6 +7,7 @@ import {
   CheckIcon,
   EnvelopeIcon,
   LockClosedIcon,
+  NoSymbolIcon,
 } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
@@ -20,6 +21,7 @@ import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { byDay, clock, dayName, when } from './mailDays';
 import { waits, type MailEntry, type MailView } from './mailTypes';
+import { DraftRules } from './DraftRules';
 import { ReplyDraft } from './ReplyDraft';
 import { useMail, type UseMail } from './useMail';
 
@@ -235,9 +237,18 @@ function Lists({ view, mail, onMove, confirm }: {
         />
       );
     }
+    if (entry.noDraftRule !== undefined) {
+      return <p className="m-0 text-xs text-text-tertiary">{t('rules.applied', { sender: entry.noDraftRule })}</p>;
+    }
     return view.drafting === entry.id
       ? <p role="status" className="m-0 text-xs text-text-tertiary">{t('reply.writing')}</p>
       : undefined;
+  };
+  /** The address says who it is even when two people share a name. */
+  const senderOf = (entry: MailEntry) => entry.address || entry.from;
+  const noDraftFor = async (entry: MailEntry) => {
+    onMove();
+    if (await mail.update({ noDraftAdd: senderOf(entry) })) toast.success(t('rules.added', { sender: entry.from || senderOf(entry) }));
   };
   const setDone = (id: string, done: boolean) => {
     onMove();
@@ -261,9 +272,16 @@ function Lists({ view, mail, onMove, confirm }: {
                   onOpen={opener(each)}
                   reply={replyOf(each)}
                   actions={(
-                    <Button variant="quiet" size="sm" onClick={() => setDone(each.id, true)} title={t('doneHint')}>
-                      <CheckIcon className={ICON} aria-hidden="true" />{t('done')}
-                    </Button>
+                    <>
+                      <Button variant="quiet" size="sm" onClick={() => setDone(each.id, true)} title={t('doneHint')}>
+                        <CheckIcon className={ICON} aria-hidden="true" />{t('done')}
+                      </Button>
+                      {!each.private && each.noDraftRule === undefined && senderOf(each) !== '' && (
+                        <Button variant="quiet" size="sm" disabled={sending.has(each.id)} onClick={() => void noDraftFor(each)} title={t('rules.fromMailHint', { sender: senderOf(each) })}>
+                          <NoSymbolIcon className={ICON} aria-hidden="true" />{t('rules.fromMail')}
+                        </Button>
+                      )}
+                    </>
                   )}
                 />
               ))}
@@ -346,6 +364,11 @@ export function MailPage() {
           {view && on && (
             <>
               <Toolbar view={view} mail={mail} onTurnOff={() => void turnOff()} />
+              <DraftRules
+                rules={view.noDraftFor}
+                onAdd={sender => mail.update({ noDraftAdd: sender })}
+                onRemove={sender => mail.update({ noDraftRemove: sender })}
+              />
               <Problem view={view} />
               <Lists view={view} mail={mail} onMove={() => { acted.current = true; }} confirm={confirm} />
             </>

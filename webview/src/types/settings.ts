@@ -142,6 +142,10 @@ export enum SettingKey {
   // own i18n, unrelated to Claude's response language (a native key).
   UI_LANGUAGE = 'uiLanguage',
 
+  // The language of what the app writes by itself: mail summaries, reply drafts and the notes it learns.
+  // Turkish unless chosen, whatever the interface language is. Global only.
+  AUTO_TEXT_LANGUAGE = 'autoTextLanguage',
+
   // When true, Ctrl/Cmd+Enter sends and plain Enter inserts a newline.
   USE_CTRL_ENTER_TO_SEND = 'useCtrlEnterToSend',
 
@@ -211,6 +215,9 @@ export type ReasoningEffort = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'ma
 /** `keepAwake`: when the computer is kept from going to sleep on its own. */
 export type KeepAwake = 'whileWorking' | 'whileOpen' | 'off';
 
+/** `autoTextLanguage`: the language of mail summaries, reply drafts and learned notes. */
+export type AutoTextLanguage = 'turkish' | 'english';
+
 export interface SettingsState {
   [SettingKey.REASONING_EFFORT]: ReasoningEffort;
   [SettingKey.HARNESS]: HarnessId;
@@ -261,6 +268,7 @@ export interface SettingsState {
   [SettingKey.CHAT_PAGINATION]: boolean;
   [SettingKey.INCLUDE_NESTED_SESSIONS]: boolean;
   [SettingKey.UI_LANGUAGE]: string | null;
+  [SettingKey.AUTO_TEXT_LANGUAGE]: AutoTextLanguage;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
   [SettingKey.ENTER_WHILE_RUNNING]: EnterWhileRunning;
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: boolean;
@@ -324,6 +332,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.INCLUDE_NESTED_SESSIONS]: false,
   // The core's default too; an unset value means the same (`UNSET_UI_LANGUAGE`).
   [SettingKey.UI_LANGUAGE]: 'turkish',
+  [SettingKey.AUTO_TEXT_LANGUAGE]: 'turkish',
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.ENTER_WHILE_RUNNING]: 'queue',
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,

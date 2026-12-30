@@ -533,6 +533,10 @@
       "label": "Arayüz dili",
       "description": "Uygulamanın kendi dili; menüler ve ayarlar dahil. Yanıt dilinden ayrıdır."
     },
+    "autoTextLanguage": {
+      "label": "Kendiliğinden yazılanların dili",
+      "description": "Mail özetleri, yanıt taslakları ve uygulamanın öğrendiği notlar bu dilde yazılır."
+    },
     "useCtrlEnterToSend": {
       "label": "Göndermek için {{modifier}}+Enter kullan",
       "description": "Açıkken Enter yeni satıra geçer, mesajı Ctrl/Cmd+Enter gönderir."

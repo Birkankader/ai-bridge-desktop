@@ -1,4 +1,4 @@
-import { bowlSpot, BOWLS, type BowlId } from './bowls';
+import { BOWL_GAP, BOWL_MAT, bowlSpot, BOWLS, type BowlId } from './bowls';
 import { visitWay, type VisitSpot } from './visitor';
 import { isClear, walkSeed, type Bounds, type FloorPlan, type Point } from './wander';
 import { seeded } from './props';
@@ -8,8 +8,12 @@ import { seeded } from './props';
  * sleep. As with the visitor (visitor.ts), where a cat is follows from the room, the bowls and the
  * server's clock alone, so every computer shows both at the same place at the same moment. The time is
  * cut into slots, longer for the calm one; in each a cat walks to its next spot and stays there. When a
- * bowl is filled both come at once, and while one is empty they sit by it and ask. Pure numbers, tested
- * without a renderer.
+ * bowl is filled both come at once, and while one is empty they sit by it and ask.
+ *
+ * They never sit on each other or walk through each other: each has its own place at each bowl, and the
+ * ginger one gives way. The black one's ways are known in advance, so the ginger one settles where the
+ * other neither is nor comes by, and walks around it or waits until it is past ({@link CatPair}). Pure
+ * numbers, tested without a renderer.
  */
 
 export const CATS = ['ginger', 'black'] as const;
@@ -32,18 +36,37 @@ interface Nature {
   asks: number;
   /** Which side of a bowl it stands on. */
   side: -1 | 1;
+  /** It keeps out of the other one's way. */
+  yields: boolean;
 }
 
 export const NATURES: Readonly<Record<CatId, Nature>> = {
-  ginger: { slot: 24, speed: 1.5, linger: 8, hears: 3, eats: 12, meals: 11, asks: 4, side: -1 },
-  black: { slot: 160, speed: 0.55, linger: 60, hears: 6, eats: 20, meals: 6, asks: 3, side: 1 },
+  ginger: { slot: 24, speed: 1.5, linger: 8, hears: 3, eats: 12, meals: 11, asks: 4, side: -1, yields: true },
+  black: { slot: 160, speed: 0.55, linger: 60, hears: 6, eats: 20, meals: 6, asks: 3, side: 1, yields: false },
 };
 
-/** How far from the middle of a bowl a cat stands to eat from it, and how far to its side of it. */
-const AT_BOWL = 0.4;
-const BESIDE = 0.15;
+/**
+ * How far from the middle of a bowl a cat stands to eat from it, and how far to its side of it: a quarter
+ * of the way between the bowls, so the four places at them are as far from each other as can be.
+ */
+const AT_BOWL = 0.37;
+const BESIDE = BOWL_GAP / 4;
+/** How far to its own side of the bowl it puts its nose, so two heads fit over one bowl. */
+const NOSE = 0.07;
 /** The room a cat keeps to what stands about. */
 const CAT_RADIUS = 0.2;
+/** Half as wide as it is: what it needs to walk by something. */
+const CAT_SIDE = 0.12;
+/** How far apart the middles of the cats stay: at rest, and side by side at the bowls or walking by. */
+export const REST_ROOM = 0.7;
+export const PASS_ROOM = 0.42;
+/** How far off the middle of the walkways the one that gives way walks around the other. */
+const LANE = 0.45;
+/** The longest it waits for the other to pass, in whole seconds, and how finely its way is checked. */
+const MAX_WAIT = 8;
+const CHECK_EVERY = 0.1;
+/** Seconds a filling changes the cats' ways at the most. */
+const REMEMBERED = 1800;
 const TURN_SPEED = 5;
 const TAU = Math.PI * 2;
 
@@ -87,22 +110,28 @@ function facing(from: Point, to: Point): number {
 export function catBowlSpot(plan: FloorPlan, mat: Point, bowl: BowlId, side: -1 | 1): CatSpot {
   const middle = bowlSpot(mat, bowl);
   const at = { x: middle.x + side * BESIDE, z: middle.z + AT_BOWL };
-  return { x: at.x, z: plan.rungs[0], rung: 0, face: facing(at, middle), at, bowl };
+  return { x: at.x, z: plan.rungs[0], rung: 0, face: facing(at, { x: middle.x + side * NOSE, z: middle.z }), at, bowl };
+}
+
+/** Whether a cat at `at` touches nothing that stands about, `radius` around it. */
+function catFits(plan: FloorPlan, covers: readonly Bounds[], at: Point, radius = CAT_RADIUS): boolean {
+  return isClear(plan, at, radius) && covers.every(cover =>
+    at.x < cover.minX - radius || at.x > cover.maxX + radius || at.z < cover.minZ - radius || at.z > cover.maxZ + radius);
 }
 
 /**
  * The spots a cat likes: beside people's chairs, under the windows, by the shelf and the cooler and
  * along the front wall. A cat settles off the walkways where it can, clear of what stands about
- * (`covers`: the things bought for the office among the desks, in the room's coordinates).
+ * (`covers`: the things bought for the office among the desks, in the room's coordinates) and of the
+ * bowls' `mat`.
  */
-export function catSpots(plan: FloorPlan, chairs: readonly (Point & { rung: number })[], windows: readonly number[], covers: readonly Bounds[] = []): CatSpot[] {
+export function catSpots(plan: FloorPlan, chairs: readonly (Point & { rung: number })[], windows: readonly number[], covers: readonly Bounds[] = [], mat: Point | null = null): CatSpot[] {
   const spots: CatSpot[] = [];
   const { floor, rungs, left, right } = plan;
   const inside = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
   const add = (from: { x: number; z: number; rung: number | null }, at: Point, face: number) => {
-    const clear = isClear(plan, at, CAT_RADIUS) && covers.every(cover =>
-      at.x < cover.minX - CAT_RADIUS || at.x > cover.maxX + CAT_RADIUS || at.z < cover.minZ - CAT_RADIUS || at.z > cover.maxZ + CAT_RADIUS);
-    if (clear) spots.push({ ...from, face, at });
+    const byBowls = mat !== null && at.z < mat.z + AT_BOWL + REST_ROOM && Math.abs(at.x - mat.x) < BOWL_MAT.wide / 2 + REST_ROOM;
+    if (!byBowls && catFits(plan, covers, at)) spots.push({ ...from, face, at });
   };
   for (const chair of chairs) {
     const z = rungs[chair.rung];
@@ -131,9 +160,10 @@ export function catSlot(cat: CatId, t: number): number {
 /**
  * Where a cat goes in `slot`: now and then to a bowl, far more often while one is empty; else to one of
  * its spots, never the one of the slot before. `isEmpty` says whether a bowl had nothing in it as the
- * slot began. Null when the room has nowhere for it.
+ * slot began, and `room` how near the other cat comes to a place during the slot: it takes the next place
+ * with enough of it, or the one with the most. Null when the room has nowhere for it.
  */
-export function catStop(cat: CatId, plan: FloorPlan, spots: readonly CatSpot[], mat: Point | null, isEmpty: (bowl: BowlId) => boolean, slot: number): CatStop | null {
+export function catStop(cat: CatId, plan: FloorPlan, spots: readonly CatSpot[], mat: Point | null, isEmpty: (bowl: BowlId) => boolean, slot: number, room: (at: Point) => number = () => Infinity): CatStop | null {
   const nature = NATURES[cat];
   const random = seeded(walkSeed(cat === 'ginger' ? 0x5a21 : 0x3c17, 0, slot));
   if (mat) {
@@ -142,31 +172,46 @@ export function catStop(cat: CatId, plan: FloorPlan, spots: readonly CatSpot[], 
     if (slot % every === nature.asks - 1) {
       const from = empty.length > 0 ? empty : BOWLS;
       const bowl = from[Math.floor(random() * from.length) % from.length];
-      return { spot: catBowlSpot(plan, mat, bowl, nature.side), empty: empty.length > 0 };
+      const spot = catBowlSpot(plan, mat, bowl, nature.side);
+      if (room(spot.at) >= PASS_ROOM) return { spot, empty: empty.length > 0 };
     }
   }
   if (spots.length === 0) return null;
   // The even slots take from the even places of the list, the odd ones from the rest.
   const half = spots.length > 1 ? Math.abs(slot) % 2 : 0;
   const count = spots.length > 1 ? Math.floor((spots.length - half + 1) / 2) : 1;
-  return { spot: spots[(Math.floor(random() * count) % count) * 2 + half], empty: false };
+  const first = Math.floor(random() * count) % count;
+  let best: CatSpot | null = null;
+  let most = -Infinity;
+  for (let i = 0; i < count && most < REST_ROOM; i += 1) {
+    const spot = spots[((first + i) % count) * 2 + half];
+    const free = room(spot.at);
+    if (best && free <= most) continue;
+    best = spot;
+    most = free;
+  }
+  return best && { spot: best, empty: false };
+}
+
+function lengthOf(way: readonly Point[]): number {
+  let length = 0;
+  for (let i = 0; i + 1 < way.length; i += 1) length += Math.hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+  return length;
 }
 
 function wayOf(plan: FloorPlan, from: CatSpot, to: CatSpot): { way: Point[]; length: number } {
   const same = from === to || (from.at.x === to.at.x && from.at.z === to.at.z);
-  // Two bowls beside each other: straight across.
-  const near = from.bowl !== undefined && to.bowl !== undefined;
-  const way = same ? [to.at] : near ? [from.at, to.at] : [from.at, ...visitWay(plan, from, to), to.at];
-  let length = 0;
-  for (let i = 0; i + 1 < way.length; i += 1) length += Math.hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
-  return { way, length };
+  // From one bowl to the other as well: back to the walkway first, never across the other cat's place.
+  const way = same ? [to.at] : [from.at, ...visitWay(plan, from, to), to.at];
+  return { way, length: lengthOf(way) };
 }
 
-/** One way a cat goes: from one spot to another from `start` on, there at `arrival`. */
+/** One way a cat goes: from one spot to another from `start` on, off at `leaves` and there at `arrival`. */
 interface Leg {
   from: CatSpot;
   to: CatStop;
   start: number;
+  leaves: number;
   arrival: number;
   way: Point[];
   length: number;
@@ -174,8 +219,11 @@ interface Leg {
 
 function legOf(plan: FloorPlan, from: CatSpot, to: CatStop, start: number, speed: number): Leg {
   const { way, length } = wayOf(plan, from, to.spot);
-  return { from, to, start, arrival: start + length / speed, way, length };
+  return { from, to, start, leaves: start, arrival: start + length / speed, way, length };
 }
+
+/** Lays out a way from `start` on, as things are known at `known`, to be there by `by` if it can. */
+type Planner = (from: CatSpot, to: CatStop, start: number, speed: number, known: number, by: number) => Leg;
 
 /** What a cat does at a spot it has been at for `into` seconds. */
 function doingAt(cat: CatId, stop: CatStop, into: number): CatDoing {
@@ -194,10 +242,12 @@ function turnBetween(from: number, to: number): number {
 }
 
 function poseOn(cat: CatId, leg: Leg, t: number): CatPose {
-  const { way, length, start, arrival, to } = leg;
+  const { way, length, start, leaves, arrival, from, to } = leg;
+  // Waiting for the other one to pass.
+  if (t < leaves) return { x: from.at.x, z: from.at.z, heading: from.face, doing: 'sit', pace: 0, gone: 0, since: start };
   if (t < arrival && length > 1e-6) {
-    const pace = length / (arrival - start);
-    const gone = Math.max(0, t - start) * pace;
+    const pace = length / (arrival - leaves);
+    const gone = Math.max(0, t - leaves) * pace;
     let left = gone;
     for (let i = 0; i + 1 < way.length; i += 1) {
       const a = way[i];
@@ -205,7 +255,7 @@ function poseOn(cat: CatId, leg: Leg, t: number): CatPose {
       const piece = Math.hypot(b.x - a.x, b.z - a.z);
       if (piece > 0 && (left <= piece || i + 2 === way.length)) {
         const share = Math.min(1, left / piece);
-        return { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share, heading: facing(a, b), doing: 'walk', pace, gone, since: start };
+        return { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share, heading: facing(a, b), doing: 'walk', pace, gone, since: leaves };
       }
       left -= piece;
     }
@@ -224,9 +274,10 @@ function poseOn(cat: CatId, leg: Leg, t: number): CatPose {
  * Where a cat is at `t` (seconds on the server's clock) and what it does there. `stops` gives where it
  * goes in a slot ({@link catStop}); `fillings` are the last times the bowls were filled: the cat gets up
  * for one a little after, from the spot it is at or as soon as it reaches one, eats, and goes on to
- * where its slots have it by then. Null when it has nowhere to be.
+ * where its slots have it by then. `planned` lays its ways out, straight on unless it gives way
+ * ({@link CatPair}). Null when it has nowhere to be.
  */
-export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (slot: number) => CatStop | null, fillings: readonly Filling[], t: number): CatPose | null {
+export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (slot: number) => CatStop | null, fillings: readonly Filling[], t: number, planned: Planner = (from, to, start, speed) => legOf(plan, from, to, start, speed)): CatPose | null {
   const nature = NATURES[cat];
   const slotLeg = (slot: number): Leg | null => {
     const to = stops(slot);
@@ -234,7 +285,7 @@ export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (
     const from = stops(slot - 1) ?? to;
     const start = slot * nature.slot;
     const { length } = wayOf(plan, from.spot, to.spot);
-    return legOf(plan, from.spot, to, start, Math.max(nature.speed, length / (nature.slot - nature.linger)));
+    return planned(from.spot, to, start, Math.max(nature.speed, length / (nature.slot - nature.linger)), start, start + nature.slot);
   };
   const last = (at: number) => slotLeg(catSlot(cat, at));
   if (mat) {
@@ -251,7 +302,7 @@ export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (
       /** The ways it goes other than its slots have it, and until when they hold. */
       let legs: Leg[] = [];
       let until = -Infinity;
-      for (const filling of recent) {
+      for (const [i, filling] of recent.entries()) {
         const called = filling.at + nature.hears;
         const under = called < until ? legs.filter(leg => leg.start <= called).pop() ?? null : last(called);
         if (!under) return null;
@@ -259,19 +310,25 @@ export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (
         // Not from the middle of a way: once it is there, and once it has eaten when it came for a bowl.
         const eating = before.includes(under) && under.to.spot.bowl !== undefined ? nature.eats : 0.5;
         const start = Math.max(called, under.arrival + eating);
-        const there = legOf(plan, under.to.spot, { spot: catBowlSpot(plan, mat, filling.bowl, nature.side), empty: false }, start, nature.speed * 1.25);
-        const up = there.arrival + nature.eats + (cat === 'black' ? 8 : 2);
+        const there = planned(under.to.spot, { spot: catBowlSpot(plan, mat, filling.bowl, nature.side), empty: false }, start, nature.speed * 1.25, filling.at, Infinity);
+        // The one that gives way stays until its next slot: where this one had it, the other may come by now.
+        const next = (catSlot(cat, called) + 1) * nature.slot;
+        const up = Math.max(there.arrival + nature.eats + (cat === 'black' ? 8 : 2), nature.yields ? next : 0);
+        legs = [...(before.length > 0 ? before : [under]), there];
+        // Where it goes then is worked out once it gets up.
+        until = Infinity;
+        if (up > (i + 1 < recent.length ? recent[i + 1].at + nature.hears : t)) continue;
         // Back to where its slots have it once it gets there.
         let slot = catSlot(cat, up);
         let back: Leg | null = null;
         for (let tries = 0; tries < 12; tries += 1, slot += 1) {
           const to = stops(slot);
           if (!to) return null;
-          back = legOf(plan, there.to.spot, to, up, nature.speed);
+          back = planned(there.to.spot, to, up, nature.speed, filling.at, (slot + 1) * nature.slot);
           if (back.arrival <= (slot + 1) * nature.slot) break;
         }
         if (!back) return null;
-        legs = [...(before.length > 0 ? before : [under]), there, back];
+        legs.push(back);
         until = (slot + 1) * nature.slot;
       }
       if (t < until) {
@@ -282,4 +339,136 @@ export function catPose(cat: CatId, plan: FloorPlan, mat: Point | null, stops: (
   }
   const leg = last(t);
   return leg && poseOn(cat, leg, t);
+}
+
+/** What the cats' room is made of. */
+export interface CatGround {
+  plan: FloorPlan;
+  /** The bowls' mat. */
+  mat: Point;
+  /** Where a cat settles ({@link catSpots}), and the things bought for the office among the desks. */
+  spots: readonly CatSpot[];
+  covers: readonly Bounds[];
+}
+
+/**
+ * Both cats of a room. The black one goes its ways as if it were alone; the ginger one, which gives way,
+ * sees them ahead: it settles where the other keeps away from for the whole slot, and of the ways there
+ * it takes the first that stays clear of the other, in the middle of the walkways or beside it, at once or
+ * a few seconds later. What was worked out is kept, so a cat under way never changes its mind.
+ */
+export class CatPair {
+  private readonly stops: Record<CatId, Map<number, CatStop | null>> = { ginger: new Map(), black: new Map() };
+  private readonly ways = new Map<string, Leg>();
+  /** The fillings heard of. A bowl tells only its last; the ways after the one before still hold. */
+  private heard: Filling[] = [];
+
+  /** `isEmpty` says whether a bowl had nothing in it at a time, in seconds. */
+  constructor(private readonly ground: CatGround, private readonly isEmpty: (bowl: BowlId, t: number) => boolean) {}
+
+  /** Where a cat is at `t`, with the last fillings of the bowls, or without bowls (`fillings` null). */
+  pose(cat: CatId, fillings: readonly Filling[] | null, t: number): CatPose | null {
+    const { plan } = this.ground;
+    const mat = fillings ? this.ground.mat : null;
+    for (const filling of fillings ?? []) {
+      if (this.heard.some(one => one.bowl === filling.bowl && one.at === filling.at)) continue;
+      this.heard = [...this.heard.filter(one => one.at > filling.at - REMEMBERED), filling];
+    }
+    const filled = fillings ? this.heard : [];
+    const stops = (slot: number) => this.stop(cat, mat, filled, slot, t);
+    if (!NATURES[cat].yields) return catPose(cat, plan, mat, stops, filled, t);
+    return catPose(cat, plan, mat, stops, filled, t, (from, to, start, speed, known, by) => {
+      const key = [start, known, from.at.x, from.at.z, to.spot.at.x, to.spot.at.z].join(' ');
+      let leg = this.ways.get(key);
+      if (!leg) {
+        leg = this.wayAround(from, to, start, speed, by, at => this.other(mat, filled, known, at));
+        this.ways.set(key, leg);
+        for (const [old, { arrival }] of this.ways) if (arrival < t - 600) this.ways.delete(old);
+      }
+      return leg;
+    });
+  }
+
+  /** Where the one that goes its own ways is at `at`, going by the fillings known at `known`. */
+  private other(mat: Point | null, fillings: readonly Filling[], known: number, at: number): Point | null {
+    return catPose('black', this.ground.plan, mat, slot => this.stop('black', mat, fillings, slot, known), fillings.filter(filling => filling.at <= known), at);
+  }
+
+  private stop(cat: CatId, mat: Point | null, fillings: readonly Filling[], slot: number, now: number): CatStop | null {
+    const kept = this.stops[cat].get(slot);
+    if (kept !== undefined) return kept;
+    const { plan, spots } = this.ground;
+    const nature = NATURES[cat];
+    const start = slot * nature.slot;
+    let seen: Point[] | null = null;
+    const room = (at: Point): number => {
+      if (!seen) {
+        seen = [];
+        for (let t = start; t <= start + nature.slot + MAX_WAIT; t += 0.5) {
+          const other = this.other(mat, fillings, start, t);
+          if (other) seen.push(other);
+        }
+      }
+      return seen.reduce((least, other) => Math.min(least, Math.hypot(other.x - at.x, other.z - at.z)), Infinity);
+    };
+    const stop = catStop(cat, plan, spots, mat, bowl => this.isEmpty(bowl, start), slot, nature.yields ? room : undefined);
+    // A bowl may still be filled before a slot of the black one begins; the ginger one asks as it sets off.
+    if (start > now && !nature.yields) return stop;
+    this.stops[cat].set(slot, stop);
+    for (const old of this.stops[cat].keys()) if (old < slot - 12) this.stops[cat].delete(old);
+    return stop;
+  }
+
+  /** The first way that keeps clear of the other cat, or the one that comes least near it. */
+  private wayAround(from: CatSpot, to: CatStop, start: number, speed: number, by: number, other: (t: number) => Point | null): Leg {
+    const { plan, covers } = this.ground;
+    const straight = legOf(plan, from, to, start, speed);
+    if (straight.length < 1e-6) return straight;
+    const met: (Point | null)[] = [];
+    const nearest = (leg: Leg): number => {
+      let least = Infinity;
+      for (let i = 0; start + i * CHECK_EVERY <= leg.arrival; i += 1) {
+        const t = start + i * CHECK_EVERY;
+        if (met.length <= i) met.push(other(t));
+        const there = met[i];
+        if (!there) continue;
+        const here = poseOn('ginger', leg, t);
+        least = Math.min(least, Math.hypot(there.x - here.x, there.z - here.z));
+      }
+      return least;
+    };
+    const ways = [straight.way];
+    if (straight.way.length > 2) {
+      for (const [x, z] of [[0, LANE], [0, -LANE], [LANE, 0], [-LANE, 0], [LANE, LANE], [LANE, -LANE], [-LANE, LANE], [-LANE, -LANE]]) {
+        const way = straight.way.map((point, i) => (i === 0 || i === straight.way.length - 1 ? point : { x: point.x + x, z: point.z + z }));
+        if (this.isFree(way, covers)) ways.push(way);
+      }
+    }
+    let best = straight;
+    let most = nearest(straight);
+    for (let wait = 0; wait <= MAX_WAIT; wait += 1) {
+      for (const way of ways) {
+        if (most >= PASS_ROOM) return best;
+        const length = lengthOf(way);
+        const leaves = start + wait;
+        const leg = { ...straight, way, length, leaves, arrival: leaves + length / speed };
+        if (leg.arrival >= by) continue;
+        const room = nearest(leg);
+        if (room > most) [best, most] = [leg, room];
+      }
+    }
+    return best;
+  }
+
+  /** Whether a cat gets along a way, its ends aside, where it settles anyway. */
+  private isFree(way: readonly Point[], covers: readonly Bounds[]): boolean {
+    for (let i = 1; i + 2 < way.length; i += 1) {
+      const [a, b] = [way[i], way[i + 1]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.15));
+      for (let k = 0; k <= steps; k += 1) {
+        if (!catFits(this.ground.plan, covers, { x: a.x + (b.x - a.x) * k / steps, z: a.z + (b.z - a.z) * k / steps }, CAT_SIDE)) return false;
+      }
+    }
+    return true;
+  }
 }

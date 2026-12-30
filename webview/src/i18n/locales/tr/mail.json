@@ -73,6 +73,18 @@
       "message": "Outlook hesabınızdan gider ve geri alınamaz. E-postadaki diğer kişilere gitmez."
     }
   },
+  "rules": {
+    "title": "Taslak yazılmayacak kişiler",
+    "hint": "Bu listedeki kişilerden gelen e-postalara yanıt taslağı yazılmaz. E-postaları yine özetlenir ve yanıtınızı bekliyorsa listelenir. Outlook'ta görünen tam adı, e-posta adresini ya da bir alan adının tamamı için @example.com yazın.",
+    "input": "Taslak yazılmayacak kişi, adres ya da alan adı",
+    "placeholder": "Ad, e-posta adresi ya da @example.com",
+    "add": "Ekle",
+    "remove": "Listeden çıkar: {{sender}}",
+    "applied": "Yanıt taslağı yazılmadı, listenizde: {{sender}}",
+    "added": "Artık yanıt taslağı yazılmayacak: {{sender}}",
+    "fromMail": "Bu kişiye taslak yazma",
+    "fromMailHint": "Taslak yazılmayacak kişilere ekler: {{sender}}"
+  },
   "mark": {
     "answered": "Yanıtladınız",
     "done": "Tamam olarak işaretlendi",

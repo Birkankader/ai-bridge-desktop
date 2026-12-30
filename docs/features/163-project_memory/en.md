@@ -202,7 +202,9 @@ no memory, as before.
   is the one action that removes memory files for good. A note that names files lists them under its
   text.
 - **How memory works**, last: **Save notes automatically**, **Let the side model word them**,
-  **Learn from corrections and struggles**, and the size of what a chat carries at its start.
+  **Learn from corrections and struggles**, and the size of what a chat carries at its start. The
+  language of the notes the app writes is on Appearance, linked at the foot of the page
+  ([Turkish unless changed](../245-language_of_automatic_texts/en.md)).
 - **Marks** on an entry that may need a look, each with why in its tooltip: **Gone** (every folder
   and file it names no longer exists in any place the project was seen at), **Unused** (never
   delivered to a chat or listed in front of one, and older than 30 days), **Like another** (its

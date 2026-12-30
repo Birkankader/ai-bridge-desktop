@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { actOf, actSpot, lookOfAct } from '../room/acts';
 import { bowlOf, bowlSpot, levelAt, matSpot, readBowls } from '../room/bowls';
 import { buildBowls, buildCat } from '../room/catFigure';
-import { catPose, CATS, catSlot, catSpots, catStop, NATURES, type CatId, type CatStop, type Filling } from '../room/cats';
+import { catBowlSpot, CatPair, catPose, CATS, catSlot, catSpots, catStop, NATURES, PASS_ROOM, REST_ROOM, type CatId, type CatStop, type Filling } from '../room/cats';
 import { coverOf, fitsOffice, officeFloorOf } from '../room/officeFloor';
 import { layoutFor, SIDE_DEPTH } from '../room/layout';
 import { windowsOf } from '../room/lounge';
@@ -16,8 +16,8 @@ function room(people: number) {
   const { minX, maxX, minZ, maxZ } = layout.bounds;
   const plan = floorPlan(layout, { minX: minX - 1.6, maxX: maxX + 1.6, minZ: minZ - 1.7, maxZ: maxZ + 1.1 });
   const homes = layout.seats.map(seat => homeOf(seat, seat.deskZ + seat.side * (SIDE_DEPTH + 0.34), plan));
-  const spots = catSpots(plan, homes.map(home => ({ ...home.chair, rung: home.rung })), windowsOf(plan.floor, false).map(pane => pane.x));
   const mat = matSpot(plan);
+  const spots = catSpots(plan, homes.map(home => ({ ...home.chair, rung: home.rung })), windowsOf(plan.floor, false).map(pane => pane.x), [], mat);
   const stopsOf = (cat: CatId, empty = false) => {
     const kept = new Map<number, CatStop | null>();
     return (slot: number) => {
@@ -25,7 +25,8 @@ function room(people: number) {
       return kept.get(slot) ?? null;
     };
   };
-  return { plan, homes, spots, mat, stopsOf };
+  const pairOf = (empty = false) => new CatPair({ plan, mat, spots, covers: [] }, () => empty);
+  return { plan, homes, spots, mat, stopsOf, pairOf };
 }
 
 /** 9:00 on a Tuesday, in seconds. */
@@ -159,6 +160,41 @@ describe('the cats', () => {
     // Without an office server that keeps bowls there is nothing to ask at.
     const stop = catStop('ginger', plan, [], null, () => true, catSlot('ginger', NOW));
     expect(stop).toBeNull();
+  });
+
+  it.each([1, 4, 8, 20])('never sit on each other or walk through each other, in an office of %i', people => {
+    for (const bowls of ['full', 'empty', 'filled'] as const) {
+      const pair = room(people).pairOf(bowls === 'empty');
+      const last = new Map<CatId, Point>();
+      let together = 0;
+      for (let t = NOW; t < NOW + 7200; t += 0.25) {
+        // Both bowls filled one after the other, and again before the cats are done with the last time.
+        const round = bowls === 'filled' ? Math.floor((t - NOW) / 613) * 613 + NOW : null;
+        const fillings: Filling[] = round === null ? [] : [{ bowl: 'food', at: round }, ...(t >= round + 9 ? [{ bowl: 'water' as const, at: round + 9 }] : [])];
+        const ginger = pair.pose('ginger', fillings, t);
+        const black = pair.pose('black', fillings, t);
+        if (!ginger || !black) throw new Error('a cat has nowhere to be');
+        const apart = Math.hypot(ginger.x - black.x, ginger.z - black.z);
+        const when = `${bowls}, ${t - NOW} s: ${ginger.doing} and ${black.doing}`;
+        const resting = ginger.pace === 0 && black.pace === 0 && !(ginger.bowl && black.bowl);
+        if (apart < (resting ? REST_ROOM : PASS_ROOM) - 0.03) expect(apart, when).toBeGreaterThan(REST_ROOM);
+        if (ginger.doing === 'eat' && black.doing === 'eat' && ginger.bowl === black.bowl) together += 1;
+        for (const [cat, pose] of [['ginger', ginger], ['black', black]] as const) {
+          const before = last.get(cat);
+          if (before && Math.hypot(pose.x - before.x, pose.z - before.z) > 1.2) expect(when).toBe('without a jump');
+          last.set(cat, pose);
+        }
+      }
+      // Neither waits for the other to finish: they eat from one bowl side by side.
+      if (bowls === 'filled') expect(together).toBeGreaterThan(40);
+    }
+  });
+
+  it('leave each other a place of its own at every bowl, and rest away from the bowls', () => {
+    const { plan, mat, spots } = room(8);
+    const places = CATS.map(cat => (['food', 'water'] as const).map(bowl => catBowlSpot(plan, mat, bowl, NATURES[cat].side).at));
+    for (const a of places[0]) for (const b of places[1]) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(PASS_ROOM);
+    for (const place of places.flat()) for (const { at } of spots) expect(Math.hypot(at.x - place.x, at.z - place.z)).toBeGreaterThanOrEqual(REST_ROOM);
   });
 
   it('are built standing on the floor, and take each of their poses', () => {

@@ -465,6 +465,12 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
                 list(&crate::native::pack::PONYTAIL_LEVELS)
             )
         }
+        "autoTextLanguage" if !one_of(value, &super::text_language::VALUES) => {
+            format!(
+                "autoTextLanguage must be one of {}",
+                list(&super::text_language::VALUES)
+            )
+        }
         "updateChannel" if !one_of(value, &["stable", "beta"]) => {
             "updateChannel must be one of \"stable\", \"beta\"".to_owned()
         }
@@ -1108,6 +1114,17 @@ mod tests {
                 format!("{key} must be a string or null")
             );
         }
+    }
+
+    #[test]
+    fn the_language_of_what_the_app_writes_is_turkish_or_english() {
+        assert!(accepts("autoTextLanguage", json!("turkish")));
+        assert!(accepts("autoTextLanguage", json!("english")));
+        assert!(!accepts("autoTextLanguage", json!(null)));
+        assert_eq!(
+            validate_setting("autoTextLanguage", &json!("klingon")).unwrap(),
+            "autoTextLanguage must be one of \"turkish\", \"english\""
+        );
     }
 
     #[test]

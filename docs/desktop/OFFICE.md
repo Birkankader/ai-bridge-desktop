@@ -1607,8 +1607,15 @@ for another spot every 24 seconds and plays, sits and washes itself, and `black`
 the server's clock alone, so every computer shows them at the same place. They keep off the desks, the chairs and
 what stands about, and are in nobody's way.
 
+They never sit on each other or walk through each other (`CatPair`). The black one goes its ways as if it were alone,
+and as those are known ahead the ginger one gives way: it settles only at least 0.7 m from where the other is or comes
+by during that slot, and of the ways there it takes the first that stays 0.42 m clear of the other: in the middle of
+the walkways or 0.45 m beside it, at once or up to 8 seconds later. If there is no such way it takes the one that comes
+least near. A way once chosen is kept, and so are the fillings heard of, so a cat never jumps.
+
 Their bowls (`room/bowls.ts`) stand on a mat by a wall, at the first place where nothing of the office stands; it is
-kept clear as a block of the floor is. Food lasts four hours and water five, the server's word (`lasts`), and the
+kept clear as a block of the floor is, and no cat rests by it. The bowls stand 0.88 m apart and each cat has its own
+side of each, so both eat from one bowl, or one at each, without waiting for or touching the other. Food lasts four hours and water five, the server's word (`lasts`), and the
 level sinks from full to nothing in that time on every screen by itself. A click offers **Fill** with how full it is
 and who filled it last (`BowlsMenu`), dimmed while it is nearly full; walking about, `E` does the same (`fill` in
 `room/uses.ts`). The figure pours from a bag or the watering can (`room/acts.ts`), the level rises with the pour, and

@@ -103,6 +103,7 @@ fn rig() -> (TestRig, Arc<FakeInbox>) {
         .update(MailUpdate {
             enabled: Some(true),
             every_minutes: None,
+            ..MailUpdate::default()
         })
         .unwrap();
     (rig, inbox)
@@ -164,7 +165,7 @@ async fn new_mail_is_summed_up_once_and_the_user_is_told_once() {
         let asked = asked.lock().unwrap();
         assert!(asked[0].contains("The person's name: Deniz Ak"));
         assert!(asked[0].contains("Hello\nbody of A"), "{}", asked[0]);
-        assert!(asked[0].starts_with("Write every summary, ask and due in Turkish."));
+        assert!(asked[0].starts_with("Write every summary, ask and due in Turkish,"));
     }
     // Nothing new: the model is not asked and nobody is told again.
     check_with(&rig.services, |text| {
@@ -178,6 +179,46 @@ async fn new_mail_is_summed_up_once_and_the_user_is_told_once() {
     inbox.mails.lock().unwrap()[0].1 = true;
     check_with(&rig.services, all_wait).await;
     assert_eq!(rig.services.mail.view()["waiting"], 0);
+}
+
+/// The summaries have a language of their own: an English interface changes only the words of the
+/// notification.
+#[tokio::test]
+async fn summaries_are_turkish_until_the_setting_says_english_whatever_the_interface_is() {
+    let (rig, inbox) = rig();
+    let asked = Mutex::new(Vec::new());
+    let ask = |text: String| {
+        asked.lock().unwrap().push(text.clone());
+        all_wait(text)
+    };
+    let set = |key: &'static str, value: &'static str| {
+        let settings = &rig.services.settings;
+        async move {
+            assert!(settings
+                .save_setting_to_scope(key, &json!(value), false, None)
+                .await
+                .is_ok());
+        }
+    };
+    set("uiLanguage", "english").await;
+    inbox.put(incoming("A"));
+    check_with(&rig.services, ask).await;
+    set("uiLanguage", "turkish").await;
+    set("autoTextLanguage", "english").await;
+    inbox.put(incoming("B"));
+    check_with(&rig.services, ask).await;
+
+    let asked = asked.lock().unwrap();
+    assert!(asked[0].starts_with("Write every summary, ask and due in Turkish,"));
+    assert!(asked[1].starts_with("Write every summary, ask and due in English,"));
+    let told: Vec<String> = notifications(&rig).into_iter().map(|told| told.0).collect();
+    assert_eq!(
+        told,
+        [
+            "Ece A waits for your answer",
+            "Ece B yan\u{131}t\u{131}n\u{131}z\u{131} bekliyor"
+        ]
+    );
 }
 
 #[tokio::test]
@@ -242,6 +283,7 @@ async fn turning_mail_off_during_a_check_leaves_nothing_behind() {
             .update(MailUpdate {
                 enabled: Some(false),
                 every_minutes: None,
+                ..MailUpdate::default()
             })
             .unwrap();
         all_wait(text)
@@ -448,4 +490,82 @@ fn only_what_the_answer_says_of_a_mail_that_was_asked_about_counts() {
         1,
     );
     assert!(!judged[0].as_ref().unwrap().needs_reply);
+}
+
+/// The reply follows the setting too, not the language of the mail or of the interface.
+#[tokio::test]
+async fn a_draft_is_turkish_until_the_setting_says_english() {
+    let (rig, inbox) = rig();
+    let asked = Mutex::new(Vec::new());
+    let write = |text: String| {
+        asked.lock().unwrap().push(text);
+        async { Ok("Olur.".to_owned()) }
+    };
+    inbox.put(incoming("A"));
+    check_with(&rig.services, all_wait).await;
+    write_replies_with(&rig.services, write).await;
+    assert!(rig
+        .services
+        .settings
+        .save_setting_to_scope("autoTextLanguage", &json!("english"), false, None)
+        .await
+        .is_ok());
+    inbox.put(incoming("B"));
+    check_with(&rig.services, all_wait).await;
+    write_replies_with(&rig.services, write).await;
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[0].starts_with("Write the reply in Turkish, whatever language the mail is in."));
+    assert!(asked[1].starts_with("Write the reply in English, whatever language the mail is in."));
+    assert!(!REPLY_SYSTEM.contains("the language of the mail"));
+}
+
+#[tokio::test]
+async fn a_sender_on_the_users_list_is_summed_up_and_waits_and_gets_no_draft() {
+    let (rig, inbox) = rig();
+    inbox.put(Incoming {
+        address: "ece@example.com".into(),
+        ..incoming("A")
+    });
+    inbox.put(incoming("B"));
+    let view = answer(
+        &rig,
+        "UPDATE_MAIL",
+        json!({"noDraftAdd": " ECE@example.com "}),
+    )
+    .await;
+    assert_eq!(view["noDraftFor"], json!(["ECE@example.com"]));
+    check_with(&rig.services, all_wait).await;
+    let asked = Mutex::new(Vec::new());
+    let write = |text: String| {
+        asked.lock().unwrap().push(text);
+        async { Ok("Olur.".to_owned()) }
+    };
+    write_replies_with(&rig.services, write).await;
+    let view = answer(&rig, "GET_MAIL", json!({})).await;
+    assert_eq!(view["waiting"], 2);
+    let mails = view["mails"].as_array().unwrap();
+    let of = |id: &str| mails.iter().find(|mail| mail["id"] == id).unwrap();
+    assert_eq!(of("A")["noDraftRule"], "ECE@example.com");
+    assert!(of("A")["summary"].is_string() && of("A").get("draft").is_none());
+    assert_eq!(of("B")["draft"], "Olur.");
+    assert_eq!(
+        asked.lock().unwrap().len(),
+        1,
+        "nothing of A went to the model for a draft"
+    );
+
+    // Off the list again, the draft follows at the next check.
+    let view = answer(
+        &rig,
+        "UPDATE_MAIL",
+        json!({"noDraftRemove": "ece@example.com"}),
+    )
+    .await;
+    assert_eq!(view["noDraftFor"], json!([]));
+    write_replies_with(&rig.services, write).await;
+    assert_eq!(asked.lock().unwrap().len(), 2);
+
+    let refused = answer(&rig, "UPDATE_MAIL", json!({"noDraftAdd": "  "})).await;
+    assert_eq!(refused["type"], "ERROR");
 }

@@ -32,6 +32,7 @@ fn on(mail: &Mail) -> u64 {
     mail.update(MailUpdate {
         enabled: Some(true),
         every_minutes: None,
+        ..MailUpdate::default()
     })
     .unwrap();
     mail.begin().expect("mail is on")
@@ -105,6 +106,7 @@ fn mail_is_off_until_it_is_turned_on_and_off_deletes_what_was_read() {
     mail.update(MailUpdate {
         enabled: Some(false),
         every_minutes: None,
+        ..MailUpdate::default()
     })
     .unwrap();
     assert!(!dir.join(DIGEST_FILE_NAME).exists());
@@ -254,6 +256,7 @@ fn how_often_is_kept_and_checked_and_a_closed_outlook_is_looked_for_sooner() {
             .update(MailUpdate {
                 enabled: None,
                 every_minutes: Some(wrong),
+                ..MailUpdate::default()
             })
             .is_err());
     }
@@ -261,6 +264,7 @@ fn how_often_is_kept_and_checked_and_a_closed_outlook_is_looked_for_sooner() {
     mail.update(MailUpdate {
         enabled: Some(true),
         every_minutes: Some(60),
+        ..MailUpdate::default()
     })
     .unwrap();
     assert_eq!(
@@ -272,4 +276,92 @@ fn how_often_is_kept_and_checked_and_a_closed_outlook_is_looked_for_sooner() {
     mail.set_phase(round, Phase::NoOutlook);
     assert_eq!(mail.next_check(), Some(CLOSED_RETRY));
     assert_eq!(mail_in(home.path()).view()["everyMinutes"], 60);
+}
+
+fn rule(mail: &Mail, sender: &str) -> Result<(), String> {
+    mail.update(MailUpdate {
+        no_draft_add: Some(sender.into()),
+        ..MailUpdate::default()
+    })
+}
+
+#[test]
+fn a_rule_is_a_name_an_address_or_a_domain() {
+    let from = |name: &str, address: &str| Entry {
+        from: name.into(),
+        address: address.into(),
+        ..Entry::default()
+    };
+    let hit = |rule: &str, mail: &Entry| rule_of(&[rule.to_owned()], mail).is_some();
+    let ilhan = from("\u{130}lhan  I\u{15f}\u{131}k", "Ilhan.Isik@Example.com");
+    assert!(
+        hit("ilhan i\u{15f}\u{131}k", &ilhan),
+        "however its i is written"
+    );
+    assert!(hit("ilhan.isik@example.com", &ilhan));
+    assert!(hit("@EXAMPLE.com", &ilhan));
+    assert!(!hit("ilhan", &ilhan), "a part of a name is not the name");
+    assert!(!hit("@ample.com", &ilhan) && !hit("@example.co", &ilhan));
+    assert!(
+        !hit("@example.com", &from("x", "")),
+        "no address, no domain"
+    );
+    assert!(hit("bot@example.com", &from("bot@example.com", "")));
+}
+
+#[test]
+fn a_new_rule_takes_the_models_draft_away_and_leaves_the_users_words() {
+    let home = tempfile::tempdir().unwrap();
+    let mail = mail_in(home.path());
+    let round = on(&mail);
+    let now = crate::time::now_millis();
+    let both = ["A", "B"].map(|id| Incoming {
+        from: "Ece Su".into(),
+        ..incoming(id, now)
+    });
+    mail.record(round, &both, &[asks(), asks()], &HashSet::new());
+    mail.set_phase(round, Phase::Ok);
+    for one in &both {
+        assert!(mail.set_drafting(round, Some(one)));
+        mail.record_draft(round, one, Some("Olur.".into()));
+    }
+    mail.set_draft("B", "Benim yan\u{131}t\u{131}m").unwrap();
+    rule(&mail, "ece su").unwrap();
+    rule(&mail, "Ece  Su").unwrap();
+    let view = mail_in(home.path()).view();
+    assert_eq!(view["noDraftFor"], json!(["ece su"]), "kept, and once");
+    let draft = |id: &str| {
+        let mails = view["mails"].as_array().unwrap();
+        let mail = mails.iter().find(|mail| mail["id"] == id).unwrap();
+        mail.get("draft").cloned()
+    };
+    assert_eq!(draft("A"), None);
+    assert_eq!(draft("B"), Some(json!("Benim yan\u{131}t\u{131}m")));
+    assert!(mail.without_draft(round).is_empty());
+    // One that was on its way when the user made the rule is not kept either.
+    mail.record_draft(round, &both[0], Some("Olur.".into()));
+    assert!(mail.view()["mails"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|mail| mail["draft"] != "Olur."));
+
+    // The list outlives turning mail off, and mail read before addresses were kept gets its own.
+    for enabled in [false, true] {
+        mail.update(MailUpdate {
+            enabled: Some(enabled),
+            ..MailUpdate::default()
+        })
+        .unwrap();
+    }
+    assert_eq!(mail.view()["noDraftFor"], json!(["ece su"]));
+    let round = mail.begin().unwrap();
+    rule(&mail, "@example.com").unwrap();
+    let mut old = incoming("C", now);
+    mail.record(round, &[old.clone()], &[asks()], &HashSet::new());
+    mail.set_phase(round, Phase::Ok);
+    assert_eq!(mail.without_draft(round), ["C"]);
+    old.address = "c@example.com".into();
+    assert!(!mail.set_drafting(round, Some(&old)));
+    assert!(mail.without_draft(round).is_empty());
 }

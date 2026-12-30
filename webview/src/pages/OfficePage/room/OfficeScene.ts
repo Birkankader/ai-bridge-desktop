@@ -8,7 +8,7 @@ import { actOf, actPhase, actStart, actWalk, followAct, isActKind, lookOfAct, ty
 import { BOWL_GAP, BOWLS, bowlSpot, bowlTarget, levelAt as bowlLevelAt, matSpot, type BowlId, type Bowls } from './bowls';
 import { Bubbles } from './bubbles';
 import { buildBowls, buildCat, type BowlSet, type CatFigure } from './catFigure';
-import { catPose, CATS, catSlot, catSpots, catStop, NATURES, type CatId, type CatSpot, type CatStop } from './cats';
+import { CatPair, CATS, catSpots, type CatGround, type CatId } from './cats';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
 import { buildCharacter, SEAT_HEIGHT, type Character, type Treat } from './character';
 import { buildGiftModel, buildHeldModel, HELD, HELD_SCALE, type GiftModel } from './giftModels';
@@ -542,9 +542,9 @@ export class OfficeScene {
     food: { at: null, heard: 0, full: null }, water: { at: null, heard: 0, full: null },
   };
   /** The cats, and where each goes in the slots it was seen in; the spots of the room as it is, made again when it changes. */
-  private readonly cats = new Map<CatId, { figure: CatFigure; stops: Map<number, CatStop | null>; meowed: number }>();
+  private readonly cats = new Map<CatId, { figure: CatFigure; meowed: number }>();
   private readonly catGroup = new THREE.Group();
-  private catGround: { plan: FloorPlan; mat: Point; spots: CatSpot[] } | null = null;
+  private catGround: (CatGround & { pair: CatPair }) | null = null;
   /** What there is to do something at, made again when the room or the lounge changes. */
   private targets: ActTargets | null = null;
   private placing: Placing | null = null;
@@ -1219,6 +1219,7 @@ export class OfficeScene {
     if (came) {
       this.targets = null;
       this.roamRoom = null;
+      this.catGround = null;
       this.standBowls();
     }
     this.dirty = true;
@@ -1226,7 +1227,7 @@ export class OfficeScene {
   }
 
   /** Where the bowls stand and the cats settle in the room as it is, clear of the things among the desks. */
-  private ground(): { plan: FloorPlan; mat: Point; spots: CatSpot[] } {
+  private ground(): CatGround & { pair: CatPair } {
     if (this.catGround?.plan === this.plan) return this.catGround;
     const { floor } = this.plan;
     const covers = this.officeCovers().map(cover => ({
@@ -1234,8 +1235,10 @@ export class OfficeScene {
     }));
     const chairs = [...this.seated.values()].map(seat => ({ ...seat.home.chair, rung: seat.home.rung }));
     const windows = windowsOf(floor, false).map(pane => pane.x);
-    this.catGround = { plan: this.plan, mat: matSpot(this.plan, covers), spots: catSpots(this.plan, chairs, windows, covers) };
-    for (const cat of this.cats.values()) cat.stops.clear();
+    const mat = matSpot(this.plan, covers);
+    const ground: CatGround = { plan: this.plan, mat, spots: catSpots(this.plan, chairs, windows, covers, mat), covers };
+    // Where they go is worked out anew in a room that changed, and kept while it stays as it is.
+    this.catGround = { ...ground, pair: new CatPair(ground, (bowl, t) => this.bowlEmptyAt(bowl, t)) };
     return this.catGround;
   }
 
@@ -1284,37 +1287,24 @@ export class OfficeScene {
     return full === null || full > t || bowlLevelAt(full * 1000, bowls[id].lasts, t) <= 0;
   }
 
-  /** Where a cat goes in a slot, worked out once the slot began, so filling a bowl never moves a cat under way. */
-  private catStopFor(id: CatId, stops: Map<number, CatStop | null>, slot: number, now: number): CatStop | null {
-    const kept = stops.get(slot);
-    if (kept !== undefined) return kept;
-    const { mat, spots } = this.ground();
-    const start = slot * NATURES[id].slot;
-    const stop = catStop(id, this.plan, spots, this.bowls ? mat : null, bowl => this.bowlEmptyAt(bowl, start), slot);
-    if (start > now) return stop;
-    stops.set(slot, stop);
-    for (const old of stops.keys()) if (old < catSlot(id, now) - 8) stops.delete(old);
-    return stop;
-  }
-
   /** Both cats where they are at `now`. */
   private moveCats(now: number, animate: boolean, delta: number): void {
     if (this.seated.size === 0) return;
-    const { mat } = this.ground();
+    const { pair } = this.ground();
     const fillings = this.bowls ? BOWLS.flatMap(bowl => {
       const { full } = this.filled[bowl];
       return full === null ? [] : [{ bowl, at: full }];
-    }) : [];
+    }) : null;
     for (const id of CATS) {
       let cat = this.cats.get(id);
       if (!cat) {
-        cat = { figure: buildCat(id, this.materials, this.geometries), stops: new Map(), meowed: 0 };
+        cat = { figure: buildCat(id, this.materials, this.geometries), meowed: 0 };
         this.cats.set(id, cat);
         this.catGroup.add(cat.figure.root);
         this.bubbles.anchor(id, cat.figure.labelAnchor);
       }
-      const { figure, stops } = cat;
-      const pose = catPose(id, this.plan, this.bowls ? mat : null, slot => this.catStopFor(id, stops, slot, now), fillings, now);
+      const { figure } = cat;
+      const pose = pair.pose(id, fillings, now);
       figure.root.visible = pose !== null;
       if (!pose) continue;
       figure.update(pose, now, delta, !animate);

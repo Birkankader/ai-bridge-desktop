@@ -812,7 +812,10 @@ async fn a_failed_command_that_was_fixed_becomes_a_note_and_comes_back_when_it_f
         summary.contains("could not find the build file here"),
         "{summary}"
     );
-    assert!(summary.ends_with("worked instead."), "{summary}");
+    assert!(
+        summary.ends_with("çalıştı."),
+        "Turkish by default: {summary}"
+    );
     let project = rig.services.native.memory.view()["projects"][0].clone();
     assert_eq!(project["entries"][0]["source"], "harness");
     assert_eq!(

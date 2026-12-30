@@ -39,7 +39,7 @@ const mail = (patch: Partial<MailEntry>): MailEntry => ({
 });
 const view = (patch: Partial<MailView> = {}): MailView => ({
   supported: true, enabled: true, everyMinutes: 15, notice: null,
-  status: { phase: 'ok', error: null, checkedAt: Date.now() }, waiting: 0, mails: [],
+  status: { phase: 'ok', error: null, checkedAt: Date.now() }, waiting: 0, noDraftFor: [], mails: [],
   model: { name: 'small-model', host: 'llm.example.com' }, ...patch,
 });
 
@@ -267,5 +267,43 @@ describe('the days of the mail', () => {
   it('groups by calendar day, the newest first', () => {
     const days = byDay([mail({ id: 'old', received: at(27, 23) }), mail({ id: 'new', received: at(28, 8) }), mail({ id: 'early', received: at(28, 0) })]);
     expect(days.map(({ mails }) => mails.map(({ id }) => id))).toEqual([['new', 'early'], ['old']]);
+  });
+});
+
+describe('the people who get no draft', () => {
+  const waitingMail = mail({ id: 'w', needsReply: true, ask: 'Say yes', address: 'ada@example.com' });
+
+  it('puts the sender of a mail on the list by their address', async () => {
+    await open(view({ waiting: 1, mails: [{ ...waitingMail, draft: 'Yes.' }] }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'No drafts for this person' })); });
+    expect(sent(MessageType.UPDATE_MAIL)).toEqual([{ noDraftAdd: 'ada@example.com' }]);
+    expect(toastSuccess).toHaveBeenCalledWith('No more drafts for Ada Example');
+    push(view({ waiting: 1, noDraftFor: ['ada@example.com'], mails: [{ ...waitingMail, noDraftRule: 'ada@example.com' }] }));
+    expect(screen.getByText('No reply was drafted, on your list: ada@example.com')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'No drafts for this person' })).toBeNull();
+  });
+
+  it('is a list that is added to and taken from by hand', async () => {
+    await open(view({ noDraftFor: ['@example.org'] }));
+    const heading = screen.getByRole('button', { name: /People who get no draft/ });
+    expect(heading.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(heading);
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name, address or domain that gets no draft' });
+    fireEvent.change(box, { target: { value: ' Ece Su ' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add' })); });
+    expect(box.value).toBe('');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Take off the list: @example.org' })); });
+    expect(sent(MessageType.UPDATE_MAIL)).toEqual([{ noDraftAdd: 'Ece Su' }, { noDraftRemove: '@example.org' }]);
+  });
+
+  it('keeps what was typed when the core refuses it', async () => {
+    await open(view());
+    fireEvent.click(screen.getByRole('button', { name: /People who get no draft/ }));
+    const box = screen.getByRole<HTMLInputElement>('textbox', { name: 'Name, address or domain that gets no draft' });
+    fireEvent.change(box, { target: { value: 'Ece Su' } });
+    send.mockRejectedValueOnce(new Error('The list is full.'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add' })); });
+    expect(box.value).toBe('Ece Su');
+    expect(screen.getByRole('alert').textContent).toBe('The list is full.');
   });
 });

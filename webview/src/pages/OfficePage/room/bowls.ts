@@ -22,9 +22,9 @@ export interface Bowl {
 
 export type Bowls = Readonly<Record<BowlId, Bowl>>;
 
-/** The mat both bowls stand on, and how far apart their middles are. */
-export const BOWL_MAT = { wide: 0.86, deep: 0.42 } as const;
-export const BOWL_GAP = 0.4;
+/** The mat both bowls stand on, and how far apart their middles are: so far that both cats eat side by side. */
+export const BOWL_MAT = { wide: 1.3, deep: 0.42 } as const;
+export const BOWL_GAP = 0.88;
 /** How far a bowl's middle is from the back wall. */
 const OFF_WALL = 0.27;
 

@@ -89,7 +89,8 @@ impl InboxReader for OutlookInbox {
     }
 }
 
-/// What a mail says, for the scripts that read one: when it came, who sent it, to whom, its subject
+/// What a mail says, for the scripts that read one: when it came, who sent it (with the SMTP address
+/// of the sender, `PR_SENDER_SMTP_ADDRESS`, which Exchange keeps beside its own name for them), to whom, its subject
 /// and the start of its text. The text of a mail that is marked private or confidential
 /// (`Sensitivity` 2 and 3) or restricted by its sender (`Permission` not 0) is not read at all.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -100,6 +101,9 @@ const MAIL_FUNCTION: &str = r#"function Get-MailFields($item, $id) {
     foreach ($field in @('SenderName', 'Subject', 'To', 'CC', 'ReplyRecipientNames')) {
         try { $mail[$field] = [string]$item.$field } catch { $mail[$field] = '' }
     }
+    $mail.SenderAddress = ''
+    try { $mail.SenderAddress = [string]$item.PropertyAccessor.GetProperty('http://schemas.microsoft.com/mapi/proptag/0x5D01001F') } catch { }
+    if (-not $mail.SenderAddress) { try { $mail.SenderAddress = [string]$item.SenderEmailAddress } catch { } }
     try { $mail.private = ([int]$item.Sensitivity -ge 2 -or [int]$item.Permission -ne 0) } catch { $mail.private = $true }
     $mail.Body = ''
     if (-not $mail.private) {
@@ -302,6 +306,10 @@ fn parse_mail(mail: &Value) -> Option<Incoming> {
         id: mail["id"].as_str().filter(|id| !id.is_empty())?.to_owned(),
         received: mail["received"].as_i64()?,
         from: text_of(&mail["SenderName"]),
+        // Exchange's own name for a colleague ("/o=…") is no address anybody would write.
+        address: Some(text_of(&mail["SenderAddress"]))
+            .filter(|address| address.contains('@'))
+            .unwrap_or_default(),
         to: text_of(&mail["To"]),
         cc: text_of(&mail["CC"]),
         subject: text_of(&mail["Subject"]),
@@ -437,8 +445,8 @@ mod tests {
     fn the_inbox_is_read_from_the_scripts_answer() {
         let read = parse_inbox(
             r#"{"me":"Deniz Ak","listed":[{"id":"A1","answered":false},{"id":"B2","answered":true},{"answered":true}],
-                "fresh":[{"id":"A1","received":1767000000000,"private":false,"SenderName":"Ece Su","To":"Deniz Ak","CC":"","Subject":" İzin ","Body":"Merhaba\r\n"},
-                         {"id":"C3","received":1,"SenderName":"x"},{"id":"D4"}],"more":true,"cut":false}"#,
+                "fresh":[{"id":"A1","received":1767000000000,"private":false,"SenderName":"Ece Su","SenderAddress":"ece.su@example.com","To":"Deniz Ak","CC":"","Subject":" İzin ","Body":"Merhaba\r\n"},
+                         {"id":"C3","received":1,"SenderName":"x","SenderAddress":"/o=Acme/cn=x"},{"id":"D4"}],"more":true,"cut":false}"#,
         );
         let Ok(Inbox::Read {
             me,
@@ -457,6 +465,11 @@ mod tests {
         assert_eq!(
             (fresh[0].subject.as_str(), fresh[0].body.as_str()),
             ("İzin", "Merhaba")
+        );
+        assert_eq!(
+            (fresh[0].address.as_str(), fresh[1].address.as_str()),
+            ("ece.su@example.com", ""),
+            "Exchange's own name for a sender is no address"
         );
         assert!(!fresh[0].private);
         assert!(

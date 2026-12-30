@@ -78,6 +78,7 @@ import { BitbucketConnectionPanel, ConfluenceConnectionPanel, JiraConnectionPane
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
+import { AutoTextLanguageRow } from './Appearance/AutoTextLanguageRow';
 import { UiLanguageRow } from './Appearance/UiLanguageRow';
 import { ThemeRow } from './Appearance/ThemeRow';
 import { DensityRow } from './Appearance/DensityRow';
@@ -449,6 +450,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, settingKey: SettingKey.UI_LANGUAGE, scoped: true,
     label: 'general.uiLanguage.label', description: 'general.uiLanguage.description',
     keywords: 'dil arayüz language interface türkçe english uiLanguage ingilizce turkish display program olsun ekran yazı çeviri çevir translate translation locale lang tercüme yabancı anlamıyorum' },
+  { id: 'auto-text-language', category: 'appearance', soughtOn: ['memory'], kind: 'row', component: AutoTextLanguageRow, settingKey: SettingKey.AUTO_TEXT_LANGUAGE,
+    label: 'general.autoTextLanguage.label', description: 'general.autoTextLanguage.description',
+    keywords: 'mail özeti özetleri özet dili eposta e-posta mail summary summaries language not notlar notların öğrenilen öğrendiği hafıza notları learned notes memory otomatik kendiliğinden automatic türkçe ingilizce turkish english yazsın autoTextLanguage' },
   { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, settingKey: SettingKey.THEME, scoped: true,
     label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
     keywords: 'manzara canlı hareketli arka plan duvar kağıdı scene live wallpaper background animated yağmur orman piksel tema renk koyu açık önizleme özel custom preview accent palette dark light color theme karanlık gece aydınlık mod modu mode night siyah beyaz ekran göz gözümü yoruyor olsun parlak görünüm appearance kişiselleştirme skin arkaplan background zemin alıyor ağrıyor black white' },

@@ -33,6 +33,7 @@ pub(crate) mod recall;
 pub mod store;
 pub(crate) mod topics;
 
+use crate::settings::TextLanguage;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -1534,6 +1535,7 @@ impl super::NativeRuntime {
         if !options.capture || scope.is_chat() {
             return None;
         }
+        let language = TextLanguage::read(&self.data_dir);
         let mut saved = vec![];
         for signal in signals {
             let cwd = Path::new(&signal.cwd);
@@ -1547,8 +1549,12 @@ impl super::NativeRuntime {
                 continue;
             };
             let relative = recall::inside(&folder.path, cwd).filter(|inside| !inside.is_empty());
-            let mut draft =
-                capture::draft(&signal, relative.into_iter().collect(), &turn.session_id);
+            let mut draft = capture::draft(
+                &signal,
+                relative.into_iter().collect(),
+                &turn.session_id,
+                language,
+            );
             // The files that were changed before the command passed are what the note is about.
             draft.files = signal
                 .edits
@@ -1577,7 +1583,14 @@ impl super::NativeRuntime {
                 Ok(entry) => {
                     saved.push(saved_row(&entry, folder));
                     if options.refine {
-                        self.word_note(profile, signal, entry, turn.content.clone(), nearby);
+                        let messages = capture::messages(
+                            &signal,
+                            &entry.summary,
+                            &turn.content,
+                            &nearby,
+                            language,
+                        );
+                        self.word_note(profile, messages, entry);
                     }
                 }
                 Err(error) => tracing::warn!(%error, "a memory note could not be saved"),
@@ -1722,7 +1735,8 @@ impl super::NativeRuntime {
         if profile.public["reasoningEffort"].is_string() {
             profile.public["reasoningEffort"] = json!("low");
         }
-        let messages = curate::messages(&found, &files, &lessons);
+        let language = TextLanguage::read(&self.data_dir);
+        let messages = curate::messages(&found, &files, &lessons, language);
         let runtime = std::sync::Arc::clone(self);
         let journal = std::sync::Arc::clone(journal);
         let run_id = run_id.to_owned();
@@ -1763,6 +1777,7 @@ impl super::NativeRuntime {
                     topics.as_ref(),
                     &session_id,
                     &run_id,
+                    language,
                 )
                 .await;
             if saved.is_empty() && waiting.is_empty() {
@@ -1793,6 +1808,7 @@ impl super::NativeRuntime {
         topics: Option<&Curating>,
         session_id: &str,
         run_id: &str,
+        language: TextLanguage,
     ) -> (Vec<Value>, Vec<Value>) {
         let mut saved = vec![];
         let mut waiting = vec![];
@@ -1809,7 +1825,7 @@ impl super::NativeRuntime {
                         continue;
                     };
                     (
-                        curate::replaced(old, summary, session_id, run_id),
+                        curate::replaced(old, summary, session_id, run_id, language),
                         store::Expected::Hash(old.hash()),
                         Some(old.summary.clone()),
                     )
@@ -1837,7 +1853,7 @@ impl super::NativeRuntime {
                             summary,
                             files,
                             vec![],
-                            curate::body(found, session_id, run_id),
+                            curate::body(found, session_id, run_id, language),
                             session_id,
                         ),
                         store::Expected::Absent,
@@ -1925,22 +1941,19 @@ impl super::NativeRuntime {
         best.map(|(_, entry)| entry)
     }
 
-    /// One side request that may word a note better or say it is not worth keeping. It is never part
+    /// One side request (`messages`, [`capture::messages`]) that may word a note better or say it is not worth keeping. It is never part
     /// of the turn: a failure is one log line and the note keeps the wording it has. The note is
     /// touched only while it is still what this turn wrote.
     fn word_note(
         self: &std::sync::Arc<Self>,
         profile: &super::config::Profile,
-        signal: capture::Signal,
+        messages: Vec<Value>,
         entry: store::Entry,
-        user_message: String,
-        nearby: Vec<String>,
     ) {
         let mut profile = profile.for_side_request();
         if profile.public["reasoningEffort"].is_string() {
             profile.public["reasoningEffort"] = json!("low");
         }
-        let messages = capture::messages(&signal, &entry.summary, &user_message, &nearby);
         let runtime = std::sync::Arc::clone(self);
         tokio::spawn(async move {
             let asked = super::provider::stream_for(

@@ -3,13 +3,14 @@
 Two cats live in the [Office](../209-office/en.md) now, and somebody has to feed them. What you own has a tab of its
 own, the shop is sorted, there are clothes for men, and the chat has emoji.
 
-Last updated 2026-12-29.
+Last updated 2026-12-30.
 
 ## The cats
 
 An orange tabby and a black cat walk about the office. The tabby hardly keeps still: it plays, washes itself and is
 somewhere else half a minute later. The black one walks slowly, lies down and mostly sleeps. Everyone in the office sees
-them in the same place at the same moment.
+them in the same place at the same moment. They never sit on each other: each rests somewhere of its own, and the
+tabby walks around the black one or waits until it is past.
 
 Their two bowls stand on a mat by the wall. **They empty by themselves, and people fill them:**
 
@@ -19,7 +20,8 @@ Their two bowls stand on a mat by the wall. **They empty by themselves, and peop
 | Water | 5 hours |
 
 - Click a bowl to see how full it is and who filled it last, and choose **Fill the food bowl** or **Fill the water
-  bowl**. Your figure walks there, pours and comes back, and both cats come to eat or drink.
+  bowl**. Your figure walks there, pours and comes back, and both cats come to eat or drink, side by side: each has a
+  place of its own at both bowls.
 - While you [walk around](../227-office_walking/en.md) you can fill them with **E** as well.
 - While a bowl is empty the cats sit beside it and meow.
 - Click a cat to stroke it. It purrs, on your screen only.

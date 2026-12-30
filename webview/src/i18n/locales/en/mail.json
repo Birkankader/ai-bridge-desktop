@@ -73,6 +73,18 @@
       "message": "It leaves from your Outlook account and cannot be taken back. Others on the mail do not get it."
     }
   },
+  "rules": {
+    "title": "People who get no draft",
+    "hint": "No reply is drafted to mail from the people on this list. Their mail is still summarized, and listed when it waits for your answer. Write the full name as Outlook shows it, an e-mail address, or @example.com for a whole domain.",
+    "input": "Name, address or domain that gets no draft",
+    "placeholder": "Name, e-mail address or @example.com",
+    "add": "Add",
+    "remove": "Take off the list: {{sender}}",
+    "applied": "No reply was drafted, on your list: {{sender}}",
+    "added": "No more drafts for {{sender}}",
+    "fromMail": "No drafts for this person",
+    "fromMailHint": "Adds to the people who get no draft: {{sender}}"
+  },
   "mark": {
     "answered": "You answered it",
     "done": "Marked done",

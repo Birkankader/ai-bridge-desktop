@@ -9,6 +9,10 @@ const REPLY_TIMEOUT_MS = 150_000;
 export interface MailChange {
   enabled?: boolean;
   everyMinutes?: number;
+  /** A sender no reply is to be drafted for: a name, an address or `@` and a domain. */
+  noDraftAdd?: string;
+  /** One of that list to take off again. */
+  noDraftRemove?: string;
 }
 
 export interface UseMail {
@@ -16,7 +20,8 @@ export interface UseMail {
   view: MailView | null;
   /** Why the last read or change failed. */
   error: string | null;
-  update: (change: MailChange) => Promise<void>;
+  /** Answers whether the core took the change. */
+  update: (change: MailChange) => Promise<boolean>;
   /** Read the inbox now; what is found follows as a change of the view. */
   check: () => Promise<void>;
   /** Take a mail off the waiting list, or put it back. */
@@ -66,7 +71,7 @@ export function useMail(): UseMail {
   return {
     view,
     error,
-    update: useCallback(async change => { await ask(MessageType.UPDATE_MAIL, { ...change }); }, [ask]),
+    update: useCallback(async change => await ask(MessageType.UPDATE_MAIL, { ...change }) !== undefined, [ask]),
     check: useCallback(async () => { await ask(MessageType.CHECK_MAIL, {}); }, [ask]),
     setDraft: useCallback(async (id, draft) => { await ask(MessageType.SET_MAIL_DRAFT, { id, draft }); }, [ask]),
     reply: useCallback(async (id, text) => {

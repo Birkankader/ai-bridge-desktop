@@ -533,6 +533,10 @@
       "label": "Interface language",
       "description": "The language of the app itself, menus and settings included. Separate from the response language."
     },
+    "autoTextLanguage": {
+      "label": "Language of automatic texts",
+      "description": "Mail summaries, reply drafts and the notes the app learns are written in this language."
+    },
     "useCtrlEnterToSend": {
       "label": "Use {{modifier}}+Enter to send",
       "description": "When on, Ctrl/Cmd+Enter sends the message and Enter starts a new line."

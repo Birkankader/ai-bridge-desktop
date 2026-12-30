@@ -248,7 +248,7 @@ describe('settings catalog', () => {
   it('keeps to Appearance what changes the whole app, and its colours and spacing folded', () => {
     const inBox = (group: string | undefined) => ids(entriesOf('appearance').filter((entry) => entry.group === group));
     // Low resource mode with the first ones: it also stills the Office room and every pulse in the app.
-    expect(inBox(undefined)).toEqual(['ui-language', 'theme', 'font-size', 'density', 'low-resource', 'soft-wrap']);
+    expect(inBox(undefined)).toEqual(['ui-language', 'auto-text-language', 'theme', 'font-size', 'density', 'low-resource', 'soft-wrap']);
     expect(inBox('groups.advanced')).toEqual(['line-spacing', 'user-message-color', 'navigator-color']);
     // One after another in the list, or the page would draw a box twice.
     expect(ids(entriesOf('appearance'))).toEqual([...inBox(undefined), ...inBox('groups.advanced')]);

@@ -109,7 +109,8 @@ const CASES: Case[] = [
 /**
  * Global-only settings whose row has no read-only state: "This project" draws only what a project
  * can hold (perProject.ts), so the row is never on it. Their tests are in About/__tests__
- * (UpdatesRows, UpdateChannelRow, KeepAwakeRow, KeepScreenAwakeRow).
+ * (UpdatesRows, UpdateChannelRow, KeepAwakeRow, KeepScreenAwakeRow) and Appearance/__tests__
+ * (AutoTextLanguageRow).
  */
 const NEVER_ON_THE_PROJECT_TAB: string[] = [
   SettingKey.CHECK_FOR_UPDATES_ON_START,
@@ -117,6 +118,7 @@ const NEVER_ON_THE_PROJECT_TAB: string[] = [
   SettingKey.UPDATE_CHANNEL,
   SettingKey.KEEP_AWAKE,
   SettingKey.KEEP_SCREEN_AWAKE,
+  SettingKey.AUTO_TEXT_LANGUAGE,
 ];
 
 /**

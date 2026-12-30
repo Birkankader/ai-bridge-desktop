@@ -14,7 +14,9 @@
 //! { "enabled": true, "everyMinutes": 15, "since": 1767000000000 }
 //! ```
 //!
-//! `since` is the time from which mail is read: a day before the user turned it on. A missing file
+//! `since` is the time from which mail is read: a day before the user turned it on. `noDraftFor`,
+//! absent while empty, is the user's list of senders no reply is drafted for ([`rule_of`]): a name,
+//! an address or `@` and a domain. Their mail is summed up and waits like any other. A missing file
 //! means off. A file that cannot be read means off with a notice, and it is not rewritten until the
 //! user changes something, which first keeps the old bytes as `mail.json.bad`.
 //!
@@ -23,7 +25,8 @@
 //! (`needsReply`, `ask`, `due`), and what became of it (`answered` in Outlook, `done` by the user's
 //! click, `gone` from the inbox, `replied` with the button here). While it waits also the `draft` of
 //! a reply, as the model wrote it or the user changed it, and `replyTo` when the reply would go to
-//! somebody other than the sender. Never the text of a mail. Turning mail off deletes the file. One
+//! somebody other than the sender, and `draftByModel` until the user changes the draft. `address` is
+//! the sender's, when Outlook knows it. Never the text of a mail. Turning mail off deletes the file. One
 //! that cannot be read is kept as `mail-digest.json.bad` and reading starts again.
 
 pub mod outlook;
@@ -60,6 +63,9 @@ pub const KEEP: i64 = 14 * 24 * 60 * 60 * 1000;
 const MAX_TRIES: u8 = 3;
 /// How long a reply may be, in characters.
 pub const REPLY_LIMIT: usize = 20_000;
+/// How many senders the user may keep without drafts, and how long the name of one may be.
+pub const RULES: usize = 200;
+const RULE_LIMIT: usize = 200;
 
 /// What a read of the inbox asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -86,6 +92,8 @@ pub struct Incoming {
     pub id: String,
     pub received: i64,
     pub from: String,
+    /// The sender's e-mail address, empty when Outlook does not know it.
+    pub address: String,
     pub to: String,
     pub cc: String,
     pub subject: String,
@@ -153,6 +161,9 @@ pub struct Entry {
     pub id: String,
     pub received: i64,
     pub from: String,
+    /// The sender's e-mail address; empty for a mail read before it was kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub address: String,
     pub subject: String,
     /// Absent for a private mail, and for one the model gave no summary of.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -171,6 +182,9 @@ pub struct Entry {
     /// The reply that waits for the user, theirs once they changed it. Empty when they cleared it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft: Option<String>,
+    /// The draft is the model's, word for word: one of a sender the user wants no drafts for goes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft_by_model: bool,
     /// Who the reply goes to, when that is not the sender.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reply_to: String,
@@ -227,6 +241,9 @@ struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     every_minutes: Option<u64>,
     since: i64,
+    /// The senders no reply is drafted for, as the user wrote them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    no_draft_for: Vec<String>,
 }
 
 impl Config {
@@ -269,6 +286,65 @@ impl Inner {
     fn enabled(&self) -> bool {
         self.config.as_ref().is_ok_and(|config| config.enabled)
     }
+
+    fn rules(&self) -> &[String] {
+        self.config
+            .as_ref()
+            .map_or(&[], |config| config.no_draft_for.as_slice())
+    }
+
+    /// Whether a reply is to be written to this mail.
+    fn wants_draft(&self, mail: &Entry) -> bool {
+        mail.waits() && mail.draft.is_none() && rule_of(self.rules(), mail).is_none()
+    }
+}
+
+/// A name or an address as two of them are compared: without case, and with the Turkish `i` in all
+/// its forms as one letter, because its capitals have no lower case everybody agrees on.
+fn folded(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace(['\u{130}', '\u{131}', 'I'], "i")
+        .to_lowercase()
+}
+
+/// The rule of `rules` that keeps a mail without a draft: `@` and a domain is everybody whose
+/// address ends in it, any other text with an `@` is one address, and the rest is a sender's name.
+fn rule_of<'a>(rules: &'a [String], mail: &Entry) -> Option<&'a str> {
+    if rules.is_empty() {
+        return None;
+    }
+    let (name, address) = (folded(&mail.from), folded(&mail.address));
+    rules.iter().map(String::as_str).find(|rule| {
+        let rule = folded(rule);
+        if rule.starts_with('@') {
+            address.ends_with(&rule)
+        } else if rule.contains('@') {
+            address == rule || name == rule
+        } else {
+            name == rule
+        }
+    })
+}
+
+/// `rules` with `rule` at its end, unless it is there already.
+fn with_rule(rules: &mut Vec<String>, rule: &str) -> Result<(), String> {
+    let rule = rule.split_whitespace().collect::<Vec<_>>().join(" ");
+    if rule.is_empty() || rule == "@" {
+        return Err("Write a name, an e-mail address or a domain such as @example.com.".to_owned());
+    }
+    if rule.chars().count() > RULE_LIMIT {
+        return Err(format!("A sender is at most {RULE_LIMIT} characters long."));
+    }
+    if rules.iter().any(|one| folded(one) == folded(&rule)) {
+        return Ok(());
+    }
+    if rules.len() >= RULES {
+        return Err(format!("The list holds at most {RULES} senders."));
+    }
+    rules.push(rule);
+    Ok(())
 }
 
 /// What the user changed on the page.
@@ -276,6 +352,10 @@ impl Inner {
 pub struct MailUpdate {
     pub enabled: Option<bool>,
     pub every_minutes: Option<u64>,
+    /// A sender no reply is to be drafted for from now on.
+    pub no_draft_add: Option<String>,
+    /// One of that list to take off again.
+    pub no_draft_remove: Option<String>,
 }
 
 pub struct Mail {
@@ -353,6 +433,17 @@ impl Mail {
         };
         // While mail is off, by the user or by a file that cannot be read, nothing of it is shown.
         let mails: &[Entry] = if enabled { &inner.mails } else { &[] };
+        let rules = inner.rules();
+        let shown: Vec<Value> = mails
+            .iter()
+            .map(|mail| {
+                let mut shown = json!(mail);
+                if let Some(rule) = rule_of(rules, mail).filter(|_| mail.waits()) {
+                    shown["noDraftRule"] = json!(rule);
+                }
+                shown
+            })
+            .collect();
         let view = json!({
             "supported": self.reader.supported(),
             "enabled": enabled,
@@ -365,7 +456,8 @@ impl Mail {
             },
             "drafting": inner.drafting.as_ref().filter(|_| enabled),
             "waiting": mails.iter().filter(|mail| mail.waits()).count(),
-            "mails": mails,
+            "noDraftFor": rules,
+            "mails": shown,
         });
         match view {
             Value::Object(view) => view,
@@ -373,7 +465,9 @@ impl Mail {
         }
     }
 
-    /// The user turned mail on or off, or chose how often it is read.
+    /// The user turned mail on or off, chose how often it is read, or changed whom no reply is
+    /// drafted for. A draft the model wrote to a sender who is on that list now goes; one the user
+    /// changed is theirs and stays.
     pub fn update(&self, update: MailUpdate) -> Result<(), String> {
         if let Some(every) = update.every_minutes {
             if !EVERY_RANGE.contains(&every) {
@@ -390,6 +484,14 @@ impl Mail {
         let mut config = before.clone();
         if let Some(every) = update.every_minutes {
             config.every_minutes = Some(every);
+        }
+        if let Some(rule) = &update.no_draft_remove {
+            config
+                .no_draft_for
+                .retain(|one| folded(one) != folded(rule));
+        }
+        if let Some(rule) = &update.no_draft_add {
+            with_rule(&mut config.no_draft_for, rule)?;
         }
         let turned = update
             .enabled
@@ -412,6 +514,9 @@ impl Mail {
         }
         write(&path, &config)?;
         inner.config = Ok(config);
+        if update.no_draft_add.is_some() {
+            self.drop_drafts(&mut inner);
+        }
         if turned.is_some() {
             inner.round += 1;
             inner.phase = Phase::Waiting;
@@ -428,6 +533,26 @@ impl Mail {
             }
         }
         Ok(())
+    }
+
+    /// Take away what the model drafted to the senders of the user's list.
+    fn drop_drafts(&self, inner: &mut Inner) {
+        let rules = inner.rules().to_vec();
+        let mut dropped = false;
+        for mail in &mut inner.mails {
+            if mail.draft_by_model
+                && !inner.sending.contains(&mail.id)
+                && rule_of(&rules, mail).is_some()
+            {
+                mail.draft = None;
+                mail.draft_by_model = false;
+                mail.reply_to.clear();
+                dropped = true;
+            }
+        }
+        if dropped {
+            self.save(inner);
+        }
     }
 
     /// What the next read asks for, at most `fresh` mails with their text.
@@ -477,6 +602,7 @@ impl Mail {
                     mail.gone = false;
                     if mail.answered {
                         mail.draft = None;
+                        mail.draft_by_model = false;
                     }
                 }
                 None if !cut => mail.gone = true,
@@ -558,7 +684,8 @@ impl Mail {
         Ok(())
     }
 
-    /// The mails a reply is to be written to: they wait for the user, and there is none yet.
+    /// The mails a reply is to be written to: they wait for the user, there is none yet, and their
+    /// sender is not on the user's list.
     pub fn without_draft(&self, round: u64) -> Vec<String> {
         let inner = self.hold();
         if inner.round != round || inner.phase != Phase::Ok {
@@ -567,7 +694,7 @@ impl Mail {
         inner
             .mails
             .iter()
-            .filter(|mail| mail.waits() && mail.draft.is_none())
+            .filter(|mail| inner.wants_draft(mail))
             .filter(|mail| inner.draft_tries.get(&mail.id).copied().unwrap_or(0) < MAX_TRIES)
             .map(|mail| mail.id.clone())
             .collect()
@@ -579,17 +706,29 @@ impl Mail {
     }
 
     /// Which mail a reply is being written to, or that none is. The answer is whether to go on: the
-    /// mail still waits for the user and has no reply yet.
-    pub fn set_drafting(&self, round: u64, id: Option<&str>) -> bool {
+    /// mail still waits for the user, has no reply yet, and is of nobody on the user's list. A mail
+    /// that was read before addresses were kept gets its sender's here.
+    pub fn set_drafting(&self, round: u64, mail: Option<&Incoming>) -> bool {
         let mut inner = self.hold();
         if inner.round != round {
             return false;
         }
-        inner.drafting = id.map(str::to_owned);
-        inner
-            .mails
-            .iter()
-            .any(|mail| Some(mail.id.as_str()) == id && mail.waits() && mail.draft.is_none())
+        inner.drafting = None;
+        let Some(mail) = mail else {
+            return false;
+        };
+        let Some(at) = inner.mails.iter().position(|entry| entry.id == mail.id) else {
+            return false;
+        };
+        if inner.mails[at].address.is_empty() && !mail.address.is_empty() {
+            inner.mails[at].address = mail.address.clone();
+            self.save(&inner);
+        }
+        let wanted = inner.wants_draft(&inner.mails[at]);
+        if wanted {
+            inner.drafting = Some(mail.id.clone());
+        }
+        wanted
     }
 
     /// The reply the model wrote to a mail, or `None` when it wrote none. One the user began
@@ -604,14 +743,16 @@ impl Mail {
             return;
         };
         inner.draft_tries.remove(&mail.id);
-        let Some(entry) = inner
-            .mails
-            .iter_mut()
-            .find(|entry| entry.id == mail.id && entry.waits() && entry.draft.is_none())
-        else {
+        let Some(at) = inner.mails.iter().position(|entry| entry.id == mail.id) else {
             return;
         };
+        // The user may have put the sender on their list while the model wrote.
+        if !inner.wants_draft(&inner.mails[at]) {
+            return;
+        }
+        let entry = &mut inner.mails[at];
         entry.draft = Some(draft);
+        entry.draft_by_model = true;
         entry.reply_to = if mail.reply_to == entry.from {
             String::new()
         } else {
@@ -633,6 +774,7 @@ impl Mail {
         };
         if !mail.private && !mail.answered && mail.draft.as_deref() != Some(draft) {
             mail.draft = Some(draft.to_owned());
+            mail.draft_by_model = false;
             self.save(&inner);
         }
         Ok(())
@@ -670,6 +812,7 @@ impl Mail {
             mail.replied = true;
             mail.answered = true;
             mail.draft = None;
+            mail.draft_by_model = false;
             self.save(&inner);
         }
     }
@@ -712,6 +855,7 @@ fn entry_of(mail: &Incoming, judged: Option<&Judged>, answered: bool) -> Entry {
         id: mail.id.clone(),
         received: mail.received,
         from: mail.from.clone(),
+        address: mail.address.clone(),
         subject: mail.subject.clone(),
         summary: judged.map(|judged| judged.summary.clone()),
         needs_reply: judged_or_none.needs_reply,

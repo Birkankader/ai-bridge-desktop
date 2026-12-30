@@ -13,6 +13,7 @@ const QUERIES: Array<[query: string, ...ids: string[]]> = [
   ['koyu tema', 'theme'], ['karanlık mod', 'theme'], ['gece modu', 'theme'], ['dark mode', 'theme'], ['açık tema', 'theme'], ['canlı manzara', 'theme'], ['hareketli arka plan', 'theme'], ['live wallpaper', 'theme'],
   ['yazı boyutu', 'font-size'], ['yazıyı büyüt', 'font-size'], ['font büyütme', 'font-size'], ['harfler küçük', 'font-size'], ['font size', 'font-size'],
   ['dil değiştir', 'ui-language'], ['ingilizce yap', 'ui-language'], ['dili türkçe', 'ui-language'], ['change language', 'ui-language'],
+  ['mail özeti dili', 'auto-text-language'], ['notların dili', 'auto-text-language'], ['mail özetleri türkçe', 'auto-text-language'], ['summary language', 'auto-text-language'],
   ['uzun satırlar', 'soft-wrap'], ['satır kaydırma', 'soft-wrap'], ['soft wrap', 'soft-wrap'], ['defter', 'ledger-view'], ['sohbet düzeni', 'ledger-view'],
   // The connection and the model
   ['api key', 'native-api-key'], ['api anahtarı', 'native-api-key'], ['şifre', 'native-api-key'],

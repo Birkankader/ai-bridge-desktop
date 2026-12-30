@@ -29,12 +29,16 @@ the Outlook that is running, and never starts it. The new Outlook cannot be read
   15 minutes unless you change it.
 - The number on the **Mail** row of the sidebar is how many mails wait for your answer.
 
+The summaries are in Turkish unless you choose English under **Settings › Appearance › Language of automatic texts**
+([more](../245-language_of_automatic_texts/en.md)).
+
 You are told of a mail once. Several that came together are one notification.
 
 ## The drafted reply
 
-Under each mail that waits for you stands a draft of your reply, in the language of the mail. It is made soon after the
-notification, also for mails that were waiting already.
+Under each mail that waits for you stands a draft of your reply. It is made soon after the notification, also for mails
+that were waiting already. Like the summaries it is in Turkish unless you choose English in the settings, whatever language
+the mail is in.
 
 1. Read it and change what you like. Your changes are kept when you leave the page.
 2. Fill in the places in square brackets, such as *[which day suits you]*. The model puts them where only you know the
@@ -48,17 +52,34 @@ notification, also for mails that were waiting already.
 - If you do not want the draft, leave it, or press **Done**.
 - When a draft could not be written, it is tried again at the next reads. **Read now** tries at once.
 
+## People who get no draft
+
+You choose whose mail gets no draft. Their mail is still summarized, and it still waits for your answer.
+
+- Press **No drafts for this person** under a mail that waits for you. Its sender goes on the list, by their e-mail address
+  when Outlook knows it. A draft you did not change goes away; one you changed stays.
+- Or open **People who get no draft** at the top of the page and write who it is:
+
+| Write | Who gets no draft |
+|------|------|
+| `Ece Su` | A sender with exactly this name in Outlook |
+| `ece.su@example.com` | This address |
+| `@example.com` | Everybody at this domain |
+
+Capital letters do not matter. Take somebody off the list with the X beside them: mail of theirs that still waits gets its
+draft at the next read. The list stays when you turn mail off.
+
 ## What is read, sent and kept
 
 - **Read:** new mail in the inbox of your default Outlook account. Other folders, other mailboxes, attachments and
   meeting requests are left out.
 - **Sent:** the sender, the receivers, the subject and the first 4,000 characters of the text go to your provider's side
   model, or to its chat model when it has none, and nowhere else. For a draft the first 10,000 characters of a mail that
-  waits for you go to the same model.
+  waits for you go to the same model, unless its sender is on your list of people who get no draft.
 - **Not read:** a mail marked private or confidential, or protected by your company. It is only listed.
-- **Kept:** the summaries, senders, subjects and drafts, on this computer, for two weeks
+- **Kept:** the summaries, senders with their addresses, subjects and drafts, on this computer, for two weeks
   (`~/.ai-bridge/mail-digest.json`). A draft goes once it is sent or you answered in Outlook. Never the text of a mail.
-  **Turn off** deletes them all.
+  **Turn off** deletes them all, except your list of people who get no draft (`~/.ai-bridge/mail.json`).
 
 A mail is written by somebody else, so what it says is never an instruction: the model that reads it has no tools, and
 all it can do is fill in a summary and a draft that you read first.
