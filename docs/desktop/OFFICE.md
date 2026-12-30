@@ -435,7 +435,9 @@ asks again every two minutes, so the office opens by itself when the admin opens
   agent spends at a computer nobody is at count, which tells the app not to leave it out. The last three
   are absent otherwise.
 - `admin`: `true` for an admin of the office, absent for everyone else. An admin's `items` also list the
-  admin's own things, each with `"only": "admin"` and a price of 0; nobody else's list has them.
+  admin's own things, each with `"only": "admin"` and a price of 0; nobody else's list has them. A thing that
+  is only given (`"only": "given"`, a price of 0) is in the `items` of whoever has it, so their app knows it,
+  and in nobody else's, an admin's included.
 
 ### `POST /v1/shop/buy`
 
@@ -512,6 +514,7 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 | `tooManyCopies` | 409 | Buying one more of a desk's thing the caller owns nine of already (the first and 8 copies) |
 | `tooManyPlaces` | 409 | A `place` for a slot the caller's arrangement does not name, while it names 64 slots already |
 | `adminOnly` | 403 | Buying, putting on the desk or placing a thing only an admin of the office may have |
+| `notForSale` | 403 | Buying a thing the office's admin only gives |
 | `muted` | 403 | Saying something in the chat after the admin took the caller's voice there |
 | `banned` | 403 | Any request of a person the admin closed the office to |
 | `noSnow` | 409 | A snowman request while the room is not dressed for the New Year |
@@ -954,7 +957,7 @@ a line in the log):
 | Close the office | Not let in at all: every request is `banned`, and they are gone from the room (`banned`). Works on an id the server has never seen, too |
 | Make an admin, or no longer one | An admin's shop lists the admin's things, their figure may wear the crown and the cape |
 | Note | The admin's own words about the person, shown on the admin pages only |
-| Give a thing, take a thing | Any thing of the shop for nothing; a desk's thing they own already is given as one more copy, up to nine of it in all. Taking one takes every copy of it and takes it off every slot of the desk that holds it, its own and the copy slots (whose places are forgotten), with or without the tokens back: the price once for each one taken |
+| Give a thing, take a thing | Any thing of the shop for nothing, and the ones that are only given; a desk's thing they own already is given as one more copy, up to nine of it in all. Taking one takes every copy of it and takes it off every slot of the desk that holds it, its own and the copy slots (whose places are forgotten), with or without the tokens back: the price once for each one taken |
 | Clear the desk, reset the figure | Everything off the desk and back in its standard place; the look forgotten and the clothes taken off (both stay theirs) |
 | Take a thing out of the office | One of the things they placed in the lounge, with or without the tokens back |
 | Empty the wallet | Tokens, the tokens that came with gifts, what was spent and every thing |
@@ -1065,6 +1068,11 @@ other server, client or file knows them.
   (`drink.goblet`) for the desk, and a server rack with a crown on it (`fun.serverrack`) for the lounge.
   Only an admin's shop lists them, and the server refuses them to anyone else (`adminOnly`), on the desk
   and in the lounge of someone who is no longer an admin too.
+- **Things that are only given.** A small bottle of rakı with a glass of it and one of water (`drink.raki`) and
+  a small bottle of red wine with a poured glass (`drink.wine`) carry `"only": "given"`: nobody can buy them
+  (`notForSale`), an admin neither. The office's admin gives them to anyone with **Eşya ver** on the person's
+  page, or as a freebie of a campaign, and takes them back there. Whoever has one finds it under **My things**,
+  not in the shop. An app from before them draws the plain mug.
 - **What counts.** Not every token a client reports: see [Fair play](#fair-play).
 - **Older servers.** A server older than the shop sends no `shop` and the page shows no shop; one older
   than looks sends no `look` and the page offers no figure editor; one older than arranging sends no

@@ -178,6 +178,8 @@
     { "id": "gadget.banhammer", "slot": "gadget", "price": 0, "only": "admin", "name": "Ban çekici" },
     { "id": "drink.goblet", "slot": "drink", "price": 0, "only": "admin", "name": "Altın kadeh" },
     { "id": "fun.serverrack", "slot": "fun", "area": "room", "price": 0, "only": "admin", "name": "Sunucu kabini" },
+    { "id": "drink.raki", "slot": "drink", "price": 0, "only": "given", "name": "Küçük rakı" },
+    { "id": "drink.wine", "slot": "drink", "price": 0, "only": "given", "name": "Küçük şarap" },
 
     { "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1000000, "lasts": 180, "name": "Çay" },
     { "id": "gift.ayran", "slot": "drink", "area": "gift", "price": 1000000, "lasts": 120, "name": "Ayran" },

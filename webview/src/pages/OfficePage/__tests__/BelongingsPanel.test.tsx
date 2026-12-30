@@ -61,6 +61,13 @@ describe('BelongingsPanel', () => {
     expect(props.onArrange).toHaveBeenCalled();
   });
 
+  it('lists what the office admin gave, which the shop does not sell', async () => {
+    const given = { id: 'drink.raki', slot: 'drink', price: 0, only: 'given' as const };
+    render(<BelongingsPanel {...props} area="desk" shop={{ ...shop, items: [...shop.items, given], owned: ['drink.raki'], equipped: { drink: 'drink.raki' } }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the desk: Small rakı' }));
+    await waitFor(() => expect(props.equip).toHaveBeenCalledWith('drink', null));
+  });
+
   it('says when the desk has no room', () => {
     render(<BelongingsPanel {...props} area="desk" spotFor={() => null} />);
     expect(screen.getByRole('button', { name: 'Put on the desk: Rubber duck' })).toBeDisabled();

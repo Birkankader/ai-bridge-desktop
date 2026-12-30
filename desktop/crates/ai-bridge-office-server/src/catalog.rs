@@ -84,14 +84,14 @@ pub struct Item {
     /// did; such a client draws only ids it knows and leaves the office's things out.
     #[serde(default, skip_serializing_if = "Area::is_desk")]
     pub area: Area,
-    /// Tokens, already scaled. An admin's own thing is free.
+    /// Tokens, already scaled. A thing not for sale to everyone ([`Item::only`]) has none.
     pub price: u64,
     /// Seconds a gift lasts on the desk while it is drunk or eaten; only a gift has it, and
     /// `--price-percent` leaves it as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lasts: Option<u64>,
     /// Who alone may have it; absent for a thing anyone can buy. Such a thing is listed only in the
-    /// shop of someone who may have it.
+    /// shop of someone who may have it, or, for one that is only given, of someone who has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only: Option<Only>,
     /// The season a thing was made for; absent for the rest. It is sold all year; a campaign may
@@ -130,6 +130,8 @@ pub enum Season {
 pub enum Only {
     /// The office's admins (the admin page names them).
     Admin,
+    /// Whoever the office's admin gave it to on the admin pages. Nobody can buy it, an admin neither.
+    Given,
 }
 
 impl Item {
@@ -141,6 +143,11 @@ impl Item {
     /// Whether only an admin may have it.
     pub fn admin_only(&self) -> bool {
         self.only == Some(Only::Admin)
+    }
+
+    /// Whether nobody can buy it: the office's admin gives it on the admin pages.
+    pub fn only_given(&self) -> bool {
+        self.only == Some(Only::Given)
     }
 
     /// The id the thing is put on as in `color`: its own for none and for its first, so one look has
@@ -187,8 +194,8 @@ impl Catalog {
             .into_iter()
             .map(|mut item| {
                 let scaled = u128::from(item.price) * percent / 100;
-                // An admin's own thing stays free at any percent.
-                let least = u64::from(!item.admin_only());
+                // A thing not for sale to everyone has no price at any percent.
+                let least = u64::from(item.only.is_none());
                 item.price = u64::try_from(scaled).unwrap_or(u64::MAX).max(least);
                 item
             })
@@ -245,12 +252,17 @@ impl Catalog {
         }
     }
 
-    /// What the shop lists for a caller: everything anyone can buy, and an admin's own things only
-    /// for an admin.
-    pub fn items_for(&self, admin: bool) -> Vec<Item> {
+    /// What the shop lists for a caller: everything anyone can buy, an admin's own things only for an
+    /// admin, and a thing that is only given only for someone who has it (`owns`), so their app knows
+    /// what they own.
+    pub fn items_for(&self, admin: bool, owns: impl Fn(&str) -> bool) -> Vec<Item> {
         self.items
             .iter()
-            .filter(|item| admin || !item.admin_only())
+            .filter(|item| match item.only {
+                None => true,
+                Some(Only::Admin) => admin,
+                Some(Only::Given) => owns(&item.id),
+            })
             .cloned()
             .collect()
     }
@@ -319,8 +331,8 @@ mod tests {
             );
             assert_eq!(
                 item.price == 0,
-                item.admin_only(),
-                "{}: only an admin's own thing is free",
+                item.only.is_some(),
+                "{}: only a thing not for sale to everyone is free",
                 item.id
             );
             assert!(!item.name.is_empty(), "{} needs a name", item.id);
@@ -366,6 +378,13 @@ mod tests {
                 "fun.serverrack"
             ]
         );
+        let given: Vec<&str> = file
+            .items
+            .iter()
+            .filter(|item| item.only_given())
+            .map(|item| item.id.as_str())
+            .collect();
+        assert_eq!(given, ["drink.raki", "drink.wine"]);
         let slots = |area: Area| -> BTreeSet<&str> {
             file.items
                 .iter()
@@ -388,7 +407,7 @@ mod tests {
             .items
             .iter()
             .filter(|item| item.area == Area::Wear)
-            .all(|item| !item.admin_only()));
+            .all(|item| item.only.is_none()));
         assert_eq!(slots(Area::Gift), ["drink", "food"].into_iter().collect());
         let gifts: Vec<(&str, u64, u64)> = file
             .items
@@ -475,11 +494,20 @@ mod tests {
         assert!(cheapest
             .items()
             .iter()
-            .all(|item| item.price >= 1 || item.admin_only()));
+            .all(|item| item.price >= 1 || item.only.is_some()));
         let dear = Catalog::built_in(10_000);
         assert_eq!(dear.item("deco.nameplate").unwrap().price, 0);
-        assert!(full.items_for(false).iter().all(|item| !item.admin_only()));
-        assert_eq!(full.items_for(true).len(), full.items().len());
+        assert_eq!(dear.item("drink.raki").unwrap().price, 0);
+        let nothing = |_: &str| false;
+        assert!(full
+            .items_for(false, nothing)
+            .iter()
+            .all(|item| item.only.is_none()));
+        assert!(full
+            .items_for(true, nothing)
+            .iter()
+            .all(|item| !item.only_given()));
+        assert_eq!(full.items_for(true, |_| true).len(), full.items().len());
         assert_eq!(
             Catalog::built_in(1_000_000).item(&item.id).unwrap().price,
             item.price * 100,

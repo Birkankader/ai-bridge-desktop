@@ -31,7 +31,7 @@ const giftCatalog = catalog.items.filter(item => item.area === 'gift');
 const REFUSALS = [
   'unknownInstall', 'unknownItem', 'unknownSlot', 'wrongSlot', 'wrongArea', 'owned', 'notOwned', 'notEnough',
   'unknownThing', 'notYours', 'roomFull', 'tooMany', 'tooManyCopies', 'tooManyPlaces', 'placeOffDesk', 'noInteractions', 'tooFast',
-  'adminOnly', 'banned',
+  'adminOnly', 'notForSale', 'banned',
 ];
 
 function lookup(catalogJson: unknown, path: string): unknown {

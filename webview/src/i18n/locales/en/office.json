@@ -662,6 +662,7 @@
       "placeOffDesk": "That spot is off the desk. Put it back on the desk top.",
       "banned": "An office admin has closed the office to you.",
       "adminOnly": "Only an office admin can have this.",
+      "notForSale": "This is not for sale: an office admin gives it.",
       "noInteractions": "This office server cannot show that yet.",
       "tooFast": "One thing at a time. Try again in a moment.",
       "other": "The office server said no."
@@ -722,7 +723,9 @@
         "goblet": "Golden goblet",
         "turkishcoffee": "Turkish coffee tray",
         "teacookies": "Tea and cookies",
-        "latte": "Latte with a heart"
+        "latte": "Latte with a heart",
+        "raki": "Small rakı",
+        "wine": "Small wine"
       },
       "audio": {
         "radio": "Radio",

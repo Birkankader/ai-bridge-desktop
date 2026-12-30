@@ -284,7 +284,7 @@ impl Offer {
             .filter_map(|code| Group::EVERY.into_iter().find(|group| group.code() == code))
             .collect();
         let items: BTreeSet<String> = every("item")
-            .filter(|id| catalog.item(id).is_some_and(|item| !item.admin_only()))
+            .filter(|id| catalog.item(id).is_some_and(|item| item.only.is_none()))
             .map(str::to_owned)
             .collect();
         if percent > 0 && groups.is_empty() && items.is_empty() {
@@ -351,9 +351,10 @@ impl Offer {
         self
     }
 
-    /// Whether the discount covers `item`. An admin's own thing is free and never part of one.
+    /// Whether the discount covers `item`. A thing not for sale to everyone has no price and is never
+    /// part of one.
     fn covers(&self, item: &Item) -> bool {
-        !item.admin_only()
+        item.only.is_none()
             && (self.items.contains(&item.id) || self.groups.iter().any(|group| group.covers(item)))
     }
 
@@ -379,8 +380,8 @@ impl Offer {
     }
 }
 
-/// Whether `item` can be a freebie: a thing of the shop anyone may own, or a coin. A gift is never
-/// owned, and an admin's own thing is not for everyone.
+/// Whether `item` can be a freebie: a thing anyone may own, one that is only given included, or a coin.
+/// A gift is never owned, and an admin's own thing is not for everyone.
 pub fn may_be_given(item: &str, catalog: &Catalog) -> bool {
     item == COIN
         || catalog

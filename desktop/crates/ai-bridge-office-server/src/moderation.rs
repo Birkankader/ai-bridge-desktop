@@ -1355,6 +1355,65 @@ mod tests {
     }
 
     #[test]
+    fn a_thing_that_is_not_for_sale_comes_only_from_the_admin() {
+        let mut state = State::default();
+        for user in ["boss", "ada"] {
+            presence(&mut state, user, "0.84.0", json!({}));
+        }
+        state.act("boss", Act::Admin(true), NOW).unwrap();
+        let buy = |user: &str| {
+            parse_buy(
+                json!({ "protocol": 1, "user": user, "install": "i1", "item": "drink.raki" })
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap()
+        };
+        let listed = |state: &State, user: &str| {
+            state
+                .shop_for(user)
+                .items
+                .iter()
+                .any(|item| item.id == "drink.raki")
+        };
+        for user in ["boss", "ada"] {
+            assert_eq!(state.buy(&buy(user)), Err(Refusal::NotForSale));
+            assert!(!listed(&state, user), "nothing to buy, so nothing to see");
+        }
+        let detail = state.admin_detail("ada", NOW, today()).unwrap();
+        assert!(detail.giveable.contains(&"drink.raki".to_owned()));
+
+        // Given to someone who is no admin and never spent a token: on their desk for everyone.
+        state
+            .act("ada", Act::GiveItem("drink.raki".into()), NOW)
+            .unwrap();
+        assert!(listed(&state, "ada"));
+        assert!(!listed(&state, "boss"));
+        assert_eq!(state.shop_for("ada").owned, ["drink.raki"]);
+        let answer = state.answer("boss", NOW);
+        let ada = answer.people.iter().find(|row| row.id == "ada").unwrap();
+        assert_eq!(ada.desk.as_ref().unwrap()["drink"], "drink.raki");
+        assert_eq!(
+            state.buy(&buy("ada")),
+            Err(Refusal::NotForSale),
+            "having one does not sell another"
+        );
+
+        state
+            .act(
+                "ada",
+                Act::TakeItem {
+                    item: "drink.raki".into(),
+                    refund: true,
+                },
+                NOW,
+            )
+            .unwrap();
+        assert!(!listed(&state, "ada"));
+        assert_eq!(state.wallet("ada").unwrap().spent, 0);
+    }
+
+    #[test]
     fn the_admin_gives_and_takes_things() {
         let mut state = State::default();
         presence(

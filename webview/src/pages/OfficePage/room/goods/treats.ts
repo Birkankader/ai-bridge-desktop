@@ -194,7 +194,7 @@ export function cola(kit: Kit): void {
 }
 
 /** A drawing all the way round an upright cylinder; its middle faces +z. */
-function wrapped(kit: Kit, radius: number, height: number, at: Triple, draw: Draw): void {
+export function wrapped(kit: Kit, radius: number, height: number, at: Triple, draw: Draw): void {
   const { mesh } = kit.picture([radius * TURN, height], at, draw, { pixels: 768 });
   mesh.geometry.dispose();
   const paper = new THREE.PlaneGeometry(radius * TURN, height, 32, 1), corners = paper.getAttribute('position'), normals = paper.getAttribute('normal');

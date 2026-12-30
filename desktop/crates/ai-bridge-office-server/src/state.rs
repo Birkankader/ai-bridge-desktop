@@ -413,6 +413,8 @@ pub enum Refusal {
     PlaceOffDesk,
     /// The thing is an admin's own, and the caller is not one.
     AdminOnly,
+    /// Nobody can buy the thing: the office's admin gives it.
+    NotForSale,
     /// The admin took the caller's voice in the chat.
     Muted,
     /// The admin closed the office to the caller.
@@ -508,6 +510,7 @@ impl Refusal {
             // Never sent: the answer is a plain 400 (`server::refused`). Named for the log.
             Refusal::PlaceOffDesk => "placeOffDesk",
             Refusal::AdminOnly => "adminOnly",
+            Refusal::NotForSale => "notForSale",
             Refusal::Muted => "muted",
             Refusal::Banned => "banned",
             Refusal::GiftsOff => "giftsOff",
@@ -565,6 +568,7 @@ impl Refusal {
             Refusal::TooManyPlaces => "your desk's arrangement holds as many places as it may",
             Refusal::PlaceOffDesk => "place: only a thing for a desk stands on one",
             Refusal::AdminOnly => "only the office's admin may have this",
+            Refusal::NotForSale => "this is not for sale; the office's admin gives it",
             Refusal::Muted => "the office's admin has taken your voice in the chat",
             Refusal::Banned => "the office's admin has closed the office to you",
             Refusal::GiftsOff => "the office's admin has turned gifts off",
@@ -1551,6 +1555,9 @@ impl State {
         if item.admin_only() && !self.is_admin(&buy.user) {
             return Err(Refusal::AdminOnly);
         }
+        if item.only_given() {
+            return Err(Refusal::NotForSale);
+        }
         if buy.place.is_some() && !self.has_room_for_place(&buy.user, &slot) {
             return Err(Refusal::TooManyPlaces);
         }
@@ -1790,6 +1797,9 @@ impl State {
         }
         if item.admin_only() && !self.is_admin(&buy.user) {
             return Err(Refusal::AdminOnly);
+        }
+        if item.only_given() {
+            return Err(Refusal::NotForSale);
         }
         let (price, _) = self.price_of(&item);
         if price == 0 {
@@ -2057,7 +2067,9 @@ impl State {
         ShopView {
             items: self
                 .catalog
-                .items_for(admin)
+                .items_for(admin, |id| {
+                    wallet.is_some_and(|wallet| wallet.owned.contains(id))
+                })
                 .into_iter()
                 .map(|mut item| {
                     (item.price, item.was) = self.price_of(&item);
@@ -3390,9 +3402,12 @@ mod tests {
         assert_eq!(shop.equipped["monitor"], "monitor.dual");
         assert_eq!(shop.credit_days, CREDIT_DAYS);
         // Everything for sale but what only an admin may have.
-        assert_eq!(shop.items.len(), state.catalog().items_for(false).len());
+        assert_eq!(
+            shop.items.len(),
+            state.catalog().items_for(false, |_| false).len()
+        );
         assert!(shop.items.len() < state.catalog().items().len());
-        assert!(shop.items.iter().all(|item| !item.admin_only()));
+        assert!(shop.items.iter().all(|item| item.only.is_none()));
 
         // Everyone sees the desk; the shop is the caller's own.
         let seen_by_b = state.answer("b", T0);

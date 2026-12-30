@@ -1610,7 +1610,7 @@ fn campaign_form(page: &mut String, catalog: &Catalog, id: Option<u64>, offer: &
         for item in catalog
             .items()
             .iter()
-            .filter(|item| item.area == area && !item.admin_only())
+            .filter(|item| item.area == area && item.only.is_none())
         {
             let season = if item.season == Some(Season::NewYear) {
                 " ❄"

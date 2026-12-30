@@ -4,6 +4,7 @@ import { catTree, clothesRail, coffeeCart, giantTeddy, yogaSet } from './corner'
 import { eggChair, floorMirror, vanityTable } from './furniture';
 import { evilEye, fishbowl, jewelryTree, musicBox, novels, pencils, perfumes, plushBunny, vanityMirror } from './keepsakes';
 import { cafeTable, roundRug, stripedRug } from './lounge';
+import { raki, wine } from './spirits';
 import { cola, latte, macarons, strawberryCake, teaAndCookies, turkishCoffee } from './treats';
 import { gifts, poinsettia, pomegranates, tombala } from './winter';
 
@@ -27,6 +28,8 @@ export const DESK_GOODS: Readonly<Record<string, Maker>> = {
   'drink.turkishcoffee': turkishCoffee,
   'drink.teacookies': teaAndCookies,
   'drink.latte': latte,
+  'drink.raki': raki,
+  'drink.wine': wine,
   'deco.cola': cola,
   'deco.macarons': macarons,
   'deco.strawberrycake': strawberryCake,

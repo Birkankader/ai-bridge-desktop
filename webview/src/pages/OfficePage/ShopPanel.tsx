@@ -49,6 +49,11 @@ export function drawableItems(shop: OfficeShop | null): ShopItem[] {
   return DESK_SLOTS.flatMap(slot => known.filter(item => item.slot === slot));
 }
 
+/** Whether the shop sells it: a thing the office's admin gave the user is only among their own things. */
+function forSale(item: ShopItem): boolean {
+  return item.only !== 'given';
+}
+
 /** The clothes of the shop this app can draw on a figure, in the order of the figure's slots. */
 export function wearableItems(shop: OfficeShop | null): ShopItem[] {
   if (!shop) return [];
@@ -249,7 +254,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   const [cut, setCut] = useState<Cut>('all');
   const [confirming, setConfirming] = useState(false);
   const { busy, told, ask } = useAsk();
-  const items = useMemo(() => (wear ? wearableItems(shop) : drawableItems(shop)), [shop, wear]);
+  const items = useMemo(() => (wear ? wearableItems(shop) : drawableItems(shop)).filter(forSale), [shop, wear]);
   // A thing in colours is pictured in the one on the desk, or the one being chosen.
   const equipped = shop?.equipped;
   const pictured = (item: ShopItem) => (shopColors(item).length > 0

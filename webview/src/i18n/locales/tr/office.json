@@ -662,6 +662,7 @@
       "placeOffDesk": "Bu nokta masanın dışında. Eşyayı masanın üstüne geri koyun.",
       "banned": "Bir ofis yöneticisi ofisi size kapattı.",
       "adminOnly": "Buna yalnızca ofis yöneticisi sahip olabilir.",
+      "notForSale": "Bu satılık değil; onu ofis yöneticisi verir.",
       "noInteractions": "Bu ofis sunucusu bunu henüz gösteremiyor.",
       "tooFast": "Her seferinde bir şey. Biraz sonra yeniden deneyin.",
       "other": "Ofis sunucusu kabul etmedi."
@@ -722,7 +723,9 @@
         "goblet": "Altın kadeh",
         "turkishcoffee": "Türk kahvesi tepsisi",
         "teacookies": "Çay ve kurabiye",
-        "latte": "Kalpli latte"
+        "latte": "Kalpli latte",
+        "raki": "Küçük rakı",
+        "wine": "Küçük şarap"
       },
       "audio": {
         "radio": "Radyo",

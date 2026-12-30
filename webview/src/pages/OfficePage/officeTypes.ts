@@ -87,8 +87,11 @@ export interface ShopItem {
   area?: 'room' | 'wear' | 'gift';
   /** Of a gift, the seconds it lasts on the recipient's desk while they drink or eat it. */
   lasts?: number;
-  /** `admin` for a thing the office server sells only to an office admin, and lists only for one; absent for everyone's. */
-  only?: 'admin';
+  /**
+   * `admin` for a thing the office server sells only to an office admin, and lists only for one; `given` for one
+   * nobody can buy, which the office's admin gives and the server lists only for who has it. Absent for everyone's.
+   */
+  only?: 'admin' | 'given';
   /** The colours it may be shown in, changed for nothing, the first its own look; absent for a thing of one look. */
   colors?: string[];
 }
@@ -522,7 +525,7 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
       ...item,
       area: item.area === 'room' || item.area === 'wear' || item.area === 'gift' ? item.area : undefined,
       lasts: isNumber(item.lasts) && item.lasts > 0 ? item.lasts : undefined,
-      only: item.only === 'admin' ? 'admin' as const : undefined,
+      only: item.only === 'admin' || item.only === 'given' ? item.only : undefined,
       was: isNumber(item.was) && item.was > item.price ? item.was : undefined,
       season: item.season === 'newyear' ? 'newyear' as const : undefined,
       colors: Array.isArray(item.colors) ? item.colors.filter(color => typeof color === 'string') : undefined,

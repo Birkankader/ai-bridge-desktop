@@ -50,6 +50,15 @@ function renderPanel(change: Partial<Parameters<typeof ShopPanel>[0]> = {}) {
 
 const PAD: ShopItem = { id: 'mousepad.leopard', slot: 'mousepad', price: 8_000_000, colors: ['brown', 'purple', 'blue', 'plaid'] };
 
+describe('ShopPanel and a thing that is only given', () => {
+  it('does not list it, not even for someone who has it', () => {
+    const RAKI: ShopItem = { id: 'drink.raki', slot: 'drink', price: 0, only: 'given' };
+    renderPanel({ shop: shop({ items: [LAVA, RAKI], owned: ['drink.raki'], equipped: { drink: 'drink.raki' } }) });
+    expect(screen.getByRole('button', { name: /Lava lamp/ })).toBeInTheDocument();
+    expect(screen.queryByText('Small rakı')).toBeNull();
+  });
+});
+
 describe('ShopPanel colours', () => {
   it('buys a thing in the colour chosen for it, offering only colours it can draw', async () => {
     const { props } = renderPanel({ shop: shop({ items: [PAD] }), selected: PAD, color: 'purple', onColor: vi.fn() });

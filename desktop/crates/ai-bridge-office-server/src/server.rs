@@ -1748,6 +1748,7 @@ fn refused_because(refusal: Refusal, reason: &str) -> Answer {
     let status = match refusal {
         Refusal::UnknownInstall
         | Refusal::AdminOnly
+        | Refusal::NotForSale
         | Refusal::Muted
         | Refusal::Banned
         | Refusal::GiftsOff
