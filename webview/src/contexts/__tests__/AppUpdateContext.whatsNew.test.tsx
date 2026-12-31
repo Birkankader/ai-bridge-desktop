@@ -96,14 +96,14 @@ describe('the notes of an update', () => {
     await waitFor(() => expect(whatsNewFor('0.14.0')?.notes).toBe('- Faster start.'));
   });
 
-  it("do not replace the running version's own notes while they wait to be shown", () => {
+  it("stand beside the running version's own notes and do not replace them", () => {
     localStorage.setItem(WHATS_NEW_KEY, JSON.stringify({ version: '0.13.0', notes: '- This start.', seen: false }));
     resetWhatsNewForTests();
     send.mockResolvedValue({ status: 'disabled', reason: 'not-configured' });
     mount();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
     expect(whatsNewFor('0.13.0')?.notes).toBe('- This start.');
-    expect(whatsNewFor('0.14.0')).toBeNull();
+    expect(whatsNewFor('0.14.0')?.notes).toBe('- Faster start.');
   });
 
   it('keep nothing when the feed carried none, or when this window never learned of the update', () => {

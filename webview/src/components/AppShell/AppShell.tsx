@@ -260,7 +260,8 @@ export function AppShell() {
                   <WindowControls className="ms-auto" />
                 </div>
               )}
-              {/* A newer AI Bridge, on every screen of the shell but the conversation, which offers
+              {/* A newer AI Bridge while the rail, whose card offers it, is away or a drawer: on
+                  every screen of the shell but the conversation, which offers
                   it in its own BannerArea (under its header). Settings draws it under its own
                   header, in SettingsLayout. */}
               {!onChatRoute && !settingsRoute && <UpdateBanner />}

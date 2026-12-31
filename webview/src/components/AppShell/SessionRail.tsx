@@ -37,6 +37,7 @@ import { RailMusic } from './RailMusic';
 import { RailSearchAll, type SearchedList } from './RailSearchAll';
 import { RailTextMatches } from './RailTextMatches';
 import { RailToggleButton } from './RailToggleButton';
+import { RailUpdateCard } from './RailUpdateCard';
 import { RailUserMenu } from './RailUserMenu';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { useEnvironmentActions } from './useEnvironmentActions';
@@ -1114,6 +1115,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       {here !== Route.OFFICE && (
         <RailMusic onOpenOffice={() => { navigate(withWorkingDir(routeToPath(Route.OFFICE))); closeIfDrawer(); }} />
       )}
+      <RailUpdateCard onNavigate={closeIfDrawer} />
       <RailUserMenu userName={userName} homeDir={homeDir} onNavigate={closeIfDrawer} />
       {!narrow && (
         <div

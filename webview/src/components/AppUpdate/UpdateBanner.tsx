@@ -1,6 +1,7 @@
 import { ArrowDownTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
+import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { canInstallAnyway, downloadPercent, installStatusText, isInstalling } from './installStatus';
@@ -8,7 +9,8 @@ import { Button } from '@/components/Button';
 
 /**
  * The top banner that offers a newer AI Bridge: "AI Bridge 0.14.0 is available", with "Install and
- * restart" and a dismiss X. It shows in the chat's BannerArea and on the project selector.
+ * restart" and a dismiss X. It stands in for the card above the user's name (`RailUpdateCard`) while the
+ * rail is away or a drawer; with the rail beside the page it draws nothing, so the offer is there once.
  *
  * Nothing is downloaded until the button is clicked or the core installs it by itself (below). The X
  * hides the banner for that version until the app is started again; a newer version brings it back.
@@ -27,7 +29,9 @@ import { Button } from '@/components/Button';
 export function UpdateBanner() {
   const update = useAppUpdateOrNull();
   const settings = useSettingsOrNull();
+  const shell = useAppShellOrNull();
   const { t } = useTranslation('aibridge');
+  if (shell?.railVisible && !shell.narrow) return null;
   if (!update || !update.available || !update.bannerVisible) return null;
 
   const { available, install, installAndRestart, dismiss } = update;

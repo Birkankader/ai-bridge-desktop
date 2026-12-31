@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { MessageType } from '@/shared';
 
 /**
- * A newer AI Bridge is offered on every screen of the shell. The conversation draws it in its own
+ * A newer AI Bridge is offered on every screen of the shell: by the card in the rail, or by the banner
+ * while the rail is away, never by both. The conversation draws the banner in its own
  * BannerArea, under its header, so the shell must not draw a second one there; the project selector
  * gets it from the shell, and Settings draws it under its own header (SettingsLayout).
  */
@@ -61,6 +62,7 @@ const announce = () =>
 beforeEach(() => {
   handlers.clear();
   sessionStorage.clear();
+  localStorage.setItem('aibridge:shell:rail-collapsed', '1');
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     writable: true,
@@ -76,6 +78,16 @@ describe('the update banner in the shell', () => {
     announce();
     expect(screen.getByTestId('update-banner')).toHaveTextContent('AI Bridge 0.14.0 is available');
     expect(screen.getByText('selector')).toBeInTheDocument();
+  });
+
+  it('leaves the offer to the card in the rail while the rail is there', () => {
+    localStorage.removeItem('aibridge:shell:rail-collapsed');
+    for (const path of ['/', '/settings/about']) {
+      renderShell(path);
+      announce();
+      expect(screen.queryByTestId('update-banner'), path).toBeNull();
+      cleanup();
+    }
   });
 
   it('is on Settings', () => {

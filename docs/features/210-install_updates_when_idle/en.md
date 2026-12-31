@@ -2,7 +2,7 @@
 
 Until now a new version waited for a click on **Install and restart**, and many copies stayed on an old version for weeks because the banner was dismissed or never noticed. Now AI Bridge installs the update by itself once nobody is using it and nothing is running, restarts, and opens your windows where they were.
 
-The banner still appears as soon as an update is found, and **Install and restart** still installs it at once. Its text now says that the update will install by itself when AI Bridge is idle.
+The offer still appears as soon as an update is found, and **Install and restart** still installs it at once. Its text now says that the update will install by itself when AI Bridge is idle. It is a card above your name in the sidebar, and a banner at the top of the page while the sidebar is hidden; "the banner" below means either.
 
 ## When it installs
 

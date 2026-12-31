@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Dialog } from '@/components/Dialog';
 
 const update = vi.hoisted(() => ({ currentVersion: '0.14.0' as string | null }));
 vi.mock('@/contexts/AppUpdateContext', () => ({ useAppUpdateOrNull: () => ({ currentVersion: update.currentVersion }) }));
@@ -61,6 +60,25 @@ describe('the kept notes', () => {
     expect(whatsNewFor('0.14.0')).toBeNull();
   });
 
+  it("keep an offered update's notes beside those of the running version, for the version after the restart", () => {
+    rememberUpdateNotes({ version: '0.14.0', notes: NOTES });
+    rememberUpdateNotes({ version: 'v0.15.0', notes: 'Newer.' }, '0.14.0');
+    markWhatsNewSeen('0.14.0');
+    // A second window tells of the same update; a newer one takes the place of the one never installed.
+    rememberUpdateNotes({ version: 'v0.15.0', notes: 'Newer.' }, '0.14.0');
+    rememberUpdateNotes({ version: '0.16.0', notes: 'Newest.' }, '0.14.0');
+    resetWhatsNewForTests();
+    expect(whatsNewFor('0.14.0')).toMatchObject({ notes: NOTES, seen: true });
+    expect(whatsNewFor('0.15.0')).toBeNull();
+    expect(whatsNewFor('0.16.0')).toMatchObject({ notes: 'Newest.', seen: false });
+
+    // 0.16.0 runs now: its notes stay when the next update is offered, and the old ones go.
+    rememberUpdateNotes({ version: '0.17.0', notes: 'Next.' }, '0.16.0');
+    expect(whatsNewFor('0.16.0')?.notes).toBe('Newest.');
+    expect(whatsNewFor('0.17.0')?.notes).toBe('Next.');
+    expect(whatsNewFor('0.14.0')).toBeNull();
+  });
+
   it('read a stored value that is not theirs as nothing, and cut notes that are far too long', () => {
     for (const bad of ['not json', '[]', '{"version":3,"notes":"x"}', '{"version":"0.14.0","notes":"  "}']) {
       localStorage.setItem(WHATS_NEW_KEY, bad);
@@ -117,9 +135,13 @@ describe('the published date', () => {
 });
 
 describe('the host', () => {
-  it('shows the notes of the running version once by itself, marks them seen, and closes', async () => {
+  it('never opens by itself, shows the notes when asked, marks them seen, and closes', async () => {
     rememberUpdateNotes({ version: '0.14.0', notes: NOTES, date: '2026-11-02T10:00:00Z' });
-    const first = render(<WhatsNewHost />);
+    render(<WhatsNewHost />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(stored().seen).toBe(false);
+
+    act(() => openWhatsNew());
     const dialog = await screen.findByRole('dialog', { name: "What's new in AI Bridge 0.14.0" });
     expect(dialog).toHaveTextContent('Published November 2, 2026');
     expect(dialog).toHaveTextContent('The Board reviews your pull requests by itself.');
@@ -127,11 +149,6 @@ describe('the host', () => {
     expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    first.unmount();
-
-    // The next window, or the next start, shows nothing by itself.
-    render(<WhatsNewHost />);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
@@ -162,12 +179,5 @@ describe('the host', () => {
     update.currentVersion = null;
     render(<WhatsNewHost />);
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('does not open over another dialog, and leaves the notes unseen for the next start', () => {
-    rememberUpdateNotes({ version: '0.14.0', notes: NOTES });
-    render(<><Dialog label="Busy" onClose={() => {}}><button type="button">Stay</button></Dialog><WhatsNewHost /></>);
-    expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(stored().seen).toBe(false);
   });
 });

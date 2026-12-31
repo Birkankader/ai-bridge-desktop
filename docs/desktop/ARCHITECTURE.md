@@ -524,7 +524,8 @@ copy). The final plugin release note, which the user publishes, points to the de
 - Update UI:
   - A global-only setting (check on start, default on), plus "Check for updates" in Settings, beside the version. Under
     it stands how the last check ended and when, whoever asked for it.
-  - When an update is found, a top banner offers "Install and restart".
+  - When an update is found, a card above the user's name in the session rail offers "Install and restart"; a top banner
+    does while the rail is away. After the update the card leads to the release notes.
   - Nothing downloads or installs without that click, unless `autoInstallUpdates` (global, default on) is on:
     then the core installs it by itself once the app is idle (below, and
     [the feature doc](../features/210-install_updates_when_idle/en.md)).

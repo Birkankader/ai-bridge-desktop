@@ -1,17 +1,22 @@
 # What's new after an update
 
-The first time AI Bridge starts after it updated itself, it shows what is new in that version: the
-release notes of the update, once, in a small window. Until now those notes were on the releases
+After AI Bridge updated itself, a card above your name at the foot of the sidebar leads to what is new
+in that version: the release notes of the update, in a small window. Before that those notes were on the releases
 page and nowhere in the app, so most of what a version added went unnoticed.
 
 ## What you see
 
-After **Install and restart**, the new version opens with **What's new in AI Bridge 0.40.0**: the
-day it was published and the notes, with their lists and bold lead-ins. **Got it** closes it;
+While a newer version is on offer, the card names it and has **Install and restart**. It shows how far
+the download is, or what the install waits for, and its X puts it away for that version. With the
+sidebar hidden, or a drawer in a narrow window, the same offer is a line at the top of the page.
+
+After the update the card says **Updated to 0.40.0**. **See what's new** opens **What's new in AI
+Bridge 0.40.0**: the day it was published and the notes, with their lists and bold lead-ins. **Got it** closes it;
 **Open the guide** closes it and takes you to the [Guide](../166-guide/en.md), where each thing the
 app can do has a button that leads to it.
 
-It is shown once. With several windows open, the first one shows it and the others stay quiet.
+The card stays until you open the notes or close it, in any window. The notes no longer open by
+themselves, so an update that installed while you were away does not stand in front of your work.
 
 ## Reading it again
 
@@ -45,7 +50,3 @@ stays text: nothing in them can be followed, fetched or run.
 - **A skipped version.** The feed describes only the version it offers, so after an update from
   0.38 to 0.40 you see the notes of 0.40. Earlier ones are on the releases page.
 - **A build without an update feed.**
-
-If another dialog is open when the app starts, the window does not open over it. The notes stay
-unread and are shown at the next start; the user menu and the Guide's button have them in the
-meantime.

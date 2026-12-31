@@ -1,13 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
-import { topLayerDepth } from '@/components/Dialog';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { WhatsNewDialog } from './WhatsNewDialog';
 import { OPEN_WHATS_NEW_EVENT, markWhatsNewSeen, useWhatsNew } from './whatsNewStore';
 
 /**
- * Shows what is new in the running version: once by itself, the first time a window of the new
- * version finds the notes its update left, and again on `openWhatsNew()`. Mounted once in the app
- * shell. It draws nothing while there are no notes for the version that is running.
+ * Shows what is new in the running version on `openWhatsNew()`: from the card an update leaves above
+ * the user's name (`RailUpdateCard`), the user menu, the guide or the palette. It never opens by
+ * itself. Mounted once in the app shell. It draws nothing while there are no notes for the version
+ * that is running.
  */
 export function WhatsNewHost() {
   const version = useAppUpdateOrNull()?.currentVersion ?? null;
@@ -15,13 +15,9 @@ export function WhatsNewHost() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!entry || entry.seen) return;
-    // Another dialog has the keyboard: the notes wait for the next start, and for the guide's button.
-    if (topLayerDepth() > 0) return;
-    // Marked before it is drawn, so a second window does not show them too.
-    markWhatsNewSeen(entry.version);
-    setOpen(true);
-  }, [entry]);
+    // Read, wherever they were opened from: the card has nothing left to point to, in any window.
+    if (open && entry && !entry.seen) markWhatsNewSeen(entry.version);
+  }, [open, entry]);
 
   useEffect(() => {
     const show = () => setOpen(true);

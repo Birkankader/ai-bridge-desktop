@@ -3,12 +3,14 @@
  *
  * The update feed says what is new in the version it offers, and the app that reads that is the
  * old one: the new one starts knowing nothing. So the notes are put here as soon as a window learns
- * of the update, and the new version finds them at its first start and shows them once. Not at the
+ * of the update, and the new version finds them at its first start and points to them until they
+ * were opened or put away (the card above the user's name in the rail). Not at the
  * moment the installer takes over: on Windows it ends the process right away, and a write made then
  * did not reach the disk, so 0.42.0 started with nothing to show.
  *
  * In `localStorage`, which every window of the app shares: the window that shows them marks them
- * seen for the others. Notes for another version than the running one are never shown (an install
+ * seen for the others. The notes of a next update are kept beside those of the running version, so
+ * neither takes the place of the other however long the user leaves them unread. Notes for another version than the running one are never shown (an install
  * that failed, a version installed by hand over them). An app that was installed by hand has none:
  * nothing is asked of any server to find them.
  */
@@ -29,21 +31,29 @@ export interface WhatsNewEntry {
   notes: string;
   /** When that version was published (RFC 3339), when the feed said. */
   date?: string;
-  /** They were shown once. */
+  /** They were opened, or the card that points to them was closed. */
   seen: boolean;
+  /** The notes of the update on offer, kept beside those of the running version. */
+  next?: WhatsNewEntry;
+}
+
+function entryOf(value: Partial<WhatsNewEntry> | null | undefined): WhatsNewEntry | null {
+  if (!value || typeof value.version !== 'string' || typeof value.notes !== 'string' || !value.notes.trim()) return null;
+  return {
+    version: value.version,
+    notes: value.notes.slice(0, MAX_NOTES_LENGTH),
+    date: typeof value.date === 'string' ? value.date : undefined,
+    seen: value.seen === true,
+  };
 }
 
 function parse(raw: string | null): WhatsNewEntry | null {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<WhatsNewEntry> | null;
-    if (!value || typeof value.version !== 'string' || typeof value.notes !== 'string' || !value.notes.trim()) return null;
-    return {
-      version: value.version,
-      notes: value.notes.slice(0, MAX_NOTES_LENGTH),
-      date: typeof value.date === 'string' ? value.date : undefined,
-      seen: value.seen === true,
-    };
+    const kept = entryOf(value);
+    const next = entryOf(value?.next);
+    return kept && next ? { ...kept, next } : kept;
   } catch {
     return null;
   }
@@ -98,17 +108,17 @@ function subscribe(listener: () => void): () => void {
 
 /**
  * Keep the notes of an update on offer, for the version it installs. An update without notes keeps
- * nothing, and neither does one offered while the notes of the running version (`running`) wait to
- * be shown: those are this start's to show.
+ * nothing. The notes of the running version (`running`) stay: the new ones are kept beside them.
  */
 export function rememberUpdateNotes(update: { version: string; notes?: string; date?: string }, running?: string | null): void {
   const notes = update.notes?.trim();
   if (!update.version || !notes) return;
+  const offered: WhatsNewEntry = { version: update.version, notes: notes.slice(0, MAX_NOTES_LENGTH), date: update.date, seen: false };
   const kept = current();
-  if (kept && !kept.seen && running && plain(kept.version) === plain(running)) return;
   // A second window reporting the same install must not bring back notes that were read.
-  if (kept && kept.version === update.version && kept.notes === notes.slice(0, MAX_NOTES_LENGTH)) return;
-  write({ version: update.version, notes: notes.slice(0, MAX_NOTES_LENGTH), date: update.date, seen: false });
+  if ([kept, kept?.next].some((one) => one?.version === offered.version && one.notes === offered.notes)) return;
+  const own = whatsNewFor(running ?? null);
+  write(own && plain(own.version) !== plain(offered.version) ? { ...own, next: offered } : offered);
 }
 
 /** A feed may write `v0.14.0` where the app says `0.14.0`. */
@@ -118,8 +128,9 @@ function plain(version: string): string {
 
 /** The notes of [version], when they were kept. */
 export function whatsNewFor(version: string | null): WhatsNewEntry | null {
+  if (version === null) return null;
   const kept = current();
-  return kept && version !== null && plain(kept.version) === plain(version) ? kept : null;
+  return [kept, kept?.next].find((one) => one && plain(one.version) === plain(version)) ?? null;
 }
 
 export function markWhatsNewSeen(version: string): void {
