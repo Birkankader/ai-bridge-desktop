@@ -1068,8 +1068,9 @@ other server, client or file knows them.
   (`drink.goblet`) for the desk, and a server rack with a crown on it (`fun.serverrack`) for the lounge.
   Only an admin's shop lists them, and the server refuses them to anyone else (`adminOnly`), on the desk
   and in the lounge of someone who is no longer an admin too.
-- **Things that are only given.** A small bottle of rakı with a glass of it and one of water (`drink.raki`) and
-  a small bottle of red wine with a poured glass (`drink.wine`) carry `"only": "given"`: nobody can buy them
+- **Things that are only given.** A small bottle of rakı with a glass of it and one of water (`drink.raki`),
+  a small bottle of red wine with a poured glass (`drink.wine`) and a small bottle of beer with a Viking's
+  drinking horn full of it on a stand (`drink.vikingbeer`) carry `"only": "given"`: nobody can buy them
   (`notForSale`), an admin neither. The office's admin gives them to anyone with **Eşya ver** on the person's
   page, or as a freebie of a campaign, and takes them back there. Whoever has one finds it under **My things**,
   not in the shop. An app from before them draws the plain mug.

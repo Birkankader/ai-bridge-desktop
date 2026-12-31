@@ -45,6 +45,39 @@ export function wine(kit: Kit): void {
   kit.rod(['#c79a66', '#dcb582'], 0.0062, 0.021, [0.004, 0.0063, 0.052], { turn: [Math.PI / 2, 0, 0.7], sides: 14 });
 }
 
+/** A small bottle of beer and a Viking's drinking horn full of it, on a wooden stand. */
+export function vikingBeer(kit: Kit): void {
+  const bottle = [-0.044, 0, -0.018];
+  kit.lathe(['#4a2509', '#9a5a1c'], [[0, 0.001], [0.022, 0.001], [0.0255, 0.005], [0.0255, 0.078], [0.022, 0.094], [0.0125, 0.114], [0.0108, 0.124], [0.0108, 0.142], [0, 0.142]], bottle, { surface: 'shiny', sides: 32 });
+  kit.lathe(['#b98a2c', '#f0cf74'], [[0.0128, 0.139], [0.0122, 0.146], [0.0095, 0.1485], [0, 0.1485]], bottle, { surface: 'shiny', sides: 21 });
+  wrapped(kit, 0.0258, 0.046, [bottle[0], 0.043, bottle[2]], drawBeerLabel);
+
+  const horn = kit.part([0.008, 0, 0.004], [0, -0.35, 0]);
+  const brass = ['#a9782a', '#f0cb6c'], wood = ['#4b2f1c', '#7d5433'], iron = '#4a4640';
+  horn.box(wood, [0.076, 0.01, 0.042], [0.024, 0.0055, 0], { round: 0.004 });
+  // Pale at the brim and dark towards its tip, which turns up again.
+  horn.tube(['#4a3321', '#ecd9b0'], [[0, 0.112, 0], [0, 0.092, 0], [0.005, 0.066, 0], [0.02, 0.043, 0], [0.043, 0.036, 0], [0.062, 0.046, 0], [0.07, 0.062, 0]], 0.0235, { top: 0.003, surface: 'shiny', steps: 48 });
+  horn.ball(brass, 0.0046, [0.0705, 0.064, 0], { surface: 'shiny' });
+  // The stand: one hoop under the belly of the horn, one further along.
+  horn.rod(iron, 0.002, 0.038, [-0.007, 0.028, 0], { surface: 'shiny', sides: 10 });
+  horn.ring(iron, 0.0194, 0.0017, [0.009, 0.0575, 0], { turn: [Math.PI / 2, 0.58, 0], surface: 'shiny' });
+  horn.rod(iron, 0.002, 0.02, [0.044, 0.019, 0], { surface: 'shiny', sides: 10 });
+  horn.ring(iron, 0.0105, 0.0015, [0.044, 0.0365, 0], { turn: [0, Math.PI / 2, 0], surface: 'shiny' });
+
+  horn.lathe(brass, [[0.0238, 0.096], [0.0252, 0.097], [0.0256, 0.113], [0.0266, 0.1145], [0.0256, 0.116], [0.0225, 0.116]], [0, 0, 0], { surface: 'shiny', sides: 32 });
+  for (let i = 0; i < 10; i += 1) {
+    const turn = i / 10 * TURN;
+    horn.ball('#fff0b8', 0.0017, [Math.sin(turn) * 0.0258, 0.105, Math.cos(turn) * 0.0258], { surface: 'shiny', detail: 8 });
+  }
+  // The head of foam stands over the brim, and a little of it runs down.
+  horn.ball(['#f3e3bd', '#fffaf0'], 0.0244, [0, 0.114, 0], { scale: [1, 1.02, 1] });
+  for (const [x, y, z, r] of [[0.011, 0.128, 0.009, 0.0115], [-0.011, 0.127, 0.008, 0.012], [0.001, 0.129, -0.011, 0.0125], [0.002, 0.134, 0.002, 0.01]] as const) {
+    horn.ball('#fffaf0', r, [x, y, z], { detail: 12 });
+  }
+  horn.capsule('#fff6e4', 0.0042, 0.013, [-0.008, 0.109, 0.0248]);
+  horn.capsule('#fff6e4', 0.0034, 0.006, [0.005, 0.113, 0.0256]);
+}
+
 /** A straight glass, a little wider at its brim, with a thick foot. */
 function tumbler(kit: Kit, at: Triple, radius: number, height: number): void {
   kit.lathe('#eef7fa', [[0, 0.001], [radius * 0.95, 0.001], [radius * 0.95, 0.005], [0, 0.005]], at, { surface: 'glass', sides: 24 });
@@ -77,6 +110,40 @@ function drawRakiLabel(c: CanvasRenderingContext2D, w: number, h: number): void 
     c.fillText('Efe', x, h * 0.555);
     c.font = `700 ${h * 0.1}px Georgia, serif`;
     c.fillText('RAKI · 35 cl', x, h * 0.755);
+  });
+}
+
+/** Dark green with a round shield over the word. */
+function drawBeerLabel(c: CanvasRenderingContext2D, w: number, h: number): void {
+  c.fillStyle = '#1d4634';
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = '#e2bd5c';
+  c.fillRect(0, h * 0.04, w, h * 0.03);
+  c.fillRect(0, h * 0.93, w, h * 0.03);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const r = h * 0.17, y = h * 0.29;
+  twice(w, x => {
+    for (let i = 0; i < 4; i += 1) {
+      c.fillStyle = i % 2 === 0 ? '#b8332c' : '#f6ecd2';
+      c.beginPath();
+      c.moveTo(x, y);
+      c.arc(x, y, r, i * TURN / 4, (i + 1) * TURN / 4);
+      c.fill();
+    }
+    c.strokeStyle = '#e2bd5c';
+    c.lineWidth = h * 0.03;
+    c.beginPath();
+    c.arc(x, y, r, 0, TURN);
+    c.stroke();
+    c.fillStyle = '#e2bd5c';
+    c.beginPath();
+    c.arc(x, y, r * 0.3, 0, TURN);
+    c.fill();
+    c.font = `900 ${h * 0.25}px Georgia, serif`;
+    c.fillText('Bira', x, h * 0.64);
+    c.font = `600 ${h * 0.11}px Georgia, serif`;
+    c.fillText('33 cl', x, h * 0.835);
   });
 }
 

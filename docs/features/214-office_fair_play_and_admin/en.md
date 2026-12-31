@@ -62,9 +62,9 @@ only things in the room modelled in Blender; the rest is put together in code.
 
 ## Drinks that are not for sale
 
-A **small rakı** (the bottle, a glass of it on ice and a glass of water) and a **small wine** (the bottle, a
-poured glass and its cork) can stand on a desk, but no shop sells them, not even an admin's. The admin gives
-them on the person's admin page with **Eşya ver** (`drink.raki`, `drink.wine`), or to everyone as a campaign's
+A **small rakı** (the bottle, a glass of it on ice and a glass of water), a **small wine** (the bottle, a
+poured glass and its cork) and a **beer in a Viking horn** (a small bottle and the horn on its stand) can stand on a desk, but no shop sells them, not even an admin's. The admin gives
+them on the person's admin page with **Eşya ver** (`drink.raki`, `drink.wine`, `drink.vikingbeer`), or to everyone as a campaign's
 freebie, and can take them back there. Whoever gets one finds it under **My things › Desk**; it is put on their
 desk at once when no other drink stands there. It needs this version of both the office server and the app.
 

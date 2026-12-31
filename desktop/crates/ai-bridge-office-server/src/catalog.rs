@@ -384,7 +384,7 @@ mod tests {
             .filter(|item| item.only_given())
             .map(|item| item.id.as_str())
             .collect();
-        assert_eq!(given, ["drink.raki", "drink.wine"]);
+        assert_eq!(given, ["drink.raki", "drink.wine", "drink.vikingbeer"]);
         let slots = |area: Area| -> BTreeSet<&str> {
             file.items
                 .iter()
